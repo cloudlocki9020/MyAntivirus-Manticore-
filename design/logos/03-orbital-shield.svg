@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Manticore orbital shield">
+  <defs>
+    <linearGradient id="s3g" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#17866c"/>
+      <stop offset=".5" stop-color="#3ccfa3"/>
+      <stop offset="1" stop-color="#8ef0d3"/>
+    </linearGradient>
+    <radialGradient id="s3core" cx=".35" cy=".3" r=".8">
+      <stop offset="0" stop-color="#c9ffe9"/>
+      <stop offset="1" stop-color="#18a07d"/>
+    </radialGradient>
+  </defs>
+  <path d="M60 10 C40 20 28 22 16 24 V60 C16 88 36 103 60 112 C84 103 104 88 104 60 V24 C92 22 80 20 60 10 Z"
+        fill="none" stroke="url(#s3g)" stroke-width="6" stroke-linejoin="round"/>
+  <ellipse cx="60" cy="60" rx="27" ry="10.5" transform="rotate(-30 60 60)"
+           fill="none" stroke="#3ccfa3" stroke-width="3.5"/>
+  <ellipse cx="60" cy="60" rx="27" ry="10.5" transform="rotate(30 60 60)"
+           fill="none" stroke="#8ef0d3" stroke-width="3.5" opacity=".85"/>
+  <circle cx="60" cy="60" r="11.5" fill="url(#s3core)"/>
+  <circle cx="84" cy="42" r="3.5" fill="#8ef0d3"/>
+</svg>

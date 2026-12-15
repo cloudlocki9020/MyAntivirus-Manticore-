@@ -1,7 +1,186 @@
+using System;
+using System.IO;
+using System.Linq;
 using System.Windows;
+using System.Windows.Shell;
 
 namespace Manticore.App;
 
 public partial class App : Application
 {
+    private TrayService? _tray;
+    private MainWindow? _window;
+    private bool _fatalShown;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, ev) => ReportFatal(ev.ExceptionObject as Exception);
+        DispatcherUnhandledException += (_, ev) =>
+        {
+            ReportFatal(ev.Exception);
+            ev.Handled = true;
+        };
+        TaskScheduler.UnobservedTaskException += (_, ev) =>
+        {
+            ev.SetObserved();
+            WriteLog(ev.Exception);
+        };
+
+        base.OnStartup(e);
+
+        try
+        {
+            StartShell(e.Args);
+        }
+        catch (Exception ex)
+        {
+            ReportFatal(ex);
+        }
+    }
+
+    private void StartShell(string[] args)
+    {
+        _window = new MainWindow();
+        MainWindow = _window;
+
+        // The window goes up before the notification area: a tray that cannot be
+        // created must never leave the user with nothing on screen.
+        _window.Show();
+
+        try
+        {
+            CreateTray();
+        }
+        catch (Exception ex)
+        {
+            WriteLog(ex);
+        }
+
+        ApplyJumpList();
+        HandleArguments(args);
+    }
+
+    private void CreateTray()
+    {
+        if (_window is null) return;
+
+        _tray = new TrayService();
+        _tray.OpenRequested += () => _window.Dispatcher.Invoke(_window.ShowFromTray);
+        _tray.QuickScanRequested += () => _window.Dispatcher.Invoke(_window.TriggerQuickScan);
+        _tray.FullScanRequested += () => _window.Dispatcher.Invoke(_window.TriggerFullScan);
+        _tray.QuarantineRequested += () => _window.Dispatcher.Invoke(_window.ShowQuarantine);
+        _tray.ToggleProtectionRequested += () =>
+            _window.Dispatcher.Invoke(() => _window.SetProtection(!_window.ProtectionOn));
+        _tray.ExitRequested += ExitApplication;
+
+        _window.ProtectionChanged += on => _tray?.SetProtection(on);
+        _window.HiddenToTray += () => _tray?.AnnounceMinimisedToTray();
+
+        _tray.SetProtection(_window.ProtectionOn);
+        _tray.Announce();
+    }
+
+    private void HandleArguments(string[] args)
+    {
+        if (_window is null) return;
+
+        if (args.Contains("--quick-scan", StringComparer.OrdinalIgnoreCase)) _window.TriggerQuickScan();
+        else if (args.Contains("--full-scan", StringComparer.OrdinalIgnoreCase)) _window.TriggerFullScan();
+        else if (args.Contains("--quarantine", StringComparer.OrdinalIgnoreCase)) _window.ShowQuarantine();
+    }
+
+    /// <summary>Right-clicking the taskbar icon offers the same actions as the tray menu.</summary>
+    private static void ApplyJumpList()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exe)) return;
+
+            var list = new JumpList { ShowRecentCategory = false, ShowFrequentCategory = false };
+            list.JumpItems.Add(JumpItem("Quick scan", "Check running processes and the usual drop folders", "--quick-scan", exe));
+            list.JumpItems.Add(JumpItem("Full scan", "Deep scan of every drive", "--full-scan", exe));
+            list.JumpItems.Add(JumpItem("Quarantine", "Review and restore isolated files", "--quarantine", exe));
+            list.Apply();
+        }
+        catch (Exception)
+        {
+            // Jump lists are a convenience: a locked-down shell must not stop startup.
+        }
+    }
+
+    private static JumpTask JumpItem(string title, string description, string arguments, string exe) => new()
+    {
+        Title = title,
+        Description = description,
+        Arguments = arguments,
+        ApplicationPath = exe,
+        IconResourcePath = exe,
+    };
+
+    private void ExitApplication()
+    {
+        _tray?.Dispose();
+        _tray = null;
+        _window?.CloseForExit();
+        Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _tray?.Dispose();
+        _tray = null;
+        base.OnExit(e);
+    }
+
+    /// <summary>
+    /// A WinExe has no console: without this, any start-up failure looked like
+    /// "the program does nothing". Every unhandled error is written to
+    /// %LOCALAPPDATA%\Manticore\logs and shown once.
+    /// </summary>
+    private void ReportFatal(Exception? ex)
+    {
+        WriteLog(ex);
+        if (_fatalShown) return;
+        _fatalShown = true;
+
+        try
+        {
+            MessageBox.Show(
+                $"Manticore could not start.\n\n{ex?.GetType().Name}: {ex?.Message}\n\nDetails: {LogFile()}",
+                "Manticore", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (Exception)
+        {
+            // Nothing left to do if even the message box cannot be created.
+        }
+
+        Shutdown(1);
+    }
+
+    private static void WriteLog(Exception? ex)
+    {
+        if (ex is null) return;
+        try
+        {
+            var dir = LogDirectory();
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(LogFile(), $"""
+                [{DateTime.Now:u}] Manticore {typeof(App).Assembly.GetName().Version} on {Environment.OSVersion}
+                exe: {Environment.ProcessPath}
+                cwd: {Environment.CurrentDirectory}
+                {ex}
+
+                """);
+        }
+        catch (Exception)
+        {
+            // Logging must never become the reason the app fails.
+        }
+    }
+
+    private static string LogDirectory() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "logs");
+
+    private static string LogFile() => Path.Combine(LogDirectory(), "startup.log");
 }

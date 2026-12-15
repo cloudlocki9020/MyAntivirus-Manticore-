@@ -59,10 +59,14 @@ def main():
              f'Version="1.0.0" Manufacturer="Manticore" UpgradeCode="{UPGRADE}">',
              '    <Package Id="*" Keywords="Installer" Description="Manticore Security Suite installer" '
              'Comments="Manticore antivirus for Windows" Manufacturer="Manticore" '
-             'InstallerVersion="500" Compressed="yes" InstallScope="perMachine" />',
+             'InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />',
              '    <MajorUpgrade DowngradeErrorMessage="A newer version of Manticore is already installed." />',
              '    <Media Id="1" Cabinet="Manticore.cab" EmbedCab="yes" />',
              '    <Property Id="ARPNOMODIFY" Value="1" />',
+             '    <Property Id="ARPNOREPAIR" Value="1" />',
+             '    <Property Id="ARPREADME" Value="[INSTALLDIR]README.txt" />',
+             '    <Property Id="ARPPRODUCTICON" Value="ManticoreIcon" />',
+             f'    <Icon Id="ManticoreIcon" SourceFile="{esc(os.path.relpath(os.path.join(payload, "Manticore.exe"), os.path.dirname(os.path.abspath(out))).replace(os.sep, "/"))}" />',
              '    <Property Id="ARPHELPLINK" Value="https://github.com/cloudlocki9020/MyAntivirus-Manticore-" />',
              '    <Directory Id="TARGETDIR" Name="SourceDir">',
              '      <Directory Id="ProgramFiles64Folder">',
@@ -105,7 +109,7 @@ def main():
     lines.append('    <DirectoryRef Id="ApplicationProgramsFolder">')
     lines.append(f'      <Component Id="StartMenuShortcut" Guid="{gid("shortcut:startmenu")}" Win64="yes">')
     lines.append('        <Shortcut Id="StartMenuShortcut" Name="Manticore" Description="Manticore Security Suite" '
-                 'Target="[INSTALLDIR]Manticore.exe" WorkingDirectory="INSTALLDIR" />')
+                 'Target="[INSTALLDIR]Manticore.exe" WorkingDirectory="INSTALLDIR" Icon="ManticoreIcon" />')
     lines.append('        <RemoveFolder Id="RemoveStartMenuFolder" On="uninstall" />')
     lines.append('        <RegistryValue Root="HKCU" Key="Software\\Manticore" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />')
     lines.append('      </Component>')
@@ -113,7 +117,7 @@ def main():
     lines.append('    <DirectoryRef Id="DesktopFolder">')
     lines.append(f'      <Component Id="DesktopShortcut" Guid="{gid("shortcut:desktop")}" Win64="yes">')
     lines.append('        <Shortcut Id="DesktopShortcut" Name="Manticore" Description="Manticore Security Suite" '
-                 'Target="[INSTALLDIR]Manticore.exe" WorkingDirectory="INSTALLDIR" />')
+                 'Target="[INSTALLDIR]Manticore.exe" WorkingDirectory="INSTALLDIR" Icon="ManticoreIcon" />')
     lines.append('        <RegistryValue Root="HKCU" Key="Software\\Manticore" Name="Desktop" Type="integer" Value="1" KeyPath="yes" />')
     lines.append('      </Component>')
     lines.append('    </DirectoryRef>')

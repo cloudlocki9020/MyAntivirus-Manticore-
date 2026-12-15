@@ -1,0 +1,376 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using Path = System.Windows.Shapes.Path;
+
+namespace Manticore.App;
+
+/// <summary>
+/// Live radar of every Windows process, fed by real System.Diagnostics
+/// snapshots once per second: a green ripple marks a new PID spawning,
+/// an amber fade marks it exiting, violet marks it burning CPU this tick.
+/// </summary>
+public class PidRadarView : UserControl
+{
+    private sealed record ProcInfo(int Pid, string Name, int Threads, long Mem, TimeSpan Cpu);
+
+    private const int BusyDeltaMs = 80; // ≈8% of one core between 1s ticks
+    private const int MaxTickerLines = 7;
+
+    private static readonly Color SpawnColor = Color.FromRgb(0x3C, 0xCF, 0xA3);
+    private static readonly Color IdleColor = Color.FromRgb(0x2E, 0x6B, 0xFF);
+    private static readonly Color BusyColor = Color.FromRgb(0xA7, 0x8B, 0xFA);
+    private static readonly Color ExitColor = Color.FromRgb(0xF5, 0xA6, 0x23);
+    private static readonly Color DimColor = Color.FromRgb(0x80, 0x80, 0xA0);
+
+    private readonly Canvas _radar = new() { Width = 180, Height = 180 };
+    private readonly Dictionary<int, Ellipse> _dots = new();
+    private readonly Dictionary<int, ProcInfo> _prev = new();
+    private readonly StackPanel _ticker = new();
+    private readonly TextBlock _statActive = StatValue(SpawnColor);
+    private readonly TextBlock _statSpawned = StatValue(IdleColor);
+    private readonly TextBlock _statExited = StatValue(ExitColor);
+    private readonly TextBlock _statBusiest = new()
+    {
+        Text = "warming up…",
+        FontSize = 11,
+        Margin = new Thickness(2, 0, 0, 6),
+        Foreground = new SolidColorBrush(BusyColor)
+    };
+    private int _spawned;
+    private int _exited;
+    private bool _started;
+
+    public PidRadarView()
+    {
+        Content = BuildLayout();
+        Loaded += (_, _) => { if (!_started) { _started = true; _ = RunAsync(); } };
+    }
+
+    private Grid BuildLayout()
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        BuildDial();
+        var dialHost = new Border
+        {
+            Child = _radar,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        Grid.SetColumn(dialHost, 0);
+        grid.Children.Add(dialHost);
+
+        var stats = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        stats.Children.Add(StatRow(_statActive, "processes right now"));
+        stats.Children.Add(StatRow(_statSpawned, "spawned this session"));
+        stats.Children.Add(StatRow(_statExited, "exited this session"));
+        var statsHost = new Border
+        {
+            Child = stats,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 14, 0)
+        };
+        Grid.SetColumn(statsHost, 1);
+        grid.Children.Add(statsHost);
+
+        var tickerPanel = new StackPanel();
+        tickerPanel.Children.Add(_statBusiest);
+        tickerPanel.Children.Add(_ticker);
+        var tickerHost = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x12, 0x12, 0x1A)),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(12, 8, 12, 8),
+            Child = tickerPanel,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 4, 0)
+        };
+        Grid.SetColumn(tickerHost, 2);
+        grid.Children.Add(tickerHost);
+
+        return grid;
+    }
+
+    private void BuildDial()
+    {
+        // dial face + orbit rings, all centered on (90, 90)
+        AddCentered(Orbit(176, Color.FromRgb(0x0E, 0x0E, 0x18), Color.FromRgb(0x2B, 0x2B, 0x3A)));
+        AddCentered(Orbit(120, Colors.Transparent, Color.FromRgb(0x22, 0x22, 0x2E)));
+        AddCentered(Orbit(68, Colors.Transparent, Color.FromRgb(0x22, 0x22, 0x2E)));
+
+        // rotating sweep: a glowing line with a fading wedge trailing behind it
+        var sweep = new Grid
+        {
+            Width = 180,
+            Height = 180,
+            RenderTransform = new RotateTransform(),
+            RenderTransformOrigin = new Point(0.5, 0.5)
+        };
+        sweep.Children.Add(new Path
+        {
+            Data = new PathGeometry(new[]
+            {
+                new PathFigure(
+                    new Point(90, 90),
+                    new PathSegment[]
+                    {
+                        new LineSegment(new Point(180, 90), false),
+                        new ArcSegment(new Point(163.7, 38.4), new Size(90, 90), 0, false, SweepDirection.Counterclockwise, true)
+                    },
+                    true)
+            }),
+            Fill = new LinearGradientBrush(
+                Color.FromArgb(90, 0x3C, 0xCF, 0xA3),
+                Color.FromArgb(0, 0x3C, 0xCF, 0xA3), 0)
+        });
+        sweep.Children.Add(new Line
+        {
+            X1 = 90, Y1 = 90, X2 = 180, Y2 = 90,
+            Stroke = new SolidColorBrush(SpawnColor),
+            StrokeThickness = 1.5,
+            Opacity = 0.7
+        });
+        ((RotateTransform)sweep.RenderTransform).BeginAnimation(
+            RotateTransform.AngleProperty,
+            new DoubleAnimation(0, 360, TimeSpan.FromSeconds(4)) { RepeatBehavior = RepeatBehavior.Forever });
+        _radar.Children.Add(sweep);
+
+        // pulsing core
+        var pulse = new Ellipse
+        {
+            Width = 12,
+            Height = 12,
+            Fill = new SolidColorBrush(SpawnColor),
+            RenderTransform = new ScaleTransform(),
+            RenderTransformOrigin = new Point(0.5, 0.5)
+        };
+        pulse.BeginAnimation(OpacityProperty, new DoubleAnimation(0.9, 0.25, TimeSpan.FromSeconds(1.6))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever
+        });
+        var scale = (ScaleTransform)pulse.RenderTransform;
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty,
+            new DoubleAnimation(1, 1.5, TimeSpan.FromSeconds(1.6)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty,
+            new DoubleAnimation(1, 1.5, TimeSpan.FromSeconds(1.6)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+        AddCentered(pulse);
+    }
+
+    private static Ellipse Orbit(double diameter, Color fill, Color stroke) => new()
+    {
+        Width = diameter,
+        Height = diameter,
+        Fill = new SolidColorBrush(fill),
+        Stroke = new SolidColorBrush(stroke),
+        StrokeThickness = 1
+    };
+
+    private void AddCentered(Ellipse el)
+    {
+        Canvas.SetLeft(el, 90 - el.Width / 2);
+        Canvas.SetTop(el, 90 - el.Height / 2);
+        _radar.Children.Add(el);
+    }
+
+    private static TextBlock StatValue(Color color) => new()
+    {
+        Text = "—",
+        FontSize = 21,
+        FontWeight = FontWeights.Bold,
+        Foreground = new SolidColorBrush(color)
+    };
+
+    private static StackPanel StatRow(TextBlock value, string label)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+        panel.Children.Add(value);
+        panel.Children.Add(new TextBlock
+        {
+            Text = label,
+            FontSize = 10,
+            Foreground = new SolidColorBrush(DimColor)
+        });
+        return panel;
+    }
+
+    private async Task RunAsync()
+    {
+        while (true)
+        {
+            var snapshot = await Task.Run(TakeSnapshot);
+            Render(snapshot);
+            await Task.Delay(1000);
+        }
+    }
+
+    private static List<ProcInfo> TakeSnapshot()
+    {
+        var list = new List<ProcInfo>();
+        foreach (var p in Process.GetProcesses())
+        {
+            try
+            {
+                list.Add(new ProcInfo(p.Id, p.ProcessName, p.Threads.Count, p.WorkingSet64, p.TotalProcessorTime));
+            }
+            catch
+            {
+                // the process exited while we were reading it — skip it
+            }
+            finally
+            {
+                p.Dispose();
+            }
+        }
+        return list;
+    }
+
+    private void Render(List<ProcInfo> snapshot)
+    {
+        bool baseline = _prev.Count == 0 && _dots.Count == 0;
+        var now = snapshot.ToDictionary(s => s.Pid, s => s);
+        var fresh = new HashSet<int>();
+
+        foreach (var s in snapshot)
+        {
+            if (_dots.ContainsKey(s.Pid)) continue;
+            _dots[s.Pid] = AddDot(s);
+            fresh.Add(s.Pid);
+            if (!baseline)
+            {
+                _spawned++;
+                AddTicker(s.Name, s.Pid, spawned: true);
+                Ripple(s.Pid);
+            }
+        }
+
+        foreach (var (pid, prevInfo) in _prev)
+        {
+            if (now.ContainsKey(pid)) continue;
+            _exited++;
+            if (!baseline) AddTicker(prevInfo.Name, pid, spawned: false);
+            FadeOut(pid);
+        }
+
+        ProcInfo? busiest = null;
+        var busiestDelta = TimeSpan.Zero;
+        foreach (var s in snapshot)
+        {
+            if (!_dots.TryGetValue(s.Pid, out var dot) || fresh.Contains(s.Pid)) continue;
+            var delta = _prev.TryGetValue(s.Pid, out var p) ? s.Cpu - p.Cpu : TimeSpan.Zero;
+            if (delta > busiestDelta) { busiestDelta = delta; busiest = s; }
+            dot.Fill = new SolidColorBrush(delta.TotalMilliseconds > BusyDeltaMs ? BusyColor : IdleColor);
+            dot.ToolTip = $"{s.Name} · pid {s.Pid}\n{s.Threads} threads · {s.Mem / (1024 * 1024)} MB";
+        }
+        // freshly spawned dots keep their birth flash; still describe them
+        foreach (var s in snapshot.Where(s => fresh.Contains(s.Pid)))
+        {
+            if (_dots.TryGetValue(s.Pid, out var dot))
+                dot.ToolTip = $"{s.Name} · pid {s.Pid}\n{s.Threads} threads · {s.Mem / (1024 * 1024)} MB";
+        }
+
+        _prev.Clear();
+        foreach (var s in snapshot) _prev[s.Pid] = s;
+
+        _statActive.Text = snapshot.Count.ToString();
+        _statSpawned.Text = _spawned.ToString();
+        _statExited.Text = _exited.ToString();
+        _statBusiest.Text = busiest is null
+            ? "no measurable CPU spikes this tick"
+            : $"busiest: {busiest.Name} · {busiestDelta.TotalMilliseconds / 1000.0:0}% of a core";
+    }
+
+    private Ellipse AddDot(ProcInfo s)
+    {
+        var size = Math.Clamp(3.5 + s.Threads / 12.0, 3.5, 8);
+        var dot = new Ellipse
+        {
+            Width = size,
+            Height = size,
+            Opacity = 0.9,
+            Fill = new SolidColorBrush(SpawnColor)
+        };
+        (double cx, double cy) = DotCenter(s.Pid);
+        Canvas.SetLeft(dot, cx - size / 2);
+        Canvas.SetTop(dot, cy - size / 2);
+        ToolTipService.SetToolTip(dot, $"{s.Name} · pid {s.Pid}");
+        _radar.Children.Add(dot);
+
+        // green birth flash, then settle to the idle blue
+        var settle = new ColorAnimation(SpawnColor, IdleColor, TimeSpan.FromSeconds(1.5));
+        settle.Completed += (_, _) => dot.Fill = new SolidColorBrush(IdleColor);
+        dot.Fill.BeginAnimation(SolidColorBrush.ColorProperty, settle);
+        return dot;
+    }
+
+    private void Ripple(int pid)
+    {
+        double size = 10;
+        var (cx, cy) = DotCenter(pid);
+        var ripple = new Ellipse
+        {
+            Width = size,
+            Height = size,
+            Stroke = new SolidColorBrush(SpawnColor),
+            StrokeThickness = 2,
+            Opacity = 0.9
+        };
+        Canvas.SetLeft(ripple, cx - size / 2);
+        Canvas.SetTop(ripple, cy - size / 2);
+        _radar.Children.Add(ripple);
+
+        // grow in place: width 10→34 while left/top slide back half the growth
+        var grow = new DoubleAnimation(10, 34, TimeSpan.FromMilliseconds(700));
+        var fade = new DoubleAnimation(0.9, 0, TimeSpan.FromMilliseconds(700));
+        var slideX = new DoubleAnimation(cx - size / 2, cx - 17, TimeSpan.FromMilliseconds(700));
+        var slideY = new DoubleAnimation(cy - size / 2, cy - 17, TimeSpan.FromMilliseconds(700));
+        fade.Completed += (_, _) => _radar.Children.Remove(ripple);
+        ripple.BeginAnimation(WidthProperty, grow);
+        ripple.BeginAnimation(HeightProperty, grow);
+        ripple.BeginAnimation(Canvas.LeftProperty, slideX);
+        ripple.BeginAnimation(Canvas.TopProperty, slideY);
+        ripple.BeginAnimation(OpacityProperty, fade);
+    }
+
+    private void FadeOut(int pid)
+    {
+        if (!_dots.Remove(pid, out var dot)) return;
+        dot.Fill = new SolidColorBrush(ExitColor);
+        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(900));
+        fade.Completed += (_, _) => _radar.Children.Remove(dot);
+        dot.BeginAnimation(OpacityProperty, fade);
+    }
+
+    // deterministic position per PID: golden-angle spread over the dial
+    private static (double X, double Y) DotCenter(int pid)
+    {
+        double angle = pid * 137.508 % 360 * Math.PI / 180;
+        double radius = 26 + (pid * 2654435761L % 100) / 100.0 * 62;
+        return (90 + Math.Cos(angle) * radius, 90 + Math.Sin(angle) * radius);
+    }
+
+    private void AddTicker(string name, int pid, bool spawned)
+    {
+        var line = new TextBlock
+        {
+            Text = $"{DateTime.Now:HH:mm:ss} · {name} (pid {pid}) {(spawned ? "spawned" : "exited")}",
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 11,
+            Foreground = new SolidColorBrush(spawned ? SpawnColor : ExitColor)
+        };
+        _ticker.Children.Insert(0, line);
+        while (_ticker.Children.Count > MaxTickerLines)
+            _ticker.Children.RemoveAt(_ticker.Children.Count - 1);
+    }
+}

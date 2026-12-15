@@ -561,6 +561,23 @@
     .tile { padding: 12px; }
     .nav button { padding: 8px 10px; font-size: 13px; }
   }
+  /* ---------- live PID radar ---------- */
+  .pid-wrap { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; }
+  .pid-dial { width: 240px; height: 240px; }
+  .pid-dial canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+  .pid-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .pid-stats { display: flex; gap: 26px; flex-wrap: wrap; }
+  .pid-stat b { display: block; font-size: 22px; font-weight: 800; line-height: 1.2; }
+  .pid-stat small { color: var(--faint); font-size: 11px; }
+  .pid-busiest { font-size: 12px; color: var(--violet); min-height: 18px; }
+  .pid-ticker { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-family: Consolas, 'Courier New', monospace; min-height: 100px; }
+  .pid-ticker span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pid-ticker .up { color: var(--accent); }
+  .pid-ticker .down { color: var(--warn); }
+  .pid-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font-size: 11.5px; color: var(--faint); }
+  .pid-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 6px; }
+  @media (max-width: 720px) { .pid-wrap { grid-template-columns: 1fr; justify-items: center; } .pid-side { width: 100%; } }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
   }
@@ -804,6 +821,28 @@
               <li><span class="badge warn">!</span><span data-i18n="اسکن کامل بیش از ۴۸ ساعت پیش انجام شده">اسکن کامل بیش از ۴۸ ساعت پیش انجام شده</span></li>
             </ul>
           </div>
+        </div>
+      </div>
+
+      <div class="card" id="pidCard">
+        <div class="head"><h4 data-i18n="رادار زندهٔ PID">رادار زندهٔ PID</h4><div class="spacer"></div><small data-i18n="رصد آنی فرآیندهای ویندوز · هر ثانیه">رصد آنی فرآیندهای ویندوز · هر ثانیه</small></div>
+        <div class="pid-wrap">
+          <div class="pid-dial"><canvas id="pidCanvas" role="img" aria-label="رادار زندهٔ فرآیندهای ویندوز"></canvas></div>
+          <div class="pid-side">
+            <div class="pid-stats">
+              <div class="pid-stat"><b class="num" id="pidActive" style="color:var(--accent)">—</b><small data-i18n="فرآیند فعال">فرآیند فعال</small></div>
+              <div class="pid-stat"><b class="num" id="pidSpawned" style="color:var(--info)">۰</b><small data-i18n="تولد در این نشست">تولد در این نشست</small></div>
+              <div class="pid-stat"><b class="num" id="pidExited" style="color:var(--warn)">۰</b><small data-i18n="خروج در این نشست">خروج در این نشست</small></div>
+            </div>
+            <div class="pid-busiest" id="pidBusiest"></div>
+            <div class="pid-ticker" id="pidTicker"></div>
+          </div>
+        </div>
+        <div class="pid-legend">
+          <span><i style="background:var(--accent)"></i><span data-i18n="تازه راه‌اندازی شده">تازه راه‌اندازی شده</span></span>
+          <span><i style="background:var(--info)"></i><span data-i18n="در حال اجرا">در حال اجرا</span></span>
+          <span><i style="background:var(--violet)"></i><span data-i18n="مصرف بالای CPU">مصرف بالای CPU</span></span>
+          <span><i style="background:var(--warn)"></i><span data-i18n="بسته شده">بسته شده</span></span>
         </div>
       </div>
 
@@ -1072,6 +1111,9 @@
     'محافظت کامل': 'Full protection', 'به‌روز و امن': 'Up to date & secure', '٪': '%',
     'نقاط حیاتی و دانلودها': 'Critical areas & downloads', 'همهٔ درایوها و آرشیوها': 'All drives & archives',
     'به‌روزرسانی امضا': 'Update signatures', '۱۸٬۴۰۰ امضا · ۲ دقیقه پیش': '18,400 signatures · 2 min ago',
+    'رادار زندهٔ PID': 'Live PID radar', 'رصد آنی فرآیندهای ویندوز · هر ثانیه': 'Live watch of Windows processes · every second',
+    'فرآیند فعال': 'active processes', 'تولد در این نشست': 'spawned this session', 'خروج در این نشست': 'exited this session',
+    'تازه راه‌اندازی شده': 'just spawned', 'در حال اجرا': 'running', 'مصرف بالای CPU': 'high CPU', 'بسته شده': 'exited',
     '۱ مورد در انتظار بررسی': '1 item awaiting review', 'مورد': 'items',
     'تهدید مسدودشده': 'Threats blocked', 'در ۳۰ روز گذشته': 'In the last 30 days',
     'فایل اسکن‌شده': 'Files scanned', '۱۰۰٪ پوشش پوشه‌های فعال': '100% of active folders covered',
@@ -1501,6 +1543,159 @@
   // ---------- language ----------
   $('#langBtn').addEventListener('click', () => { lang = lang === 'en' ? 'fa' : 'en'; applyLang(); });
 
+  // ---------- live PID radar ----------
+  function initPidRadar() {
+    const canvas = $('#pidCanvas');
+    const ctx = canvas.getContext('2d');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const SIZE = 240, C = SIZE / 2, TAU = Math.PI * 2;
+    const DPR = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = SIZE * DPR; canvas.height = SIZE * DPR;
+    ctx.scale(DPR, DPR);
+    const COL = { spawn: '#3ccfa3', idle: '#4d8dff', busy: '#a78bfa', exit: '#f5a623' };
+    const NAMES = ['svchost.exe', 'explorer.exe', 'chrome.exe', 'msedge.exe', 'RuntimeBroker.exe',
+      'dwm.exe', 'SearchIndexer.exe', 'MsMpEng.exe', 'conhost.exe', 'dllhost.exe', 'taskhostw.exe',
+      'fontdrvhost.exe', 'WidgetService.exe', 'OneDrive.exe', 'steam.exe', 'discord.exe',
+      'Code.exe', 'node.exe', 'python.exe', 'firefox.exe'];
+    const rand = (a, b) => a + Math.random() * (b - a);
+
+    let nextPid = 1000 + Math.floor(Math.random() * 500);
+    const procs = new Map();
+    const prevCpu = new Map();
+    const effects = [];
+    let spawned = 0, exited = 0;
+
+    const pos = (pid) => {
+      const a = (pid * 137.508 % 360) * Math.PI / 180;           // golden-angle spread
+      const r = 34 + ((pid * 2654435761) % 100) / 100 * 76;
+      return [C + Math.cos(a) * r, C + Math.sin(a) * r];
+    };
+    const stamp = () => new Date().toLocaleTimeString(lang === 'en' ? 'en-GB' : 'fa-IR', { hour12: false });
+    const ticker = (text, cls) => {
+      const el = document.createElement('span');
+      el.className = cls;
+      el.textContent = text;
+      const box = $('#pidTicker');
+      box.prepend(el);
+      while (box.children.length > 6) box.lastChild.remove();
+    };
+
+    const addProc = (quiet) => {
+      const pid = nextPid++;
+      const [x, y] = pos(pid);
+      const threads = Math.round(rand(4, 44));
+      const p = {
+        name: NAMES[Math.floor(Math.random() * NAMES.length)], pid, threads,
+        mem: Math.round(rand(8, 640)),
+        cpu: rand(0, 200), born: performance.now() - (quiet ? 2000 : 0), x, y,
+        size: Math.min(8, 3.5 + threads / 12), busy: false
+      };
+      procs.set(pid, p);
+      if (!quiet) {
+        spawned++;
+        effects.push({ type: 'ripple', x, y, t0: performance.now() });
+        ticker(`${stamp()} · ${p.name} (pid ${fmt(pid)}) ${lang === 'en' ? 'spawned' : 'راه‌اندازی شد'}`, 'up');
+      }
+    };
+
+    const tick = () => {
+      const ids = [...procs.keys()];
+      const nExit = Math.random() < .8 ? 1 + Math.floor(Math.random() * 2) : 0;
+      for (let i = 0; i < nExit && ids.length > 42; i++) {
+        const pid = ids[Math.floor(Math.random() * ids.length)];
+        const p = procs.get(pid);
+        procs.delete(pid); prevCpu.delete(pid);
+        exited++;
+        effects.push({ type: 'exit', x: p.x, y: p.y, size: p.size, t0: performance.now() });
+        ticker(`${stamp()} · ${p.name} (pid ${fmt(pid)}) ${lang === 'en' ? 'exited' : 'بسته شد'}`, 'down');
+      }
+      for (let i = 0; i < 1 + Math.floor(Math.random() * 2) && procs.size < 92; i++) addProc(false);
+
+      let busiest = null, bd = 0;
+      for (const p of procs.values()) {
+        p.cpu = Math.max(0, p.cpu + (Math.random() - .48) * 120);
+        const d = p.cpu - (prevCpu.get(p.pid) ?? p.cpu);
+        p.busy = d > 80;
+        if (d > bd) { bd = d; busiest = p; }
+      }
+      for (const p of procs.values()) prevCpu.set(p.pid, p.cpu);
+
+      $('#pidActive').textContent = fmt(procs.size);
+      $('#pidSpawned').textContent = fmt(spawned);
+      $('#pidExited').textContent = fmt(exited);
+      $('#pidBusiest').textContent = busiest
+        ? `${lang === 'en' ? 'busiest' : 'پرمصرف‌ترین'}: ${busiest.name} · ${fmt(Math.min(99, Math.round(bd / 10)))}${lang === 'en' ? '%' : '٪'} ${lang === 'en' ? 'of a core' : 'یک هسته'}`
+        : '';
+    };
+
+    const draw = (now) => {
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      ctx.beginPath(); ctx.arc(C, C, C - 2, 0, TAU);
+      ctx.fillStyle = 'rgba(12,15,18,.65)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(60,207,163,.28)'; ctx.stroke();
+      for (const r of [38, 76]) {
+        ctx.beginPath(); ctx.arc(C, C, r, 0, TAU);
+        ctx.strokeStyle = 'rgba(60,207,163,.10)'; ctx.stroke();
+      }
+      const ang = reduced ? -Math.PI / 2 : (now / 4000 % 1) * TAU - Math.PI / 2;
+      for (let i = 0; i < 30; i++) {
+        const a = ang - i * .035;
+        ctx.beginPath(); ctx.moveTo(C, C); ctx.arc(C, C, C - 2, a - .035, a);
+        ctx.fillStyle = `rgba(60,207,163,${(.15 * (1 - i / 30)).toFixed(3)})`; ctx.fill();
+      }
+      ctx.beginPath(); ctx.moveTo(C, C);
+      ctx.lineTo(C + Math.cos(ang) * (C - 2), C + Math.sin(ang) * (C - 2));
+      ctx.strokeStyle = 'rgba(60,207,163,.7)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.lineWidth = 1;
+
+      for (const p of procs.values()) {
+        ctx.fillStyle = performance.now() - p.born < 1500 ? COL.spawn : p.busy ? COL.busy : COL.idle;
+        ctx.globalAlpha = .6 + Math.min(.35, p.size / 22);
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size / 2, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      for (let i = effects.length - 1; i >= 0; i--) {
+        const e = effects[i], age = now - e.t0;
+        if (e.type === 'ripple') {
+          if (age < 700) {
+            const k = age / 700;
+            ctx.beginPath(); ctx.arc(e.x, e.y, 5 + 14 * k, 0, TAU);
+            ctx.strokeStyle = `rgba(60,207,163,${(.9 * (1 - k)).toFixed(3)})`;
+            ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1;
+          } else effects.splice(i, 1);
+        } else if (age < 900) {
+          ctx.globalAlpha = 1 - age / 900;
+          ctx.beginPath(); ctx.arc(e.x, e.y, e.size / 2, 0, TAU);
+          ctx.fillStyle = COL.exit; ctx.fill(); ctx.globalAlpha = 1;
+        } else effects.splice(i, 1);
+      }
+
+      const pk = reduced ? 1 : 1 + .3 * Math.sin(now / 260);
+      ctx.beginPath(); ctx.arc(C, C, 5 * pk, 0, TAU);
+      ctx.fillStyle = COL.spawn; ctx.fill();
+    };
+
+    const loop = (now) => { draw(now); requestAnimationFrame(loop); };
+
+    canvas.addEventListener('pointermove', (ev) => {
+      const r = canvas.getBoundingClientRect();
+      const mx = (ev.clientX - r.left) / r.width * SIZE;
+      const my = (ev.clientY - r.top) / r.height * SIZE;
+      let hit = null;
+      for (const p of procs.values()) {
+        if (Math.hypot(p.x - mx, p.y - my) < 11) { hit = p; break; }
+      }
+      canvas.title = hit
+        ? `${hit.name} · pid ${hit.pid}\n${hit.threads} threads · ${hit.mem} MB`
+        : '';
+    });
+
+    for (let i = 0; i < 56; i++) addProc(true);
+    tick();
+    if (reduced) draw(0); else requestAnimationFrame(loop);
+    setInterval(tick, 1000);
+  }
+
   // ---------- init ----------
   renderChart();
   applyLang();
@@ -1509,6 +1704,7 @@
   $('#gauge').classList.add('idle');
   countUp($('#statBlocked'), state.blocked);
   countUp($('#statFiles'), state.filesScanned);
+  initPidRadar();
 </script>
 </body>
 </html>

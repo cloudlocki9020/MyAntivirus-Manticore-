@@ -1,5 +1,5 @@
 {
-  "Version": "2.1.0",
+  "Version": "2.2.0",
   "UpdatedAt": "2026-12-15T00:00:00Z",
   "Entries": [
     {
@@ -18,7 +18,7 @@
       "Confidence": 70,
       "Vendor": "manticore-rules",
       "Family": "PowerShellDownloader",
-      "Description": "Encoded PowerShell that decodes base64 and downloads a second stage."
+      "Description": "Encoded PowerShell command that downloads and executes a remote payload."
     },
     {
       "Name": "Script.VBS.AutoOpen.Shell",
@@ -27,7 +27,7 @@
       "Confidence": 65,
       "Vendor": "manticore-rules",
       "Family": "VbsDropper",
-      "Description": "Office auto-open macro that creates a shell object."
+      "Description": "VBScript dropper combining Office auto-exec entry points with WSH shell objects."
     },
     {
       "Name": "Script.JScript.ActiveX.WScript",
@@ -36,7 +36,7 @@
       "Confidence": 60,
       "Vendor": "manticore-rules",
       "Family": "JsDropper",
-      "Description": "JScript/WSH launcher combining ActiveXObject with WScript.Shell.Run."
+      "Description": "JScript/WSH launcher combining ActiveX automation with command execution."
     },
     {
       "Name": "Credential.Mimikatz.Sekurlsa",
@@ -54,7 +54,7 @@
       "Confidence": 55,
       "Vendor": "manticore-rules",
       "Family": "RansomNote",
-      "Description": "Ransom note text pattern; low confidence, log-only in UI."
+      "Description": "Ransom note text pattern; low confidence, log-only in practice."
     },
     {
       "Name": "Wiper.RawDisk.Write",
@@ -72,7 +72,457 @@
       "Confidence": 65,
       "Vendor": "manticore-rules",
       "Family": "ProcessInjector",
-      "Description": "Classic three-call process injection sequence present as import or strings."
+      "Description": "Classic three-call remote process injection API set."
+    },
+    {
+      "Name": "Ransomware.WannaCry",
+      "Rule": "rule WCry_Ransom { meta: family = \"WannaCry\" description = \"WannaCry/WanaCrypt0r ransomware artifacts\" strings: $a = \"WanaCrypt0r\" nocase ascii $b = \".WNCRY\" nocase ascii $c = \"tasksche.exe\" nocase ascii $d = \"@WanaCrypt0r2.0\" ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "WannaCry",
+      "Description": "WannaCry ransomware (EternalBlue worm component, .WNCRY extension, tasksche service)."
+    },
+    {
+      "Name": "Ransomware.LockBit",
+      "Rule": "rule LockBit_Ransom { meta: family = \"LockBit\" description = \"LockBit ransomware note and extension markers\" strings: $a = \"LockBit\" nocase ascii $b = \".lockbit\" nocase ascii $c = \"Restore-My-Files.txt\" nocase ascii $d = \"lockbit3\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "LockBit",
+      "Description": "LockBit 2.0/3.0 ransomware (affiliate builder, restore note, .lockbit extension)."
+    },
+    {
+      "Name": "Ransomware.BlackCat.ALPHV",
+      "Rule": "rule BlackCat_Ransom { meta: family = \"BlackCat\" strings: $a = \"ALPHV\" ascii $b = \".alphv\" ascii $c = \"BlackCat\" ascii $d = \"RECOVER-FILES\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "BlackCat",
+      "Description": "BlackCat/ALPHV ransomware (Rust encryptor, .alphv extension, RECOVER-FILES note)."
+    },
+    {
+      "Name": "Ransomware.Conti",
+      "Rule": "rule Conti_Ransom { meta: family = \"Conti\" strings: $a = \"CONTI\" ascii $b = \".conti\" nocase ascii $c = \"conti_v3\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Conti",
+      "Description": "Conti ransomware (leaked builder v2/v3, .conti extension)."
+    },
+    {
+      "Name": "Ransomware.REvil.Sodinokibi",
+      "Rule": "rule REvil_Ransom { meta: family = \"REvil\" strings: $a = \"sodinokibi\" nocase ascii $b = \".sodinokibi\" nocase ascii $c = \"REvil\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "REvil",
+      "Description": "REvil/Sodinokibi ransomware (Sodinokibi core, .sodinokibi extension)."
+    },
+    {
+      "Name": "Ransomware.Ryuk",
+      "Rule": "rule Ryuk_Ransom { meta: family = \"Ryuk\" strings: $a = \"RyukReadMe\" nocase ascii $b = \".ryk\" nocase ascii $c = \"UNIQUE_ID_DO_NOT_REMOVE\" ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Ryuk",
+      "Description": "Ryuk ransomware (RyukReadMe note, .ryk extension, marker file)."
+    },
+    {
+      "Name": "Ransomware.Hive",
+      "Rule": "rule Hive_Ransom { meta: family = \"Hive\" strings: $a = \"HOW_TO_DECRYPT\" nocase ascii $b = \".hive\" nocase ascii $c = \"hiveLeak\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Hive",
+      "Description": "Hive ransomware (HOW_TO_DECRYPT note, .hive extension, HiveLeak leak site marker)."
+    },
+    {
+      "Name": "Ransomware.Clop",
+      "Rule": "rule Clop_Ransom { meta: family = \"Clop\" strings: $a = \"ClopReadMe\" nocase ascii $b = \".clop\" nocase ascii $c = \"CL0P^_-LEAK\" ascii $d = \"Cl0p\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Clop",
+      "Description": "Cl0p ransomware (ClopReadMe note, .clop extension, Cl0p leak branding)."
+    },
+    {
+      "Name": "Ransomware.Phobos",
+      "Rule": "rule Phobos_Ransom { meta: family = \"Phobos\" strings: $a = \".phobos\" nocase ascii $b = \"Phobos\" nocase ascii $c = \"Egregor\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Phobos",
+      "Description": "Phobos ransomware family (Dharma-derived, .phobos extension, Egregor lineage markers)."
+    },
+    {
+      "Name": "Ransomware.GandCrab",
+      "Rule": "rule GandCrab_Ransom { meta: family = \"GandCrab\" strings: $a = \"GandCrab\" nocase ascii $b = \".GDCB\" nocase ascii $c = \"GANDCRAB V5\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "GandCrab",
+      "Description": "GandCrab ransomware (v5 ransomware-as-a-service, .GDCB extension)."
+    },
+    {
+      "Name": "Ransomware.Babuk",
+      "Rule": "rule Babuk_Ransom { meta: family = \"Babuk\" strings: $a = \".babuk\" nocase ascii $b = \"Babuk\" nocase ascii $c = \"How To Restore Your Files.txt\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Babuk",
+      "Description": "Babuk ransomware (leaked builder, .babuk extension, restore note)."
+    },
+    {
+      "Name": "Ransomware.BlackBasta",
+      "Rule": "rule BlackBasta_Ransom { meta: family = \"BlackBasta\" strings: $a = \"BlackBasta\" nocase ascii $b = \".basta\" nocase ascii condition: all of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "BlackBasta",
+      "Description": "Black Basta ransomware (Conti-derived, .basta extension)."
+    },
+    {
+      "Name": "Ransomware.Akira",
+      "Rule": "rule Akira_Ransom { meta: family = \"Akira\" strings: $a = \".akira\" nocase ascii $b = \"akira_readme.txt\" nocase ascii $c = \"Akira\" ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Akira",
+      "Description": "Akira ransomware (Windows and ESXi encryptor, .akira extension, akira_readme.txt)."
+    },
+    {
+      "Name": "Ransomware.Stop.Djvu",
+      "Rule": "rule StopDjvu_Ransom { meta: family = \"StopDjvu\" strings: $a = \".djvu\" nocase ascii $b = \"_readme.txt\" nocase ascii $c = \"djvu\" nocase ascii condition: 2 of them and filesize < 4MB }",
+      "Severity": "Critical",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "StopDjvu",
+      "Description": "STOP/Djvu ransomware (most common consumer ransomware, _readme.txt note, .djvu family)."
+    },
+    {
+      "Name": "Ransomware.Maze",
+      "Rule": "rule Maze_Ransom { meta: family = \"Maze\" strings: $a = \"DECRYPT-FILES.txt\" nocase ascii $b = \"Maze\" nocase ascii condition: all of them and filesize < 4MB }",
+      "Severity": "Critical",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Maze",
+      "Description": "Maze ransomware (double-extortion pioneer, DECRYPT-FILES.txt note)."
+    },
+    {
+      "Name": "Behavior.Ransomware.ShadowCopyDeletion",
+      "Rule": "rule Ransom_Recovery_Kill { meta: family = \"RansomwareBehavior\" strings: $a = \"vssadmin delete shadows\" nocase ascii $b = \"wbadmin delete catalog\" nocase ascii $c = \"recoveryenabled no\" nocase ascii $d = \"wevtutil cl\" nocase ascii condition: 2 of them and filesize < 1MB }",
+      "Severity": "Critical",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "RansomwareBehavior",
+      "Description": "Pre-encryption recovery sabotage: shadow copy deletion, backup catalog wipe, WinRE disable, log clearing."
+    },
+    {
+      "Name": "Wiper.HermeticWiper",
+      "Rule": "rule Hermetic_Wiper { meta: family = \"HermeticWiper\" strings: $a = \"HermeticWiper\" nocase ascii $b = \"HermeticWizard\" nocase ascii $c = \"HermeticRansom\" nocase ascii condition: any of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "HermeticWiper",
+      "Description": "HermeticWiper family used against Ukraine (disk-corrupting driver, wizard and fake ransom components)."
+    },
+    {
+      "Name": "Wiper.NotPetya",
+      "Rule": "rule NotPetya_Wiper { meta: family = \"NotPetya\" strings: $a = \"perfc.dat\" nocase ascii $b = \"Misha\" ascii $c = \"Petwrap\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "NotPetya",
+      "Description": "NotPetya/ExPetr wiper (perfc.dat dropper, Misha loader, Petwrap component)."
+    },
+    {
+      "Name": "Infostealer.RedLine",
+      "Rule": "rule RedLine_Stealer { meta: family = \"RedLine\" strings: $a = \"RedLine Stealer\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "RedLine",
+      "Description": "RedLine infostealer (browser credentials, cookies, crypto wallets)."
+    },
+    {
+      "Name": "Infostealer.AgentTesla",
+      "Rule": "rule AgentTesla_Stealer { meta: family = \"AgentTesla\" strings: $a = \"AgentTesla\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "AgentTesla",
+      "Description": "Agent Tesla .NET keylogger and credential stealer (mail, FTP and Telegram exfiltration)."
+    },
+    {
+      "Name": "Infostealer.Formbook",
+      "Rule": "rule Formbook_Stealer { meta: family = \"Formbook\" strings: $a = \"Formbook\" nocase ascii $b = \"XLoader\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "Formbook",
+      "Description": "Formbook/XLoader form grabber and credential stealer."
+    },
+    {
+      "Name": "Infostealer.Lumma",
+      "Rule": "rule Lumma_Stealer { meta: family = \"Lumma\" strings: $a = \"LummaC2\" nocase ascii $b = \"Lumma Stealer\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Lumma",
+      "Description": "LummaC2 infostealer (widely sold MaaS stealer, browser session theft)."
+    },
+    {
+      "Name": "Infostealer.Raccoon",
+      "Rule": "rule Raccoon_Stealer { meta: family = \"Raccoon\" strings: $a = \"Raccoon Stealer\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Raccoon",
+      "Description": "Raccoon Stealer v1/v2 (credential and cookie stealer sold as a service)."
+    },
+    {
+      "Name": "Infostealer.HawkEye",
+      "Rule": "rule HawkEye_Keylogger { meta: family = \"HawkEye\" strings: $a = \"HawkEye Keylogger\" nocase ascii $b = \"Hawkeye\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "HawkEye",
+      "Description": "HawkEye keylogger and credential harvester."
+    },
+    {
+      "Name": "RAT.njRAT",
+      "Rule": "rule njRAT_Remote { meta: family = \"njRAT\" strings: $a = \"njRAT\" nocase ascii $b = \"[endof]\" ascii condition: all of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "njRAT",
+      "Description": "njRAT/Bladabindi remote access trojan (message delimiter [endof], .NET client)."
+    },
+    {
+      "Name": "RAT.Quasar",
+      "Rule": "rule Quasar_RAT { meta: family = \"Quasar\" strings: $a = \"Quasar.Client\" ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Quasar",
+      "Description": "Quasar open-source RAT client assembly."
+    },
+    {
+      "Name": "RAT.AsyncRAT",
+      "Rule": "rule AsyncRAT_Remote { meta: family = \"AsyncRAT\" strings: $a = \"AsyncRAT\" nocase ascii $b = \"AsyncClient\" ascii condition: all of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "AsyncRAT",
+      "Description": "AsyncRAT remote access trojan (open-source, async client/server)."
+    },
+    {
+      "Name": "RAT.Remcos",
+      "Rule": "rule Remcos_RAT { meta: family = \"Remcos\" strings: $a = \"Remcos\" nocase ascii $b = \"Remcos_Mutex\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Remcos",
+      "Description": "Remcos commercial RAT (Breaking Security remote control, mutex marker)."
+    },
+    {
+      "Name": "RAT.DCRat",
+      "Rule": "rule DCRat_Remote { meta: family = \"DCRat\" strings: $a = \"DCRatClient\" ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "DCRat",
+      "Description": "DCRat (Dark Crystal RAT) client assembly."
+    },
+    {
+      "Name": "Loader.Emotet",
+      "Rule": "rule Emotet_Loader { meta: family = \"Emotet\" strings: $a = \"Emotet\" nocase ascii condition: any of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Emotet",
+      "Description": "Emotet loader/dropper (epoch-based C2, spam and second-stage delivery)."
+    },
+    {
+      "Name": "Loader.Qakbot",
+      "Rule": "rule Qakbot_Loader { meta: family = \"Qakbot\" strings: $a = \"QakBot\" nocase ascii $b = \"Qakbot\" nocase ascii $c = \"qbot\" nocase ascii condition: any of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Qakbot",
+      "Description": "Qakbot/Qbot banker and loader (thread hijacking, credential theft)."
+    },
+    {
+      "Name": "Loader.IcedID",
+      "Rule": "rule IcedID_Loader { meta: family = \"IcedID\" strings: $a = \"IcedID\" nocase ascii $b = \"BokBot\" nocase ascii condition: any of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "IcedID",
+      "Description": "IcedID/BokBot banking trojan and loader used to stage ransomware."
+    },
+    {
+      "Name": "Loader.CobaltStrike.Beacon",
+      "Rule": "rule CobaltStrike_Beacon { meta: family = \"CobaltStrike\" strings: $a = \"msagent_\" ascii $b = \"MSSE-\" ascii $c = \"beacon.dll\" nocase ascii condition: 2 of them and filesize < 16MB }",
+      "Severity": "Critical",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "CobaltStrike",
+      "Description": "Cobalt Strike beacon (named pipe msagent, MSSE- profile, beacon DLL) used by most ransomware affiliates."
+    },
+    {
+      "Name": "Botnet.Mirai",
+      "Rule": "rule Mirai_Botnet { meta: family = \"Mirai\" strings: $a = \"Mirai\" nocase ascii $b = \"/bin/busybox\" ascii $c = \"ECCHI\" ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Mirai",
+      "Description": "Mirai IoT botnet (busybox dropper, ECCHI anti-honeypot marker, DDoS payload)."
+    },
+    {
+      "Name": "Miner.XMRig",
+      "Rule": "rule XMRig_Miner { meta: family = \"XMRig\" strings: $a = \"xmrig\" nocase ascii $b = \"stratum+tcp://\" ascii $c = \"donate-level\" nocase ascii condition: 2 of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "XMRig",
+      "Description": "XMRig Monero miner (stratum pool connection, donate-level config)."
+    },
+    {
+      "Name": "Miner.Stratum.Cryptonight",
+      "Rule": "rule Cryptonight_Miner { meta: family = \"CryptoMiner\" strings: $a = \"stratum+tcp://\" ascii $b = \"cryptonight\" nocase ascii condition: all of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "CryptoMiner",
+      "Description": "Generic CryptoNight miner talking to a stratum pool."
+    },
+    {
+      "Name": "PUA.WebMiner.CoinHive",
+      "Rule": "rule CoinHive_WebMiner { meta: family = \"WebMiner\" strings: $a = \"coinhive.min.js\" nocase ascii $b = \"CoinHive.Anonymous\" nocase ascii $c = \"cryptonight\" nocase ascii condition: 2 of them and filesize < 2MB }",
+      "Severity": "Medium",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "WebMiner",
+      "Description": "In-browser cryptojacking script (CoinHive API, CryptoNight hashing)."
+    },
+    {
+      "Name": "HackTool.LaZagne",
+      "Rule": "rule LaZagne_Dumper { meta: family = \"LaZagne\" strings: $a = \"LaZagne\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "LaZagne",
+      "Description": "LaZagne credential recovery tool (browser, mail, database and Windows secrets)."
+    },
+    {
+      "Name": "Webshell.ChinaChopper",
+      "Rule": "rule ChinaChopper_Shell { meta: family = \"ChinaChopper\" strings: $a = \"@eval($_POST\" ascii $b = \"<?php @eval\" ascii $c = \"eval(Request[\" nocase ascii condition: any of them and filesize < 512KB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "ChinaChopper",
+      "Description": "China Chopper one-line webshell (PHP eval of POST body, ASPX eval of Request)."
+    },
+    {
+      "Name": "Webshell.c99",
+      "Rule": "rule c99_r57_Shell { meta: family = \"PHPShell\" strings: $a = \"c99shell\" nocase ascii $b = \"r57shell\" nocase ascii condition: any of them and filesize < 1MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "PHPShell",
+      "Description": "c99/r57 PHP webshell families."
+    },
+    {
+      "Name": "Webshell.ASPX.Command",
+      "Rule": "rule ASPX_Command_Shell { meta: family = \"ASPXShell\" strings: $a = \"<%@ Page\" ascii $b = \"ProcessStartInfo\" ascii $c = \"cmd.exe\" nocase ascii $d = \"Request.Form\" ascii condition: 3 of them and filesize < 512KB }",
+      "Severity": "High",
+      "Confidence": 65,
+      "Vendor": "manticore-rules",
+      "Family": "ASPXShell",
+      "Description": "ASPX command shell: page directive, process launch, cmd.exe, form input."
+    },
+    {
+      "Name": "Exploit.Log4Shell",
+      "Rule": "rule Log4Shell_JNDI { meta: family = \"Log4Shell\" strings: $a = \"jndi:ldap:\" ascii $b = \"jndi:rmi:\" ascii $c = \"jndi:dns:\" ascii condition: any of them and filesize < 2MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "Log4Shell",
+      "Description": "CVE-2021-44228 Log4Shell JNDI lookup payload."
+    },
+    {
+      "Name": "Exploit.ProxyLogon.Webshell",
+      "Rule": "rule ProxyLogon_Shell { meta: family = \"ProxyLogon\" strings: $a = \"Request.ServerVariables\" ascii $b = \"Server.CreateObject\" ascii $c = \"@eval\" ascii condition: 2 of them and filesize < 256KB }",
+      "Severity": "Critical",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "ProxyLogon",
+      "Description": "CVE-2021-26855 Exchange ProxyLogon webshell (server variables plus dynamic eval)."
+    },
+    {
+      "Name": "Exploit.EternalBlue",
+      "Rule": "rule EternalBlue_Exploit { meta: family = \"EternalBlue\" strings: $a = \"Eternalblue\" nocase ascii $b = \"DoublePulsar\" nocase ascii $c = \"MS17-010\" nocase ascii condition: any of them and filesize < 8MB }",
+      "Severity": "High",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "EternalBlue",
+      "Description": "MS17-010 EternalBlue exploit and DoublePulsar backdoor tooling."
+    },
+    {
+      "Name": "Script.HTA.Dropper",
+      "Rule": "rule HTA_Dropper { meta: family = \"HtaDropper\" strings: $a = \"WScript.Shell\" nocase ascii $b = \"mshta\" nocase ascii $c = \"<hta:\" nocase ascii condition: 2 of them and filesize < 2MB }",
+      "Severity": "High",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "HtaDropper",
+      "Description": "HTML application dropper (hta: tags plus WScript shell execution)."
+    },
+    {
+      "Name": "Script.PowerShell.HiddenCradle",
+      "Rule": "rule PS_Hidden_Cradle { meta: family = \"PowerShellCradle\" strings: $a = \"-w hidden\" nocase ascii $b = \"Invoke-WebRequest\" nocase ascii $c = \"Invoke-Expression\" nocase ascii $d = \"DownloadString\" nocase ascii condition: 2 of them and filesize < 1MB }",
+      "Severity": "High",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "PowerShellCradle",
+      "Description": "Hidden-window PowerShell download-and-execute cradle."
+    },
+    {
+      "Name": "HackTool.Certutil.Decode",
+      "Rule": "rule Certutil_Decode { meta: family = \"CertutilAbuse\" strings: $a = \"certutil -urlcache\" nocase ascii $b = \"certutil -decode\" nocase ascii $c = \"certutil.exe -urlcache\" nocase ascii condition: any of them and filesize < 1MB }",
+      "Severity": "Medium",
+      "Confidence": 60,
+      "Vendor": "manticore-rules",
+      "Family": "CertutilAbuse",
+      "Description": "LOLBin certutil abuse to download or base64-decode a payload."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.AmsiBypass",
+      "Rule": "rule AMSI_Bypass { meta: family = \"AmsiBypass\" strings: $a = \"AmsiScanBuffer\" ascii $b = \"VirtualProtect\" ascii $c = \"amsi.dll\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "AmsiBypass",
+      "Description": "AMSI bypass: AmsiScanBuffer patch through VirtualProtect on amsi.dll."
+    },
+    {
+      "Name": "Behavior.Credential.LsassDump",
+      "Rule": "rule Lsass_Dump { meta: family = \"CredentialDump\" strings: $a = \"MiniDumpWriteDump\" ascii $b = \"lsass.exe\" nocase ascii $c = \"dbghelp.dll\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "CredentialDump",
+      "Description": "LSASS memory dump through MiniDumpWriteDump (credential theft staging)."
+    },
+    {
+      "Name": "Trojan.RunPE.Hollowing",
+      "Rule": "rule RunPE_Hollowing { meta: family = \"RunPE\" strings: $a = \"NtUnmapViewOfSection\" ascii $b = \"SetThreadContext\" ascii $c = \"ResumeThread\" ascii $d = \"VirtualAllocEx\" ascii condition: 3 of them and filesize < 8MB }",
+      "Severity": "High",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "RunPE",
+      "Description": "Process hollowing / RunPE loader sequence (unmap, remap, redirect thread, resume)."
     }
   ]
 }

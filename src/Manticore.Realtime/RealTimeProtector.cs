@@ -61,6 +61,7 @@ public sealed class RealTimeProtector : IDisposable
                     NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
                     InternalBufferSize = 64 * 1024
                 };
+                RansomwareCanary.Deploy(root);
                 watcher.Created += (_, e) => Enqueue(e.FullPath);
                 watcher.Changed += (_, e) => Enqueue(e.FullPath);
                 watcher.Renamed += (_, e) => Enqueue(e.FullPath);
@@ -92,6 +93,7 @@ public sealed class RealTimeProtector : IDisposable
     private void Enqueue(string path)
     {
         if (_queue.IsAddingCompleted) return;
+        if (RansomwareCanary.IsCanaryPath(path)) { try { _queue.TryAdd(path); } catch (InvalidOperationException) { } return; }
         var ext = Path.GetExtension(path);
         if (ext is ".tmp" or ".log" or ".manticore" or ".aqz") return;
         try { _queue.TryAdd(path); } catch (InvalidOperationException) { }
@@ -104,6 +106,23 @@ public sealed class RealTimeProtector : IDisposable
             try
             {
                 await Task.Delay(250, _cts.Token);
+
+                // canary hit: raise the critical alert before anything else runs
+                if (RansomwareCanary.IsCanaryPath(path) && File.Exists(path))
+                {
+                    // our own deploy writes fire Created/Changed — never alert on those
+                    if (!RansomwareCanary.IsSelfWrite(path, DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(250)))
+                    {
+                        var ransom = RansomwareCanary.ThreatFor(path);
+                        try { _quarantine.Quarantine(ransom); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                        { Error?.Invoke($"Canary quarantine failed for {path}: {ex.Message}"); }
+                        Interlocked.Increment(ref _threatsBlocked);
+                        ThreatDetected?.Invoke(ransom);
+                    }
+                    continue;
+                }
+
                 if (!File.Exists(path)) continue;
                 Interlocked.Increment(ref _filesChecked);
                 var result = _engine.ScanFile(path, _cts.Token);

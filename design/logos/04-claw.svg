@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Manticore claw mark">
+  <defs>
+    <linearGradient id="s4g" x1="30" y1="30" x2="92" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8ef0d3"/>
+      <stop offset=".55" stop-color="#3ccfa3"/>
+      <stop offset="1" stop-color="#17866c"/>
+    </linearGradient>
+  </defs>
+  <circle cx="60" cy="60" r="48" fill="none" stroke="#3ccfa3" stroke-width="6" opacity=".45"/>
+  <g stroke="url(#s4g)" stroke-width="8" stroke-linecap="round" fill="none">
+    <path d="M40 46 L50 70"/>
+    <path d="M56 34 L70 72"/>
+    <path d="M74 46 L84 70"/>
+  </g>
+</svg>

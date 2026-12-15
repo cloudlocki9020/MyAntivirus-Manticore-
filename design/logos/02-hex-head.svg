@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Manticore hexagon head">
+  <defs>
+    <linearGradient id="s2g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8ef0d3"/>
+      <stop offset="1" stop-color="#22a986"/>
+    </linearGradient>
+  </defs>
+  <path d="M60 6 L103 30 V84 L60 108 L17 84 V30 Z" fill="none" stroke="url(#s2g)"
+        stroke-width="6" stroke-linejoin="round"/>
+  <path d="M40 74 V42 L60 62 L80 42 V74" fill="none" stroke="url(#s2g)"
+        stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="60" cy="88" r="4.5" fill="#22a986"/>
+</svg>

@@ -204,6 +204,32 @@ public sealed class ManticoreEngine
                     : Join($"Inside archive: {label}", match.Description, evidence)
             };
 
+        // classic packer/loader pattern keeps its established name and severity;
+        // the weighted classifier below covers everything else it flags
+        if (analysis.IsPe && !analysis.HasAuthenticode && analysis.HasWritableExecutableSection
+            && analysis.MaxSectionEntropy >= 7.4 && analysis.EntryPointOutsideSections)
+            return new ThreatInfo
+            {
+                FilePath = label, ThreatName = "Heuristic.PE.PackedUnsigned",
+                DetectionType = DetectionType.Heuristic, Severity = ThreatSeverity.Medium,
+                Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                Evidence = $"entropy {analysis.MaxSectionEntropy:F2}",
+                Details = "Unsigned PE with writable+executable section, high entropy and entry point outside sections (packer/loader pattern)."
+            };
+
+        // ML-style weighted verdict over the full feature set (defender-style inline model)
+        var verdict = Detection.HeuristicClassifier.Score(analysis);
+        if (analysis.IsPe && verdict.IsMalicious)
+            return new ThreatInfo
+            {
+                FilePath = label, ThreatName = "Heuristic.PE.MLClassifier",
+                DetectionType = DetectionType.Heuristic, Severity = ThreatSeverity.High,
+                Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                Evidence = $"score {verdict.Score:0.00}",
+                Details = Join("Weighted feature classifier crossed the malicious threshold:",
+                    string.Join(" | ", verdict.Findings))
+            };
+
         if (analysis.IsPe && analysis.SuspiciousImports.Count > 0)
             return new ThreatInfo
             {
@@ -215,16 +241,32 @@ public sealed class ManticoreEngine
                     $"sections={analysis.SectionCount}, entropy={analysis.MaxSectionEntropy:F2}, signed={analysis.HasAuthenticode}")
             };
 
-        if (analysis.IsPe && !analysis.HasAuthenticode && analysis.HasWritableExecutableSection
-            && analysis.MaxSectionEntropy >= 7.4 && analysis.EntryPointOutsideSections)
+        if (analysis.IsPe && verdict.IsSuspicious)
             return new ThreatInfo
             {
-                FilePath = label, ThreatName = "Heuristic.PE.PackedUnsigned",
+                FilePath = label, ThreatName = "Heuristic.PE.SuspiciousFeatures",
                 DetectionType = DetectionType.Heuristic, Severity = ThreatSeverity.Medium,
                 Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
-                Evidence = $"entropy {analysis.MaxSectionEntropy:F2}",
-                Details = "Unsigned PE with writable+executable section, high entropy and entry point outside sections (packer/loader pattern)."
+                Evidence = $"score {verdict.Score:0.00}",
+                Details = Join("Weighted feature classifier crossed the suspicion threshold:",
+                    string.Join(" | ", verdict.Findings))
             };
+
+        // AMSI-style layered script inspection for text payloads
+        if (match is null && Detection.ScriptDeobfuscator.LooksLikeScript(bytes))
+        {
+            var script = Detection.ScriptDeobfuscator.Inspect(bytes);
+            if (script.IsMalicious)
+                return new ThreatInfo
+                {
+                    FilePath = label, ThreatName = "Heuristic.Script.Obfuscated",
+                    DetectionType = DetectionType.Heuristic, Severity = ThreatSeverity.High,
+                    Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                    Evidence = $"{script.Findings.Count} behaviour marker(s), {script.LayersDecoded} layer(s) decoded",
+                    Details = Join($"Deobfuscated layers: {script.LayersDecoded}",
+                        string.Join(" | ", script.Findings.Select(f => $"L{f.Layer}: {f.Marker} — {f.Snippet}")))
+                };
+        }
 
         if (!label.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return null;
         if (depth >= 2) throw new InvalidDataException("Nested archive depth limit reached.");

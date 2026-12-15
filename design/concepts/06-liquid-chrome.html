@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manticore · Liquid Chrome</title>
+<style>
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-SemiBold.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-ExtraBold.woff2') format('woff2');font-weight:800;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Black.woff2') format('woff2');font-weight:900;font-display:swap}
+:root{--void:#05060b;--ink:#eef3f6;--muted:#949fb0;--faint:#616d7e;--mint:#3ccfa3;--mint-soft:#9bf0d8;--cyan:#5ad7f0;--violet:#b39cff}
+*{box-sizing:border-box}
+body{grid-template-columns:minmax(0,1fr)}
+body{
+  margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--void);color:var(--ink);
+  font-family:Vazirmatn,system-ui,sans-serif;font-size:14px;line-height:1.65;-webkit-font-smoothing:antialiased;overflow-x:hidden;position:relative;
+}
+.scene{position:fixed;inset:0;z-index:0;overflow:hidden;background:
+  radial-gradient(900px 600px at 76% 38%,rgba(90,215,240,.14),transparent 62%),
+  radial-gradient(700px 520px at 96% 88%,rgba(179,156,255,.16),transparent 60%),
+  radial-gradient(760px 480px at 8% 8%,rgba(60,207,163,.1),transparent 60%),
+  radial-gradient(1200px 900px at 50% 50%,#0a0d16,#03040a 78%)}
+.orb{position:absolute;right:-80px;top:50%;transform:translateY(-50%);width:760px;height:760px;border-radius:50%;filter:blur(2px);opacity:.9;
+  background:
+    radial-gradient(circle at 34% 28%,rgba(255,255,255,.85),rgba(255,255,255,0) 26%),
+    radial-gradient(circle at 62% 72%,rgba(179,156,255,.75),rgba(179,156,255,0) 44%),
+    conic-gradient(from 210deg,rgba(60,207,163,.85),rgba(90,215,240,.65) 26%,rgba(179,156,255,.8) 54%,rgba(60,207,163,.6) 78%,rgba(90,215,240,.85) 100%);
+  mask:radial-gradient(circle,#000 40%,rgba(0,0,0,.5) 62%,transparent 74%);
+  -webkit-mask:radial-gradient(circle,#000 40%,rgba(0,0,0,.5) 62%,transparent 74%);
+  animation:drift 24s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translateY(-52%) rotate(-6deg)}to{transform:translateY(-48%) rotate(6deg)}}
+.streak{position:absolute;right:120px;top:12%;width:620px;height:1px;background:linear-gradient(90deg,transparent,rgba(155,240,216,.6),transparent);filter:blur(.4px)}
+.streak.b{top:auto;bottom:16%;right:40px;width:520px;background:linear-gradient(90deg,transparent,rgba(179,156,255,.5),transparent)}
+.win{position:relative;z-index:2;width:1370px;max-width:100%;padding:22px 30px 24px;display:flex;flex-direction:column;gap:20px;
+  border:1px solid rgba(255,255,255,.07);border-radius:24px;background:linear-gradient(160deg,rgba(12,16,26,.72),rgba(5,7,12,.86));
+  box-shadow:0 50px 140px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(16px);overflow:hidden}
+.win::before{content:'';position:absolute;inset:0;border-radius:24px;padding:1px;pointer-events:none;
+  background:linear-gradient(140deg,rgba(155,240,216,.5),rgba(179,156,255,.14) 38%,rgba(90,215,240,.34) 72%,rgba(255,255,255,.05));
+  -webkit-mask:linear-gradient(#000,#000) content-box,linear-gradient(#000,#000);
+  -webkit-mask-composite:xor;mask-composite:exclude}
+.top{display:flex;align-items:center;gap:14px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand svg{width:28px;height:28px;color:var(--mint-soft);filter:drop-shadow(0 0 12px rgba(60,207,163,.6))}
+.brand b{font-size:15px;font-weight:900;letter-spacing:-.02em}
+.brand span{font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--faint);font-weight:700;border-left:1px solid rgba(255,255,255,.1);padding-left:10px}
+.topnav{margin-left:auto;display:flex;gap:6px}
+.topnav button{height:34px;padding:0 14px;border-radius:9px;border:1px solid transparent;background:none;color:var(--muted);
+  font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.topnav button:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.topnav button.on{color:#eafff8;border-color:rgba(155,240,216,.3);background:rgba(60,207,163,.12)}
+.avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:800;color:#04120d;
+  background:linear-gradient(150deg,#d6fff2,var(--mint))}
+.stage{display:grid;grid-template-columns:1fr 430px;gap:20px;align-items:center;min-height:470px}
+.copy{padding:8px 0 8px 6px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;font-weight:800;
+  color:var(--mint-soft);border:1px solid rgba(155,240,216,.24);background:rgba(60,207,163,.08);border-radius:100px;padding:5px 12px}
+.eyebrow i{width:5px;height:5px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px var(--mint)}
+h1{margin:18px 0 14px;font-size:56px;line-height:1.05;font-weight:900;letter-spacing:-.05em;
+  background:linear-gradient(120deg,#ffffff 8%,#d9f7ec 40%,#b7f0ff 64%,#e6dcff 92%);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{margin:0;font-size:14.5px;color:var(--muted);max-width:50ch;line-height:1.8}
+.acts{display:flex;align-items:center;gap:12px;margin-top:26px}
+.cta{position:relative;height:50px;padding:0 26px;border:0;border-radius:14px;font:inherit;font-size:14.5px;font-weight:800;cursor:pointer;
+  color:#04120d;background:linear-gradient(135deg,#d3fff0,#8ff0d3 34%,var(--mint) 78%);box-shadow:0 16px 40px rgba(60,207,163,.3);
+  display:inline-flex;align-items:center;gap:10px;overflow:hidden}
+.cta::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 46%,transparent 60%);
+  transform:translateX(-120%);animation:sheen 5.5s ease-in-out infinite}
+@keyframes sheen{0%,70%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.cta svg{width:17px;height:17px;position:relative;z-index:1}
+.cta i{position:relative;z-index:1;font-style:normal}
+.ghost{height:50px;padding:0 20px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.03);
+  color:var(--ink);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;backdrop-filter:blur(8px)}
+.ghost:hover{border-color:rgba(155,240,216,.4);background:rgba(155,240,216,.07)}
+.cta:focus-visible,.ghost:focus-visible,.topnav button:focus-visible{outline:2px solid var(--mint-soft);outline-offset:3px}
+.mini{display:flex;gap:26px;margin-top:30px}
+.mini div span{display:block;font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint);font-weight:800}
+.mini div b{font-size:17px;font-weight:900;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.sculpt{position:relative;display:grid;place-items:center;min-height:420px}
+.halo{position:absolute;width:380px;height:380px;border-radius:50%;
+  background:radial-gradient(circle,rgba(155,240,216,.28),rgba(179,156,255,.14) 48%,transparent 68%);filter:blur(28px)}
+.ring{position:absolute;width:352px;height:352px;border-radius:50%;
+  background:conic-gradient(from 140deg,rgba(155,240,216,.85),rgba(90,215,240,.35) 30%,rgba(179,156,255,.75) 58%,rgba(155,240,216,.2) 82%,rgba(155,240,216,.85));
+  mask:radial-gradient(circle,transparent 66%,#000 67.4%,#000 71%,transparent 72%);
+  -webkit-mask:radial-gradient(circle,transparent 66%,#000 67.4%,#000 71%,transparent 72%);
+  animation:spin 22s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.shield{position:relative;width:230px;height:250px;filter:drop-shadow(0 30px 60px rgba(60,207,163,.35))}
+.shield svg{width:100%;height:100%;display:block}
+.badge{position:absolute;right:6px;bottom:14px;padding:9px 14px;border-radius:14px;border:1px solid rgba(155,240,216,.32);
+  background:rgba(8,14,18,.82);backdrop-filter:blur(14px);box-shadow:0 20px 44px rgba(0,0,0,.5);text-align:center}
+.badge b{display:block;font-size:22px;font-weight:900;letter-spacing:-.04em;line-height:1.1;
+  background:linear-gradient(120deg,#eafff8,#8ff0d3 60%,#b7f0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.badge span{font-size:8.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint);font-weight:800}
+.pills{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.pill{position:relative;padding:14px 16px;border-radius:16px;border:1px solid rgba(255,255,255,.07);
+  background:linear-gradient(150deg,rgba(255,255,255,.055),rgba(255,255,255,.012));display:flex;align-items:center;gap:12px}
+.pill .ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:var(--mint-soft);
+  background:linear-gradient(150deg,rgba(60,207,163,.2),rgba(90,215,240,.1));border:1px solid rgba(155,240,216,.24);flex:none}
+.pill .ic svg{width:17px;height:17px}
+.pill b{display:block;font-size:13px;font-weight:800;letter-spacing:-.01em}
+.pill span{font-size:11px;color:var(--faint)}
+.pill .st{margin-left:auto;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--mint);
+  display:flex;align-items:center;gap:6px;white-space:nowrap}
+.pill .st i{width:5px;height:5px;border-radius:50%;background:var(--mint);box-shadow:0 0 8px var(--mint)}
+@media (prefers-reduced-motion: reduce){.orb,.ring,.cta::after{animation:none}}
+@media (max-width:1180px){.stage{grid-template-columns:1fr;min-height:0}h1{font-size:40px}.sculpt{min-height:340px}.pills{grid-template-columns:1fr}.topnav{display:none}}
+@media (max-width:560px){body{padding:10px}.win{padding:14px}h1{font-size:31px}.mini{gap:16px}.shield{width:170px;height:186px}.ring{width:250px;height:250px}.halo{width:270px;height:270px}}
+</style>
+</head>
+<body>
+<div class="scene"><span class="orb"></span><span class="streak"></span><span class="streak b"></span></div>
+
+<div class="win">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M16 3.2 27 7.4v9.1c0 6.4-4.6 10.6-11 12.3-6.4-1.7-11-5.9-11-12.3V7.4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        <path d="M10.6 20.2V13l5.4 4.6L21.4 13v7.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <b>Manticore</b><span>Windows Security</span>
+    </div>
+    <nav class="topnav" aria-label="Sections">
+      <button class="on" aria-current="page">Overview</button>
+      <button>Scan</button>
+      <button>Firewall</button>
+      <button>Quarantine</button>
+    </nav>
+    <span class="avatar">MK</span>
+  </header>
+
+  <section class="stage">
+    <div class="copy">
+      <span class="eyebrow"><i></i>All shields active</span>
+      <h1>Your system is<br>protected at every layer</h1>
+      <p class="lede">Real-time shield active, signature database current, and the smart firewall watching every connection. One glance tells you everything; one click runs a full scan.</p>
+      <div class="acts">
+        <button class="cta">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="M15.7 15.7 20.6 20.6"/></svg>
+          <i>Run Smart Scan</i>
+        </button>
+        <button class="ghost">Quarantine · 2</button>
+      </div>
+      <div class="mini">
+        <div><span>Signatures</span><b>14.2M</b></div>
+        <div><span>Threats today</span><b>0</b></div>
+        <div><span>Last scan</span><b>2m ago</b></div>
+      </div>
+    </div>
+
+    <div class="sculpt">
+      <span class="halo"></span>
+      <span class="ring"></span>
+      <div class="shield">
+        <svg viewBox="0 0 200 216" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="edge" x1="24" y1="10" x2="176" y2="206" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#e8fff9"/>
+              <stop offset=".32" stop-color="#8ff0d3"/>
+              <stop offset=".62" stop-color="#7fd8ff"/>
+              <stop offset="1" stop-color="#b39cff"/>
+            </linearGradient>
+            <linearGradient id="fill" x1="30" y1="16" x2="170" y2="200" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#0d2a26" stop-opacity=".95"/>
+              <stop offset=".55" stop-color="#0a1a24" stop-opacity=".92"/>
+              <stop offset="1" stop-color="#100f22" stop-opacity=".95"/>
+            </linearGradient>
+            <linearGradient id="gloss" x1="48" y1="30" x2="140" y2="120" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#ffffff" stop-opacity=".34"/>
+              <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <path d="M100 8 184 34v62c0 44-32 76-84 92C48 172 16 140 16 96V34z" fill="url(#fill)" stroke="url(#edge)" stroke-width="2.4"/>
+          <path d="M100 22 172 43v52c0 36-26 62-72 77" stroke="url(#gloss)" stroke-width="8" stroke-linecap="round" opacity=".8"/>
+          <path d="M62 128V86l38 32 38-32v42" stroke="url(#edge)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>
+          <circle cx="100" cy="150" r="5" fill="#9bf0d8"/>
+        </svg>
+      </div>
+      <div class="badge"><b>100%</b><span>Protected</span></div>
+    </div>
+  </section>
+
+  <section class="pills">
+    <div class="pill">
+      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.2 20 6v6.2c0 4.6-3.3 7.7-8 8.9-4.7-1.2-8-4.3-8-8.9V6z"/><path d="m8.6 12 2.4 2.4 4.4-4.6"/></svg></span>
+      <div><b>Real-time shield</b><span>Inspecting every write</span></div>
+      <span class="st"><i></i>On</span>
+    </div>
+    <div class="pill">
+      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.4" y="4.6" width="17.2" height="6" rx="1.6"/><rect x="3.4" y="13.4" width="17.2" height="6" rx="1.6"/></svg></span>
+      <div><b>Smart firewall</b><span>42 rules · 3 blocked</span></div>
+      <span class="st"><i></i>On</span>
+    </div>
+    <div class="pill">
+      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.2 4.4v4.2h-4.2"/></svg></span>
+      <div><b>Definitions</b><span>v2.14.7 · 6 feeds</span></div>
+      <span class="st"><i></i>Current</span>
+    </div>
+  </section>
+</div>
+</body>
+</html>

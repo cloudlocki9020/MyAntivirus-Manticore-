@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,7 +7,9 @@ using System.Windows.Shapes;
 using Manticore.Core;
 using Manticore.Core.Models;
 using Manticore.Core.Quarantine;
+using Manticore.Core.Signatures;
 using Manticore.Realtime;
+using IOPath = System.IO.Path;
 
 namespace Manticore.App;
 
@@ -16,22 +19,54 @@ public partial class MainWindow : Window
     private readonly QuarantineManager _quarantine;
     private RealTimeProtector? _realtime;
     private CancellationTokenSource? _scanCts;
+    private bool _allowClose;
+    private bool _trayHintShown;
 
     public MainWindow()
     {
         InitializeComponent();
-        var dataDir = FindDataDir();
-        _engine = ManticoreEngine.LoadDefault(dataDir);
+        Icon = BrandIcon.LoadImageSource();
+
+        // A missing or unreadable database must not stop the window from opening:
+        // the app starts with fewer signatures and says so in the status line.
+        _engine = LoadEngine(out var note);
         _quarantine = new QuarantineManager();
-        StatusText.Text = $"Signature database v{_engine.Database.Version} · {_engine.SignatureCount} entries";
+        StatusText.Text = note ?? $"Signature database v{_engine.Database.Version} · {_engine.SignatureCount} entries";
         UpdateProtectionRing(false);
     }
 
-    private static string FindDataDir()
+    private static ManticoreEngine LoadEngine(out string? note)
     {
-        var candidates = new[] { "data", System.IO.Path.Combine(AppContext.BaseDirectory, "data") };
-        return candidates.FirstOrDefault(Directory.Exists) ?? "data";
+        note = null;
+        foreach (var dir in DataDirCandidates())
+        {
+            var file = IOPath.Combine(dir, "signatures.json");
+            if (!File.Exists(file)) continue;
+            try
+            {
+                return ManticoreEngine.LoadDefault(dir);
+            }
+            catch (Exception ex)
+            {
+                note = $"Signature database at {file} could not be read ({ex.Message}); running without signatures.";
+            }
+        }
+
+        note ??= "Signature database not found next to the program; running without signatures. Reinstall or run 'manticore update'.";
+        return new ManticoreEngine(new SignatureDatabase());
     }
+
+    /// <summary>
+    /// The install directory first (a shortcut may start the app with any working
+    /// directory), then per-user and machine-wide data folders used by updates.
+    /// </summary>
+    private static string[] DataDirCandidates() => new[]
+    {
+        IOPath.Combine(AppContext.BaseDirectory, "data"),
+        IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data"),
+        IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Manticore", "data"),
+        "data",
+    };
 
     private void UpdateProtectionRing(bool secure)
     {
@@ -71,9 +106,19 @@ public partial class MainWindow : Window
         }
     }
 
-    private void BtnToggleRealtime(object sender, RoutedEventArgs e)
+    private void BtnToggleRealtime(object sender, RoutedEventArgs e) => SetProtection(_realtime is null);
+
+    public bool ProtectionOn => _realtime is not null;
+
+    /// <summary>Raised whenever real-time protection is switched, so the tray stays truthful.</summary>
+    public event Action<bool>? ProtectionChanged;
+
+    /// <summary>Raised the first time the window is closed into the notification area.</summary>
+    public event Action? HiddenToTray;
+
+    public void SetProtection(bool on)
     {
-        if (_realtime is null)
+        if (on && _realtime is null)
         {
             _realtime = new RealTimeProtector(_engine, _quarantine);
             _realtime.ThreatDetected += t => Dispatcher.Invoke(() =>
@@ -83,13 +128,66 @@ public partial class MainWindow : Window
             BtnRealtime.Content = "Turn OFF real-time";
             UpdateProtectionRing(true);
         }
-        else
+        else if (!on && _realtime is not null)
         {
             _realtime.Dispose();
             _realtime = null;
             BtnRealtime.Content = "Turn ON real-time";
             UpdateProtectionRing(false);
         }
+
+        ProtectionChanged?.Invoke(ProtectionOn);
+    }
+
+    public void ShowFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+    }
+
+    public void TriggerQuickScan()
+    {
+        ShowFromTray();
+        _ = RunScan(ScanMode.Quick);
+    }
+
+    public void TriggerFullScan()
+    {
+        ShowFromTray();
+        _ = RunScan(ScanMode.Full);
+    }
+
+    public void ShowQuarantine()
+    {
+        ShowFromTray();
+        TabQuarantine.IsSelected = true;
+    }
+
+    /// <summary>The tray's Exit: really close, instead of hiding.</summary>
+    public void CloseForExit()
+    {
+        _allowClose = true;
+        Close();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!_allowClose)
+        {
+            e.Cancel = true;
+            Hide();
+            if (!_trayHintShown)
+            {
+                _trayHintShown = true;
+                HiddenToTray?.Invoke();
+            }
+            return;
+        }
+
+        base.OnClosing(e);
     }
 
     private void RefreshQuarantine()

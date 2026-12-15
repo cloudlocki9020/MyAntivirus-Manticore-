@@ -3,6 +3,8 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>brand/Manticore.ico</ApplicationIcon>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <LangVersion>12</LangVersion>
     <Nullable>enable</Nullable>
@@ -10,6 +12,17 @@
     <RootNamespace>Manticore.App</RootNamespace>
     <AssemblyName>Manticore</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- WPF and WinForms both enable implicit usings; the WinForms ones make
+         Application/UserControl/Color/MessageBox ambiguous across the project. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Compiled into the assembly so the window and the tray always have the
+         mark, even in a build whose exe carries no icon resource. -->
+    <Resource Include="brand/Manticore.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />
     <ProjectReference Include="../Manticore.Realtime/Manticore.Realtime.csproj" />
