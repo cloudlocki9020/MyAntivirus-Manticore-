@@ -1,0 +1,172 @@
+using Manticore.Core;
+using Manticore.Core.Models;
+using Manticore.Core.Quarantine;
+using Manticore.Firewall;
+using Manticore.Realtime;
+using Manticore.Update;
+
+namespace Manticore.Cli;
+
+internal static class Program
+{
+    private static async Task<int> Main(string[] args)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        Banner();
+        if (args.Length == 0) { Help(); return 0; }
+        try
+        {
+            switch (args[0].ToLowerInvariant())
+            {
+                case "scan": return CmdScan(args[1..]);
+                case "monitor": return CmdMonitor();
+                case "quarantine": return CmdQuarantine(args[1..]);
+                case "update": return await CmdUpdateAsync(args[1..]);
+                case "firewall": return CmdFirewall(args[1..]);
+                case "version": return 0;
+                default: Help(); return 1;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[error] {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static void Banner()
+    {
+        Console.WriteLine("┌──────────────────────────────────────────────┐");
+        Console.WriteLine("│  Manticore Security Suite  ·  engine 1.0     │");
+        Console.WriteLine("└──────────────────────────────────────────────┘");
+    }
+
+    private static void Help()
+    {
+        Console.WriteLine("usage:");
+        Console.WriteLine("  manticore scan <path> [--quick|--full] [--quarantine]");
+        Console.WriteLine("  manticore monitor");
+        Console.WriteLine("  manticore quarantine list | restore <id> | delete <id>");
+        Console.WriteLine("  manticore update <source-folder-or-url>");
+        Console.WriteLine("  manticore firewall status | on | off | secure | block <exe>");
+    }
+
+    private static string FindDataDir()
+    {
+        var candidates = new[] { "data", Path.Combine(AppContext.BaseDirectory, "data") };
+        return candidates.FirstOrDefault(Directory.Exists) ?? "data";
+    }
+
+    private static (ManticoreEngine, QuarantineManager) CreateEngine()
+    {
+        var engine = ManticoreEngine.LoadDefault(FindDataDir());
+        var quarantine = new QuarantineManager();
+        Console.WriteLine($"[i] signatures loaded: {engine.SignatureCount} (db v{engine.Database.Version})");
+        return (engine, quarantine);
+    }
+
+    private static int CmdScan(string[] args)
+    {
+        if (args.Length == 0) { Console.Error.WriteLine("usage: manticore scan <path> [--quick|--full] [--quarantine]"); return 1; }
+        var path = args[0];
+        var mode = args.Contains("--full") ? ScanMode.Full
+                 : args.Contains("--quick") ? ScanMode.Quick : ScanMode.Custom;
+        var act = args.Contains("--quarantine") ? ThreatAction.Quarantine : ThreatAction.LogOnly;
+
+        if (!File.Exists(path) && !Directory.Exists(path))
+        {
+            Console.Error.WriteLine($"[error] path not found: {path}");
+            return 1;
+        }
+
+        var (engine, quarantine) = CreateEngine();
+        Console.WriteLine($"[i] scanning {path} (mode: {mode}, action: {act}) …");
+
+        using var cts = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); Console.WriteLine("\n[!] cancelling…"); };
+        engine.Progress += (s, t) => Console.Write($"\r[scan] {s}/{t} files   ");
+
+        var report = engine.ScanAsync(path, mode, act, quarantine, cts.Token).GetAwaiter().GetResult();
+        Console.WriteLine();
+
+        foreach (var t in report.Threats)
+        {
+            var color = t.Severity is ThreatSeverity.Critical or ThreatSeverity.High
+                ? ConsoleColor.Red : ConsoleColor.Yellow;
+            Console.ForegroundColor = color;
+            Console.WriteLine($"[!] {t.Severity,-8} {t.ThreatName,-40} {t.FilePath}");
+            Console.ResetColor();
+            Console.WriteLine($"         {t.Details}");
+        }
+        foreach (var err in report.Errors.Take(5)) Console.WriteLine($"[skip] {err}");
+
+        var seconds = ((report.FinishedAt ?? DateTime.UtcNow) - report.StartedAt).TotalSeconds;
+        Console.WriteLine(report.ThreatsFound > 0
+            ? $"\nresult: {report.ThreatsFound} THREAT(S) FOUND — {report.FilesScanned} files scanned in {seconds:F1}s"
+            : $"result: no threats found — {report.FilesScanned} files scanned, {report.FilesSkipped} skipped in {seconds:F1}s");
+        return report.ThreatsFound > 0 ? 2 : 0;
+    }
+
+    private static int CmdMonitor()
+    {
+        var (engine, quarantine) = CreateEngine();
+        using var rt = new RealTimeProtector(engine, quarantine);
+        rt.StartDefaultScope();
+        rt.ThreatDetected += t => Console.WriteLine($"[!!] BLOCKED {t.ThreatName} → quarantine ({t.FilePath})");
+        rt.Error += msg => Console.Error.WriteLine($"[monitor] {msg}");
+        Console.WriteLine("[i] real-time protection is RUNNING (FileSystemWatcher scope). Ctrl+C to stop.");
+        var reset = new ManualResetEvent(false);
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; reset.Set(); };
+        reset.WaitOne();
+        return 0;
+    }
+
+    private static int CmdQuarantine(string[] args)
+    {
+        var q = new QuarantineManager();
+        if (args.Length == 0 || args[0] == "list")
+        {
+            if (q.Records.Count == 0) { Console.WriteLine("[i] quarantine is empty."); return 0; }
+            foreach (var r in q.Records)
+                Console.WriteLine($"  {r.Id}  {r.ThreatName,-35} {r.Severity,-8} {r.QuarantinedAt:u}  {r.OriginalPath}");
+            return 0;
+        }
+        if (args[0] == "restore" && args.Length > 1) { q.Restore(args[1]); Console.WriteLine($"[ok] restored {args[1]}"); return 0; }
+        if (args[0] == "delete" && args.Length > 1) { q.Delete(args[1]); Console.WriteLine($"[ok] deleted {args[1]}"); return 0; }
+        Console.Error.WriteLine("usage: manticore quarantine list|restore <id>|delete <id>");
+        return 1;
+    }
+
+    private static async Task<int> CmdUpdateAsync(string[] args)
+    {
+        if (args.Length == 0) { Console.Error.WriteLine("usage: manticore update <source-folder-or-url>"); return 1; }
+        var engine = ManticoreEngine.LoadDefault(FindDataDir());
+        var svc = new SignatureUpdateService(FindDataDir());
+        var res = await svc.UpdateAsync(args[0], engine);
+        Console.WriteLine(res.Success ? $"[ok] {res.Message} ({res.NewCount} signatures)" : $"[fail] {res.Message}");
+        return res.Success ? 0 : 1;
+    }
+
+    private static int CmdFirewall(string[] args)
+    {
+        var fw = new SmartFirewall();
+        var sub = args.Length > 0 ? args[0].ToLowerInvariant() : "status";
+        switch (sub)
+        {
+            case "status":
+            {
+                var st = fw.GetStatus();
+                if (!st.Supported) { Console.WriteLine("[!] Windows Firewall management is only available on Windows. Here: not supported."); return 0; }
+                foreach (var p in st.Profiles)
+                    Console.WriteLine($"  {p.Profile,-12} {(p.Enabled ? "ON " : "OFF")}  in:{p.InboundPolicy} out:{p.OutboundPolicy}");
+                Console.WriteLine($"  rules: {st.Rules.Count}");
+                return 0;
+            }
+            case "on": Console.WriteLine(fw.SetEnabled(true) ? "[ok] firewall ON (all profiles)" : "[fail]"); return 0;
+            case "off": Console.WriteLine(fw.SetEnabled(false) ? "[ok] firewall OFF" : "[fail]"); return 0;
+            case "secure": Console.WriteLine(fw.ApplySecureDefaults() ? "[ok] secure defaults applied (block inbound, allow outbound, ON)" : "[fail]"); return 0;
+            case "block" when args.Length > 1: Console.WriteLine(fw.BlockApplication(args[1]) ? $"[ok] blocked {args[1]}" : "[fail]"); return 0;
+            default: Console.Error.WriteLine("usage: manticore firewall status|on|off|secure|block <exe>"); return 1;
+        }
+    }
+}

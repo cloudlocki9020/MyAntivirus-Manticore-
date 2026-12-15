@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manticore — Security Suite</title>
+<link rel="icon" href="public/brand/manticore-mark.svg" type="image/svg+xml">
+<style>
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-SemiBold.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-ExtraBold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-Black.woff2') format('woff2'); font-weight: 900; font-display: swap; }
+  :root {
+    --bg: #0c0f12;
+    --bg-2: #101418;
+    --surface: #141a1f;
+    --surface-2: #182027;
+    --raised: #1e2830;
+    --line: rgba(60, 207, 163, .11);
+    --line-strong: rgba(60, 207, 163, .26);
+    --text: #eef3f0;
+    --muted: #aebfb8;
+    --faint: #8a9e97;
+    --accent: #3ccfa3;
+    --accent-soft: #7fe4c8;
+    --accent-deep: #23a583;
+    --accent-ink: #05130e;
+    --danger: #ff5a4e;
+    --warn: #f5a623;
+    --info: #4d8dff;
+    --r-lg: 20px;
+    --r-md: 13px;
+    --shadow-1: 0 10px 30px rgba(0, 0, 0, .4);
+    --shadow-2: 0 30px 80px rgba(0, 0, 0, .6);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: 'Vazirmatn', Vazirmatn, Inter, "Segoe UI", Tahoma, system-ui, sans-serif;
+    font-size: 14px; line-height: 1.7; letter-spacing: 0;
+    color: var(--text);
+    background:
+      radial-gradient(1100px 540px at 90% -10%, rgba(60, 207, 163, .09), transparent 60%),
+      radial-gradient(900px 480px at -8% 12%, rgba(35, 165, 131, .06), transparent 55%),
+      linear-gradient(180deg, var(--bg-2), var(--bg) 60%);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+  .num { font-variant-numeric: tabular-nums lining-nums; letter-spacing: -.01em; }
+  h1, h2, h3, h4 { font-weight: 900; letter-spacing: -.03em; line-height: 1.35; }
+  .hero-copy h3, .top h2 { letter-spacing: -.035em; }
+  .hero-copy h3 { font-size: clamp(24px, 3.2vw, 33px); }
+  .top h2 { font-size: clamp(20px, 2.4vw, 25px); }
+  .brand h1 { font-weight: 800; letter-spacing: -.02em; }
+  .card h4 { font-weight: 800; letter-spacing: -.02em; font-size: 15px; }
+  .stat .value, .chart-total, .gauge .pct, .upd-row .ver { font-weight: 900; letter-spacing: -.04em; }
+  .btn { font-weight: 800; letter-spacing: -.01em; }
+  .tile b { font-weight: 800; }
+  html[lang="en"] body { letter-spacing: .01em; }
+  html[lang="en"] .num { letter-spacing: 0; }
+  ::selection { background: rgba(60, 207, 163, .28); }
+
+  .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+
+  /* ---------- sidebar ---------- */
+  .side {
+    display: flex; flex-direction: column; gap: 22px;
+    padding: 22px 16px; border-inline-start: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(20, 26, 31, .95), rgba(9, 12, 15, .8));
+    backdrop-filter: blur(14px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px; }
+  .mark {
+    width: 46px; height: 46px; border-radius: 13px; flex: none;
+    display: grid; place-items: center; overflow: hidden;
+    background: #000;
+    border: 1px solid var(--line-strong);
+    box-shadow: 0 0 26px rgba(60, 207, 163, .22);
+  }
+  .mark img { width: 100%; height: 100%; object-fit: cover; }
+  .brand h1 { margin: 0; font-size: 16.5px; letter-spacing: .2px; }
+  .brand span { display: block; margin-top: 2px; font-size: 10.5px; color: var(--muted); letter-spacing: .6px; text-transform: uppercase; }
+  .nav-group { display: flex; flex-direction: column; gap: 4px; }
+  .nav-label {
+    padding: 0 12px 4px; font-size: 10px; font-weight: 700; letter-spacing: 1.4px;
+    color: var(--faint); text-transform: uppercase;
+  }
+  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav button {
+    all: unset; cursor: pointer; display: flex; align-items: center; gap: 11px;
+    min-height: 44px; padding: 10px 12px; border-radius: 12px;
+    color: var(--muted); font-size: 13.5px; transition: background .18s, color .18s;
+  }
+  .nav button svg { width: 19px; height: 19px; flex: none; }
+  .nav button:hover { color: var(--text); background: rgba(60, 207, 163, .07); }
+  .nav button.active {
+    color: var(--accent-ink); font-weight: 700;
+    background: linear-gradient(135deg, var(--accent), var(--accent-soft));
+    box-shadow: 0 8px 26px rgba(60, 207, 163, .22);
+  }
+  .nav .count {
+    margin-inline-start: auto; min-width: 20px; height: 20px; padding: 0 6px;
+    border-radius: 99px; display: grid; place-items: center;
+    font-size: 10.5px; font-weight: 700;
+    background: rgba(255, 90, 78, .16); color: var(--danger);
+  }
+  .nav button.active .count { background: rgba(5, 19, 14, .18); color: var(--accent-ink); }
+  .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+  .lang-row { display: flex; justify-content: flex-end; }
+  .lang-btn {
+    padding: 7px 14px;
+    border-radius: 10px; border: 1px solid var(--line-strong);
+    background: transparent; color: var(--muted); font-size: 12px; cursor: pointer;
+    transition: color .15s, border-color .15s;
+  }
+  .lang-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .mini-card { border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px; background: rgba(20, 26, 31, .7); }
+  .mini-card .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+  .mini-card .row b { color: var(--text); font-size: 12px; font-weight: 600; }
+  .bar { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, .06); margin-top: 10px; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent-deep), var(--accent)); transition: width .3s ease; }
+  .version { font-size: 11px; color: var(--faint); text-align: center; }
+
+  /* ---------- main ---------- */
+  main { padding: 22px clamp(16px, 3vw, 34px) 44px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .top h2 { margin: 0; font-size: clamp(18px, 2.2vw, 22px); }
+  .top .sub { margin-top: 3px; color: var(--muted); font-size: 12.5px; }
+  .top .spacer { flex: 1; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 13px; border-radius: 99px; font-size: 12.5px;
+    border: 1px solid var(--line-strong);
+    background: rgba(60, 207, 163, .08); color: var(--accent-soft);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(60, 207, 163, .14); }
+  .pill.off { border-color: rgba(255, 90, 78, .32); background: rgba(255, 90, 78, .08); color: #ffb9b4; }
+  .pill.off .dot { background: var(--danger); box-shadow: 0 0 0 4px rgba(255, 90, 78, .14); }
+  .icon-btn {
+    all: unset; cursor: pointer; position: relative;
+    width: 38px; height: 38px; border-radius: 11px;
+    display: grid; place-items: center; color: var(--muted);
+    border: 1px solid var(--line); background: rgba(20, 26, 31, .6);
+    transition: color .18s, border-color .18s;
+  }
+  .icon-btn:hover { color: var(--accent); border-color: var(--line-strong); }
+  .icon-btn .notif {
+    position: absolute; top: -4px; inset-inline-end: -4px;
+    min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px;
+    background: var(--danger); color: #fff; font-size: 9.5px; font-weight: 700;
+    display: grid; place-items: center; border: 2px solid var(--bg);
+  }
+  .avatar {
+    width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+    background: linear-gradient(150deg, var(--raised), var(--surface));
+    border: 1px solid var(--line); color: var(--accent-soft); font-size: 12px; font-weight: 600;
+  }
+
+  /* ---------- buttons ---------- */
+  .btn {
+    all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 44px; padding: 0 20px; border-radius: 12px;
+    font-size: 13.5px; font-weight: 700; transition: transform .18s, box-shadow .18s, background .18s, border-color .18s;
+  }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-soft)); color: var(--accent-ink); box-shadow: 0 12px 30px rgba(60, 207, 163, .22); }
+  .btn.primary:hover { transform: translateY(-1px); box-shadow: 0 16px 34px rgba(60, 207, 163, .3); }
+  .btn.ghost { border: 1px solid var(--line-strong); color: var(--text); background: rgba(255, 255, 255, .02); }
+  .btn.ghost:hover { border-color: rgba(60, 207, 163, .5); }
+  .btn.danger-ghost { border: 1px solid rgba(255, 90, 78, .3); color: var(--danger); background: rgba(255, 90, 78, .06); }
+  .btn.danger-ghost:hover { border-color: rgba(255, 90, 78, .6); }
+  .btn.small { min-height: 36px; padding: 0 14px; font-size: 12.5px; border-radius: 10px; }
+  .btn:disabled { opacity: .6; cursor: progress; transform: none; }
+</style>
+<style>
+  /* ---------- cards ---------- */
+  .card {
+    border: 1px solid var(--line); border-radius: var(--r-lg);
+    background: linear-gradient(170deg, rgba(24, 32, 39, .85), rgba(14, 18, 22, .92));
+    padding: clamp(16px, 2vw, 22px); box-shadow: var(--shadow-1);
+  }
+  .card > .head { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+  .card h4 { margin: 0; font-size: 14.5px; }
+  .card .head .spacer { flex: 1; }
+  .card .head small { color: var(--muted); font-size: 11.5px; }
+
+  /* ---------- hero / status banner ---------- */
+  .hero {
+    position: relative; overflow: hidden;
+    display: grid; grid-template-columns: minmax(0, 1fr) 248px; gap: 26px; align-items: center;
+    padding: clamp(20px, 3vw, 30px);
+    border: 1px solid var(--line); border-radius: var(--r-lg);
+    background:
+      radial-gradient(640px 300px at 92% 0%, rgba(60, 207, 163, .13), transparent 62%),
+      linear-gradient(155deg, rgba(30, 40, 48, .92), rgba(10, 14, 17, .95));
+    box-shadow: var(--shadow-2);
+  }
+  .hero::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .45;
+    background-image: radial-gradient(rgba(60, 207, 163, .1) 1px, transparent 1px);
+    background-size: 22px 22px; mask-image: linear-gradient(115deg, transparent 55%, #000);
+  }
+  .hero-copy { position: relative; z-index: 1; }
+  .kicker { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--accent-soft); letter-spacing: .3px; margin-bottom: 10px; }
+  .kicker::before { content: ""; width: 18px; height: 1px; background: var(--accent); }
+  .hero-copy h3 { margin: 0 0 8px; font-size: clamp(21px, 2.8vw, 27px); line-height: 1.35; }
+  .hero-copy p { margin: 0; max-width: 58ch; color: var(--muted); font-size: 13.5px; line-height: 1.95; }
+  .hero-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font-size: 12px; color: var(--faint); }
+  .hero-meta b { color: var(--muted); font-weight: 600; }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+
+  /* ---------- gauge ---------- */
+  .gauge { position: relative; width: 218px; height: 218px; margin: 0 auto; z-index: 1; }
+  .gauge svg { display: block; transform: rotate(-90deg); }
+  .gauge .ring-track { stroke: rgba(255, 255, 255, .07); }
+  .gauge .ring-val { stroke: url(#ringGrad); transition: stroke-dashoffset .25s ease; }
+  .gauge::before {
+    content: ""; position: absolute; inset: -6px; border-radius: 50%;
+    background: conic-gradient(from 0deg, transparent 0 78%, rgba(60, 207, 163, .35) 92%, transparent 100%);
+    opacity: 0; transition: opacity .3s;
+  }
+  .gauge.scanning::before { opacity: 1; animation: sweep 1.6s linear infinite; }
+  @keyframes sweep { to { transform: rotate(360deg); } }
+  .gauge .shield {
+    position: absolute; inset: 0; margin: auto; bottom: 62px; width: 52px; height: 52px;
+    border-radius: 15px; object-fit: cover; opacity: .92;
+    filter: drop-shadow(0 6px 18px rgba(60, 207, 163, .3));
+  }
+  .gauge .core { position: absolute; inset: 0; display: grid; place-items: end center; text-align: center; pointer-events: none; padding-bottom: 28px; }
+  .gauge .pct { font-size: 30px; font-weight: 800; letter-spacing: -.5px; line-height: 1; }
+  .gauge .pct small { font-size: 14px; font-weight: 700; color: var(--muted); }
+  .gauge .cap { margin-top: 4px; font-size: 12px; color: var(--muted); }
+  .gauge .state { margin-top: 1px; font-size: 10.5px; color: var(--accent-soft); letter-spacing: .4px; }
+</style>
+<style>
+  /* ---------- quick actions ---------- */
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .tile {
+    display: flex; flex-direction: column; gap: 10px; text-align: start;
+    padding: 16px; border-radius: var(--r-md); cursor: pointer;
+    border: 1px solid var(--line); background: linear-gradient(170deg, rgba(24, 32, 39, .8), rgba(14, 18, 22, .9));
+    transition: border-color .18s, transform .18s, box-shadow .18s;
+  }
+  .tile:hover { border-color: rgba(60, 207, 163, .45); transform: translateY(-2px); box-shadow: 0 14px 30px rgba(0, 0, 0, .35); }
+  .tile .ico {
+    width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center;
+    background: rgba(60, 207, 163, .1); color: var(--accent-soft); border: 1px solid var(--line);
+  }
+  .tile .ico svg { width: 20px; height: 20px; }
+  .tile b { font-size: 13.5px; }
+  .tile small { color: var(--muted); font-size: 11.5px; line-height: 1.7; }
+
+  /* ---------- stats ---------- */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .stat {
+    border: 1px solid var(--line); border-radius: var(--r-md); padding: 16px;
+    background: linear-gradient(170deg, rgba(24, 32, 39, .8), rgba(14, 18, 22, .9));
+  }
+  .stat .label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .badge {
+    width: 26px; height: 26px; border-radius: 8px; flex: none;
+    display: grid; place-items: center; font-size: 12px; font-weight: 700;
+    background: rgba(60, 207, 163, .1); color: var(--accent-soft);
+  }
+  .badge.bad { background: rgba(255, 90, 78, .12); color: var(--danger); }
+  .badge.info { background: rgba(77, 141, 255, .14); color: var(--info); }
+  .badge.warn { background: rgba(245, 166, 35, .14); color: var(--warn); }
+  .stat .value { margin-top: 10px; font-size: 26px; font-weight: 800; letter-spacing: -.5px; }
+  .stat .hint { margin-top: 4px; font-size: 11.5px; color: var(--faint); }
+
+  /* ---------- dashboard lower grid ---------- */
+  .grid2 { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+
+  /* ---------- protection modules ---------- */
+  .mods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .mod {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px;
+    border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px;
+    background: rgba(20, 26, 31, .6);
+  }
+  .mod .spacer, .mod .tag-ok { display: none; }
+  .mod .ico {
+    width: 36px; height: 36px; border-radius: 10px; flex: none; display: grid; place-items: center;
+    background: rgba(60, 207, 163, .1); color: var(--accent-soft); border: 1px solid var(--line);
+  }
+  .mod .ico svg { width: 18px; height: 18px; }
+  .mod b { display: block; font-size: 13px; }
+  .mod small { display: block; margin-top: 3px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+  .mod .spacer { flex: 1; }
+  .mod .tag-ok { font-size: 10.5px; color: var(--accent-soft); background: rgba(60, 207, 163, .1); padding: 3px 9px; border-radius: 99px; }
+  .mod.off .tag-ok { color: #ffb9b4; background: rgba(255, 90, 78, .1); }
+  .switch {
+    all: unset; cursor: pointer; position: relative; flex: none;
+    width: 42px; height: 24px; border-radius: 99px; margin-top: 4px;
+    background: rgba(255, 255, 255, .1); transition: background .2s;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 3px; inset-inline-start: 3px;
+    width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .2s;
+  }
+  .switch[aria-checked="true"] { background: var(--accent); }
+  .switch[aria-checked="true"]::after { transform: translateX(-18px); }
+  html[dir="ltr"] .switch[aria-checked="true"]::after { transform: translateX(18px); }
+  .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ---------- chart ---------- */
+  .chart-total { font-size: 30px; font-weight: 800; letter-spacing: -.5px; margin-top: 6px; }
+  .chart-total small { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+  .chart { display: flex; align-items: flex-end; gap: 4px; height: 120px; margin-top: 14px; }
+  .chart i {
+    flex: 1; min-width: 4px; border-radius: 4px 4px 0 0;
+    background: linear-gradient(180deg, var(--accent), rgba(60, 207, 163, .16));
+    transform-origin: bottom; animation: grow .7s ease both;
+  }
+  .chart i.peak { background: linear-gradient(180deg, var(--danger), rgba(255, 90, 78, .2)); }
+  @keyframes grow { from { transform: scaleY(0); } }
+  .chart-x { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); margin-top: 8px; }
+
+  /* ---------- feed ---------- */
+  .feed { display: flex; flex-direction: column; gap: 10px; }
+  .feed .item {
+    display: flex; align-items: center; gap: 12px;
+    border: 1px solid rgba(60, 207, 163, .08); border-radius: 12px; padding: 12px 14px;
+    background: rgba(20, 26, 31, .55);
+  }
+  .feed .item b { display: block; font-size: 12.5px; font-weight: 600; }
+  .feed .item small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+  .feed .item time { margin-inline-start: auto; font-size: 10.5px; color: var(--faint); white-space: nowrap; }
+</style>
+<style>
+  /* ---------- recommendation ---------- */
+  .reco { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border: 1px solid rgba(245, 166, 35, .28); background: rgba(245, 166, 35, .07); border-radius: var(--r-lg); padding: 16px clamp(16px, 2vw, 22px); }
+  .reco .ico { width: 40px; height: 40px; border-radius: 12px; flex: none; display: grid; place-items: center; background: rgba(245, 166, 35, .14); color: var(--warn); }
+  .reco b { font-size: 13.5px; display: block; }
+  .reco small { color: var(--muted); font-size: 12px; display: block; margin-top: 2px; }
+  .reco .spacer { flex: 1; }
+
+  /* ---------- tables ---------- */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); }
+  table { width: 100%; border-collapse: collapse; min-width: 640px; }
+  th {
+    text-align: start; font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase;
+    color: var(--faint); padding: 11px 14px; background: rgba(20, 26, 31, .8);
+    border-bottom: 1px solid var(--line); white-space: nowrap;
+  }
+  td { padding: 13px 14px; font-size: 12.5px; border-bottom: 1px solid rgba(60, 207, 163, .06); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  td .name { font-weight: 700; }
+  td .path { display: block; margin-top: 2px; font-size: 11px; color: var(--faint); direction: ltr; text-align: start; }
+  .sev { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 3px 10px; border-radius: 99px; white-space: nowrap; }
+  .sev.high { background: rgba(255, 90, 78, .12); color: var(--danger); }
+  .sev.med { background: rgba(245, 166, 35, .12); color: var(--warn); }
+  .row-acts { display: flex; gap: 8px; justify-content: flex-end; }
+  .empty {
+    padding: 34px 16px; text-align: center; color: var(--muted); font-size: 13px;
+    border: 1px dashed var(--line-strong); border-radius: var(--r-md);
+  }
+  .empty .big { font-size: 26px; margin-bottom: 8px; }
+
+  /* ---------- firewall ---------- */
+  .seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; border: 1px solid var(--line); background: rgba(20, 26, 31, .7); }
+  .seg button {
+    all: unset; cursor: pointer; padding: 8px 16px; border-radius: 9px;
+    font-size: 12.5px; color: var(--muted); transition: background .18s, color .18s;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.active { background: rgba(60, 207, 163, .16); color: var(--accent-soft); font-weight: 700; }
+  .fw-main { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .fw-main .ico { width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; background: rgba(60, 207, 163, .1); color: var(--accent-soft); border: 1px solid var(--line); }
+  .fw-main .ico svg { width: 22px; height: 22px; }
+  .fw-main b { font-size: 14.5px; display: block; }
+  .fw-main small { color: var(--muted); font-size: 12px; display: block; margin-top: 2px; }
+  .rule { display: flex; align-items: center; gap: 12px; padding: 11px 4px; border-bottom: 1px solid rgba(60, 207, 163, .07); font-size: 12.5px; }
+  .rule:last-child { border-bottom: 0; }
+  .rule .tag { font-size: 10.5px; padding: 2px 8px; border-radius: 99px; background: rgba(60, 207, 163, .1); color: var(--accent-soft); white-space: nowrap; }
+  .rule .tag.block { background: rgba(255, 90, 78, .12); color: var(--danger); }
+  .rule .spacer { flex: 1; }
+  .rule small { color: var(--faint); font-size: 11px; }
+
+  /* ---------- intel sources ---------- */
+  .srcs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .src {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start;
+    border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px;
+    background: rgba(20, 26, 31, .6);
+  }
+  .src .ico {
+    width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
+    background: rgba(60, 207, 163, .1); color: var(--accent-soft); border: 1px solid var(--line);
+    font-size: 15px; font-weight: 800;
+  }
+  .src b { display: block; font-size: 13px; font-weight: 750; }
+  .src small { display: block; margin-top: 3px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+  .src .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; font-size: 10.5px; color: var(--faint); }
+  .src .meta b { display: inline; font-size: 10.5px; color: var(--accent-soft); font-weight: 700; }
+  .src .right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .tag-ok.off { color: #ffb9b4; background: rgba(255, 90, 78, .1); }
+
+  /* ---------- update ---------- */
+  .upd-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .upd-row .ver { font-size: 27px; font-weight: 800; letter-spacing: -.5px; }
+  .upd-row .meta { font-size: 12px; color: var(--muted); }
+  .progress { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, .06); overflow: hidden; margin-top: 14px; display: none; }
+  .progress.show { display: block; }
+  .progress i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, var(--accent-deep), var(--accent-soft)); transition: width .15s linear; }
+  .changelog { display: flex; flex-direction: column; gap: 10px; }
+  .changelog .item { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid rgba(60, 207, 163, .08); border-radius: 12px; background: rgba(20, 26, 31, .5); }
+  .changelog b { display: block; font-size: 13px; }
+  .changelog small { display: block; margin-top: 3px; color: var(--muted); font-size: 11.5px; }
+  .upd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+
+  /* ---------- toast ---------- */
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 16px);
+    max-width: min(92vw, 480px); padding: 12px 18px; border-radius: 12px;
+    background: var(--surface-2); border: 1px solid var(--line-strong); color: var(--text);
+    font-size: 12.5px; box-shadow: var(--shadow-1); opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s; z-index: 50; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- scan detail line ---------- */
+  .scanline { display: none; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--accent-soft); }
+  .scanline.show { display: inline-flex; }
+  .scanline i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--accent); border-top-color: transparent; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- upgrade: idle radar / perf / score / chart tip ---------- */
+  .gauge.idle::after {
+    content: ""; position: absolute; inset: -14px; border-radius: 50%;
+    border: 1px solid rgba(60, 207, 163, .3); pointer-events: none;
+    animation: breathe 3.6s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    0% { transform: scale(.93); opacity: 0; }
+    45% { opacity: .75; }
+    100% { transform: scale(1.07); opacity: 0; }
+  }
+  .perf { display: flex; flex-direction: column; gap: 13px; margin-top: 4px; }
+  .perf .p-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) 76px; gap: 10px; align-items: center; }
+  .perf .lbl { color: var(--muted); font-size: 12px; }
+  .perf .p-bar { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+  .perf .p-bar i {
+    display: block; height: 100%; width: 0; border-radius: 99px;
+    background: linear-gradient(90deg, var(--accent-deep), var(--accent)); transition: width .5s ease, background .3s;
+  }
+  .perf .p-bar i.hot { background: linear-gradient(90deg, #a3540f, var(--warn)); }
+  .perf .val { text-align: end; font-size: 11.5px; font-weight: 700; color: var(--text); }
+  .score { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  .score .ring {
+    position: relative; width: 112px; height: 112px; border-radius: 50%; flex: none;
+    display: grid; place-items: center;
+    background: conic-gradient(var(--accent) calc(var(--p, 86) * 1%), rgba(255, 255, 255, .07) 0);
+    box-shadow: 0 0 30px rgba(60, 207, 163, .12);
+  }
+  .score .ring b {
+    width: 88px; height: 88px; border-radius: 50%;
+    background: var(--surface-2); display: grid; place-items: center; align-content: center;
+    font-weight: 900; font-size: 25px; letter-spacing: -.04em;
+  }
+  .score .ring b small { font-size: 10.5px; font-weight: 600; color: var(--faint); letter-spacing: 0; }
+  .score ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; min-width: 200px; }
+  .score li { display: flex; gap: 10px; align-items: center; font-size: 12.5px; color: var(--muted); }
+  .score li .badge { width: 22px; height: 22px; font-size: 11px; }
+  #chartTip {
+    position: fixed; z-index: 60; pointer-events: none; opacity: 0;
+    padding: 6px 11px; border-radius: 8px; font-size: 11px; white-space: nowrap;
+    background: var(--raised); border: 1px solid var(--line-strong); color: var(--text);
+    box-shadow: var(--shadow-1); transition: opacity .12s;
+  }
+  #chartTip.show { opacity: 1; }
+  .chart i { cursor: pointer; }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1080px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .side {
+      flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px;
+      border-inline-start: 0; border-bottom: 1px solid var(--line);
+      position: sticky; top: 0; z-index: 20;
+    }
+    .brand span, .nav-label { display: none; }
+    .side-foot { display: flex; margin-top: 0; }
+    .side-foot .mini-card, .side-foot .version { display: none; }
+    .nav-group { flex-direction: row; flex: 0 0 auto; }
+    .nav { flex-direction: row; overflow-x: auto; gap: 4px; scrollbar-width: none; min-width: 0; }
+    .nav::-webkit-scrollbar { display: none; }
+    .nav button { white-space: nowrap; padding: 8px 12px; }
+    .nav .count { display: none; }
+    .hero { grid-template-columns: 1fr; }
+    .gauge { order: -1; }
+    .grid2 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .tiles { grid-template-columns: repeat(2, 1fr); }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .mods { grid-template-columns: 1fr; }
+    .upd-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 460px) {
+    main { padding: 16px 12px 32px; gap: 14px; }
+    .stat .value { font-size: 21px; }
+    .top { gap: 8px; }
+    .top .avatar { display: none; }
+    .gauge { width: 184px; height: 184px; }
+    .gauge .shield { bottom: 52px; width: 44px; height: 44px; }
+    .gauge .core { padding-bottom: 24px; }
+    .gauge .pct { font-size: 28px; }
+    .hero-actions .btn { flex: 1; }
+    .tile { padding: 12px; }
+    .nav button { padding: 8px 10px; font-size: 13px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <img src="public/brand/manticore-mark.svg" alt="">
+      </div>
+      <div><h1>Manticore</h1><span>Security Suite</span></div>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-label" data-i18n="محافظت">محافظت</div>
+      <nav class="nav" id="nav" aria-label="ناوبری اصلی">
+        <button class="active" data-view="dashboard" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
+          <span data-i18n="داشبورد">داشبورد</span>
+        </button>
+        <button data-view="quarantine">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span data-i18n="قرنطینه">قرنطینه</span><span class="count" id="navQ">۱</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-label" data-i18n="ماژول‌ها">ماژول‌ها</div>
+      <nav class="nav" aria-label="ماژول‌ها">
+        <button data-view="firewall">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+          <span data-i18n="فایروال">فایروال</span>
+        </button>
+        <button data-view="update">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 20a8 8 0 1 0-8-8" stroke-linecap="round"/><path d="M4 8v4h4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4l3 2" stroke-linecap="round"/></svg>
+          <span data-i18n="به‌روزرسانی">به‌روزرسانی</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="side-foot">
+      <div class="lang-row"><button class="lang-btn" id="langBtn" type="button">English</button></div>
+      <div class="mini-card">
+        <div class="row"><span data-i18n="پایگاه امضا">پایگاه امضا</span><b id="dbVer">v2.14.7</b></div>
+        <div class="bar"><i style="width:96%"></i></div>
+        <div class="row" style="margin-top:9px"><span data-i18n="آخرین همگام‌سازی">آخرین همگام‌سازی</span><b data-i18n="۲ دقیقه پیش">۲ دقیقه پیش</b></div>
+      </div>
+      <div class="version">Manticore 1.0 · Windows</div>
+    </div>
+  </aside>
+
+  <main>
+    <!-- ============ DASHBOARD ============ -->
+    <section class="panel active" id="view-dashboard" style="display:flex;flex-direction:column;gap:18px">
+      <header class="top">
+        <div>
+          <h2 data-i18n="داشبورد امنیتی">داشبورد امنیتی</h2>
+          <div class="sub" data-i18n="وضعیت لحظه‌ای سیستم · چهارشنبه ۲۴ آذر">وضعیت لحظه‌ای سیستم · چهارشنبه ۲۴ آذر</div>
+        </div>
+        <div class="spacer"></div>
+        <div class="pill" id="statusPill"><i class="dot"></i><span data-i18n="محافظت فعال">محافظت فعال</span></div>
+        <button class="icon-btn" aria-label="اعلان‌ها" title="اعلان‌ها">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 20a2 2 0 0 0 4 0" stroke-linecap="round"/></svg>
+          <span class="notif num" id="notifCount">۱</span>
+        </button>
+        <div class="avatar" aria-label="حساب کاربری" title="حساب کاربری" data-i18n="م.ز">م.ز</div>
+      </header>
+
+      <div class="hero">
+        <div class="hero-copy">
+          <div class="kicker" data-i18n="محافظت زمان‌واقعی">محافظت زمان‌واقعی</div>
+          <h3 id="heroTitle" data-i18n="سیستم شما محافظت می‌شود">سیستم شما محافظت می‌شود</h3>
+          <p id="heroText" data-i18n="هر فایل، هر دانلود و هر اتصال شبکه در برابر بدافزار، باج‌افزار و نفوذ بررسی می‌شود. آخرین اسکن کامل ۲ روز پیش انجام شده و هیچ تهدید فعالی باقی نمانده است.">هر فایل، هر دانلود و هر اتصال شبکه در برابر بدافزار، باج‌افزار و نفوذ بررسی می‌شود. آخرین اسکن کامل ۲ روز پیش انجام شده و هیچ تهدید فعالی باقی نمانده است.</p>
+          <div class="hero-meta">
+            <span data-i18n="آخرین اسکن: دیروز، ۲۱:۰۴">آخرین اسکن: دیروز، ۲۱:۰۴</span>
+            <span data-i18n="آپ‌تایم محافظت: ۱۴ روز">آپ‌تایم محافظت: ۱۴ روز</span>
+          </div>
+          <div class="hero-actions">
+            <button class="btn primary" id="scanBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.7-3.7" stroke-linecap="round"/></svg>
+              <span data-i18n="اسکن هوشمند">اسکن هوشمند</span>
+            </button>
+            <button class="btn ghost" id="fullScanBtn" data-i18n="اسکن کامل سیستم">اسکن کامل سیستم</button>
+          </div>
+          <div class="scanline" id="scanline" aria-live="polite"><i></i><span id="scanlineText"></span></div>
+        </div>
+        <div class="gauge" id="gauge">
+          <svg width="218" height="218" viewBox="0 0 218 218" aria-hidden="true">
+            <defs>
+              <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#23a583"/><stop offset="1" stop-color="#7fe4c8"/>
+              </linearGradient>
+            </defs>
+            <circle class="ring-track" cx="109" cy="109" r="96" stroke-width="12" fill="none"/>
+            <circle class="ring-val" id="ringVal" cx="109" cy="109" r="96" stroke-width="12" fill="none"
+                    stroke-linecap="round" stroke-dasharray="603" stroke-dashoffset="0"/>
+          </svg>
+          <img class="shield" src="public/brand/manticore-mark.svg" alt="">
+          <div class="core">
+            <div>
+              <div class="pct"><span id="gaugePct" class="num">۱۰۰</span><small data-i18n="٪">٪</small></div>
+              <div class="cap" id="gaugeCap" data-i18n="محافظت کامل">محافظت کامل</div>
+              <div class="state" id="gaugeState" data-i18n="به‌روز و امن">به‌روز و امن</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tiles" aria-label="اقدام‌های سریع">
+        <button class="tile" data-action="smart">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.7-3.7" stroke-linecap="round"/></svg></span>
+          <b data-i18n="اسکن هوشمند">اسکن هوشمند</b>
+          <small data-i18n="نقاط حیاتی و دانلودها">نقاط حیاتی و دانلودها</small>
+        </button>
+        <button class="tile" data-action="full">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round"/></svg></span>
+          <b data-i18n="اسکن کامل">اسکن کامل</b>
+          <small data-i18n="همهٔ درایوها و آرشیوها">همهٔ درایوها و آرشیوها</small>
+        </button>
+        <button class="tile" data-action="update">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20a8 8 0 1 0-8-8" stroke-linecap="round"/><path d="M4 8v4h4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <b data-i18n="به‌روزرسانی امضا">به‌روزرسانی امضا</b>
+          <small data-i18n="۱۸٬۴۰۰ امضا · ۲ دقیقه پیش">۱۸٬۴۰۰ امضا · ۲ دقیقه پیش</small>
+        </button>
+        <button class="tile" data-action="quarantine">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <b data-i18n="قرنطینه">قرنطینه</b>
+          <small id="tileQ" data-i18n="۱ مورد در انتظار بررسی">۱ مورد در انتظار بررسی</small>
+        </button>
+      </div>
+
+      <div class="stats">
+        <div class="card stat">
+          <div class="label"><span class="badge bad">!</span><span data-i18n="تهدید مسدودشده">تهدید مسدودشده</span></div>
+          <div class="value num" id="statBlocked">۱۲۷</div>
+          <div class="hint" data-i18n="در ۳۰ روز گذشته">در ۳۰ روز گذشته</div>
+        </div>
+        <div class="card stat">
+          <div class="label"><span class="badge info">↻</span><span data-i18n="پایگاه امضا">پایگاه امضا</span></div>
+          <div class="value num" id="statVer">v2.14.7</div>
+          <div class="hint" data-i18n="به‌روز · ۱۸٬۴۰۰ امضا">به‌روز · ۱۸٬۴۰۰ امضا</div>
+        </div>
+        <div class="card stat">
+          <div class="label"><span class="badge">✓</span><span data-i18n="فایل اسکن‌شده">فایل اسکن‌شده</span></div>
+          <div class="value num" id="statFiles">۱٬۲۳۰٬۵۰۰</div>
+          <div class="hint" data-i18n="۱۰۰٪ پوشش پوشه‌های فعال">۱۰۰٪ پوشش پوشه‌های فعال</div>
+        </div>
+      </div>
+
+      <div class="reco">
+        <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 9v4M12 17h.01" stroke-linecap="round"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" stroke-linejoin="round"/></svg></div>
+        <div>
+          <b data-i18n="پیشنهاد موتور هوشمند">پیشنهاد موتور هوشمند</b>
+          <small data-i18n="آخرین اسکن کامل ۲ روز پیش انجام شده است — برای اطمینان کامل، اسکن کامل را اجرا کنید.">آخرین اسکن کامل ۲ روز پیش انجام شده است — برای اطمینان کامل، اسکن کامل را اجرا کنید.</small>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn ghost small" id="recoScanBtn" data-i18n="اجرا">اجرا</button>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="head"><h4 data-i18n="ماژول‌های حفاظتی">ماژول‌های حفاظتی</h4><div class="spacer"></div><small data-i18n="۴ از ۴ فعال">۴ از ۴ فعال</small></div>
+          <div class="mods" id="mods">
+            <div class="mod">
+              <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" stroke-linejoin="round"/></svg></span>
+              <div><b data-i18n="محافظت زمان‌واقعی">محافظت زمان‌واقعی</b><small data-i18n="هر فایل نوشته‌شده پیش از اجرا بررسی می‌شود">هر فایل نوشته‌شده پیش از اجرا بررسی می‌شود</small></div>
+              <div class="spacer"></div>
+              <span class="tag-ok" data-i18n="فعال">فعال</span>
+              <button class="switch" role="switch" aria-checked="true" data-toast-on="محافظت فعال شد" data-toast-off="محافظت موقتاً غیرفعال شد" aria-label="محافظت زمان‌واقعی"></button>
+            </div>
+            <div class="mod">
+              <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></span>
+              <div><b data-i18n="فایروال هوشمند">فایروال هوشمند</b><small data-i18n="۳ پروفایل · ۲۴ قانون">۳ پروفایل · ۲۴ قانون</small></div>
+              <div class="spacer"></div>
+              <span class="tag-ok" data-i18n="فعال">فعال</span>
+              <button class="switch" role="switch" aria-checked="true" data-toast-on="فایروال روشن شد" data-toast-off="فایروال خاموش شد" aria-label="فایروال"></button>
+            </div>
+            <div class="mod">
+              <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18z"/></svg></span>
+              <div><b data-i18n="سپر وب">سپر وب</b><small data-i18n="پیوندهای مخرب و فیشینگ پیش از بارگیری بلاک می‌شوند">پیوندهای مخرب و فیشینگ پیش از بارگیری بلاک می‌شوند</small></div>
+              <div class="spacer"></div>
+              <span class="tag-ok" data-i18n="فعال">فعال</span>
+              <button class="switch" role="switch" aria-checked="true" data-toast-on="سپر وب فعال شد" data-toast-off="سپر وب غیرفعال شد" aria-label="سپر وب"></button>
+            </div>
+            <div class="mod">
+              <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></svg></span>
+              <div><b data-i18n="نگهبان باج‌افزار">نگهبان باج‌افزار</b><small data-i18n="پوشه‌های حساس در برابر رمزنگاری غیرمجاز محافظت می‌شوند">پوشه‌های حساس در برابر رمزنگاری غیرمجاز محافظت می‌شوند</small></div>
+              <div class="spacer"></div>
+              <span class="tag-ok" data-i18n="فعال">فعال</span>
+              <button class="switch" role="switch" aria-checked="true" data-toast-on="نگهبان باج‌افزار فعال شد" data-toast-off="نگهبان باج‌افزار غیرفعال شد" aria-label="نگهبان باج‌افزار"></button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="head"><h4 data-i18n="تهدیدهای بلاک‌شده">تهدیدهای بلاک‌شده</h4><div class="spacer"></div><small data-i18n="۳۰ روز گذشته">۳۰ روز گذشته</small></div>
+          <div class="chart-total"><span id="chartTotal" class="num">۱۲۷</span> <small data-i18n="تهدید در ۳۰ روز گذشته">تهدید در ۳۰ روز گذشته</small></div>
+          <div class="chart" id="chart" role="img" aria-label="نمودار تهدیدهای بلاک‌شده در ۳۰ روز گذشته"></div>
+          <div class="chart-x"><span data-i18n="۳۰ روز پیش">۳۰ روز پیش</span><span data-i18n="امروز">امروز</span></div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="head"><h4 data-i18n="اثر عملکرد">اثر عملکرد</h4><div class="spacer"></div><small data-i18n="بهینه برای استفادهٔ روزانه">بهینه برای استفادهٔ روزانه</small></div>
+          <div class="perf" id="perf">
+            <div class="p-row">
+              <span class="lbl" data-i18n="پردازنده">پردازنده</span>
+              <div class="p-bar"><i id="cpuBar" style="width:3%"></i></div>
+              <span class="val num" id="cpuVal">۳٪</span>
+            </div>
+            <div class="p-row">
+              <span class="lbl" data-i18n="حافظه">حافظه</span>
+              <div class="p-bar"><i id="ramBar" style="width:14%"></i></div>
+              <span class="val num" id="ramVal">۱۶۸ م.ب</span>
+            </div>
+            <div class="p-row">
+              <span class="lbl" data-i18n="دیسک">دیسک</span>
+              <div class="p-bar"><i id="ioBar" style="width:1%"></i></div>
+              <span class="val num" id="ioVal">۱٪</span>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="head"><h4 data-i18n="امتیاز امنیتی">امتیاز امنیتی</h4><div class="spacer"></div><small id="scoreHint" data-i18n="خوب">خوب</small></div>
+          <div class="score">
+            <div class="ring" id="scoreRing" role="img" aria-label="امتیاز امنیتی ۸۶ از ۱۰۰">
+              <b><span class="num" id="scoreVal">۸۶</span><small data-i18n="/۱۰۰">/۱۰۰</small></b>
+            </div>
+            <ul>
+              <li><span class="badge ok">✓</span><span data-i18n="همهٔ ماژول‌های حفاظتی فعال‌اند">همهٔ ماژول‌های حفاظتی فعال‌اند</span></li>
+              <li><span class="badge ok">✓</span><span data-i18n="پایگاه امضا به‌روز است">پایگاه امضا به‌روز است</span></li>
+              <li><span class="badge warn">!</span><span data-i18n="اسکن کامل بیش از ۴۸ ساعت پیش انجام شده">اسکن کامل بیش از ۴۸ ساعت پیش انجام شده</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="head"><h4 data-i18n="فعالیت اخیر">فعالیت اخیر</h4><div class="spacer"></div><small data-i18n="زمان‌واقعی">زمان‌واقعی</small></div>
+        <div class="feed" id="feed">
+          <div class="item">
+            <div class="badge bad">!</div>
+            <div class="body"><b data-i18n="EICAR-Test-File شناسایی و قرنطینه شد">EICAR-Test-File شناسایی و قرنطینه شد</b><small data-i18n="امروز، ۰۹:۱۲ · اسکن زمان‌واقعی">امروز، ۰۹:۱۲ · اسکن زمان‌واقعی</small></div>
+            <time data-i18n="۲ دقیقه پیش">۲ دقیقه پیش</time>
+          </div>
+          <div class="item">
+            <div class="badge ok">✓</div>
+            <div class="body"><b data-i18n="پایگاه امضا v2.14.7 نصب شد">پایگاه امضا v2.14.7 نصب شد</b><small data-i18n="امروز، ۰۷:۳۰ · امضای دیجیتال تأیید شد">امروز، ۰۷:۳۰ · امضای دیجیتال تأیید شد</small></div>
+            <time data-i18n="۲ ساعت پیش">۲ ساعت پیش</time>
+          </div>
+          <div class="item">
+            <div class="badge info">↻</div>
+            <div class="body"><b data-i18n="فایروال: اتصال خروجی مشکوک بلاک شد">فایروال: اتصال خروجی مشکوک بلاک شد</b><small data-i18n="دیروز، ۲۳:۴۸ · powershell.exe → 185.220.101.4">دیروز، ۲۳:۴۸ · powershell.exe → 185.220.101.4</small></div>
+            <time data-i18n="دیروز">دیروز</time>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ QUARANTINE ============ -->
+    <section class="panel" id="view-quarantine" style="display:none;flex-direction:column;gap:18px">
+      <header class="top">
+        <div>
+          <h2 data-i18n="قرنطینه">قرنطینه</h2>
+          <div class="sub" data-i18n="فایل‌های تهدیدآمیز منزوی و رمزنگاری‌شده · نگهداری ۳۰ روز">فایل‌های تهدیدآمیز منزوی و رمزنگاری‌شده · نگهداری ۳۰ روز</div>
+        </div>
+        <div class="spacer"></div>
+        <div class="pill"><i class="dot"></i><span><span id="qCount" class="num">۱</span> <span id="qPillLabel" data-i18n="مورد">مورد</span></span></div>
+      </header>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="تهدید">تهدید</th>
+                <th data-i18n="شدت">شدت</th>
+                <th data-i18n="نوع">نوع</th>
+                <th data-i18n="تاریخ شناسایی">تاریخ شناسایی</th>
+                <th data-i18n="اقدام">اقدام</th>
+              </tr>
+            </thead>
+            <tbody id="qBody">
+              <tr>
+                <td><span class="name">EICAR-Test-File</span><span class="path" data-i18n="Downloads/eicar.com">Downloads/eicar.com</span></td>
+                <td><span class="sev high" data-i18n="بالا">بالا</span></td>
+                <td data-i18n="ویروس آزمایشی">ویروس آزمایشی</td>
+                <td class="num" data-i18n="امروز، ۰۹:۱۲">امروز، ۰۹:۱۲</td>
+                <td>
+                  <div class="row-acts">
+                    <button class="btn ghost small act" data-i18n="بازیابی">بازیابی</button>
+                    <button class="btn danger-ghost small act" data-i18n="حذف">حذف</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="empty" id="qEmpty" style="display:none;margin-top:14px">
+          <div class="big">🛡️</div>
+          <span data-i18n="قرنطینه خالی است — هیچ تهدیدی در انتظار بررسی نیست.">قرنطینه خالی است — هیچ تهدیدی در انتظار بررسی نیست.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ FIREWALL ============ -->
+    <section class="panel" id="view-firewall" style="display:none;flex-direction:column;gap:18px">
+      <header class="top">
+        <div>
+          <h2 data-i18n="فایروال هوشمند">فایروال هوشمند</h2>
+          <div class="sub" data-i18n="کنترل ترافیک ورودی و خروجی بر اساس پروفایل شبکه">کنترل ترافیک ورودی و خروجی بر اساس پروفایل شبکه</div>
+        </div>
+        <div class="spacer"></div>
+        <div class="pill" id="fwPill"><i class="dot"></i><span data-i18n="فعال">فعال</span></div>
+      </header>
+
+      <div class="card">
+        <div class="fw-main">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></div>
+          <div>
+            <b data-i18n="محافظت از شبکه">محافظت از شبکه</b>
+            <small id="fwProfileDesc" data-i18n="پروفایل فعلی: شبکهٔ عمومی — سخت‌گیرانه‌ترین حالت">پروفایل فعلی: شبکهٔ عمومی — سخت‌گیرانه‌ترین حالت</small>
+          </div>
+          <div class="spacer"></div>
+          <button class="switch" id="fwSwitch" role="switch" aria-checked="true" aria-label="فایروال"></button>
+          <button class="btn ghost" id="fwToggle" data-i18n="خاموش کردن">خاموش کردن</button>
+        </div>
+        <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <div class="seg" id="fwProfiles" role="tablist" aria-label="پروفایل شبکه">
+            <button class="active" role="tab" aria-selected="true" data-profile="public" data-i18n="شبکهٔ عمومی">شبکهٔ عمومی</button>
+            <button role="tab" aria-selected="false" data-profile="private" data-i18n="شبکهٔ خصوصی">شبکهٔ خصوصی</button>
+            <button role="tab" aria-selected="false" data-profile="trusted" data-i18n="مورد اعتماد">مورد اعتماد</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="head"><h4 data-i18n="قوانین برنامه‌ها">قوانین برنامه‌ها</h4><div class="spacer"></div><small data-i18n="۲۴ قانون فعال">۲۴ قانون فعال</small></div>
+          <div>
+            <div class="rule"><span class="tag block" data-i18n="بلاک">بلاک</span><span dir="ltr">powershell.exe</span><div class="spacer"></div><small data-i18n="خروجی · ۱۸۵.۲۲۰.۱۰۱.۴">خروجی · ۱۸۵.۲۲۰.۱۰۱.۴</small></div>
+            <div class="rule"><span class="tag" data-i18n="مجاز">مجاز</span><span dir="ltr">chrome.exe</span><div class="spacer"></div><small data-i18n="HTTPS خروجی">HTTPS خروجی</small></div>
+            <div class="rule"><span class="tag block" data-i18n="بلاک">بلاک</span><span data-i18n="SMB ورودی از شبکهٔ عمومی">SMB ورودی از شبکهٔ عمومی</span><div class="spacer"></div><small data-i18n="پورت ۴۴۵">پورت ۴۴۵</small></div>
+            <div class="rule"><span class="tag" data-i18n="مجاز">مجاز</span><span dir="ltr">svchost.exe</span><div class="spacer"></div><small data-i18n="DNS · سیستم">DNS · سیستم</small></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="head"><h4 data-i18n="رویدادهای اخیر فایروال">رویدادهای اخیر فایروال</h4></div>
+          <div class="feed">
+            <div class="item">
+              <div class="badge bad">!</div>
+              <div class="body"><b data-i18n="اتصال خروجی به IP مشکوک بلاک شد">اتصال خروجی به IP مشکوک بلاک شد</b><small data-i18n="امروز، ۰۸:۰۲ · powershell.exe">امروز، ۰۸:۰۲ · powershell.exe</small></div>
+              <time data-i18n="۱ ساعت پیش">۱ ساعت پیش</time>
+            </div>
+            <div class="item">
+              <div class="badge info">↻</div>
+              <div class="body"><b data-i18n="پروفایل شبکه به «عمومی» تغییر کرد">پروفایل شبکه به «عمومی» تغییر کرد</b><small data-i18n="دیروز، ۲۱:۱۵ · تغییر Wi-Fi">دیروز، ۲۱:۱۵ · تغییر Wi-Fi</small></div>
+              <time data-i18n="دیروز">دیروز</time>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ UPDATE ============ -->
+    <section class="panel" id="view-update" style="display:none;flex-direction:column;gap:18px">
+      <header class="top">
+        <div>
+          <h2 data-i18n="به‌روزرسانی">به‌روزرسانی</h2>
+          <div class="sub" data-i18n="پایگاه امضا و موتور اسکن با امضای دیجیتال تأیید می‌شوند">پایگاه امضا و موتور اسکن با امضای دیجیتال تأیید می‌شوند</div>
+        </div>
+        <div class="spacer"></div>
+        <div class="pill"><i class="dot"></i><span data-i18n="امضا تأیید شد">امضا تأیید شد</span></div>
+      </header>
+
+      <div class="card">
+        <div class="upd-row">
+          <div>
+            <div class="meta" data-i18n="نسخهٔ فعلی پایگاه امضا">نسخهٔ فعلی پایگاه امضا</div>
+            <div class="ver num" id="updV">v2.14.7</div>
+            <div class="meta" style="margin-top:4px" data-i18n="۱۸٬۴۰۰ امضا · آخرین همگام‌سازی ۲ دقیقه پیش">۱۸٬۴۰۰ امضا · آخرین همگام‌سازی ۲ دقیقه پیش</div>
+          </div>
+          <div style="flex:1"></div>
+          <button class="btn primary" id="updBtn" data-i18n="بررسی به‌روزرسانی">بررسی به‌روزرسانی</button>
+        </div>
+        <div class="progress" id="updProgress" role="progressbar" aria-label="پیشرفت به‌روزرسانی"><i></i></div>
+        <div class="upd-grid">
+          <div class="stat">
+            <div class="label"><span class="badge">✓</span><span data-i18n="سلامت پایگاه">سلامت پایگاه</span></div>
+            <div class="value num"><span class="dyn" data-v="96"></span><span data-i18n="٪">٪</span></div>
+            <div class="hint" data-i18n="پوشش خانواده‌های بدافزار">پوشش خانواده‌های بدافزار</div>
+          </div>
+          <div class="stat">
+            <div class="label"><span class="badge info">⇣</span><span data-i18n="دریافتی امروز">دریافتی امروز</span></div>
+            <div class="value num dyn" data-v="320"></div>
+            <div class="hint" data-i18n="امضای جدید باج‌افزار">امضای جدید باج‌افزار</div>
+          </div>
+          <div class="stat">
+            <div class="label"><span class="badge warn">✓</span><span data-i18n="امضای دیجیتال">امضای دیجیتال</span></div>
+            <div class="value" style="font-size:15px;font-weight:700;margin-top:12px" dir="ltr">manticore-master-2026q4</div>
+            <div class="hint" data-i18n="کلید رسمی انتشار">کلید رسمی انتشار</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="head"><h4 data-i18n="منابع هوش تهدید">منابع هوش تهدید</h4><div class="spacer"></div><small id="srcCount"></small></div>
+        <div class="srcs" id="srcs">
+          <div class="src">
+            <span class="ico" aria-hidden="true">a↗</span>
+            <div>
+              <b>abuse.ch</b>
+              <small data-i18n="بوت‌نت‌ها و بدافزارهای فعال جهان — Feodo Tracker و URLhaus">بوت‌نت‌ها و بدافزارهای فعال جهان — Feodo Tracker و URLhaus</small>
+              <div class="meta"><span data-i18n="امضا:">امضا:</span><b class="num dyn" data-v="12400"></b><span data-i18n="بدافزار">بدافزار</span> · <span data-i18n="۱۰ دقیقه پیش">۱۰ دقیقه پیش</span></div>
+            </div>
+            <div class="right"><span class="tag-ok" data-i18n="فعال">فعال</span><button class="switch" role="switch" aria-checked="true" data-src="abuse" aria-label="abuse.ch"></button></div>
+          </div>
+          <div class="src">
+            <span class="ico" aria-hidden="true">O↗</span>
+            <div>
+              <b>OpenPhish</b>
+              <small data-i18n="فید فیشینگ و مهندسی اجتماعی — پیوندهای مخرب پیش از باز شدن بلاک می‌شوند">فید فیشینگ و مهندسی اجتماعی — پیوندهای مخرب پیش از باز شدن بلاک می‌شوند</small>
+              <div class="meta"><span data-i18n="امضا:">امضا:</span><b class="num dyn" data-v="8900"></b><span data-i18n="فیشینگ">فیشینگ</span> · <span data-i18n="۱۵ دقیقه پیش">۱۵ دقیقه پیش</span></div>
+            </div>
+            <div class="right"><span class="tag-ok" data-i18n="فعال">فعال</span><button class="switch" role="switch" aria-checked="true" data-src="openphish" aria-label="OpenPhish"></button></div>
+          </div>
+          <div class="src">
+            <span class="ico" aria-hidden="true">CISA</span>
+            <div>
+              <b>CISA Known Exploited</b>
+              <small data-i18n="ثبت‌نامهٔ آسیب‌پذیری‌های بهره‌برداری‌شدهٔ فعال دولت آمریکا (KEV)">ثبت‌نامهٔ آسیب‌پذیری‌های بهره‌برداری‌شدهٔ فعال دولت آمریکا (KEV)</small>
+              <div class="meta"><span data-i18n="امضا:">امضا:</span><b class="num dyn" data-v="1200"></b><span data-i18n="اکسپلویت">اکسپلویت</span> · <span data-i18n="۱ ساعت پیش">۱ ساعت پیش</span></div>
+            </div>
+            <div class="right"><span class="tag-ok" data-i18n="فعال">فعال</span><button class="switch" role="switch" aria-checked="true" data-src="cisa" aria-label="CISA KEV"></button></div>
+          </div>
+          <div class="src">
+            <span class="ico" aria-hidden="true">M</span>
+            <div>
+              <b>MISP Communities</b>
+              <small data-i18n="اشتراک IOC بین‌سازمانی — هش، دامنه و IP مخرب تأییدشده توسط جامعه">اشتراک IOC بین‌سازمانی — هش، دامنه و IP مخرب تأییدشده توسط جامعه</small>
+              <div class="meta"><span data-i18n="امضا:">امضا:</span><b class="num dyn" data-v="31000"></b><span data-i18n="IOC">IOC</span> · <span data-i18n="۳۰ دقیقه پیش">۳۰ دقیقه پیش</span></div>
+            </div>
+            <div class="right"><span class="tag-ok" data-i18n="فعال">فعال</span><button class="switch" role="switch" aria-checked="true" data-src="misp" aria-label="MISP"></button></div>
+          </div>
+          <div class="src">
+            <span class="ico" aria-hidden="true">SpyNet</span>
+            <div>
+              <b>SpyNet Community</b>
+              <small data-i18n="هوش تهدید جمعی کاربران — نمونه‌های مشکوک گزارش‌شده و تأییدشده به‌صورت ناشناس">هوش تهدید جمعی کاربران — نمونه‌های مشکوک گزارش‌شده و تأییدشده به‌صورت ناشناس</small>
+              <div class="meta"><span data-i18n="امضا:">امضا:</span><b class="num dyn" data-v="2100"></b><span data-i18n="گزارش امروز">گزارش امروز</span> · <span data-i18n="۲ دقیقه پیش">۲ دقیقه پیش</span></div>
+            </div>
+            <div class="right"><span class="tag-ok" data-i18n="فعال">فعال</span><button class="switch" role="switch" aria-checked="true" data-src="spynet" aria-label="SpyNet"></button></div>
+          </div>
+          <div class="src">
+            <span class="ico" aria-hidden="true">A↗</span>
+            <div>
+              <b>AlienVault OTX</b>
+              <small data-i18n="پالس‌های تهدید جامعهٔ جهانی — باج‌افزار، بات‌نت و توپولوژی حملات اخیر">پالس‌های تهدید جامعهٔ جهانی — باج‌افزار، بات‌نت و توپولوژی حملات اخیر</small>
+              <div class="meta"><span data-i18n="امضا:">امضا:</span><b class="num dyn" data-v="19500"></b><span data-i18n="پالس">پالس</span> · <span data-i18n="۲۵ دقیقه پیش">۲۵ دقیقه پیش</span></div>
+            </div>
+            <div class="right"><span class="tag-ok" data-i18n="فعال">فعال</span><button class="switch" role="switch" aria-checked="true" data-src="otx" aria-label="AlienVault OTX"></button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="head"><h4 data-i18n="تغییرات اخیر">تغییرات اخیر</h4></div>
+        <div class="changelog">
+          <div class="item"><div class="badge ok">✓</div><div><b data-i18n="v2.14.7 — ۱۸٬۴۰۰ امضا">v2.14.7 — ۱۸٬۴۰۰ امضا</b><small data-i18n="افزودن ۳۲۰ امضای جدید باج‌افزار · امضا: manticore-master-2026q4">افزودن ۳۲۰ امضای جدید باج‌افزار · امضا: manticore-master-2026q4</small></div></div>
+          <div class="item"><div class="badge info">↻</div><div><b data-i18n="v2.14.6 — ۱۸٬۰۸۰ امضا">v2.14.6 — ۱۸٬۰۸۰ امضا</b><small data-i18n="بهبود تشخیص آرشیوهای تودرتو و کاهش مثبت کاذب">بهبود تشخیص آرشیوهای تودرتو و کاهش مثبت کاذب</small></div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const RING = 603; // 2πr, r = 96
+
+  let lang = 'fa';
+  const faDigits = (s) => String(s).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+  const fmt = (n) => Number(n).toLocaleString(lang === 'en' ? 'en-US' : 'fa-IR');
+  const display = (n) => lang === 'en' ? fmt(n) : fmt(n); // toLocaleString handles both
+
+  const EN = {
+    'محافظت': 'Protection', 'ماژول‌ها': 'Modules',
+    'داشبورد': 'Dashboard', 'قرنطینه': 'Quarantine', 'فایروال': 'Firewall', 'به‌روزرسانی': 'Updates',
+    'پایگاه امضا': 'Signature database', 'آخرین همگام‌سازی': 'Last sync', '۲ دقیقه پیش': '2 minutes ago',
+    'داشبورد امنیتی': 'Security dashboard', 'وضعیت لحظه‌ای سیستم · چهارشنبه ۲۴ آذر': 'Live system status · Wednesday, Azar 24',
+    'محافظت فعال': 'Protection active', 'اعلان‌ها': 'Notifications', 'حساب کاربری': 'Account', 'م.ز': 'MZ',
+    'محافظت زمان‌واقعی': 'Real-time protection',
+    'سیستم شما محافظت می‌شود': 'Your system is protected',
+    'هر فایل، هر دانلود و هر اتصال شبکه در برابر بدافزار، باج‌افزار و نفوذ بررسی می‌شود. آخرین اسکن کامل ۲ روز پیش انجام شده و هیچ تهدید فعالی باقی نمانده است.': 'Every file, download and network connection is checked against malware, ransomware and intrusion. The last full scan ran 2 days ago and no active threat remains.',
+    'آخرین اسکن: دیروز، ۲۱:۰۴': 'Last scan: yesterday, 21:04', 'آپ‌تایم محافظت: ۱۴ روز': 'Protection uptime: 14 days',
+    'اسکن هوشمند': 'Smart Scan', 'اسکن کامل سیستم': 'Full system scan', 'اسکن کامل': 'Full scan',
+    'محافظت کامل': 'Full protection', 'به‌روز و امن': 'Up to date & secure', '٪': '%',
+    'نقاط حیاتی و دانلودها': 'Critical areas & downloads', 'همهٔ درایوها و آرشیوها': 'All drives & archives',
+    'به‌روزرسانی امضا': 'Update signatures', '۱۸٬۴۰۰ امضا · ۲ دقیقه پیش': '18,400 signatures · 2 min ago',
+    '۱ مورد در انتظار بررسی': '1 item awaiting review', 'مورد': 'items',
+    'تهدید مسدودشده': 'Threats blocked', 'در ۳۰ روز گذشته': 'In the last 30 days',
+    'فایل اسکن‌شده': 'Files scanned', '۱۰۰٪ پوشش پوشه‌های فعال': '100% of active folders covered',
+    'به‌روز · ۱۸٬۴۰۰ امضا': 'Up to date · 18,400 signatures',
+    'پیشنهاد موتور هوشمند': 'Smart engine recommendation',
+    'آخرین اسکن کامل ۲ روز پیش انجام شده است — برای اطمینان کامل، اسکن کامل را اجرا کنید.': 'Your last full scan ran 2 days ago — run a full scan for complete assurance.',
+    'اجرا': 'Run', 'ماژول‌های حفاظتی': 'Protection modules', '۴ از ۴ فعال': '4 of 4 on',
+    'فایروال هوشمند': 'Smart firewall', '۳ پروفایل · ۲۴ قانون': '3 profiles · 24 rules', 'فعال': 'On',
+    'هر فایل نوشته‌شده پیش از اجرا بررسی می‌شود': 'Every written file is checked before it runs',
+    'سپر وب': 'Web shield', 'پیوندهای مخرب و فیشینگ پیش از بارگیری بلاک می‌شوند': 'Malicious and phishing links are blocked before they load',
+    'نگهبان باج‌افزار': 'Ransomware guard', 'پوشه‌های حساس در برابر رمزنگاری غیرمجاز محافظت می‌شوند': 'Sensitive folders are protected from unauthorized encryption',
+    'تهدیدهای بلاک‌شده': 'Threats blocked', '۳۰ روز گذشته': 'Last 30 days', 'تهدید در ۳۰ روز گذشته': 'threats in the last 30 days',
+    '۳۰ روز پیش': '30 days ago', 'امروز': 'Today',
+    'فعالیت اخیر': 'Recent activity', 'زمان‌واقعی': 'Live',
+    'EICAR-Test-File شناسایی و قرنطینه شد': 'EICAR-Test-File detected and quarantined',
+    'امروز، ۰۹:۱۲ · اسکن زمان‌واقعی': 'Today, 09:12 · Real-time scan',
+    '۲ دقیقه پیش': '2 min ago',
+    'پایگاه امضا v2.14.7 نصب شد': 'Signature database v2.14.7 installed',
+    'امروز، ۰۷:۳۰ · امضای دیجیتال تأیید شد': 'Today, 07:30 · Digital signature verified',
+    '۲ ساعت پیش': '2 h ago',
+    'فایروال: اتصال خروجی مشکوک بلاک شد': 'Firewall: suspicious outbound connection blocked',
+    'دیروز، ۲۳:۴۸ · powershell.exe → 185.220.101.4': 'Yesterday, 23:48 · powershell.exe → 185.220.101.4',
+    'دیروز': 'Yesterday',
+    'فایل‌های تهدیدآمیز منزوی و رمزنگاری‌شده · نگهداری ۳۰ روز': 'Threatening files isolated & encrypted · kept for 30 days',
+    'تهدید': 'Threat', 'شدت': 'Severity', 'نوع': 'Type', 'تاریخ شناسایی': 'Detected', 'اقدام': 'Actions',
+    'Downloads/eicar.com': 'Downloads/eicar.com', 'بالا': 'High', 'ویروس آزمایشی': 'Test virus',
+    'امروز، ۰۹:۱۲': 'Today, 09:12',
+    'بازیابی': 'Restore', 'حذف': 'Delete',
+    'قرنطینه خالی است — هیچ تهدیدی در انتظار بررسی نیست.': 'Quarantine is empty — no threats await review.',
+    'کنترل ترافیک ورودی و خروجی بر اساس پروفایل شبکه': 'Control inbound and outbound traffic by network profile',
+    'محافظت از شبکه': 'Network protection',
+    'پروفایل فعلی: شبکهٔ عمومی — سخت‌گیرانه‌ترین حالت': 'Current profile: Public network — strictest mode',
+    'پروفایل فعلی: شبکهٔ خصوصی — متعادل': 'Current profile: Private network — balanced',
+    'پروفایل فعلی: مورد اعتماد — حداقل محدودیت': 'Current profile: Trusted — minimal restrictions',
+    'خاموش کردن': 'Turn off', 'روشن کردن': 'Turn on',
+    'شبکهٔ عمومی': 'Public network', 'شبکهٔ خصوصی': 'Private network', 'مورد اعتماد': 'Trusted',
+    'قوانین برنامه‌ها': 'App rules', '۲۴ قانون فعال': '24 active rules',
+    'بلاک': 'Blocked', 'مجاز': 'Allowed', 'خروجی · ۱۸۵.۲۲۰.۱۰۱.۴': 'Outbound · 185.220.101.4',
+    'SMB ورودی از شبکهٔ عمومی': 'Inbound SMB from public network',
+    'منابع هوش تهدید': 'Threat-intel sources', '۶ از ۶ فعال': '6 of 6 on', '۵ از ۶ فعال': '5 of 6 on',
+    'بوت‌نت‌ها و بدافزارهای فعال جهان — Feodo Tracker و URLhaus': 'Active botnets & live malware worldwide — Feodo Tracker & URLhaus',
+    'فید فیشینگ و مهندسی اجتماعی — پیوندهای مخرب پیش از باز شدن بلاک می‌شوند': 'Phishing & social-engineering feed — malicious URLs are blocked before they load',
+    'ثبت‌نامهٔ آسیب‌پذیری‌های بهره‌برداری‌شدهٔ فعال دولت آمریکا (KEV)': 'US catalog of actively exploited vulnerabilities (KEV)',
+    'اشتراک IOC بین‌سازمانی — هش، دامنه و IP مخرب تأییدشده توسط جامعه': 'Cross-org IOC sharing — community-verified hashes, domains and IPs',
+    'هوش تهدید جمعی کاربران — نمونه‌های مشکوک گزارش‌شده و تأییدشده به‌صورت ناشناس': 'Crowd-sourced threat intel — suspicious samples reported & verified anonymously',
+    'پالس‌های تهدید جامعهٔ جهانی — باج‌افزار، بات‌نت و توپولوژی حملات اخیر': 'Global community threat pulses — ransomware, botnets and recent attack patterns',
+    'امضا:': 'Sigs:', 'بدافزار': 'malware', 'فیشینگ': 'phishing', 'اکسپلویت': 'exploits', 'IOC': 'IOCs',
+    'گزارش امروز': 'reports today', 'پالس': 'pulses',
+    '۱۰ دقیقه پیش': '10 min ago', '۱۵ دقیقه پیش': '15 min ago', '۳۰ دقیقه پیش': '30 min ago', '۲۵ دقیقه پیش': '25 min ago', '۱ ساعت پیش': '1 h ago',
+    'منبع غیرفعال شد — همگام‌سازی متوقف شد': 'Source disabled — syncing paused',
+    'منبع فعال شد — همگام‌سازی ادامه می‌یابد': 'Source enabled — syncing resumed',
+    'HTTPS خروجی': 'Outbound HTTPS', 'پورت ۴۴۵': 'Port 445', 'DNS · سیستم': 'DNS · system',
+    'رویدادهای اخیر فایروال': 'Recent firewall events',
+    'اتصال خروجی به IP مشکوک بلاک شد': 'Suspicious outbound IP connection blocked',
+    'امروز، ۰۸:۰۲ · powershell.exe': 'Today, 08:02 · powershell.exe', '۱ ساعت پیش': '1 h ago',
+    'پروفایل شبکه به «عمومی» تغییر کرد': 'Network profile changed to “Public”',
+    'دیروز، ۲۱:۱۵ · تغییر Wi-Fi': 'Yesterday, 21:15 · Wi-Fi change',
+    'پایگاه امضا و موتور اسکن با امضای دیجیتال تأیید می‌شوند': 'Signature database and scan engine are verified with a digital signature',
+    'امضا تأیید شد': 'Signature verified', 'نسخهٔ فعلی پایگاه امضا': 'Current signature database version',
+    '۱۸٬۴۰۰ امضا · آخرین همگام‌سازی ۲ دقیقه پیش': '18,400 signatures · last sync 2 minutes ago',
+    'بررسی به‌روزرسانی': 'Check for updates',
+    'سلامت پایگاه': 'Database health', 'پوشش خانواده‌های بدافزار': 'Malware family coverage',
+    'دریافتی امروز': 'Received today', 'امضای جدید باج‌افزار': 'new ransomware signatures',
+    'امضای دیجیتال': 'Digital signature', 'کلید رسمی انتشار': 'Official release key',
+    'تغییرات اخیر': 'Recent changes',
+    'v2.14.7 — ۱۸٬۴۰۰ امضا': 'v2.14.7 — 18,400 signatures',
+    'افزودن ۳۲۰ امضای جدید باج‌افزار · امضا: manticore-master-2026q4': 'Added 320 new ransomware signatures · signed: manticore-master-2026q4',
+    'v2.14.6 — ۱۸٬۰۸۰ امضا': 'v2.14.6 — 18,080 signatures',
+    'بهبود تشخیص آرشیوهای تودرتو و کاهش مثبت کاذب': 'Improved nested archive detection and fewer false positives',
+    // dynamic
+    'در حال اسکن…': 'Scanning…',
+    'بررسی نقاط حیاتی، حافظه و فایل‌های جدید…': 'Checking critical areas, memory and new files…',
+    'همین حالا': 'Just now',
+    'اسکن کامل شد — هیچ تهدیدی یافت نشد': 'Scan complete — no threats found',
+    'فایل به‌طور امن حذف شد': 'File deleted securely',
+    'فایل بازیابی شد — فقط در صورت اطمینان': 'File restored — only if you are sure',
+    'فایروال فعال شد': 'Firewall turned on', 'فایروال غیرفعال شد': 'Firewall turned off',
+    'به‌روزرسانی جدیدی یافت نشد — پایگاه امضا به‌روز است': 'No new updates — signature database is up to date',
+    'پایگاه امضا به v2.14.8 به‌روزرسانی شد': 'Signature database updated to v2.14.8',
+    'اسکن هوشمند کامل شد': 'Smart scan complete', 'اسکن کامل سیستم کامل شد': 'Full system scan complete',
+    'محافظت ناقص': 'Protection incomplete', 'محافظت شما ناقص است': 'Your protection is incomplete',
+    // upgrade panel
+    'اثر عملکرد': 'Performance impact', 'بهینه برای استفادهٔ روزانه': 'Tuned for everyday use',
+    'پردازنده': 'CPU', 'حافظه': 'Memory', 'دیسک': 'Disk', 'م.ب': 'MB',
+    'امتیاز امنیتی': 'Security score', '/۱۰۰': '/100',
+    'خوب': 'Good', 'عالی': 'Excellent', 'نیازمند توجه': 'Needs attention',
+    'همهٔ ماژول‌های حفاظتی فعال‌اند': 'All protection modules are on',
+    'پایگاه امضا به‌روز است': 'Signature database is up to date',
+    'اسکن کامل بیش از ۴۸ ساعت پیش انجام شده': 'Last full scan was over 48 hours ago',
+    'روز پیش': 'days ago', 'تهدید': 'Threat', 'بدون تهدید': 'No threats found',
+  };
+  const t = (fa) => lang === 'en' ? (EN[fa] ?? fa) : fa;
+
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
+    $('#langBtn').textContent = lang === 'en' ? 'فارسی' : 'English';
+    $$('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
+    renderDynamic();
+  }
+
+  // ---------- state ----------
+  const state = {
+    blocked: 127, filesScanned: 1230500, dbVer: 'v2.14.7', signatures: 18400,
+    quarantine: $$('#qBody tr').length, scanning: false, fwOn: true, profile: 'public',
+    cpu: 3, ram: 168, io: 1, score: 86,
+  };
+
+  function updateScore() {
+    const modsOn = $$('#mods .switch').filter(s => s.getAttribute('aria-checked') === 'true').length;
+    const srcsOn = $$('#srcs .switch').filter(s => s.getAttribute('aria-checked') === 'true').length;
+    state.score = Math.min(100, 44 + modsOn * 6 + srcsOn * 3);
+    $('#scoreVal').textContent = fmt(state.score);
+    $('#scoreRing').style.setProperty('--p', String(state.score));
+    const hint = $('#scoreHint');
+    hint.textContent = t(state.score >= 90 ? 'عالی' : state.score >= 70 ? 'خوب' : 'نیازمند توجه');
+    hint.style.color = state.score >= 90 ? 'var(--accent-soft)' : state.score >= 70 ? 'var(--warn)' : 'var(--danger)';
+    $('#scoreRing').setAttribute('aria-label', (lang === 'en' ? 'Security score ' : 'امتیاز امنیتی ') + fmt(state.score) + (lang === 'en' ? ' of 100' : ' از ۱۰۰'));
+  }
+
+  function renderDynamic() {
+    $('#notifCount').textContent = fmt(state.quarantine);
+    $('#navQ').textContent = fmt(state.quarantine);
+    $('#statBlocked').textContent = fmt(state.blocked);
+    $('#chartTotal').textContent = fmt(state.blocked);
+    $('#statFiles').textContent = fmt(state.filesScanned);
+    $('#gaugePct').textContent = fmt(100);
+    $('#statVer').textContent = state.dbVer;
+    $('#dbVer').textContent = state.dbVer;
+    $('#updV').textContent = state.dbVer;
+    $('#qCount').textContent = fmt(state.quarantine);
+    $('#qPillLabel').textContent = lang === 'en' ? (state.quarantine === 1 ? 'item' : 'items') : 'مورد';
+    $$('.dyn').forEach(el => { el.textContent = fmt(+el.dataset.v) + (el.dataset.suffix || ''); });
+    const srcOn = $$('#srcs .switch').filter(x => x.getAttribute('aria-checked') === 'true').length;
+    $('#srcCount').textContent = fmt(srcOn) + ' ' + (lang === 'en' ? 'of 6 on' : 'از ۶ فعال');
+    $('#tileQ').textContent = fmt(state.quarantine) + ' ' + (state.quarantine === 1 ? (lang === 'en' ? 'item awaiting review' : 'مورد در انتظار بررسی') : (lang === 'en' ? 'items awaiting review' : 'مورد در انتظار بررسی'));
+    const qEmpty = $('#qEmpty');
+    qEmpty.style.display = state.quarantine === 0 ? 'block' : 'none';
+    $('#navQ').style.display = state.quarantine === 0 ? 'none' : '';
+    $('#notifCount').style.display = state.quarantine === 0 ? 'none' : '';
+    const pct = (v) => fmt(v) + (lang === 'en' ? '%' : '٪');
+    $('#cpuVal').textContent = pct(state.cpu);
+    $('#ramVal').textContent = fmt(state.ram) + ' ' + (lang === 'en' ? 'MB' : 'م.ب');
+    $('#ioVal').textContent = pct(state.io);
+  }
+
+  // ---------- nav ----------
+  $$('.nav button[data-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const view = btn.dataset.view;
+      $$('.nav button').forEach(b => { b.classList.toggle('active', b.dataset.view === view); b.toggleAttribute('aria-current', b.dataset.view === view); });
+      $$('.panel').forEach(p => { p.classList.toggle('active', p.id === 'view-' + view); p.style.display = p.id === 'view-' + view ? 'flex' : 'none'; });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  // ---------- toast ----------
+  let toastTimer;
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  // ---------- chart ----------
+  const chartTip = document.createElement('div');
+  chartTip.id = 'chartTip';
+  document.body.appendChild(chartTip);
+
+  function renderChart() {
+    const el = $('#chart');
+    const days = [3,5,2,0,1,4,6,3,2,5,8,4,2,1,0,2,3,6,9,4,3,2,5,7,4,2,1,3,2,5];
+    state.blocked = days.reduce((a, b) => a + b, 0);
+    const peak = Math.max(...days);
+    el.innerHTML = days.map((v, i) => `<i style="height:${Math.max(6, (v / peak) * 100)}%" class="${v === peak ? 'peak' : ''}" data-v="${v}" data-d="${i}"></i>`).join('');
+  }
+
+  $('#chart').addEventListener('mousemove', (e) => {
+    const bar = e.target.closest('i[data-v]');
+    if (!bar) { chartTip.classList.remove('show'); return; }
+    const v = +bar.dataset.v, d = 29 - +bar.dataset.d;
+    chartTip.textContent = fmt(v) + ' ' + t('تهدید') + ' · ' + fmt(d) + ' ' + t('روز پیش');
+    chartTip.style.left = Math.min(e.clientX + 12, innerWidth - 150) + 'px';
+    chartTip.style.top = (e.clientY - 34) + 'px';
+    chartTip.classList.add('show');
+  });
+  $('#chart').addEventListener('mouseleave', () => chartTip.classList.remove('show'));
+
+  // ---------- stat count-up ----------
+  function countUp(el, to, dur = 1000) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(to); return; }
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = fmt(Math.round(to * e));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  // ---------- scanning ----------
+  function startScan(kind) {
+    if (state.scanning) return;
+    state.scanning = true;
+    const gauge = $('#gauge'), btn = $('#scanBtn'), line = $('#scanline'), lineText = $('#scanlineText');
+    gauge.classList.add('scanning');
+    btn.disabled = true;
+    $('#heroTitle').textContent = t('در حال اسکن…');
+    $('#heroText').textContent = t('بررسی نقاط حیاتی، حافظه و فایل‌های جدید…');
+    $('#gaugeCap').textContent = t('در حال اسکن…');
+    line.classList.add('show');
+    $('#gauge').classList.remove('idle');
+    let pct = 12, files = 0;
+    const iv = setInterval(() => {
+      pct = Math.min(100, pct + Math.random() * 9 + 3);
+      files += Math.round(Math.random() * 900 + 150);
+      $('#ringVal').style.strokeDashoffset = String(RING * (1 - pct / 100));
+      $('#gaugePct').textContent = fmt(Math.round(pct));
+      lineText.textContent = fmt(files) + ' ' + (lang === 'en' ? 'files checked' : 'فایل بررسی شد');
+      state.cpu = Math.round(12 + Math.random() * 10);
+      state.io = Math.round(18 + Math.random() * 22);
+      $('#cpuBar').style.width = state.cpu + '%';
+      $('#cpuBar').classList.add('hot');
+      $('#ioBar').style.width = state.io + '%';
+      renderDynamic();
+      if (pct >= 100) {
+        clearInterval(iv);
+        finishScan(kind, files);
+      }
+    }, 220);
+  }
+
+  function finishScan(kind, files) {
+    state.filesScanned += files;
+    const gauge = $('#gauge'), btn = $('#scanBtn'), line = $('#scanline');
+    gauge.classList.remove('scanning');
+    $('#ringVal').style.strokeDashoffset = '0';
+    $('#gaugePct').textContent = fmt(100);
+    $('#gaugeCap').textContent = t('محافظت کامل');
+    btn.disabled = false;
+    line.classList.remove('show');
+    $('#heroTitle').textContent = t('سیستم شما محافظت می‌شود');
+    $('#heroText').textContent = t('هر فایل، هر دانلود و هر اتصال شبکه در برابر بدافزار، باج‌افزار و نفوذ بررسی می‌شود. آخرین اسکن کامل ۲ روز پیش انجام شده و هیچ تهدید فعالی باقی نمانده است.');
+    state.scanning = false;
+    state.cpu = 3; state.io = 1;
+    $('#cpuBar').style.width = '3%';
+    $('#cpuBar').classList.remove('hot');
+    $('#ioBar').style.width = '1%';
+    $('#gauge').classList.add('idle');
+    renderDynamic();
+    const feed = $('#feed'), item = document.createElement('div');
+    item.className = 'item';
+    item.innerHTML = `<div class="badge ok">✓</div><div class="body"><b>${t(kind === 'full' ? 'اسکن کامل سیستم کامل شد' : 'اسکن هوشمند کامل شد')} — ${fmt(files)} ${lang === 'en' ? 'files checked' : 'فایل بررسی شد'}</b><small>${t('همین حالا')} · ${t('بدون تهدید')}</small></div><time>${t('همین حالا')}</time>`;
+    feed.prepend(item);
+    while (feed.children.length > 5) feed.lastElementChild.remove();
+    toast(t(kind === 'full' ? 'اسکن کامل سیستم کامل شد' : 'اسکن هوشمند کامل شد'));
+  }
+
+  $('#scanBtn').addEventListener('click', () => startScan('smart'));
+  $('#fullScanBtn').addEventListener('click', () => startScan('full'));
+  $('#recoScanBtn').addEventListener('click', () => startScan('full'));
+  $$('.tile[data-action]').forEach(tile => tile.addEventListener('click', () => {
+    const a = tile.dataset.action;
+    if (a === 'smart') startScan('smart');
+    else if (a === 'full') startScan('full');
+    else if (a === 'quarantine') $('#nav button[data-view="quarantine"]').click();
+    else if (a === 'update') $('#nav button[data-view="update"]').click();
+  }));
+
+  // ---------- module switches ----------
+  // ---------- intel sources ----------
+  function bindSources() {
+    const names = { abuse: 'abuse.ch', openphish: 'OpenPhish', cisa: 'CISA KEV', misp: 'MISP', spynet: 'SpyNet', otx: 'OTX' };
+    $$('#srcs .switch').forEach(sw => sw.addEventListener('click', () => {
+      const on = sw.getAttribute('aria-checked') !== 'true';
+      sw.setAttribute('aria-checked', String(on));
+      const right = sw.closest('.right');
+      right.querySelector('.tag-ok').textContent = t(on ? 'فعال' : 'خاموش');
+      right.querySelector('.tag-ok').classList.toggle('off', !on);
+      const onCount = $$('#srcs .switch').filter(s => s.getAttribute('aria-checked') === 'true').length;
+      $('#srcCount').textContent = fmt(onCount) + ' ' + (lang === 'en' ? 'of 6 on' : 'از ۶ فعال');
+      toast(t(names[sw.dataset.src]) + ' — ' + t(on ? 'منبع فعال شد — همگام‌سازی ادامه می‌یابد' : 'منبع غیرفعال شد — همگام‌سازی متوقف شد'));
+      updateScore();
+    }));
+  }
+  bindSources();
+
+  function updateProtectionState() {
+    const allOn = $$('#mods .switch').every(s => s.getAttribute('aria-checked') === 'true');
+    const pill = $('#statusPill');
+    pill.classList.toggle('off', !allOn);
+    pill.querySelector('span').textContent = allOn ? t('محافظت فعال') : t('محافظت ناقص');
+    if (!allOn) { $('#heroTitle').textContent = t('محافظت شما ناقص است'); }
+    else if (!state.scanning) { $('#heroTitle').textContent = t('سیستم شما محافظت می‌شود'); }
+    $$('#mods .mod').forEach(m => m.classList.toggle('off', m.querySelector('.switch').getAttribute('aria-checked') !== 'true'));
+    const on = $$('#mods .switch').filter(s => s.getAttribute('aria-checked') === 'true').length;
+    $('#mods').closest('.card').querySelector('small').textContent = fmt(on) + ' ' + (lang === 'en' ? 'of 4 on' : 'از ۴ فعال');
+    updateScore();
+  }
+  $$('#mods .switch').forEach(sw => sw.addEventListener('click', () => {
+    const on = sw.getAttribute('aria-checked') !== 'true';
+    sw.setAttribute('aria-checked', String(on));
+    toast(t(on ? sw.dataset.toastOn : sw.dataset.toastOff));
+    updateProtectionState();
+  }));
+
+  // ---------- quarantine ----------
+  function bindQuarantine() {
+    $$('#qBody .act').forEach(btn => btn.addEventListener('click', () => {
+      const row = btn.closest('tr');
+      const del = btn.textContent.trim() === t('حذف') || btn.getAttribute('data-i18n') === 'حذف';
+      row.remove();
+      state.quarantine = $$('#qBody tr').length;
+      renderDynamic();
+      toast(t(del ? 'فایل به‌طور امن حذف شد' : 'فایل بازیابی شد — فقط در صورت اطمینان'));
+    }));
+  }
+  bindQuarantine();
+
+  // ---------- firewall ----------
+  function setFw(on) {
+    state.fwOn = on;
+    const pill = $('#fwPill'), sw = $('#fwSwitch'), btn = $('#fwToggle');
+    pill.classList.toggle('off', !on);
+    pill.querySelector('span').textContent = t(on ? 'فعال' : 'خاموش');
+    sw.setAttribute('aria-checked', String(on));
+    btn.textContent = t(on ? 'خاموش کردن' : 'روشن کردن');
+    toast(t(on ? 'فایروال فعال شد' : 'فایروال غیرفعال شد'));
+  }
+  $('#fwSwitch').addEventListener('click', () => setFw(!state.fwOn));
+  $('#fwToggle').addEventListener('click', () => setFw(!state.fwOn));
+  $$('#fwProfiles button').forEach(b => b.addEventListener('click', () => {
+    $$('#fwProfiles button').forEach(x => { x.classList.remove('active'); x.setAttribute('aria-selected', 'false'); });
+    b.classList.add('active'); b.setAttribute('aria-selected', 'true');
+    state.profile = b.dataset.profile;
+    const desc = {
+      public: 'پروفایل فعلی: شبکهٔ عمومی — سخت‌گیرانه‌ترین حالت',
+      private: 'پروفایل فعلی: شبکهٔ خصوصی — متعادل',
+      trusted: 'پروفایل فعلی: مورد اعتماد — حداقل محدودیت',
+    }[state.profile];
+    $('#fwProfileDesc').textContent = t(desc);
+  }));
+
+  // ---------- updates ----------
+  $('#updBtn').addEventListener('click', () => {
+    const btn = $('#updBtn'), prog = $('#updProgress'), bar = prog.querySelector('i');
+    btn.disabled = true; prog.classList.add('show'); bar.style.width = '0';
+    let p = 0;
+    const iv = setInterval(() => {
+      p += 4 + Math.random() * 7;
+      bar.style.width = Math.min(100, p) + '%';
+      if (p >= 100) {
+        clearInterval(iv);
+        setTimeout(() => {
+          prog.classList.remove('show');
+          btn.disabled = false;
+          state.dbVer = 'v2.14.8';
+          state.signatures = 18720;
+          renderDynamic();
+          toast(t('پایگاه امضا به v2.14.8 به‌روزرسانی شد'));
+        }, 350);
+      }
+    }, 130);
+  });
+
+  // ---------- language ----------
+  $('#langBtn').addEventListener('click', () => { lang = lang === 'en' ? 'fa' : 'en'; applyLang(); });
+
+  // ---------- init ----------
+  renderChart();
+  applyLang();
+  updateProtectionState();
+  updateScore();
+  $('#gauge').classList.add('idle');
+  countUp($('#statBlocked'), state.blocked);
+  countUp($('#statFiles'), state.filesScanned);
+</script>
+</body>
+</html>

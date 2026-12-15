@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Manticore.App</RootNamespace>
+    <AssemblyName>Manticore</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />
+    <ProjectReference Include="../Manticore.Realtime/Manticore.Realtime.csproj" />
+    <ProjectReference Include="../Manticore.Firewall/Manticore.Firewall.csproj" />
+    <ProjectReference Include="../Manticore.Update/Manticore.Update.csproj" />
+  </ItemGroup>
+</Project>

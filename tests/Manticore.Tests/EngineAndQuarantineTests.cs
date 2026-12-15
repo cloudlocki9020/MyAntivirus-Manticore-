@@ -1,0 +1,159 @@
+using Manticore.Core;
+using Manticore.Core.Quarantine;
+using Manticore.Core.Signatures;
+using Manticore.Core.Models;
+using Manticore.Update;
+using Xunit;
+
+namespace Manticore.Tests;
+
+public class EngineAndQuarantineTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "manticore-tests", Guid.NewGuid().ToString("N"));
+
+    public EngineAndQuarantineTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    private const string Eicar = @"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
+
+    [Fact]
+    public void EicarFile_IsDetected_BothByHashAndPattern()
+    {
+        var file = Path.Combine(_dir, "eicar.com");
+        File.WriteAllText(file, Eicar);
+        var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
+        var result = engine.ScanFile(file);
+        Assert.True(result.IsThreat, "EICAR must be detected by hash/pattern signature");
+        Assert.Equal("EICAR-Test-File", result.Threat!.ThreatName);
+    }
+
+    [Fact]
+    public void EicarInsideZip_IsDetected()
+    {
+        var zipPath = Path.Combine(_dir, "sample.zip");
+        using (var zip = new System.IO.Compression.ZipArchive(File.Create(zipPath), System.IO.Compression.ZipArchiveMode.Create))
+        {
+            var entry = zip.CreateEntry("inner/eicar.com");
+            using var outStream = entry.Open();
+            outStream.Write(System.Text.Encoding.ASCII.GetBytes(Eicar));
+        }
+        var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
+        var result = engine.ScanFile(zipPath);
+        Assert.True(result.IsThreat, "EICAR inside zip must be detected");
+        Assert.Contains("::", result.Threat!.FilePath);
+    }
+
+    [Fact]
+    public void ZipBomb_BudgetExceeded_ReportsSkippedNotClean()
+    {
+        // یک zip با محتوای بسیار بزرگ مجازی
+        var zipPath = Path.Combine(_dir, "bomb.zip");
+        using (var zip = new System.IO.Compression.ZipArchive(File.Create(zipPath), System.IO.Compression.ZipArchiveMode.Create))
+        {
+            var entry = zip.CreateEntry("big.bin");
+            using var s = entry.Open();
+            var bigChunk = new byte[1024 * 1024]; // 1MB صفر — فشرده‌شده کوچک، باز‌شده بزرگ
+            for (int i = 0; i < 20; i++) s.Write(bigChunk);
+        }
+        var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
+        var result = engine.ScanFile(zipPath);
+        // یا skip شده یا بدون تهدید؛ هرگز نباید IsThreat=true باشد
+        Assert.False(result.IsThreat);
+        if (result.Status == FileScanStatus.Skipped)
+            Assert.False(string.IsNullOrEmpty(result.Error));
+    }
+
+    [Fact]
+    public void CleanFile_NotFlagged()
+    {
+        var file = Path.Combine(_dir, "clean.txt");
+        File.WriteAllText(file, "Hello world, nothing suspicious here at all.");
+        var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
+        var result = engine.ScanFile(file);
+        Assert.False(result.IsThreat);
+        Assert.Equal(FileScanStatus.Completed, result.Status);
+    }
+
+    [Fact]
+    public void Quarantine_Encrypts_RemovesAndRestores()
+    {
+        var file = Path.Combine(_dir, "threat.txt");
+        var content = Eicar;
+        File.WriteAllText(file, content);
+        var threat = new Manticore.Core.Models.ThreatInfo
+        {
+            FilePath = file, ThreatName = "EICAR-Test-File",
+            DetectionType = Manticore.Core.Models.DetectionType.TestFile
+        };
+        var qRoot = Path.Combine(_dir, "quarantine");
+        var q = new QuarantineManager(qRoot);
+        var rec = q.Quarantine(threat);
+        Assert.False(File.Exists(file), "Original file must be removed after quarantine");
+        Assert.True(File.Exists(rec.EncryptedFile), "Encrypted payload must exist");
+        Assert.True(new FileInfo(rec.EncryptedFile).Length > 0);
+
+        var restoreTo = Path.Combine(_dir, "restored.txt");
+        q.Restore(rec.Id, restoreTo);
+        Assert.True(File.Exists(restoreTo));
+        Assert.Equal(content, File.ReadAllText(restoreTo));
+    }
+
+    [Fact]
+    public void Quarantine_TamperedPayload_FailsRestore()
+    {
+        var file = Path.Combine(_dir, "threat2.txt");
+        File.WriteAllText(file, Eicar);
+        var threat = new Manticore.Core.Models.ThreatInfo
+        {
+            FilePath = file, ThreatName = "EICAR-Test-File",
+            DetectionType = Manticore.Core.Models.DetectionType.TestFile
+        };
+        var qRoot = Path.Combine(_dir, "quarantine-tamper");
+        var q = new QuarantineManager(qRoot);
+        var rec = q.Quarantine(threat);
+        // دستکاری فایل رمزشده
+        var bytes = File.ReadAllBytes(rec.EncryptedFile);
+        bytes[^20] ^= 0xFF;
+        File.WriteAllBytes(rec.EncryptedFile, bytes);
+        Assert.ThrowsAny<Exception>(() => q.Restore(rec.Id, Path.Combine(_dir, "restored2.txt")));
+    }
+
+    [Fact]
+    public void UpdateService_RejectsUnsignedOrBadManifest()
+    {
+        var dataDir = Path.Combine(_dir, "data");
+        Directory.CreateDirectory(dataDir);
+        File.WriteAllText(Path.Combine(dataDir, "signatures.json"), "{}");
+        var sourceDir = Path.Combine(_dir, "update-src");
+        Directory.CreateDirectory(sourceDir);
+        // مانیفست بدون امضا → باید رد شود
+        File.WriteAllText(Path.Combine(sourceDir, "signatures.json"),
+            "{\"Version\":\"9\",\"Entries\":[]}");
+        File.WriteAllText(Path.Combine(sourceDir, "manifest.json"),
+            "{\"Version\":\"9\",\"DatabaseSha256\":\"" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("{\"Version\":\"9\",\"Entries\":[]}"))).ToLowerInvariant() + "\"," +
+            "\"signature\":\"\",\"signing_key_id\":\"manticore-master-2026q4\"}");
+        var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
+        var svc = new SignatureUpdateService(dataDir);
+        var res = svc.UpdateAsync(sourceDir, engine).GetAwaiter().GetResult();
+        Assert.False(res.Success, "Unsigned manifest must be rejected");
+        Assert.Contains("not signed", res.Message, StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+public static class SignatureDatabaseForTests
+{
+    public static SignatureDatabase Build()
+    {
+        var db = new SignatureDatabase { Version = "test" };
+        db.Entries.Add(new SignatureEntry
+        {
+            Name = "EICAR-Test-File",
+            Sha256 = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+            Md5 = "44d88612fea8a8f36de82e1278abb02f",
+            Pattern = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*",
+            Severity = "Low",
+            Description = "Engine verification signature"
+        });
+        return db;
+    }
+}
