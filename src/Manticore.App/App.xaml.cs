@@ -14,6 +14,12 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // First heartbeat: reaching this line means the .NET host loaded the
+        // managed assembly at all — the single most useful fact when a
+        // machine-specific launch failure leaves no other trace.
+        Trace($"process started (pid {Environment.ProcessId}, .NET {Environment.Version}, " +
+              $"{(Environment.Is64BitProcess ? "x64" : "x86")}) args: [{string.Join(" ", e.Args)}]");
+
         AppDomain.CurrentDomain.UnhandledException += (_, ev) => ReportFatal(ev.ExceptionObject as Exception);
         DispatcherUnhandledException += (_, ev) =>
         {
@@ -40,6 +46,7 @@ public partial class App : Application
 
     private void StartShell(string[] args)
     {
+        Trace("creating main window");
         _window = new MainWindow();
         MainWindow = _window;
 
@@ -78,6 +85,7 @@ public partial class App : Application
 
         _tray.SetProtection(_window.ProtectionOn);
         _tray.Announce();
+        Trace("startup complete: window and tray are up");
     }
 
     private void HandleArguments(string[] args)
@@ -156,6 +164,20 @@ public partial class App : Application
         }
 
         Shutdown(1);
+    }
+
+    /// <summary>Appends one progress line to the start-up log; never throws.</summary>
+    private static void Trace(string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(LogDirectory());
+            File.AppendAllText(LogFile(), $"[{DateTime.Now:u}] {message}\r\n");
+        }
+        catch (Exception)
+        {
+            // Logging must never become the reason the app fails.
+        }
     }
 
     private static void WriteLog(Exception? ex)

@@ -14,6 +14,8 @@ Manticore Security Suite 1.0 — Windows x64
   More info → Run anyway.
 - ویندوز ۱۰ یا ۱۱ (۶۴ بیتی) لازم است. برای ویندوز ۷/۸ پشتیبانی وجود ندارد.
 - داده امضاها در پوشهٔ data کنار Manticore.exe قرار دارد؛ آن را جابه‌جا نکنید.
+- اگر برنامه اجرا نشد: Diagnostics.cmd را دوبار کلیک کنید؛ فایل
+  Manticore-diagnostics.txt روی Desktop ساخته می‌شود، آن را برای پشتیبانی بفرستید.
 
 خط فرمان (CLI)
 --------------
@@ -38,6 +40,8 @@ Notes:
   More info → Run anyway.
 - Windows 10/11 x64 only.
 - Signature data lives in the data folder next to Manticore.exe; keep it in place.
+- If the app will not start: double-click Diagnostics.cmd; it writes
+  Manticore-diagnostics.txt to your Desktop — send that file for support.
 
 CLI:
   cli\manticore.exe scan <path> [--quick|--full] [--quarantine]

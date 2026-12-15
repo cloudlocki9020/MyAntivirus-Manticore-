@@ -1,0 +1,76 @@
+@echo off
+setlocal
+title Manticore Diagnostics
+
+rem Collects everything needed to diagnose "the app does not start" into a
+rem single file on the Desktop. Send Manticore-diagnostics.txt back for support.
+
+set "OUT=%USERPROFILE%\Desktop\Manticore-diagnostics.txt"
+set "LOGS=%LOCALAPPDATA%\Manticore\logs"
+set "APP_ZIP=%LOCALAPPDATA%\Programs\Manticore"
+set "APP_MSI=C:\Program Files\Manticore"
+set "APPDIR="
+
+if exist "%APP_MSI%\Manticore.exe" set "APPDIR=%APP_MSI%"
+if exist "%APP_ZIP%\Manticore.exe" set "APPDIR=%APP_ZIP%"
+if exist "%APP_MSI%\Manticore.exe" if exist "%APP_ZIP%\Manticore.exe" (
+  echo Both installs exist; collecting from both.
+)
+
+echo Collecting Manticore diagnostics, please wait...
+
+> "%OUT%" echo === Manticore diagnostics ===
+>> "%OUT%" echo Generated: %DATE% %TIME%
+>> "%OUT%" echo Computer: %COMPUTERNAME%  User: %USERNAME%
+>> "%OUT%" echo OS: %OS%  Arch: %PROCESSOR_ARCHITECTURE%  Proc: %PROCESSOR_IDENTIFIER%
+
+>> "%OUT%" echo.
+>> "%OUT%" echo === Is Manticore.exe running right now? ===
+>> "%OUT%" tasklist /FI "IMAGENAME eq Manticore.exe" 2>&1
+
+>> "%OUT%" echo.
+>> "%OUT%" echo === Installed folders ===
+>> "%OUT%" echo --- MSI folder (%APP_MSI%) ---
+if exist "%APP_MSI%" (dir /O-N "%APP_MSI%" >> "%OUT%" 2>&1) else >> "%OUT%" echo not found
+>> "%OUT%" echo --- Per-user folder (%APP_ZIP%) ---
+if exist "%APP_ZIP%" (dir /O-N "%APP_ZIP%" >> "%OUT%" 2>&1) else >> "%OUT%" echo not found
+
+>> "%OUT%" echo.
+>> "%OUT%" echo === File versions ===
+if defined APPDIR (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+    "foreach ($f in @('Manticore.exe','Manticore.dll','Manticore.Core.dll','hostfxr.dll','coreclr.dll')) { $p = Join-Path '%APPDIR%' $f; if (Test-Path $p) { $i = Get-Item $p; '{0}: {1} bytes, version {2}' -f $f, $i.Length, $i.VersionInfo.FileVersion } else { $f + ': MISSING' } }" >> "%OUT%" 2>&1
+) else >> "%OUT%" echo No Manticore.exe found in either install folder
+
+>> "%OUT%" echo.
+>> "%OUT%" echo === Blocked by Mark-of-the-Web? ===
+if defined APPDIR (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+    "try { Get-Content -LiteralPath '%APPDIR%\Manticore.exe' -Stream Zone.Identifier -ErrorAction Stop } catch { 'No Zone.Identifier: file is not blocked' }" >> "%OUT%" 2>&1
+) else >> "%OUT%" echo (skipped)
+
+>> "%OUT%" echo.
+>> "%OUT%" echo === Manticore's own logs (%LOGS%) ===
+if exist "%LOGS%\startup.log" (
+  >> "%OUT%" echo --- startup.log ---
+  type "%LOGS%\startup.log" >> "%OUT%" 2>&1
+) else >> "%OUT%" echo startup.log NOT FOUND - the app never reached its own logging code (host-level failure)
+if exist "%LOGS%\install.log" (
+  >> "%OUT%" echo --- install.log ---
+  type "%LOGS%\install.log" >> "%OUT%" 2>&1
+) else >> "%OUT%" echo install.log not found
+
+>> "%OUT%" echo.
+>> "%OUT%" echo === Windows Event Log: crashes and .NET runtime errors (last 30) ===
+>> "%OUT%" wevtutil qe Application /q:"*[System[(EventID=1000) or (EventID=1001) or (EventID=1002) or (EventID=1026)]]" /c:30 /rd:true /f:text 2>&1
+
+>> "%OUT%" echo.
+>> "%OUT%" echo === End of diagnostics ===
+
+echo.
+echo  Done. Now send this file to support:
+echo    %OUT%
+echo.
+start notepad.exe "%OUT%"
+pause
+exit /b 0
