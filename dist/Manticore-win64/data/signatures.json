@@ -1,12 +1,78 @@
 {
-  "Version": "0.1.0",
+  "Version": "2.1.0",
+  "UpdatedAt": "2026-12-15T00:00:00Z",
   "Entries": [
     {
       "Name": "EICAR-Test-File",
       "Sha256": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
       "Pattern": "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*",
       "Severity": "Low",
+      "Confidence": 100,
+      "Vendor": "eicar",
       "Description": "Harmless engine verification signature, not a production malware database."
+    },
+    {
+      "Name": "Script.PowerShell.EncodedDownload",
+      "Rule": "rule PS_Encoded_Download { meta: family = \"PowerShellDownloader\" strings: $ps = \"powershell\" nocase ascii $enc = \"-enc\" nocase ascii $b64 = \"FromBase64String\" nocase ascii $dl = \"DownloadString\" nocase ascii condition: all of them and filesize < 5MB }",
+      "Severity": "High",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "PowerShellDownloader",
+      "Description": "Encoded PowerShell that decodes base64 and downloads a second stage."
+    },
+    {
+      "Name": "Script.VBS.AutoOpen.Shell",
+      "Rule": "rule VBS_AutoOpen_Shell { meta: family = \"VbsDropper\" strings: $a = \"AutoOpen\" nocase ascii $b = \"CreateObject\" nocase ascii $c = \"Shell.Application\" nocase ascii $d = \"WScript.Shell\" nocase ascii condition: 3 of them and filesize < 2MB }",
+      "Severity": "Medium",
+      "Confidence": 65,
+      "Vendor": "manticore-rules",
+      "Family": "VbsDropper",
+      "Description": "Office auto-open macro that creates a shell object."
+    },
+    {
+      "Name": "Script.JScript.ActiveX.WScript",
+      "Rule": "rule JS_ActiveX_WScript { meta: family = \"JsDropper\" strings: $a = \"ActiveXObject\" nocase ascii $b = \"WScript.Shell\" nocase ascii $c = \"Run\" nocase ascii condition: all of them and filesize < 2MB }",
+      "Severity": "Medium",
+      "Confidence": 60,
+      "Vendor": "manticore-rules",
+      "Family": "JsDropper",
+      "Description": "JScript/WSH launcher combining ActiveXObject with WScript.Shell.Run."
+    },
+    {
+      "Name": "Credential.Mimikatz.Sekurlsa",
+      "Rule": "rule Mimikatz_Sekurlsa { meta: family = \"Mimikatz\" strings: $a = \"sekurlsa::logonpasswords\" nocase ascii $b = \"mimikatz\" nocase ascii condition: all of them }",
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "manticore-rules",
+      "Family": "Mimikatz",
+      "Description": "Credential dumping tool signature (sekurlsa logonpasswords module)."
+    },
+    {
+      "Name": "Ransomware.Note.EncryptedFiles",
+      "Rule": "rule Ransom_Note { meta: family = \"RansomNote\" strings: $a = \"your files have been encrypted\" nocase ascii $b = \"bitcoin\" nocase ascii condition: all of them and filesize < 256KB }",
+      "Severity": "High",
+      "Confidence": 55,
+      "Vendor": "manticore-rules",
+      "Family": "RansomNote",
+      "Description": "Ransom note text pattern; low confidence, log-only in UI."
+    },
+    {
+      "Name": "Wiper.RawDisk.Write",
+      "Rule": "rule Wiper_RawDisk { meta: family = \"Wiper\" strings: $a = \"PhysicalDrive0\" nocase ascii $b = \"WriteFile\" ascii condition: all of them and filesize < 4MB }",
+      "Severity": "Critical",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Wiper",
+      "Description": "Direct raw-disk write pattern typical of wipers."
+    },
+    {
+      "Name": "Loader.Process.InjectionApiSet",
+      "Rule": "rule Inject_ApiSet { meta: family = \"ProcessInjector\" strings: $a = \"VirtualAllocEx\" ascii $b = \"WriteProcessMemory\" ascii $c = \"CreateRemoteThread\" ascii condition: all of them and filesize < 8MB }",
+      "Severity": "High",
+      "Confidence": 65,
+      "Vendor": "manticore-rules",
+      "Family": "ProcessInjector",
+      "Description": "Classic three-call process injection sequence present as import or strings."
     }
   ]
 }

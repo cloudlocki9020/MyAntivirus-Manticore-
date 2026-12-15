@@ -1,0 +1,338 @@
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Manticore.Core;
+using Manticore.Core.Engines;
+using Manticore.Core.Models;
+using Manticore.Core.Signatures;
+using Manticore.Update;
+using Xunit;
+
+namespace Manticore.Tests;
+
+public class DetectionUpgradeTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "manticore-tests", Guid.NewGuid().ToString("N"));
+    public DetectionUpgradeTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    private static byte[] Lipids(int seed, int length)
+    {
+        var data = new byte[length];
+        var state = (uint)seed;
+        for (var i = 0; i < length; i++)
+        {
+            state = state * 1664525 + 1013904223;
+            data[i] = (byte)(state >> 24);
+        }
+        return data;
+    }
+
+    // ---------- YARA-lite ----------
+
+    [Fact]
+    public void Rule_MatchesTextNoCase_AndSizeCondition()
+    {
+        var rule = YaraRule.Parse("""
+            rule MacroAutoExec {
+              meta:
+                family = "MacroDropper"
+              strings:
+                $a = "AutoOpen" nocase
+                $b = "Shell" nocase
+              condition:
+                all of them and filesize < 1MB
+            }
+            """);
+        Assert.True(rule.Matches(Encoding.ASCII.GetBytes("x autoopen x SHELL"), out var id));
+        Assert.NotNull(id);
+        Assert.False(rule.Matches(Encoding.ASCII.GetBytes("only AutoOpen"), out _));
+    }
+
+    [Fact]
+    public void Rule_MatchesHexWithWildcard_AndPeMagic()
+    {
+        var rule = YaraRule.Parse("""
+            rule MzStub {
+              strings:
+                $stub = { 4D 5A ?? 00 90 }
+              condition:
+                any of them and uint16(0) == 0x5a4d and filesize < 64KB
+            }
+            """);
+        var bytes = new byte[] { 0x4D, 0x5A, 0x11, 0x00, 0x90, 0x00 };
+        Assert.True(rule.Matches(bytes, out _));
+        var notMz = new byte[] { 0x4D, 0x5B, 0x11, 0x00, 0x90, 0x00 };
+        Assert.False(rule.Matches(notMz, out _));
+    }
+
+    [Fact]
+    public void Rule_RejectsUnsupportedCondition()
+    {
+        Assert.Throws<FormatException>(() => YaraRule.Parse("""
+            rule Bad {
+              strings:
+                $a = "x"
+              condition:
+                $a
+            }
+            """));
+    }
+
+    [Fact]
+    public void Database_RejectsMalformedRuleButKeepsLoading()
+    {
+        var json = """
+            {
+              "Version": "test",
+              "Entries": [
+                { "Name": "good", "Sha256": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+                  "Rule": "rule G { strings: $a = \"evil\" condition: any of them }" },
+                { "Name": "bad", "Rule": "rule B { strings: $a = \"x\" condition: $a }" }
+              ]
+            }
+            """;
+        var db = SignatureDatabase.Parse(json);
+        Assert.Equal(2, db.Count);
+        Assert.Single(db.Rules);
+        Assert.Contains(db.LoadWarnings, w => w.Contains("rule rejected"));
+    }
+
+    // ---------- Fuzzy variants ----------
+
+    [Fact]
+    public void FuzzyHash_DetectsVariant_AndRejectsUnrelated()
+    {
+        var original = FuzzyHash.Compute(Lipids(7, 8192));
+        var mutated = Lipids(7, 8192);
+        for (var i = 0; i < 16; i++) mutated[i * 97] ^= 0xFF;
+        var unrelated = Lipids(99, 8192);
+
+        var variant = FuzzyHash.Similarity(original, FuzzyHash.Compute(mutated));
+        var stranger = FuzzyHash.Similarity(original, FuzzyHash.Compute(unrelated));
+        Assert.True(variant >= 0.85, $"variant similarity was {variant:P0}");
+        Assert.True(stranger < 0.30, $"unrelated similarity was {stranger:P0}");
+        Assert.True(FuzzyHash.IsValidSketch(original));
+    }
+
+    [Fact]
+    public void Engine_DetectsFuzzyVariantOfKnownSample()
+    {
+        var known = Lipids(11, 4096);
+        var db = new SignatureDatabase { Version = "test" };
+        db.Entries.Add(new SignatureEntry
+        {
+            Name = "FuzzyDemo", Severity = "Medium", Family = "Demo",
+            FuzzyHash = FuzzyHash.Compute(known), FuzzyThreshold = 0.8,
+            Description = "fuzzy variant signature"
+        });
+        var engine = new ManticoreEngine(db);
+
+        var variant = Lipids(11, 4096);
+        for (var i = 0; i < 8; i++) variant[i * 251] ^= 0x5A;
+        var path = Path.Combine(_dir, "variant.bin");
+        File.WriteAllBytes(path, variant);
+
+        var result = engine.ScanFile(path);
+        Assert.True(result.IsThreat, "mutated variant must match the fuzzy signature");
+        Assert.Equal(DetectionType.SignatureFuzzy, result.Threat!.DetectionType);
+    }
+
+    [Fact]
+    public void Engine_DetectsRuleHit()
+    {
+        var db = new SignatureDatabase { Version = "test" };
+        db.Entries.Add(new SignatureEntry
+        {
+            Name = "MacroDropper.Generic", Severity = "High", Family = "MacroDropper",
+            Rule = "rule MacroAutoExec { strings: $a = \"AutoOpen\" nocase $b = \"Shell.Application\" nocase condition: all of them and filesize < 1MB }"
+        });
+        var engine = new ManticoreEngine(db);
+        var path = Path.Combine(_dir, "macro.doc");
+        File.WriteAllText(path, "sub Document_Open()\n AutoOpen = true\n Set s = CreateObject(\"Shell.Application\")\nend sub");
+
+        var result = engine.ScanFile(path);
+        Assert.True(result.IsThreat);
+        Assert.Equal(DetectionType.SignatureRule, result.Threat!.DetectionType);
+        Assert.Contains("MacroAutoExec", result.Threat.Evidence);
+    }
+
+    // ---------- PE analysis ----------
+
+    private static byte[] SyntheticPe(bool signed = false, bool writableExecutable = false,
+        uint entryPoint = 0x1000, bool highEntropy = false)
+    {
+        var data = new byte[0x400];
+        data[0] = (byte)'M'; data[1] = (byte)'Z';
+        BitConverter.GetBytes(0x80).CopyTo(data, 0x3C);
+        data[0x80] = (byte)'P'; data[0x81] = (byte)'E';
+        BitConverter.GetBytes((ushort)0x14C).CopyTo(data, 0x84);
+        BitConverter.GetBytes((ushort)1).CopyTo(data, 0x86);
+        BitConverter.GetBytes((ushort)0xE0).CopyTo(data, 0x94);
+        BitConverter.GetBytes((ushort)0x0102).CopyTo(data, 0x96);
+        BitConverter.GetBytes((ushort)0x10B).CopyTo(data, 0x98);
+        BitConverter.GetBytes(entryPoint).CopyTo(data, 0x98 + 16);
+        BitConverter.GetBytes(16u).CopyTo(data, 0x98 + 92);
+        if (signed)
+        {
+            BitConverter.GetBytes(0x200u).CopyTo(data, 0x98 + 96 + 32);
+            BitConverter.GetBytes(8u).CopyTo(data, 0x98 + 96 + 36);
+        }
+
+        var section = 0x178;
+        Encoding.ASCII.GetBytes(".text").CopyTo(data, section);
+        BitConverter.GetBytes(0x100u).CopyTo(data, section + 8);
+        BitConverter.GetBytes(0x1000u).CopyTo(data, section + 12);
+        BitConverter.GetBytes(0x100u).CopyTo(data, section + 16);
+        BitConverter.GetBytes(0x200u).CopyTo(data, section + 20);
+        BitConverter.GetBytes(writableExecutable ? 0xE0000020u : 0x60000020u).CopyTo(data, section + 36);
+
+        for (var i = 0; i < 0x100; i++)
+            data[0x200 + i] = highEntropy ? (byte)(i % 256) : (byte)0x90;
+        return data;
+    }
+
+    [Fact]
+    public void PeAnalyzer_ParsesHeadersAndEntropy()
+    {
+        var analysis = PeAnalyzer.Analyze(SyntheticPe(highEntropy: true));
+        Assert.True(analysis.IsPe);
+        Assert.False(analysis.HasAuthenticode);
+        Assert.Equal(1, analysis.SectionCount);
+        Assert.True(analysis.MaxSectionEntropy > 7.9, $"entropy {analysis.MaxSectionEntropy}");
+        Assert.False(PeAnalyzer.Analyze(Encoding.ASCII.GetBytes("not a pe")).IsPe);
+        Assert.True(PeAnalyzer.Analyze(SyntheticPe(signed: true)).HasAuthenticode);
+    }
+
+    [Fact]
+    public void Imphash_NormalizesLibraryNames_AndFlagsInjectionApis()
+    {
+        Assert.Equal("d41d8cd98f00b204e9800998ecf8427e", PeAnalyzer.Imphash(Array.Empty<string>()));
+        Assert.Equal(
+            PeAnalyzer.Imphash(new[] { "KERNEL32.VirtualAllocEx", "kernel32.WriteProcessMemory" }),
+            PeAnalyzer.Imphash(new[] { "kernel32.virtualallocex", "KERNEL32.writeProcessMemory" }));
+        var reasons = PeAnalyzer.ClassifyImports(new[]
+        {
+            "kernel32.VirtualAllocEx", "kernel32.WriteProcessMemory", "kernel32.CreateRemoteThread"
+        });
+        Assert.Contains(reasons, r => r.Contains("injection"));
+    }
+
+    [Fact]
+    public void Engine_FlagsPackedUnsignedPeAsHeuristic()
+    {
+        var path = Path.Combine(_dir, "packed.exe");
+        File.WriteAllBytes(path, SyntheticPe(entryPoint: 0x9000, writableExecutable: true, highEntropy: true));
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "test" });
+        var result = engine.ScanFile(path);
+        Assert.True(result.IsThreat);
+        Assert.Equal(DetectionType.Heuristic, result.Threat!.DetectionType);
+        Assert.Equal("Heuristic.PE.PackedUnsigned", result.Threat.ThreatName);
+    }
+
+    // ---------- Multi-engine ----------
+
+    private sealed class StaticEngine : IVendorEngine
+    {
+        private readonly bool _detected;
+        public StaticEngine(string name, bool detected) { Name = name; _detected = detected; }
+        public string Name { get; }
+        public Task<VendorVerdict?> CheckAsync(FileIdentity identity, CancellationToken ct = default) =>
+            Task.FromResult<VendorVerdict?>(new VendorVerdict(Name, _detected, _detected ? "Trojan.Test" : null));
+    }
+
+    private sealed class ThrowingEngine : IVendorEngine
+    {
+        public string Name => "Broken";
+        public Task<VendorVerdict?> CheckAsync(FileIdentity identity, CancellationToken ct = default) =>
+            throw new HttpRequestException("network down");
+    }
+
+    [Fact]
+    public async Task Consensus_RequiresQuorum_AndScalesSeverity()
+    {
+        var identity = new FileIdentity(new string('a', 64), 10);
+        var two = new MultiEngineConsensus(new IVendorEngine[]
+        {
+            new StaticEngine("Bitdefender", true), new StaticEngine("Avast", true), new StaticEngine("ESET", false)
+        });
+        var result = await two.EvaluateAsync(identity);
+        Assert.True(result.IsThreat);
+        Assert.True(result.QuorumMet);
+        Assert.Equal(ThreatSeverity.Medium, result.Severity);
+        Assert.Contains("Bitdefender", result.CorroboratingEngines);
+
+        var one = new MultiEngineConsensus(new IVendorEngine[]
+        {
+            new StaticEngine("Bitdefender", true), new StaticEngine("Avast", false)
+        });
+        var advisory = await one.EvaluateAsync(identity);
+        Assert.False(advisory.IsThreat);
+        Assert.False(advisory.QuorumMet);
+    }
+
+    [Fact]
+    public async Task Consensus_SurvivesBrokenEngine()
+    {
+        var consensus = new MultiEngineConsensus(new IVendorEngine[]
+        {
+            new ThrowingEngine(), new StaticEngine("Avast", true), new StaticEngine("Avira", true)
+        });
+        var result = await consensus.EvaluateAsync(new FileIdentity(new string('b', 64), 1));
+        Assert.True(result.QuorumMet);
+        Assert.Contains(result.Errors, e => e.StartsWith("Broken"));
+    }
+
+    // ---------- VirusTotal (fake transport) ----------
+
+    private sealed class StubHandler : HttpMessageHandler
+    {
+        public int Calls;
+        public Func<HttpRequestMessage, HttpResponseMessage> Respond = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Calls);
+            return Task.FromResult(Respond(request));
+        }
+    }
+
+    [Fact]
+    public async Task VirusTotal_ParsesPerEngineVerdicts_AndKeepsKeyOutOfResults()
+    {
+        const string key = "vt-secret-key-do-not-print";
+        var body = """
+            {"data":{"type":"file","attributes":{"last_analysis_results":{
+              "BitDefender":{"category":"malicious","result":"Trojan.GenericKD.1"},
+              "Avast":{"category":"malicious","result":"Win32:TrojanX"},
+              "Avira":{"category":"malicious","result":"TR/Agent"},
+              "Kaspersky":{"category":"undetected","result":null},
+              "UnknownVendor":{"category":"malicious","result":"nope"}
+            }}}}
+            """;
+        var handler = new StubHandler
+        {
+            Respond = _ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            }
+        };
+        using var engine = new VirusTotalEngine(key, new HttpClient(handler), minInterval: TimeSpan.Zero);
+        var verdict = await engine.CheckAsync(new FileIdentity(new string('c', 64), 12));
+        Assert.NotNull(verdict);
+        Assert.True(verdict!.Detected);
+        Assert.Contains("Bitdefender", verdict.MalwareName);
+        Assert.Equal(3, verdict.Weight);
+        Assert.DoesNotContain(key, verdict.ToString() + verdict.MalwareName);
+    }
+
+    [Fact]
+    public void VirusTotal_RejectsNonHttpsAndForeignHosts()
+    {
+        using var client = new HttpClient(new StubHandler());
+        Assert.Throws<ArgumentException>(() => new VirusTotalEngine("k", client, "http://www.virustotal.com"));
+        Assert.Throws<ArgumentException>(() => new VirusTotalEngine("k", client, "https://evil.example"));
+        Assert.Throws<InvalidOperationException>(() => new VirusTotalEngine("", client));
+    }
+}

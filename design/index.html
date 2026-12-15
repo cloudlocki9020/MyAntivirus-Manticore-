@@ -28,6 +28,7 @@
     --accent-deep: #23a583;
     --accent-ink: #05130e;
     --danger: #ff5a4e;
+    --violet: #a78bfa;
     --warn: #f5a623;
     --info: #4d8dff;
     --r-lg: 20px;
@@ -63,6 +64,10 @@
   html[lang="en"] body { letter-spacing: .01em; }
   html[lang="en"] .num { letter-spacing: 0; }
   ::selection { background: rgba(60, 207, 163, .28); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: rgba(60, 207, 163, .18); border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(60, 207, 163, .32); background-clip: content-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
 
   .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
 
@@ -91,16 +96,22 @@
   }
   .nav { display: flex; flex-direction: column; gap: 4px; }
   .nav button {
-    all: unset; cursor: pointer; display: flex; align-items: center; gap: 11px;
+    all: unset; cursor: pointer; position: relative; display: flex; align-items: center; gap: 11px;
     min-height: 44px; padding: 10px 12px; border-radius: 12px;
-    color: var(--muted); font-size: 13.5px; transition: background .18s, color .18s;
+    color: var(--muted); font-size: 13.5px; transition: background .18s, color .18s, padding .18s;
   }
-  .nav button svg { width: 19px; height: 19px; flex: none; }
-  .nav button:hover { color: var(--text); background: rgba(60, 207, 163, .07); }
+  .nav button svg { width: 19px; height: 19px; flex: none; opacity: .85; transition: opacity .18s; }
+  .nav button:hover { color: var(--text); background: rgba(60, 207, 163, .07); padding-inline-start: 14px; }
   .nav button.active {
     color: var(--accent-ink); font-weight: 700;
     background: linear-gradient(135deg, var(--accent), var(--accent-soft));
     box-shadow: 0 8px 26px rgba(60, 207, 163, .22);
+  }
+  .nav button.active svg { opacity: 1; }
+  .nav button.active::before {
+    content: ""; position: absolute; inset-inline-start: -16px; top: 50%; translate: 0 -50%;
+    width: 3px; height: 18px; border-radius: 99px; background: var(--accent);
+    box-shadow: 0 0 12px rgba(60, 207, 163, .8);
   }
   .nav .count {
     margin-inline-start: auto; min-width: 20px; height: 20px; padding: 0 6px;
@@ -178,14 +189,22 @@
 <style>
   /* ---------- cards ---------- */
   .card {
-    border: 1px solid var(--line); border-radius: var(--r-lg);
-    background: linear-gradient(170deg, rgba(24, 32, 39, .85), rgba(14, 18, 22, .92));
-    padding: clamp(16px, 2vw, 22px); box-shadow: var(--shadow-1);
+    position: relative;
+    border: 1px solid rgba(255, 255, 255, .06); border-radius: var(--r-lg);
+    background: linear-gradient(165deg, rgba(30, 39, 46, .72), rgba(13, 17, 21, .88));
+    padding: clamp(16px, 2vw, 22px);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, .045) inset, var(--shadow-1);
+    transition: border-color .25s, transform .25s, box-shadow .25s;
   }
+  .card:hover { border-color: rgba(60, 207, 163, .16); transform: translateY(-1px); box-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, var(--shadow-2); }
   .card > .head { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
   .card h4 { margin: 0; font-size: 14.5px; }
   .card .head .spacer { flex: 1; }
   .card .head small { color: var(--muted); font-size: 11.5px; }
+  .card > .head::after {
+    content: ""; flex: 1; height: 1px; align-self: center;
+    background: linear-gradient(90deg, rgba(60, 207, 163, .14), transparent);
+  }
 
   /* ---------- hero / status banner ---------- */
   .hero {
@@ -256,8 +275,15 @@
   /* ---------- stats ---------- */
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
   .stat {
-    border: 1px solid var(--line); border-radius: var(--r-md); padding: 16px;
-    background: linear-gradient(170deg, rgba(24, 32, 39, .8), rgba(14, 18, 22, .9));
+    position: relative; overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, .06); border-radius: var(--r-md); padding: 16px;
+    background: linear-gradient(165deg, rgba(30, 39, 46, .7), rgba(13, 17, 21, .9));
+    transition: border-color .25s, transform .25s;
+  }
+  .stat:hover { border-color: rgba(60, 207, 163, .18); transform: translateY(-1px); }
+  .stat::before {
+    content: ""; position: absolute; top: 0; inset-inline: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(60, 207, 163, .35), transparent);
   }
   .stat .label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
   .badge {
@@ -306,18 +332,36 @@
   html[dir="ltr"] .switch[aria-checked="true"]::after { transform: translateX(18px); }
   .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  /* ---------- chart ---------- */
+  /* ---------- chart (SVG area) ---------- */
   .chart-total { font-size: 30px; font-weight: 800; letter-spacing: -.5px; margin-top: 6px; }
   .chart-total small { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
-  .chart { display: flex; align-items: flex-end; gap: 4px; height: 120px; margin-top: 14px; }
-  .chart i {
-    flex: 1; min-width: 4px; border-radius: 4px 4px 0 0;
-    background: linear-gradient(180deg, var(--accent), rgba(60, 207, 163, .16));
-    transform-origin: bottom; animation: grow .7s ease both;
+  .chart-wrap { position: relative; margin-top: 14px; }
+  .chart-svg { display: block; width: 100%; height: 150px; overflow: visible; }
+  .chart-svg .grid-line { stroke: rgba(255, 255, 255, .055); stroke-width: 1; stroke-dasharray: 1 5; }
+  .chart-svg .area-fill { fill: url(#chartGrad); opacity: 0; animation: fadeIn 1s .15s ease forwards; }
+  .chart-svg .area-line {
+    fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+    filter: drop-shadow(0 4px 10px rgba(60, 207, 163, .35));
   }
-  .chart i.peak { background: linear-gradient(180deg, var(--danger), rgba(255, 90, 78, .2)); }
-  @keyframes grow { from { transform: scaleY(0); } }
+  .chart-svg .peak-col { fill: url(#peakGrad); opacity: 0; animation: fadeIn 1.2s .3s ease forwards; }
+  .chart-svg .dot { fill: var(--bg); stroke: var(--accent); stroke-width: 2; opacity: 0; transition: opacity .15s, r .15s; }
+  .chart-svg .dot.peak-dot { stroke: var(--violet); stroke-width: 2.4; filter: drop-shadow(0 0 6px rgba(167, 139, 250, .7)); }
+  .chart-svg .peak-halo { fill: none; stroke: var(--violet); stroke-width: 1.4; opacity: .28; }
+  .chart-svg .dot.active { opacity: 1; r: 5; }
+  .chart-svg .scanline {
+    stroke: rgba(255, 255, 255, .28); stroke-width: 1; stroke-dasharray: 3 4;
+    opacity: 0; transition: opacity .15s;
+  }
+  .chart-svg .scanline.active { opacity: 1; }
+  @keyframes fadeIn { to { opacity: 1; } }
+  .chart-svg .area-line { stroke-dasharray: 1200; stroke-dashoffset: 1200; animation: draw 1.6s ease forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
   .chart-x { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); margin-top: 8px; }
+  .chart-legend { display: flex; gap: 16px; font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .chart-legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+  .chart-legend .lg-main i { background: var(--accent); }
+  .chart-legend .lg-peak i { background: var(--violet); }
 
   /* ---------- feed ---------- */
   .feed { display: flex; flex-direction: column; gap: 10px; }
@@ -384,16 +428,18 @@
   .srcs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .src {
     display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start;
-    border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px;
+    border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px 16px;
     background: rgba(20, 26, 31, .6);
   }
   .src .ico {
-    width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
+    height: 38px; border-radius: 10px; display: grid; place-items: center;
     background: rgba(60, 207, 163, .1); color: var(--accent-soft); border: 1px solid var(--line);
-    font-size: 15px; font-weight: 800;
+    font-size: 10.5px; font-weight: 800; letter-spacing: -.01em; padding: 0 8px;
+    min-width: 38px; max-width: 72px; white-space: nowrap;
   }
-  .src b { display: block; font-size: 13px; font-weight: 750; }
-  .src small { display: block; margin-top: 3px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+  .src > div { min-width: 0; }
+  .src b { display: block; font-size: 13px; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .src small { display: block; margin-top: 3px; font-size: 11.5px; color: var(--muted); line-height: 1.7; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .src .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; font-size: 10.5px; color: var(--faint); }
   .src .meta b { display: inline; font-size: 10.5px; color: var(--accent-soft); font-weight: 700; }
   .src .right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
@@ -499,6 +545,8 @@
     .stats { grid-template-columns: repeat(2, 1fr); }
     .mods { grid-template-columns: 1fr; }
     .upd-grid { grid-template-columns: 1fr; }
+    .src { grid-template-columns: auto minmax(0, 1fr); }
+    .src .right { grid-column: 2; justify-self: start; }
   }
   @media (max-width: 460px) {
     main { padding: 16px 12px 32px; gap: 14px; }
@@ -712,7 +760,13 @@
         <div class="card">
           <div class="head"><h4 data-i18n="تهدیدهای بلاک‌شده">تهدیدهای بلاک‌شده</h4><div class="spacer"></div><small data-i18n="۳۰ روز گذشته">۳۰ روز گذشته</small></div>
           <div class="chart-total"><span id="chartTotal" class="num">۱۲۷</span> <small data-i18n="تهدید در ۳۰ روز گذشته">تهدید در ۳۰ روز گذشته</small></div>
-          <div class="chart" id="chart" role="img" aria-label="نمودار تهدیدهای بلاک‌شده در ۳۰ روز گذشته"></div>
+          <div class="chart-wrap" id="chartWrap">
+            <svg class="chart-svg" id="chart" role="img" aria-label="نمودار تهدیدهای بلاک‌شده در ۳۰ روز گذشته" preserveAspectRatio="none"></svg>
+          </div>
+          <div class="chart-legend">
+            <span class="lg-main"><i></i><b data-i18n="تهدیدهای بلاک‌شده">تهدیدهای بلاک‌شده</b></span>
+            <span class="lg-peak"><i></i><b data-i18n="اوج">اوج</b></span>
+          </div>
           <div class="chart-x"><span data-i18n="۳۰ روز پیش">۳۰ روز پیش</span><span data-i18n="امروز">امروز</span></div>
         </div>
       </div>
@@ -1030,6 +1084,7 @@
     'سپر وب': 'Web shield', 'پیوندهای مخرب و فیشینگ پیش از بارگیری بلاک می‌شوند': 'Malicious and phishing links are blocked before they load',
     'نگهبان باج‌افزار': 'Ransomware guard', 'پوشه‌های حساس در برابر رمزنگاری غیرمجاز محافظت می‌شوند': 'Sensitive folders are protected from unauthorized encryption',
     'تهدیدهای بلاک‌شده': 'Threats blocked', '۳۰ روز گذشته': 'Last 30 days', 'تهدید در ۳۰ روز گذشته': 'threats in the last 30 days',
+    'اوج': 'Peak',
     '۳۰ روز پیش': '30 days ago', 'امروز': 'Today',
     'فعالیت اخیر': 'Recent activity', 'زمان‌واقعی': 'Live',
     'EICAR-Test-File شناسایی و قرنطینه شد': 'EICAR-Test-File detected and quarantined',
@@ -1183,29 +1238,88 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
   }
 
-  // ---------- chart ----------
+  // ---------- chart (SVG area) ----------
   const chartTip = document.createElement('div');
   chartTip.id = 'chartTip';
   document.body.appendChild(chartTip);
 
+  let chartPts = [];
+
   function renderChart() {
-    const el = $('#chart');
     const days = [3,5,2,0,1,4,6,3,2,5,8,4,2,1,0,2,3,6,9,4,3,2,5,7,4,2,1,3,2,5];
     state.blocked = days.reduce((a, b) => a + b, 0);
+    const el = $('#chart');
+    const W = Math.max(el.clientWidth, 280), H = 150, PADX = 8, PADY = 14;
     const peak = Math.max(...days);
-    el.innerHTML = days.map((v, i) => `<i style="height:${Math.max(6, (v / peak) * 100)}%" class="${v === peak ? 'peak' : ''}" data-v="${v}" data-d="${i}"></i>`).join('');
+    const n = days.length;
+    const px = (i) => PADX + (i / (n - 1)) * (W - PADX * 2);
+    const py = (v) => H - PADY - (v / peak) * (H - PADY * 2);
+
+    const pts = days.map((v, i) => [px(i), py(v), v, i]);
+    chartPts = pts;
+
+    // smooth cubic path (Catmull-Rom -> Bezier)
+    let d = `M ${pts[0][0]},${pts[0][1]}`;
+    for (let i = 0; i < n - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
+      const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+      const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+      d += ` C ${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    const peakI = days.indexOf(peak);
+    const peakX = pts[peakI][0];
+
+    el.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    el.innerHTML = `
+      <defs>
+        <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--accent)" stop-opacity=".32"/>
+          <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="peakGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--violet)" stop-opacity=".2"/>
+          <stop offset="100%" stop-color="var(--violet)" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      ${[0, .5, 1].map(g => `<line class="grid-line" x1="0" y1="${(H - PADY) - g * (H - PADY * 2)}" x2="${W}" y2="${(H - PADY) - g * (H - PADY * 2)}"/>`).join('')}
+      <path class="area-fill" d="${d} L ${pts[n - 1][0]},${H - PADY} L ${pts[0][0]},${H - PADY} Z"/>
+      ${peak >= 8 ? `<rect class="peak-col" x="${(peakX - 24).toFixed(1)}" y="0" width="48" height="${H - PADY}"/>` : ''}
+      <line class="scanline" id="chartScan" y1="6" y2="${H - PADY}"/>
+      <path class="area-line" d="${d}"/>
+      ${pts.map((p, i) => `<circle class="dot ${i === peakI ? 'peak-dot' : ''}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" data-v="${p[2]}" data-d="${p[3]}"/>`).join('')}
+      ${peak >= 8 ? `<circle class="peak-halo" cx="${peakX}" cy="${py(peak)}" r="8"/><circle class="dot peak-dot" cx="${peakX}" cy="${py(peak)}" r="3.5" data-v="${peak}" data-d="${peakI}"/>` : ''}
+    `;
   }
 
-  $('#chart').addEventListener('mousemove', (e) => {
-    const bar = e.target.closest('i[data-v]');
-    if (!bar) { chartTip.classList.remove('show'); return; }
-    const v = +bar.dataset.v, d = 29 - +bar.dataset.d;
+  function chartHover(e) {
+    const svg = $('#chart');
+    const r = svg.getBoundingClientRect();
+    const relX = (e.clientX - r.left) / r.width;
+    const W = Math.max(svg.clientWidth, 280);
+    let best = chartPts[0], bd = Infinity;
+    for (const p of chartPts) { const dd = Math.abs(p[0] - relX * W); if (dd < bd) { bd = dd; best = p; } }
+    if (!best) return;
+    const [x, y, v, i] = best;
+    const scan = $('#chartScan');
+    scan.setAttribute('x1', x); scan.setAttribute('x2', x);
+    scan.classList.add('active');
+    $$('#chart .dot').forEach(d => d.classList.remove('active'));
+    const dot = [...$$('#chart .dot')].find(d => +d.dataset.d === i);
+    if (dot) dot.classList.add('active');
+    const d = 29 - i;
     chartTip.textContent = fmt(v) + ' ' + t('تهدید') + ' · ' + fmt(d) + ' ' + t('روز پیش');
     chartTip.style.left = Math.min(e.clientX + 12, innerWidth - 150) + 'px';
     chartTip.style.top = (e.clientY - 34) + 'px';
     chartTip.classList.add('show');
+  }
+  $('#chart').addEventListener('mousemove', chartHover);
+  $('#chart').addEventListener('mouseleave', () => {
+    chartTip.classList.remove('show');
+    $('#chartScan').classList.remove('active');
+    $$('#chart .dot').forEach(d => d.classList.remove('active'));
   });
-  $('#chart').addEventListener('mouseleave', () => chartTip.classList.remove('show'));
+  let chartRz;
+  addEventListener('resize', () => { clearTimeout(chartRz); chartRz = setTimeout(renderChart, 120); });
 
   // ---------- stat count-up ----------
   function countUp(el, to, dur = 1000) {

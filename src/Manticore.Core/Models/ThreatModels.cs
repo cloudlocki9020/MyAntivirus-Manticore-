@@ -1,6 +1,10 @@
 namespace Manticore.Core.Models;
 
-public enum DetectionType { SignatureHash, SignaturePattern, Heuristic, TestFile }
+public enum DetectionType
+{
+    SignatureHash, SignaturePattern, Heuristic, TestFile,
+    SignatureRule, SignatureImphash, SignatureFuzzy, MultiEngine
+}
 public enum ThreatSeverity { Low, Medium, High, Critical }
 public enum ScanMode { Quick, Full, Custom }
 public enum ThreatAction { Quarantine, Allow, LogOnly }
@@ -15,6 +19,12 @@ public sealed record ThreatInfo
     public string Details { get; init; } = string.Empty;
     public string Sha256 { get; init; } = string.Empty;
     public long FileSize { get; init; }
+    /// <summary>شاهد تشخیص: نام قاعده، imphash یا درصد شباهت فازی.</summary>
+    public string Evidence { get; init; } = string.Empty;
+    /// <summary>موتور یا منبعی که تشخیص را داده است.</summary>
+    public string Source { get; init; } = "manticore";
+    /// <summary>فهرست موتورهای هم‌نظر در تشخیص چندموتوره.</summary>
+    public IReadOnlyList<string> CorroboratingEngines { get; init; } = Array.Empty<string>();
 }
 
 public sealed record FileScanResult

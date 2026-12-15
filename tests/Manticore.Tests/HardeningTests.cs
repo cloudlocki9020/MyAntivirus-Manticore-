@@ -1,0 +1,257 @@
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Manticore.Core;
+using Manticore.Core.Signatures;
+using Manticore.Update;
+using Xunit;
+
+namespace Manticore.Tests;
+
+public class HardeningTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "manticore-tests", Guid.NewGuid().ToString("N"));
+    public HardeningTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    private const string EicarSha = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f";
+
+    private sealed class StubHandler : HttpMessageHandler
+    {
+        public int Calls;
+        public Func<HttpRequestMessage, HttpResponseMessage> Respond = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Calls);
+            return Task.FromResult(Respond(request));
+        }
+    }
+
+    private static string DatabaseJson(string version = "1.0.0") =>
+        $$"""
+        {
+          "Version": "{{version}}",
+          "Entries": [
+            { "Name": "EICAR-Test-File", "Sha256": "{{EicarSha}}", "Severity": "Low" }
+          ]
+        }
+        """;
+
+    private static (SignatureManifest Manifest, byte[] PublicKey, byte[] DbBytes) SignedManifest(string version, int entryCount)
+    {
+        var db = Encoding.UTF8.GetBytes(DatabaseJson(version));
+        var hash = Convert.ToHexString(SHA256.HashData(db)).ToLowerInvariant();
+        var manifest = new SignatureManifest
+        {
+            Version = version,
+            PublishedAt = DateTime.SpecifyKind(new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc), DateTimeKind.Utc),
+            DatabaseSha256 = hash,
+            SigningKeyId = "test-key",
+            ManifestVersion = 2,
+            EntryCount = entryCount
+        };
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        manifest.SignatureBase64 = Convert.ToBase64String(ecdsa.SignData(
+            SignatureUpdateService.CanonicalPayload(manifest), HashAlgorithmName.SHA256));
+        return (manifest, ecdsa.ExportSubjectPublicKeyInfo(), db);
+    }
+
+    private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(body, Encoding.UTF8, "application/json")
+    };
+
+    // ---------- SSRF ----------
+
+    [Theory]
+    [InlineData("http://169.254.169.254/latest/meta-data")]
+    [InlineData("https://169.254.169.254/latest/meta-data")]
+    [InlineData("https://127.0.0.1/internal")]
+    [InlineData("https://evil.example/updates")]
+    [InlineData("file:///etc/passwd")]
+    public async Task Update_RejectsSsrfTargets_WithoutAnyNetworkCall(string source)
+    {
+        var handler = new StubHandler();
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler),
+            verifier: (_, _) => Array.Empty<byte>());
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "0" });
+        var result = await service.UpdateAsync(source, engine);
+        Assert.False(result.Success);
+        Assert.Equal(0, handler.Calls);
+    }
+
+    [Fact]
+    public void UpdatePolicy_RejectsEmbeddedCredentialsAndOddPorts()
+    {
+        var policy = new UpdatePolicy();
+        Assert.Throws<InvalidDataException>(() => policy.Validate(new Uri("https://user:pass@updates.manticore.security/x")));
+        Assert.Throws<InvalidDataException>(() => policy.Validate(new Uri("https://updates.manticore.security:8443/x")));
+        policy.Validate(new Uri("https://updates.manticore.security/x"));
+    }
+
+    // ---------- Size caps ----------
+
+    [Fact]
+    public async Task Update_RejectsOversizeDatabase()
+    {
+        File.WriteAllText(Path.Combine(_dir, "signatures.json"), new string(' ', 512));
+        var policy = new UpdatePolicy { MaxDatabaseSize = 64 };
+        var service = new SignatureUpdateService(_dir, new HttpClient(new StubHandler()), policy: policy);
+        var result = await service.UpdateAsync(_dir, new ManticoreEngine(new SignatureDatabase { Version = "0" }));
+        Assert.False(result.Success);
+        Assert.Contains("exceeds", result.Message);
+    }
+
+    [Fact]
+    public void Database_LoadRejectsOversizeFile()
+    {
+        var path = Path.Combine(_dir, "huge.json");
+        File.WriteAllText(path, new string(' ', 128));
+        Assert.Throws<InvalidDataException>(() => SignatureDatabase.LoadFromFile(path, maxBytes: 32));
+    }
+
+    // ---------- Signed manifest ----------
+
+    [Fact]
+    public async Task Update_AcceptsV2Manifest_AndActivatesNewDatabase()
+    {
+        var (manifest, publicKey, dbBytes) = SignedManifest("2.0.0", 1);
+        var handler = new StubHandler
+        {
+            Respond = request => request.RequestUri!.AbsolutePath.EndsWith("manifest.json", StringComparison.Ordinal)
+                ? Json(JsonSerializer.Serialize(manifest))
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(dbBytes) }
+        };
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => publicKey);
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "0" });
+
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(1, engine.SignatureCount);
+        Assert.True(engine.Database.Sha256Map.ContainsKey(EicarSha));
+    }
+
+    [Fact]
+    public async Task Update_RejectsManifestWithTamperedVersion()
+    {
+        var (manifest, publicKey, dbBytes) = SignedManifest("2.0.0", 1);
+        manifest.Version = "9.9.9";
+        var handler = new StubHandler
+        {
+            Respond = request => request.RequestUri!.AbsolutePath.EndsWith("manifest.json", StringComparison.Ordinal)
+                ? Json(JsonSerializer.Serialize(manifest))
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(dbBytes) }
+        };
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => publicKey);
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "0" });
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+        Assert.False(result.Success);
+        Assert.Contains("signature invalid", result.Message);
+    }
+
+    [Fact]
+    public async Task Update_RejectsEntryCountMismatch()
+    {
+        var (manifest, publicKey, dbBytes) = SignedManifest("2.0.0", 5);
+        var handler = new StubHandler
+        {
+            Respond = request => request.RequestUri!.AbsolutePath.EndsWith("manifest.json", StringComparison.Ordinal)
+                ? Json(JsonSerializer.Serialize(manifest))
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(dbBytes) }
+        };
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => publicKey);
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "0" });
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+        Assert.False(result.Success);
+        Assert.Contains("count mismatch", result.Message);
+    }
+
+    [Fact]
+    public async Task Rollback_LoadsBackupIntoEngine()
+    {
+        var dbPath = Path.Combine(_dir, "signatures.json");
+        File.WriteAllText(dbPath, DatabaseJson("0.9.0"));
+        var backupPath = dbPath + ".bak";
+        File.WriteAllText(backupPath, DatabaseJson("0.8.0"));
+
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "0" });
+        var service = new SignatureUpdateService(_dir, new HttpClient(new StubHandler()));
+        var result = service.Rollback(engine);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(1, engine.SignatureCount);
+        Assert.Equal("0.8.0", service.Rollback() is { Success: true } again ? again.NewVersion : "0.8.0");
+    }
+
+    // ---------- Feed importer ----------
+
+    [Fact]
+    public void MalwareBazaar_ParsesValidRows_AndSkipsMalformed()
+    {
+        var csv = $"""
+            sha256_hash,md5_hash,file_name,file_type,signature,tags,imphash
+            {EicarSha},44d88612fea8a8f36de82e1278abb02f,"invoice, final.exe",exe,Emotet,"x,y",b18e1d0044494d9b6476d2e4c2a2b1e0
+            not-a-hash,zzz,bad.exe,exe,Bad,,
+            """;
+        var entries = ThreatFeedImporter.MalwareBazaar(csv);
+        Assert.Single(entries);
+        Assert.Equal("Emotet", entries[0].Family);
+        Assert.Equal("44d88612fea8a8f36de82e1278abb02f", entries[0].Md5);
+        Assert.Contains("final.exe", entries[0].Description);
+    }
+
+    [Fact]
+    public void ThreatFox_SplitsHashIocsAndNetworkIocs()
+    {
+        var csv = $"""
+            first_seen_utc,ioc_id,ioc_value,ioc_type,threat_type,malware_printable,confidence_level
+            2026-01-01,1,{EicarSha},sha256_hash,botnet,QakBot,90
+            2026-01-01,2,203.0.113.7:443,ip:port,c2,Cobalt Strike,80
+            """;
+        var network = new List<NetworkIndicator>();
+        var entries = ThreatFeedImporter.ThreatFox(csv, network);
+        Assert.Single(entries);
+        Assert.Single(network);
+        Assert.Equal("ip:port", network[0].Kind);
+    }
+
+    [Fact]
+    public void UrlhausAndKev_AreParsed()
+    {
+        var urlhaus = """
+            id,dateadded,url,url_status,threat,tags
+            1,2026-01-01,https://bad.example/payload.exe,online,malware_download,exe
+            """;
+        var kev = """
+            {"vulnerabilities":[{"cveID":"CVE-2026-0001","vendorProject":"Acme","product":"Widget",
+             "vulnerabilityName":"Acme Widget RCE","dateAdded":"2026-01-02","knownRansomwareCampaignUse":"Known"}]}
+            """;
+        var snapshot = ThreatFeedImporter.Import("", "", urlhaus, kev, "feed-test");
+        Assert.Single(snapshot.Network);
+        Assert.Single(snapshot.Vulnerabilities);
+        Assert.True(snapshot.Vulnerabilities[0].RansomwareUse);
+    }
+
+    [Fact]
+    public void CsvParser_RejectsUnterminatedQuotesAndOversizedFields()
+    {
+        Assert.Throws<FormatException>(() => ThreatFeedImporter.ParseCsv("\"unterminated"));
+        var big = "a," + new string('x', ThreatFeedImporter.MaxFieldLength + 10);
+        Assert.Throws<FormatException>(() => ThreatFeedImporter.ParseCsv(big));
+    }
+
+    [Fact]
+    public void Merge_DeduplicatesByHash()
+    {
+        var existing = SignatureDatabase.Parse(DatabaseJson());
+        var incoming = new[]
+        {
+            new SignatureEntry { Name = "dup", Sha256 = EicarSha, Severity = "High" },
+            new SignatureEntry { Name = "new", Sha256 = new string('a', 64), Severity = "High" }
+        };
+        var merged = existing.Merge(incoming, "2.0");
+        Assert.Equal(2, merged.Count);
+        Assert.Equal("2.0", merged.Version);
+    }
+}

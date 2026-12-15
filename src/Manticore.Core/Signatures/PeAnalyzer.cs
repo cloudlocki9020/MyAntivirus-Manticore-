@@ -1,0 +1,237 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Manticore.Core.Signatures;
+
+/// <summary>نتیجه‌ی تحلیل ایستا و امن یک فایل PE (بدون اجرای کد).</summary>
+public sealed record PeAnalysis(
+    bool IsPe,
+    string? Imphash,
+    bool HasAuthenticode,
+    double MaxSectionEntropy,
+    bool EntryPointOutsideSections,
+    bool HasWritableExecutableSection,
+    IReadOnlyList<string> SuspiciousImports,
+    int SectionCount)
+{
+    public static readonly PeAnalysis NotPe =
+        new(false, null, false, 0, false, false, Array.Empty<string>(), 0);
+}
+
+/// <summary>
+/// تحلیل‌گر PE با مرزهای اکید: هیچ آفستی بدون بررسی محدوده خوانده نمی‌شود
+/// و حجم کار (تعداد بخش، import، طول نام‌ها) سقف دارد.
+/// </summary>
+public static class PeAnalyzer
+{
+    private const int MaxSections = 96;
+    private const int MaxImports = 4096;
+    private const int MaxNameLength = 256;
+    private const int MaxImportDescriptors = 256;
+    private const int MaxEntropyBytes = 1024 * 1024;
+
+    private static readonly HashSet<string> InjectedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "VirtualAllocEx", "WriteProcessMemory", "CreateRemoteThread", "NtCreateThreadEx",
+        "QueueUserAPC", "SetThreadContext", "NtUnmapViewOfSection", "RtlCreateUserThread"
+    };
+
+    private static readonly HashSet<string> KeyloggerNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "SetWindowsHookExA", "SetWindowsHookExW", "GetAsyncKeyState", "GetKeyState", "MapVirtualKeyA"
+    };
+
+    private static readonly HashSet<string> RansomwareNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CryptEncrypt", "CryptGenKey", "CryptAcquireContextW", "BCryptEncrypt",
+        "FindFirstFileW", "MoveFileExW", "DeleteVolumeMountPointW"
+    };
+
+    public static PeAnalysis Analyze(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 0x40 || data[0] != (byte)'M' || data[1] != (byte)'Z') return PeAnalysis.NotPe;
+        var peOffset = ReadInt32(data, 0x3C);
+        if (peOffset <= 0 || peOffset > data.Length - 24) return PeAnalysis.NotPe;
+        if (data[peOffset] != (byte)'P' || data[peOffset + 1] != (byte)'E'
+            || data[peOffset + 2] != 0 || data[peOffset + 3] != 0) return PeAnalysis.NotPe;
+
+        var coff = peOffset + 4;
+        var sectionCount = ReadUInt16(data, coff + 2);
+        var optionalSize = ReadUInt16(data, coff + 16);
+        var optional = coff + 20;
+        if (sectionCount <= 0 || sectionCount > MaxSections || optionalSize < 64) return PeAnalysis.NotPe;
+        var magic = ReadUInt16(data, optional);
+        if (magic is not (0x10B or 0x20B)) return PeAnalysis.NotPe;
+        var imageBaseSize = magic == 0x20B ? 0x70 : 0x60;
+        if (optionalSize < imageBaseSize) return PeAnalysis.NotPe;
+
+        var directoryCount = ReadUInt32(data, optional + (magic == 0x20B ? 108 : 92));
+        var directories = optional + imageBaseSize;
+        var hasAuthenticode = false;
+        if (directoryCount > 4 && directories + 5 * 8 <= data.Length)
+            hasAuthenticode = ReadUInt32(data, directories + 4 * 8) != 0 && ReadUInt32(data, directories + 4 * 8 + 4) != 0;
+
+        var importRva = directoryCount > 1 && directories + 2 * 8 <= data.Length
+            ? ReadUInt32(data, directories + 1 * 8) : 0;
+
+        var entryPoint = ReadUInt32(data, optional + 16);
+        var sections = new List<(uint VirtualAddress, uint VirtualSize, uint RawPointer, uint RawSize, uint Characteristics)>();
+        var sectionsStart = optional + optionalSize;
+        for (var i = 0; i < sectionCount; i++)
+        {
+            var at = sectionsStart + i * 40;
+            if (at + 40 > data.Length) break;
+            sections.Add((
+                ReadUInt32(data, at + 12), ReadUInt32(data, at + 8),
+                ReadUInt32(data, at + 20), ReadUInt32(data, at + 16),
+                ReadUInt32(data, at + 36)));
+        }
+
+        var entryInside = sections.Count == 0 || sections.Any(s =>
+            entryPoint >= s.VirtualAddress && entryPoint < s.VirtualAddress + Math.Max(s.VirtualSize, s.RawSize));
+
+        var writableExecutable = sections.Any(s =>
+            (s.Characteristics & 0x20000000) != 0 && (s.Characteristics & 0x80000000) != 0);
+
+        var maxEntropy = 0d;
+        foreach (var s in sections)
+        {
+            if (s.RawSize == 0 || s.RawPointer >= data.Length) continue;
+            var size = (int)Math.Min(Math.Min(s.RawSize, (uint)data.Length - s.RawPointer), MaxEntropyBytes);
+            if (size <= 0) continue;
+            maxEntropy = Math.Max(maxEntropy, ShannonEntropy(data.Slice((int)s.RawPointer, size)));
+        }
+
+        var imports = importRva == 0 ? new List<string>()
+            : ReadImports(data, sections, importRva);
+        var imphash = imports.Count == 0 ? null : Imphash(imports);
+        var suspicious = ClassifyImports(imports);
+
+        return new PeAnalysis(true, imphash, hasAuthenticode, Math.Round(maxEntropy, 3),
+            !entryInside, writableExecutable, suspicious, sections.Count);
+    }
+
+    public static IReadOnlyList<string> ClassifyImports(IEnumerable<string> importList)
+    {
+        var imports = importList.ToList();
+        var reasons = new List<string>();
+        var names = new HashSet<string>(imports.Select(i => i[(i.IndexOf('.') + 1)..]), StringComparer.OrdinalIgnoreCase);
+        if (names.Overlaps(InjectedNames) && names.Contains("VirtualAllocEx") && names.Contains("WriteProcessMemory"))
+            reasons.Add("process injection API set (VirtualAllocEx + WriteProcessMemory + remote thread)");
+        if (names.Overlaps(KeyloggerNames) && names.Contains("GetAsyncKeyState"))
+            reasons.Add("keystroke capture API set");
+        if (names.Contains("CryptEncrypt") && names.Overlaps(RansomwareNames))
+            reasons.Add("mass file encryption API set");
+        if (names.Contains("IsDebuggerPresent") && names.Contains("LoadLibraryA") && names.Contains("GetProcAddress"))
+            reasons.Add("runtime API resolution with anti-debug checks");
+        return reasons;
+    }
+
+    /// <summary>imphash استاندارد: MD5 از فهرست مرتب «کتابخانه.تابع» با حروف کوچک.</summary>
+    public static string Imphash(IEnumerable<string> imports)
+    {
+        var canonical = string.Join(',', imports.Select(NormalizeImport));
+        return Convert.ToHexString(MD5.HashData(Encoding.ASCII.GetBytes(canonical))).ToLowerInvariant();
+    }
+
+    private static string NormalizeImport(string import)
+    {
+        var dot = import.IndexOf('.');
+        if (dot <= 0) return import.ToLowerInvariant();
+        var library = import[..dot].ToLowerInvariant();
+        foreach (var suffix in new[] { ".dll", ".sys", ".ocx" })
+            if (library.EndsWith(suffix, StringComparison.Ordinal)) library = library[..^suffix.Length];
+        return library + import[dot..].ToLowerInvariant();
+    }
+
+    private static List<string> ReadImports(ReadOnlySpan<byte> data,
+        List<(uint VirtualAddress, uint VirtualSize, uint RawPointer, uint RawSize, uint Characteristics)> sections,
+        uint importRva)
+    {
+        var result = new List<string>();
+        var offset = RvaToOffset(sections, importRva);
+        if (offset < 0) return result;
+        for (var descriptor = 0; descriptor < MaxImportDescriptors; descriptor++)
+        {
+            var at = offset + descriptor * 20;
+            if (at + 20 > data.Length) break;
+            var nameRva = ReadUInt32(data, at + 12);
+            var thunkRva = ReadUInt32(data, at);
+            if (nameRva == 0 && thunkRva == 0) break;
+            var nameOffset = RvaToOffset(sections, nameRva);
+            if (nameOffset < 0) continue;
+            var library = ReadAsciiZ(data, nameOffset);
+            if (string.IsNullOrEmpty(library)) continue;
+            if (thunkRva == 0) continue;
+            var thunkOffset = RvaToOffset(sections, thunkRva);
+            if (thunkOffset < 0) continue;
+            for (var i = 0; i < MaxImports && result.Count < MaxImports; i++)
+            {
+                var entry = thunkOffset + i * 4;
+                if (entry + 4 > data.Length) break;
+                var value = ReadUInt32(data, entry);
+                if (value == 0) break;
+                if ((value & 0x80000000) != 0) { result.Add($"{library}.#{value & 0xFFFF}"); continue; }
+                var functionOffset = RvaToOffset(sections, value);
+                if (functionOffset < 0) break;
+                var function = ReadAsciiZ(data, functionOffset + 2);
+                if (!string.IsNullOrEmpty(function)) result.Add($"{library}.{function}");
+                if (result.Count >= MaxImports) break;
+            }
+        }
+        return result;
+    }
+
+    private static int RvaToOffset(
+        List<(uint VirtualAddress, uint VirtualSize, uint RawPointer, uint RawSize, uint Characteristics)> sections,
+        uint rva)
+    {
+        foreach (var s in sections)
+        {
+            var size = Math.Max(s.VirtualSize, s.RawSize);
+            if (rva < s.VirtualAddress || rva >= s.VirtualAddress + size) continue;
+            var delta = rva - s.VirtualAddress;
+            if (delta >= s.RawSize) return -1;
+            return checked((int)(s.RawPointer + delta));
+        }
+        return -1;
+    }
+
+    private static string ReadAsciiZ(ReadOnlySpan<byte> data, int offset)
+    {
+        if (offset < 0 || offset >= data.Length) return string.Empty;
+        var max = Math.Min(MaxNameLength, data.Length - offset);
+        var slice = data.Slice(offset, max);
+        var end = slice.IndexOf((byte)0);
+        if (end <= 0) return string.Empty;
+        slice = slice[..end];
+        foreach (var b in slice)
+            if (b < 0x20 || b > 0x7E) return string.Empty;
+        return Encoding.ASCII.GetString(slice);
+    }
+
+    private static double ShannonEntropy(ReadOnlySpan<byte> data)
+    {
+        Span<int> counts = stackalloc int[256];
+        foreach (var b in data) counts[b]++;
+        double entropy = 0;
+        var total = (double)data.Length;
+        for (var i = 0; i < 256; i++)
+        {
+            if (counts[i] == 0) continue;
+            var p = counts[i] / total;
+            entropy -= p * Math.Log2(p);
+        }
+        return entropy;
+    }
+
+    private static ushort ReadUInt16(ReadOnlySpan<byte> data, int offset) =>
+        offset >= 0 && offset + 2 <= data.Length ? (ushort)(data[offset] | data[offset + 1] << 8) : (ushort)0;
+
+    private static uint ReadUInt32(ReadOnlySpan<byte> data, int offset) =>
+        offset >= 0 && offset + 4 <= data.Length
+            ? (uint)(data[offset] | data[offset + 1] << 8 | data[offset + 2] << 16 | data[offset + 3] << 24)
+            : 0;
+
+    private static int ReadInt32(ReadOnlySpan<byte> data, int offset) => unchecked((int)ReadUInt32(data, offset));
+}

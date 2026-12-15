@@ -64,6 +64,66 @@ public sealed class ManticoreEngine
         }
     }
 
+    private const int MaxPatternChecksPerFile = 20_000;
+    private const int MaxCaseFoldBytes = 16 * 1024 * 1024;
+
+    /// <summary>
+    /// اسکن با تأیید چندموتوره: اگر موتور محلی تشخیص قطعی نداده باشد، هش فایل از
+    /// موتورهای بیرونی (مثلاً VirusTotal با گزارش Bitdefender/Avast/Avira) پرسیده می‌شود
+    /// و فقط با رسیدن به حد نصاب رأی، تهدید ثبت می‌شود. محتوای فایل ارسال نمی‌شود.
+    /// </summary>
+    public async Task<FileScanResult> ScanFileWithEnginesAsync(string path,
+        Engines.MultiEngineConsensus consensus, CancellationToken ct = default)
+    {
+        if (consensus is null) throw new ArgumentNullException(nameof(consensus));
+        var local = ScanFile(path, ct);
+        if (local.Threat is { } existing
+            && existing.DetectionType is not (DetectionType.Heuristic or DetectionType.TestFile))
+            return local;
+
+        var sha = await ComputeSha256Async(path, ct).ConfigureAwait(false);
+        if (sha.Length == 0) return local;
+        var identity = new Engines.FileIdentity(sha, local.FileSize, Path.GetFileName(path), path);
+        var verdict = await consensus.EvaluateAsync(identity, ct).ConfigureAwait(false);
+        if (!verdict.IsThreat) return local;
+
+        var threat = new ThreatInfo
+        {
+            FilePath = path,
+            ThreatName = verdict.ThreatName,
+            DetectionType = DetectionType.MultiEngine,
+            Severity = verdict.Severity,
+            Sha256 = sha,
+            FileSize = local.FileSize,
+            Details = verdict.Details,
+            Evidence = string.Join(", ", verdict.CorroboratingEngines),
+            Source = "multi-engine",
+            CorroboratingEngines = verdict.CorroboratingEngines
+        };
+        return local with
+        {
+            IsThreat = true,
+            Threat = threat,
+            Status = FileScanStatus.Completed
+        };
+    }
+
+    private static async Task<string> ComputeSha256Async(string path, CancellationToken ct)
+    {
+        try
+        {
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                64 * 1024, useAsync: true);
+            using var sha = SHA256.Create();
+            var hash = await sha.ComputeHashAsync(stream, ct).ConfigureAwait(false);
+            return Convert.ToHexString(hash).ToLowerInvariant();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return string.Empty;
+        }
+    }
+
     private static ThreatInfo? Detect(byte[] bytes, string outer, string label,
         SignatureDatabase db, int depth, ref int budget, ref int entries, CancellationToken ct)
     {
@@ -72,19 +132,63 @@ public sealed class ManticoreEngine
         var md5 = Convert.ToHexString(MD5.HashData(bytes)).ToLowerInvariant();
         SignatureEntry? match = null;
         var kind = DetectionType.SignatureHash;
+        string evidence = string.Empty;
+
         if (!db.Sha256Map.TryGetValue(sha, out match)) db.Md5Map.TryGetValue(md5, out match);
+
+        var analysis = match is null ? PeAnalyzer.Analyze(bytes) : PeAnalysis.NotPe;
+        if (match is null && analysis.Imphash is { } imphash && db.ImphashMap.TryGetValue(imphash, out var byImphash))
+        {
+            match = byImphash;
+            kind = DetectionType.SignatureImphash;
+            evidence = $"imphash {imphash}";
+        }
+
+        if (match is null && db.Rules.Count > 0)
+        {
+            var upper = db.NeedsCaseFold && bytes.Length <= MaxCaseFoldBytes ? ToUpperAscii(bytes) : Array.Empty<byte>();
+            foreach (var (rule, source) in db.Rules)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!rule.Matches(bytes, upper, out var identifier)) continue;
+                match = source;
+                kind = DetectionType.SignatureRule;
+                evidence = $"{rule.Name} ({identifier})";
+                break;
+            }
+        }
+
         if (match is null)
         {
-            var text = Encoding.Latin1.GetString(bytes);
+            var checks = 0;
             foreach (var (pattern, source) in db.Patterns)
             {
                 ct.ThrowIfCancellationRequested();
-                if (!text.Contains(pattern, StringComparison.Ordinal)) continue;
+                if (++checks > MaxPatternChecksPerFile) break;
+                if (pattern.Length > bytes.Length) continue;
+                if (bytes.AsSpan().IndexOf(pattern) < 0) continue;
                 match = source;
                 kind = DetectionType.SignaturePattern;
                 break;
             }
         }
+
+        if (match is null && db.FuzzyEntries.Count > 0 && bytes.Length <= FuzzyHash.MaxAnalyzedBytes)
+        {
+            var sketch = FuzzyHash.Compute(bytes);
+            if (sketch.Length > 0)
+                foreach (var (stored, source) in db.FuzzyEntries)
+                {
+                    var similarity = FuzzyHash.Similarity(sketch, stored);
+                    var threshold = Math.Clamp(source.FuzzyThreshold, 0.5, 1.0);
+                    if (similarity < threshold) continue;
+                    match = source;
+                    kind = DetectionType.SignatureFuzzy;
+                    evidence = $"fuzzy similarity {similarity:P0}";
+                    break;
+                }
+        }
+
         if (match is not null)
             return new ThreatInfo
             {
@@ -93,8 +197,35 @@ public sealed class ManticoreEngine
                 Severity = Enum.TryParse<ThreatSeverity>(match.Severity, true, out var severity)
                     ? severity : ThreatSeverity.High,
                 Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
-                Details = label == outer ? match.Description : $"Inside archive: {label}; {match.Description}"
+                Evidence = evidence,
+                Source = match.Vendor ?? "manticore",
+                Details = label == outer
+                    ? Join(match.Description, match.Family, evidence)
+                    : Join($"Inside archive: {label}", match.Description, evidence)
             };
+
+        if (analysis.IsPe && analysis.SuspiciousImports.Count > 0)
+            return new ThreatInfo
+            {
+                FilePath = label, ThreatName = "Heuristic.PE.SuspiciousApiSet",
+                DetectionType = DetectionType.Heuristic, Severity = ThreatSeverity.Medium,
+                Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                Evidence = string.Join("; ", analysis.SuspiciousImports),
+                Details = Join($"Static PE behaviour: {string.Join("; ", analysis.SuspiciousImports)}",
+                    $"sections={analysis.SectionCount}, entropy={analysis.MaxSectionEntropy:F2}, signed={analysis.HasAuthenticode}")
+            };
+
+        if (analysis.IsPe && !analysis.HasAuthenticode && analysis.HasWritableExecutableSection
+            && analysis.MaxSectionEntropy >= 7.4 && analysis.EntryPointOutsideSections)
+            return new ThreatInfo
+            {
+                FilePath = label, ThreatName = "Heuristic.PE.PackedUnsigned",
+                DetectionType = DetectionType.Heuristic, Severity = ThreatSeverity.Medium,
+                Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                Evidence = $"entropy {analysis.MaxSectionEntropy:F2}",
+                Details = "Unsigned PE with writable+executable section, high entropy and entry point outside sections (packer/loader pattern)."
+            };
+
         if (!label.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return null;
         if (depth >= 2) throw new InvalidDataException("Nested archive depth limit reached.");
         using var input = new MemoryStream(bytes, false);
@@ -173,6 +304,20 @@ public sealed class ManticoreEngine
         });
         report.FinishedAt = DateTime.UtcNow;
         return report;
+    }
+
+    private static string Join(params string?[] parts) =>
+        string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
+
+    private static byte[] ToUpperAscii(byte[] source)
+    {
+        var upper = new byte[source.Length];
+        for (var i = 0; i < source.Length; i++)
+        {
+            var b = source[i];
+            upper[i] = b is >= (byte)'a' and <= (byte)'z' ? (byte)(b - 32) : b;
+        }
+        return upper;
     }
 
     private static List<string> CollectFiles(string path, ScanMode mode, CancellationToken ct)

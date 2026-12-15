@@ -1,4 +1,5 @@
 using Manticore.Core;
+using Manticore.Core.Engines;
 using Manticore.Core.Models;
 using Manticore.Core.Quarantine;
 using Manticore.Firewall;
@@ -53,7 +54,13 @@ internal static class Program
 
     private static string FindDataDir()
     {
-        var candidates = new[] { "data", Path.Combine(AppContext.BaseDirectory, "data") };
+        var baseDir = AppContext.BaseDirectory;
+        var candidates = new[]
+        {
+            "data",
+            Path.Combine(baseDir, "data"),
+            Path.Combine(Path.GetFullPath(Path.Combine(baseDir, "..")), "data"),
+        };
         return candidates.FirstOrDefault(Directory.Exists) ?? "data";
     }
 
@@ -67,11 +74,12 @@ internal static class Program
 
     private static int CmdScan(string[] args)
     {
-        if (args.Length == 0) { Console.Error.WriteLine("usage: manticore scan <path> [--quick|--full] [--quarantine]"); return 1; }
+        if (args.Length == 0) { Console.Error.WriteLine("usage: manticore scan <path> [--quick|--full] [--quarantine] [--engines]"); return 1; }
         var path = args[0];
         var mode = args.Contains("--full") ? ScanMode.Full
                  : args.Contains("--quick") ? ScanMode.Quick : ScanMode.Custom;
         var act = args.Contains("--quarantine") ? ThreatAction.Quarantine : ThreatAction.LogOnly;
+        var useEngines = args.Contains("--engines");
 
         if (!File.Exists(path) && !Directory.Exists(path))
         {
@@ -104,7 +112,61 @@ internal static class Program
         Console.WriteLine(report.ThreatsFound > 0
             ? $"\nresult: {report.ThreatsFound} THREAT(S) FOUND — {report.FilesScanned} files scanned in {seconds:F1}s"
             : $"result: no threats found — {report.FilesScanned} files scanned, {report.FilesSkipped} skipped in {seconds:F1}s");
+
+        if (useEngines) RunEngineConsensus(engine, path, act, quarantine, cts.Token);
         return report.ThreatsFound > 0 ? 2 : 0;
+    }
+
+    /// <summary>تأیید چندموتوره روی یک فایل: رأی موتور محلی + گزارش فروشنده‌ها از VirusTotal.</summary>
+    private static void RunEngineConsensus(ManticoreEngine engine, string path, ThreatAction act,
+        QuarantineManager quarantine, CancellationToken ct)
+    {
+        if (!File.Exists(path))
+        {
+            Console.WriteLine("[i] engines: --engines checks a single file; directories are skipped");
+            return;
+        }
+
+        var engines = new List<IVendorEngine> { new LocalManticoreEngine(engine) };
+        VirusTotalEngine? virusTotal = null;
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(VirusTotalEngine.ApiKeyEnvironmentVariable)))
+        {
+            virusTotal = new VirusTotalEngine();
+            engines.Add(virusTotal);
+        }
+        else
+        {
+            Console.WriteLine($"[i] engines: set {VirusTotalEngine.ApiKeyEnvironmentVariable} to add " +
+                              "Bitdefender/Avast/Avira/ESET/Kaspersky votes (VirusTotal hash lookup, no upload)");
+        }
+
+        try
+        {
+            using (virusTotal)
+            {
+                var consensus = new MultiEngineConsensus(engines, quorum: 2);
+                var result = engine.ScanFileWithEnginesAsync(path, consensus, ct).GetAwaiter().GetResult();
+                if (result.Threat is { DetectionType: DetectionType.MultiEngine } threat)
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine($"[!] engines: {threat.Severity} {threat.ThreatName} — {string.Join(", ", threat.CorroboratingEngines)}");
+                    Console.ResetColor();
+                    if (act == ThreatAction.Quarantine)
+                    {
+                        var record = quarantine.Quarantine(threat);
+                        Console.WriteLine($"[ok] quarantined {record.Id}");
+                    }
+                }
+                else
+                {
+                    Console.WriteLine("[ok] engines: no consensus reached, file treated as clean");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
+        {
+            Console.WriteLine($"[i] engines unavailable: {ex.Message}");
+        }
     }
 
     private static int CmdMonitor()

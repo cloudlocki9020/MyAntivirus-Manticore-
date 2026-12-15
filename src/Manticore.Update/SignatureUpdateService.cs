@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -15,22 +17,83 @@ public sealed class SignatureManifest
     [JsonPropertyName("database_sha256")] public string DatabaseSha256 { get; set; } = "";
     [JsonPropertyName("signature")] public string SignatureBase64 { get; set; } = "";
     [JsonPropertyName("signing_key_id")] public string SigningKeyId { get; set; } = "";
+    /// <summary>۲ یعنی امضا روی نسخه+هش+تاریخ است؛ غایب یعنی فقط هش (سازگاری قدیمی).</summary>
+    [JsonPropertyName("manifest_version")] public int ManifestVersion { get; set; }
+    [JsonPropertyName("entry_count")] public int EntryCount { get; set; }
+}
+
+/// <summary>
+/// سیاست دریافت به‌روزرسانی: فقط HTTPS، فقط میزبان‌های فهرست‌شده و با سقف حجم.
+/// این سیاست جلوی SSRF (از جمله متادیتای ابری و شبکه‌ی داخلی) را می‌گیرد.
+/// </summary>
+public sealed class UpdatePolicy
+{
+    public const int MaxDatabaseBytes = 32 * 1024 * 1024;
+    public const int MaxManifestBytes = 1024 * 1024;
+
+    public HashSet<string> AllowedHosts { get; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "updates.manticore.security",
+        "github.com",
+        "objects.githubusercontent.com",
+        "raw.githubusercontent.com",
+        "preview-check.vercel.run"
+    };
+
+    public int MaxDatabaseSize { get; init; } = MaxDatabaseBytes;
+    public int MaxManifestSize { get; init; } = MaxManifestBytes;
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(30);
+    public bool AllowPlainHttp { get; init; }
+
+    /// <summary>بررسی امن بودن URL؛ همیشه قبل از هر درخواست شبکه اجرا می‌شود.</summary>
+    public void Validate(Uri uri)
+    {
+        if (!uri.IsAbsoluteUri) throw new InvalidDataException("update source must be absolute");
+        var schemeOk = uri.Scheme == Uri.UriSchemeHttps || (AllowPlainHttp && uri.Scheme == Uri.UriSchemeHttp);
+        if (!schemeOk) throw new InvalidDataException($"update source scheme '{uri.Scheme}' is not allowed");
+        if (!string.IsNullOrEmpty(uri.UserInfo)) throw new InvalidDataException("update source must not embed credentials");
+        if (!uri.IsDefaultPort && uri.Port != 443 && !(AllowPlainHttp && uri.Port == 80))
+            throw new InvalidDataException($"update source port {uri.Port} is not allowed");
+        if (IPAddress.TryParse(uri.Host, out _) || uri.Host.Contains(':'))
+            throw new InvalidDataException("update source must be a host name, not an IP literal");
+        if (!AllowedHosts.Contains(uri.Host))
+            throw new InvalidDataException($"update host '{uri.Host}' is not in the allow-list");
+    }
 }
 
 public sealed class SignatureUpdateService
 {
     private readonly HttpClient _http;
+    private readonly bool _ownsHttp;
     private readonly string _dbPath;
     private readonly string _backupPath;
+    private readonly string _dataDir;
     private readonly Func<string, string?, byte[]?> _verify;
+    private readonly UpdatePolicy _policy;
 
     public SignatureUpdateService(string dataDir = "data", HttpClient? http = null,
-        Func<string, string?, byte[]?>? verifier = null)
+        Func<string, string?, byte[]?>? verifier = null, UpdatePolicy? policy = null)
     {
         Directory.CreateDirectory(dataDir);
+        _dataDir = dataDir;
         _dbPath = Path.Combine(dataDir, "signatures.json");
         _backupPath = Path.Combine(dataDir, "signatures.json.bak");
-        _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        _policy = policy ?? new UpdatePolicy();
+        if (http is null)
+        {
+            var handler = new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                ConnectTimeout = TimeSpan.FromSeconds(10),
+                AutomaticDecompression = DecompressionMethods.None
+            };
+            _http = new HttpClient(handler) { Timeout = _policy.Timeout };
+            _ownsHttp = true;
+        }
+        else
+        {
+            _http = http;
+        }
         _verify = verifier ?? DefaultVerifier;
     }
 
@@ -41,27 +104,37 @@ public sealed class SignatureUpdateService
     {
         try
         {
-            var dbBytes = await FetchAsync(Path.Combine(source, "signatures.json"), ct);
-            var manifestBytes = await FetchAsync(Path.Combine(source, "manifest.json"), ct);
+            var dbBytes = await FetchAsync(source, "signatures.json", _policy.MaxDatabaseSize, ct);
+            var manifestBytes = await FetchAsync(source, "manifest.json", _policy.MaxManifestSize, ct);
 
-            var manifest = JsonSerializer.Deserialize<SignatureManifest>(manifestBytes)
+            var manifest = JsonSerializer.Deserialize<SignatureManifest>(manifestBytes,
+                               new JsonSerializerOptions { MaxDepth = 16, PropertyNameCaseInsensitive = true })
                            ?? throw new InvalidDataException("Invalid update manifest");
             if (string.IsNullOrEmpty(manifest.SigningKeyId) || string.IsNullOrEmpty(manifest.SignatureBase64))
                 return new UpdateResult(false, "Update manifest is not signed; rejected.");
+            if (!IsHex(manifest.DatabaseSha256, 64))
+                return new UpdateResult(false, "Update manifest has a malformed database hash; rejected.");
+            if (manifest.ManifestVersion is not (0 or 2))
+                return new UpdateResult(false, $"Unsupported manifest format v{manifest.ManifestVersion}; rejected.");
 
             var actualHash = Convert.ToHexString(SHA256.HashData(dbBytes)).ToLowerInvariant();
-            if (actualHash != manifest.DatabaseSha256.ToLowerInvariant())
+            if (!string.Equals(actualHash, manifest.DatabaseSha256, StringComparison.OrdinalIgnoreCase))
                 return new UpdateResult(false, $"Signature hash mismatch (manifest {manifest.DatabaseSha256[..12]}…, actual {actualHash[..12]}…).");
 
-            var signedPayload = Encoding.UTF8.GetBytes(manifest.DatabaseSha256);
-            if (_verify(manifest.SigningKeyId, null) is not { Length: > 0 } key)
+            if (_verify(manifest.SigningKeyId, _dataDir) is not { Length: > 0 } key)
                 return new UpdateResult(false, $"Unknown signing key '{manifest.SigningKeyId}'; rejected.");
+
+            var signedPayload = manifest.ManifestVersion == 2
+                ? CanonicalPayload(manifest)
+                : Encoding.UTF8.GetBytes(manifest.DatabaseSha256);
             if (!VerifySignature(key, signedPayload, manifest.SignatureBase64))
                 return new UpdateResult(false, "Manifest signature invalid; update rejected.");
 
-            var db = JsonSerializer.Deserialize<SignatureDatabase>(dbBytes);
-            if (db is null || db.Entries.Count == 0)
+            var db = SignatureDatabase.Parse(Encoding.UTF8.GetString(dbBytes));
+            if (db.Entries.Count == 0)
                 return new UpdateResult(false, "Signature pack has no entries; update rejected.");
+            if (manifest.EntryCount > 0 && manifest.EntryCount != db.Entries.Count)
+                return new UpdateResult(false, "Signature count mismatch between manifest and database; rejected.");
 
             if (File.Exists(_dbPath)) File.Copy(_dbPath, _backupPath, overwrite: true);
             var tmp = _dbPath + ".tmp";
@@ -73,32 +146,67 @@ public sealed class SignatureUpdateService
             CurrentVersion = manifest.Version;
             return new UpdateResult(true, $"Updated to v{manifest.Version}", manifest.Version, db.Count);
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or InvalidDataException or FormatException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
+                                       or InvalidDataException or FormatException or CryptographicException)
         {
             if (File.Exists(_backupPath))
             {
-                File.Copy(_backupPath, _dbPath, overwrite: true);
-                return new UpdateResult(false, $"Update failed: {ex.Message}. Rolled back to previous signatures.");
+                try
+                {
+                    var restored = SignatureDatabase.LoadFromFile(_backupPath);
+                    File.Copy(_backupPath, _dbPath, overwrite: true);
+                    engine.ReplaceDatabase(restored);
+                    return new UpdateResult(false, $"Update failed: {ex.Message}. Rolled back to v{restored.Version}.");
+                }
+                catch (Exception restoreError) when (restoreError is IOException or JsonException or InvalidDataException)
+                {
+                    return new UpdateResult(false, $"Update failed: {ex.Message}. Backup restore also failed: {restoreError.Message}");
+                }
             }
             return new UpdateResult(false, $"Update failed: {ex.Message}.");
         }
     }
 
-    public UpdateResult Rollback()
+    /// <summary>بازگشت به نسخه‌ی قبلی؛ نسخه‌ی بازگشتی قبل از فعال‌شدن اعتبارسنجی می‌شود.</summary>
+    public UpdateResult Rollback(Manticore.Core.ManticoreEngine? engine = null)
     {
         if (!File.Exists(_backupPath)) return new UpdateResult(false, "No backup available to roll back.");
-        File.Copy(_backupPath, _dbPath, overwrite: true);
-        var db = SignatureDatabase.LoadFromFile(_dbPath);
-        return new UpdateResult(true, $"Rolled back to v{db.Version}", db.Version, db.Count);
+        try
+        {
+            var db = SignatureDatabase.LoadFromFile(_backupPath);
+            if (db.Entries.Count == 0) return new UpdateResult(false, "Backup is empty; rollback refused.");
+            File.Copy(_backupPath, _dbPath, overwrite: true);
+            engine?.ReplaceDatabase(db);
+            return new UpdateResult(true, $"Rolled back to v{db.Version}", db.Version, db.Count);
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException)
+        {
+            return new UpdateResult(false, $"Rollback failed: {ex.Message}");
+        }
     }
 
-    private static byte[]? DefaultVerifier(string keyId, string? _) =>
-        keyId switch
-        {
-            "manticore-master-2026q4" => Convert.FromBase64String(
-                "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEL1emrxslrbpjh6w6HDFwtLY3Ed/lGnusNJSApnP70AYcwp8rFy5wpK/vjaj0KgSdZUuyf8yo6tj9kVhi13jHEg=="),
-            _ => null
-        };
+    public static byte[] CanonicalPayload(SignatureManifest manifest)
+    {
+        var text = string.Join('\n',
+            manifest.Version,
+            manifest.DatabaseSha256.ToLowerInvariant(),
+            manifest.PublishedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+            manifest.EntryCount.ToString(CultureInfo.InvariantCulture));
+        return Encoding.UTF8.GetBytes(text);
+    }
+
+    private static byte[]? DefaultVerifier(string keyId, string? dataDir)
+    {
+        var fromEnvironment = Environment.GetEnvironmentVariable("MANTICORE_SIGNING_PUBKEY");
+        if (!string.IsNullOrWhiteSpace(fromEnvironment)) return Convert.FromBase64String(fromEnvironment.Trim());
+        var path = Path.Combine(dataDir ?? "data", "keys", keyId + ".pub");
+        if (File.Exists(path)) return Convert.FromBase64String(File.ReadAllText(path).Trim());
+        return null;
+    }
 
     private static bool VerifySignature(byte[] subjectPublicKeyInfo, byte[] payload, string signatureBase64)
     {
@@ -116,10 +224,67 @@ public sealed class SignatureUpdateService
         }
     }
 
-    private async Task<byte[]> FetchAsync(string source, CancellationToken ct)
+    private static bool IsHex(string? value, int length) =>
+        value is not null && value.Length == length && value.All(Uri.IsHexDigit);
+
+    /// <summary>
+    /// دریافت فایل از منبع؛ منبع محلی باید مسیر دایرکتوری باشد و منبع شبکه فقط
+    /// از میزبان‌های مجاز و با سقف حجم خوانده می‌شود.
+    /// </summary>
+    private async Task<byte[]> FetchAsync(string source, string fileName, int maxBytes, CancellationToken ct)
     {
         if (source.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-            return await _http.GetByteArrayAsync(new Uri(source), ct);
-        return await File.ReadAllBytesAsync(source, ct);
+        {
+            var baseUri = new Uri(source.EndsWith(Uri.SchemeDelimiter, StringComparison.Ordinal) ? source : source + "/");
+            _policy.Validate(baseUri);
+            var target = new Uri(baseUri, fileName);
+            _policy.Validate(target);
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, target);
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                throw new HttpRequestException($"update source returned HTTP {(int)response.StatusCode}");
+            var finalUri = response.RequestMessage?.RequestUri;
+            if (finalUri is null || !string.Equals(finalUri.Host, target.Host, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("update source redirected to a different host; rejected");
+            var declared = response.Content.Headers.ContentLength;
+            if (declared is > 0 && declared > maxBytes)
+                throw new InvalidDataException($"update payload exceeds {maxBytes} bytes");
+
+            await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            return await ReadLimitedAsync(stream, maxBytes, ct).ConfigureAwait(false);
+        }
+
+        var path = Path.GetFullPath(source);
+        if (Directory.Exists(path)) path = Path.GetFullPath(Path.Combine(path, fileName));
+        return await ReadLimitedFromFileAsync(path, maxBytes, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<byte[]> ReadLimitedAsync(Stream stream, int maxBytes, CancellationToken ct)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[16 * 1024];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+        {
+            if (buffer.Length + read > maxBytes)
+                throw new InvalidDataException($"update payload exceeds {maxBytes} bytes");
+            buffer.Write(chunk, 0, read);
+        }
+        return buffer.ToArray();
+    }
+
+    private static async Task<byte[]> ReadLimitedFromFileAsync(string path, int maxBytes, CancellationToken ct)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists) throw new FileNotFoundException("update payload not found", path);
+        if (info.Length > maxBytes) throw new InvalidDataException($"update payload exceeds {maxBytes} bytes");
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return await ReadLimitedAsync(stream, maxBytes, ct).ConfigureAwait(false);
+    }
+
+    public void Dispose()
+    {
+        if (_ownsHttp) _http.Dispose();
     }
 }
