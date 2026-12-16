@@ -12,7 +12,8 @@ internal static class Program
 {
     private static async Task<int> Main(string[] args)
     {
-        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        try { Console.OutputEncoding = System.Text.Encoding.UTF8; }
+        catch (Exception ex) when (ex is IOException or PlatformNotSupportedException or UnauthorizedAccessException) { }
         Banner();
         if (args.Length == 0) { Help(); return 0; }
         try
