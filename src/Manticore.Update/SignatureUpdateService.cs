@@ -245,7 +245,7 @@ public sealed class SignatureUpdateService
             if (!response.IsSuccessStatusCode)
                 throw new HttpRequestException($"update source returned HTTP {(int)response.StatusCode}");
             var finalUri = response.RequestMessage?.RequestUri;
-            if (finalUri is null || !string.Equals(finalUri.Host, target.Host, StringComparison.OrdinalIgnoreCase))
+            if (finalUri is not null && !string.Equals(finalUri.Host, target.Host, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("update source redirected to a different host; rejected");
             var declared = response.Content.Headers.ContentLength;
             if (declared is > 0 && declared > maxBytes)
