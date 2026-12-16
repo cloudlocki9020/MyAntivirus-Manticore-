@@ -24,11 +24,15 @@ public class PidRadarView : UserControl
     private const int BusyDeltaMs = 80; // ≈8% of one core between 1s ticks
     private const int MaxTickerLines = 7;
 
-    private static readonly Color SpawnColor = Color.FromRgb(0x3C, 0xCF, 0xA3);
-    private static readonly Color IdleColor = Color.FromRgb(0x2E, 0x6B, 0xFF);
+    private static readonly Color SpawnColor = Color.FromRgb(0x3D, 0xDC, 0x97);
+    private static readonly Color IdleColor = Color.FromRgb(0x4D, 0x8B, 0xFF);
     private static readonly Color BusyColor = Color.FromRgb(0xA7, 0x8B, 0xFA);
     private static readonly Color ExitColor = Color.FromRgb(0xF5, 0xA6, 0x23);
-    private static readonly Color DimColor = Color.FromRgb(0x80, 0x80, 0xA0);
+    private static readonly Color DimColor = Color.FromRgb(0x8D, 0x99, 0xAB);
+
+    private static FontFamily UiFont =>
+        Application.Current?.TryFindResource("UiFont") as FontFamily
+        ?? new FontFamily(new Uri("pack://application:,,,/"), "./fonts/#Vazirmatn");
 
     private readonly Canvas _radar = new() { Width = 180, Height = 180 };
     private readonly Dictionary<int, Ellipse> _dots = new();
@@ -39,8 +43,9 @@ public class PidRadarView : UserControl
     private readonly TextBlock _statExited = StatValue(ExitColor);
     private readonly TextBlock _statBusiest = new()
     {
-        Text = "warming up…",
+        Text = "در حال محاسبه…",
         FontSize = 11,
+        FontFamily = UiFont,
         Margin = new Thickness(2, 0, 0, 6),
         Foreground = new SolidColorBrush(BusyColor)
     };
@@ -57,8 +62,8 @@ public class PidRadarView : UserControl
     private Grid BuildLayout()
     {
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         BuildDial();
@@ -66,15 +71,15 @@ public class PidRadarView : UserControl
         {
             Child = _radar,
             VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Left
+            HorizontalAlignment = HorizontalAlignment.Center
         };
         Grid.SetColumn(dialHost, 0);
         grid.Children.Add(dialHost);
 
         var stats = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        stats.Children.Add(StatRow(_statActive, "processes right now"));
-        stats.Children.Add(StatRow(_statSpawned, "spawned this session"));
-        stats.Children.Add(StatRow(_statExited, "exited this session"));
+        stats.Children.Add(StatRow(_statActive, "فرآیند فعال"));
+        stats.Children.Add(StatRow(_statSpawned, "فرآیند جدید"));
+        stats.Children.Add(StatRow(_statExited, "بسته‌شده"));
         var statsHost = new Border
         {
             Child = stats,
@@ -89,9 +94,11 @@ public class PidRadarView : UserControl
         tickerPanel.Children.Add(_ticker);
         var tickerHost = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x12, 0x12, 0x1A)),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(12, 8, 12, 8),
+            Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x14, 0x1C)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x1C, 0x25, 0x30)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(12, 10, 12, 10),
             Child = tickerPanel,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 4, 0)
@@ -105,9 +112,9 @@ public class PidRadarView : UserControl
     private void BuildDial()
     {
         // dial face + orbit rings, all centered on (90, 90)
-        AddCentered(Orbit(176, Color.FromRgb(0x0E, 0x0E, 0x18), Color.FromRgb(0x2B, 0x2B, 0x3A)));
-        AddCentered(Orbit(120, Colors.Transparent, Color.FromRgb(0x22, 0x22, 0x2E)));
-        AddCentered(Orbit(68, Colors.Transparent, Color.FromRgb(0x22, 0x22, 0x2E)));
+        AddCentered(Orbit(176, Color.FromRgb(0x0D, 0x13, 0x1B), Color.FromRgb(0x25, 0x32, 0x41)));
+        AddCentered(Orbit(120, Colors.Transparent, Color.FromRgb(0x1F, 0x2A, 0x36)));
+        AddCentered(Orbit(68, Colors.Transparent, Color.FromRgb(0x1F, 0x2A, 0x36)));
 
         // rotating sweep: a glowing line with a fading wedge trailing behind it
         var sweep = new Grid
@@ -189,6 +196,7 @@ public class PidRadarView : UserControl
         Text = "—",
         FontSize = 21,
         FontWeight = FontWeights.Bold,
+        FontFamily = UiFont,
         Foreground = new SolidColorBrush(color)
     };
 
@@ -199,7 +207,8 @@ public class PidRadarView : UserControl
         panel.Children.Add(new TextBlock
         {
             Text = label,
-            FontSize = 10,
+            FontSize = 10.5,
+            FontFamily = UiFont,
             Foreground = new SolidColorBrush(DimColor)
         });
         return panel;
@@ -271,13 +280,13 @@ public class PidRadarView : UserControl
             var delta = _prev.TryGetValue(s.Pid, out var p) ? s.Cpu - p.Cpu : TimeSpan.Zero;
             if (delta > busiestDelta) { busiestDelta = delta; busiest = s; }
             dot.Fill = new SolidColorBrush(delta.TotalMilliseconds > BusyDeltaMs ? BusyColor : IdleColor);
-            dot.ToolTip = $"{s.Name} · pid {s.Pid}\n{s.Threads} threads · {s.Mem / (1024 * 1024)} MB";
+            dot.ToolTip = $"{s.Name} · PID {s.Pid}\n{s.Threads} رشته · {s.Mem / (1024 * 1024)} MB";
         }
         // freshly spawned dots keep their birth flash; still describe them
         foreach (var s in snapshot.Where(s => fresh.Contains(s.Pid)))
         {
             if (_dots.TryGetValue(s.Pid, out var dot))
-                dot.ToolTip = $"{s.Name} · pid {s.Pid}\n{s.Threads} threads · {s.Mem / (1024 * 1024)} MB";
+                dot.ToolTip = $"{s.Name} · PID {s.Pid}\n{s.Threads} رشته · {s.Mem / (1024 * 1024)} MB";
         }
 
         _prev.Clear();
@@ -287,8 +296,8 @@ public class PidRadarView : UserControl
         _statSpawned.Text = _spawned.ToString();
         _statExited.Text = _exited.ToString();
         _statBusiest.Text = busiest is null
-            ? "no measurable CPU spikes this tick"
-            : $"busiest: {busiest.Name} · {busiestDelta.TotalMilliseconds / 1000.0:0}% of a core";
+            ? "جهش پردازشی در این لحظه نیست"
+            : $"پرمصرف‌ترین: {busiest.Name} · {busiestDelta.TotalMilliseconds / 1000.0:0}٪ از یک هسته";
     }
 
     private Ellipse AddDot(ProcInfo s)
@@ -304,7 +313,7 @@ public class PidRadarView : UserControl
         (double cx, double cy) = DotCenter(s.Pid);
         Canvas.SetLeft(dot, cx - size / 2);
         Canvas.SetTop(dot, cy - size / 2);
-        ToolTipService.SetToolTip(dot, $"{s.Name} · pid {s.Pid}");
+        ToolTipService.SetToolTip(dot, $"{s.Name} · PID {s.Pid}");
         _radar.Children.Add(dot);
 
         // green birth flash, then settle to the idle blue
@@ -364,9 +373,10 @@ public class PidRadarView : UserControl
     {
         var line = new TextBlock
         {
-            Text = $"{DateTime.Now:HH:mm:ss} · {name} (pid {pid}) {(spawned ? "spawned" : "exited")}",
-            FontFamily = new FontFamily("Consolas"),
+            Text = $"{DateTime.Now:HH:mm:ss} · {name} (PID {pid}) {(spawned ? "ایجاد شد" : "بسته شد")}",
+            FontFamily = UiFont,
             FontSize = 11,
+            FlowDirection = FlowDirection.LeftToRight,
             Foreground = new SolidColorBrush(spawned ? SpawnColor : ExitColor)
         };
         _ticker.Children.Insert(0, line);

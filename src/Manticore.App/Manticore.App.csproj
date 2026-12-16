@@ -22,6 +22,7 @@
     <!-- Compiled into the assembly so the window and the tray always have the
          mark, even in a build whose exe carries no icon resource. -->
     <Resource Include="brand/Manticore.ico" />
+    <Resource Include="fonts/*.ttf" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />

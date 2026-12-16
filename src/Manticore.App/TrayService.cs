@@ -28,8 +28,8 @@ public sealed class TrayService : IDisposable
 
     public TrayService()
     {
-        _statusItem = new ToolStripMenuItem("Protected · real-time on") { Enabled = false };
-        _protectionItem = new ToolStripMenuItem("Pause real-time protection", TrayGlyph.Pause())
+        _statusItem = new ToolStripMenuItem("محافظت‌شده · محافظت لحظه‌ای روشن") { Enabled = false };
+        _protectionItem = new ToolStripMenuItem("توقف محافظت لحظه‌ای", TrayGlyph.Pause())
         {
             Font = new Font("Segoe UI Semibold", 9.5f),
         };
@@ -46,21 +46,21 @@ public sealed class TrayService : IDisposable
         {
             _statusItem,
             new ToolStripSeparator(),
-            Item("Open Manticore", TrayGlyph.Shield(), () => OpenRequested?.Invoke(), bold: true),
-            Item("Quick scan", TrayGlyph.Search(), () => QuickScanRequested?.Invoke()),
-            Item("Full scan", TrayGlyph.Rings(), () => FullScanRequested?.Invoke()),
+            Item("باز کردن Manticore", TrayGlyph.Shield(), () => OpenRequested?.Invoke(), bold: true),
+            Item("اسکن سریع", TrayGlyph.Search(), () => QuickScanRequested?.Invoke()),
+            Item("اسکن کامل", TrayGlyph.Rings(), () => FullScanRequested?.Invoke()),
             new ToolStripSeparator(),
             _protectionItem,
-            Item("Quarantine", TrayGlyph.Box(), () => QuarantineRequested?.Invoke()),
+            Item("قرنطینه", TrayGlyph.Box(), () => QuarantineRequested?.Invoke()),
             new ToolStripSeparator(),
-            Item("About Manticore", TrayGlyph.Info(), ShowAbout),
-            Item("Exit", TrayGlyph.Power(), () => ExitRequested?.Invoke()),
+            Item("دربارهٔ Manticore", TrayGlyph.Info(), ShowAbout),
+            Item("خروج", TrayGlyph.Power(), () => ExitRequested?.Invoke()),
         });
 
         _notify = new NotifyIcon
         {
             Icon = BrandIcon.Load(),
-            Text = "Manticore — protection on",
+            Text = "Manticore — محافظت روشن",
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -82,10 +82,10 @@ public sealed class TrayService : IDisposable
     public void SetProtection(bool on)
     {
         _protectionOn = on;
-        _protectionItem.Text = on ? "Pause real-time protection" : "Resume real-time protection";
+        _protectionItem.Text = on ? "توقف محافظت لحظه‌ای" : "ازسرگیری محافظت لحظه‌ای";
         _protectionItem.Image = on ? TrayGlyph.Pause() : TrayGlyph.Play();
-        _statusItem.Text = on ? "Protected · real-time on" : "At risk · real-time off";
-        _notify.Text = on ? "Manticore — protection on" : "Manticore — protection off";
+        _statusItem.Text = on ? "محافظت‌شده · محافظت لحظه‌ای روشن" : "در خطر · محافظت لحظه‌ای خاموش";
+        _notify.Text = on ? "Manticore — محافظت روشن" : "Manticore — محافظت خاموش";
     }
 
     /// <summary>First-run balloon: says what the icon is and what it can do.</summary>
@@ -93,8 +93,8 @@ public sealed class TrayService : IDisposable
     {
         if (_announced) return;
         _announced = true;
-        _notify.BalloonTipTitle = "Manticore is guarding this PC";
-        _notify.BalloonTipText = "Right-click the shield for a quick scan, quarantine or to pause protection.";
+        _notify.BalloonTipTitle = "Manticore از این رایانه محافظت می‌کند";
+        _notify.BalloonTipText = "برای اسکن سریع، قرنطینه یا توقف محافظت روی سپر راست‌کلیک کنید.";
         _notify.BalloonTipIcon = ToolTipIcon.None;
         _notify.ShowBalloonTip(5000);
     }
@@ -102,8 +102,8 @@ public sealed class TrayService : IDisposable
     /// <summary>Shown the first time the window is closed, so it does not look like an exit.</summary>
     public void AnnounceMinimisedToTray()
     {
-        _notify.BalloonTipTitle = "Still running in the notification area";
-        _notify.BalloonTipText = "Manticore keeps watching. Right-click the shield to reopen or exit.";
+        _notify.BalloonTipTitle = "هنوز در نوار اعلان‌ها در حال اجراست";
+        _notify.BalloonTipText = "Manticore همچنان مراقب است. برای باز کردن یا خروج روی سپر راست‌کلیک کنید.";
         _notify.BalloonTipIcon = ToolTipIcon.None;
         _notify.ShowBalloonTip(4000);
     }
@@ -113,8 +113,8 @@ public sealed class TrayService : IDisposable
         var version = Assembly.GetExecutingAssembly().GetName().Version;
         var label = version is null ? "1.0" : $"{version.Major}.{version.Minor}";
         MessageBox.Show(
-            $"Manticore Security Suite {label}\n\nReal-time protection, signature and heuristic detection,\nquarantine and the smart firewall — all in one window.\n\nProtection is {( _protectionOn ? "on" : "paused")}.",
-            "About Manticore",
+            $"Manticore Security Suite {label}\n\nمحافظت لحظه‌ای، تشخیص امضا و هیوریستیک،\nقرنطینه و فایروال هوشمند — همه در یک پنجره.\n\nوضعیت محافظت: {(_protectionOn ? "روشن" : "متوقف")}.",
+            "دربارهٔ Manticore",
             MessageBoxButtons.OK,
             MessageBoxIcon.Information);
     }

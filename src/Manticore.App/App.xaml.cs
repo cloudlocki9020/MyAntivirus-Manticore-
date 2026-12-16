@@ -53,6 +53,7 @@ public partial class App : Application
         // The window goes up before the notification area: a tray that cannot be
         // created must never leave the user with nothing on screen.
         _window.Show();
+        Trace("main window shown");
 
         try
         {
@@ -60,6 +61,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            Trace("tray creation failed");
             WriteLog(ex);
         }
 

@@ -26,6 +26,7 @@ internal static class Program
                 case "update": return await CmdUpdateAsync(args[1..]);
                 case "firewall": return CmdFirewall(args[1..]);
                 case "version": return 0;
+                case "diagnose-startup": return DiagnoseStartupCommand.Run(args[1..]);
                 default: Help(); return 1;
             }
         }
@@ -51,6 +52,7 @@ internal static class Program
         Console.WriteLine("  manticore quarantine list | restore <id> | delete <id>");
         Console.WriteLine("  manticore update <source-folder-or-url>");
         Console.WriteLine("  manticore firewall status | on | off | secure | block <exe>");
+        Console.WriteLine("  manticore diagnose-startup [startup-log-path]");
     }
 
     private static string FindDataDir()
