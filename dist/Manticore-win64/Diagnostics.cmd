@@ -65,6 +65,12 @@ if exist "%LOGS%\install.log" (
 ) else >> "%OUT%" echo install.log not found
 
 >> "%OUT%" echo.
+>> "%OUT%" echo === DFA startup-stage diagnosis ===
+if defined APPDIR if exist "%APPDIR%\cli\manticore.exe" "%APPDIR%\cli\manticore.exe" diagnose-startup "%LOGS%\startup.log" >> "%OUT%" 2>&1
+if defined APPDIR if not exist "%APPDIR%\cli\manticore.exe" >> "%OUT%" echo cli\manticore.exe not found
+if not defined APPDIR >> "%OUT%" echo (skipped - no Manticore.exe found)
+
+>> "%OUT%" echo.
 >> "%OUT%" echo === Windows Defender: detections mentioning Manticore (last 10) ===
 >> "%OUT%" powershell -NoProfile -ExecutionPolicy Bypass -Command ^
     "try { Get-MpThreatDetection | Where-Object { $_.Resources -match 'Manticore' } | Select-Object -First 10 | ForEach-Object { '{0}  {1}  {2}' -f $_.InitialDetectionTime, $_.ThreatID, ($_.Resources -join '; ') } } catch { 'Get-MpThreatDetection failed: ' + $_.Exception.Message }; try { Get-MpThreat | Select-Object -First 10 | ForEach-Object { '{0}  {1}' -f $_.ThreatName, $_.Resources } } catch { 'Get-MpThreat failed: ' + $_.Exception.Message }" >> "%OUT%" 2>&1
