@@ -7,6 +7,12 @@ import os
 import sys
 import uuid
 
+# Windows paths are case-insensitive, so shipping cli\Manticore.dll next to
+# cli\manticore.dll would make the two overwrite each other during install.
+# The stale Manticore.dll is an old copy of the GUI assembly; the CLI host
+# loads manticore.dll, so that is the one to keep.
+IGNORED_FILES = {"cli\\Manticore.dll"}
+
 UPGRADE = "8F2A61C4-9C3D-4B77-9E15-3A5D2B7C4E90"
 NS = uuid.UUID("6f9619ff-8b86-d011-b42d-00c04fc964ff")
 
@@ -34,6 +40,8 @@ def main():
         for f in sorted(fnames):
             full = os.path.join(root, f)
             rel = os.path.relpath(full, payload).replace(os.sep, "\\")
+            if rel in IGNORED_FILES:
+                continue
             files.append((rel, full))
 
     tree = {""}
@@ -66,7 +74,7 @@ def main():
              '    <Property Id="ARPNOREPAIR" Value="1" />',
              '    <Property Id="ARPREADME" Value="[INSTALLDIR]README.txt" />',
              '    <Property Id="ARPPRODUCTICON" Value="ManticoreIcon" />',
-             f'    <Icon Id="ManticoreIcon" SourceFile="{esc(os.path.relpath(os.path.join(payload, "Manticore.exe"), os.path.dirname(os.path.abspath(out))).replace(os.sep, "/"))}" />',
+             f'    <Icon Id="ManticoreIcon" SourceFile="{esc(os.path.relpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "Manticore.App", "brand", "Manticore.ico"), os.path.dirname(os.path.abspath(out))).replace(os.sep, "/"))}" />',
              '    <Property Id="ARPHELPLINK" Value="https://github.com/cloudlocki9020/MyAntivirus-Manticore-" />',
              '    <Directory Id="TARGETDIR" Name="SourceDir">',
              '      <Directory Id="ProgramFiles64Folder">',

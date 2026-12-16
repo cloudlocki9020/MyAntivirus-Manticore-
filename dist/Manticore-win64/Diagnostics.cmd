@@ -9,8 +9,10 @@ set "OUT=%USERPROFILE%\Desktop\Manticore-diagnostics.txt"
 set "LOGS=%LOCALAPPDATA%\Manticore\logs"
 set "APP_ZIP=%LOCALAPPDATA%\Programs\Manticore"
 set "APP_MSI=C:\Program Files\Manticore"
+set "APP_MSI86=C:\Program Files (x86)\Manticore"
 set "APPDIR="
 
+if not exist "%APP_MSI%\Manticore.exe" if exist "%APP_MSI86%\Manticore.exe" set "APP_MSI=%APP_MSI86%"
 if exist "%APP_MSI%\Manticore.exe" set "APPDIR=%APP_MSI%"
 if exist "%APP_ZIP%\Manticore.exe" set "APPDIR=%APP_ZIP%"
 if exist "%APP_MSI%\Manticore.exe" if exist "%APP_ZIP%\Manticore.exe" (
@@ -31,6 +33,8 @@ echo Collecting Manticore diagnostics, please wait...
 >> "%OUT%" echo.
 >> "%OUT%" echo === Installed folders ===
 >> "%OUT%" echo --- MSI folder (%APP_MSI%) ---
+>> "%OUT%" echo --- MSI x86 folder (%APP_MSI86%) ---
+if exist "%APP_MSI86%" (dir /O-N "%APP_MSI86%" >> "%OUT%" 2>&1) else >> "%OUT%" echo not found
 if exist "%APP_MSI%" (dir /O-N "%APP_MSI%" >> "%OUT%" 2>&1) else >> "%OUT%" echo not found
 >> "%OUT%" echo --- Per-user folder (%APP_ZIP%) ---
 if exist "%APP_ZIP%" (dir /O-N "%APP_ZIP%" >> "%OUT%" 2>&1) else >> "%OUT%" echo not found
@@ -59,6 +63,18 @@ if exist "%LOGS%\install.log" (
   >> "%OUT%" echo --- install.log ---
   type "%LOGS%\install.log" >> "%OUT%" 2>&1
 ) else >> "%OUT%" echo install.log not found
+
+>> "%OUT%" echo.
+>> "%OUT%" echo === Windows Defender: detections mentioning Manticore (last 10) ===
+>> "%OUT%" powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+    "try { Get-MpThreatDetection | Where-Object { $_.Resources -match 'Manticore' } | Select-Object -First 10 | ForEach-Object { '{0}  {1}  {2}' -f $_.InitialDetectionTime, $_.ThreatID, ($_.Resources -join '; ') } } catch { 'Get-MpThreatDetection failed: ' + $_.Exception.Message }; try { Get-MpThreat | Select-Object -First 10 | ForEach-Object { '{0}  {1}' -f $_.ThreatName, $_.Resources } } catch { 'Get-MpThreat failed: ' + $_.Exception.Message }" >> "%OUT%" 2>&1
+
+>> "%OUT%" echo.
+>> "%OUT%" echo === Live launch test: start the app, wait, report exit code ===
+if defined APPDIR (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+    "$exe = '%APPDIR%\Manticore.exe'; $p = Start-Process -FilePath $exe -PassThru; Start-Sleep -Seconds 6; if ($p.HasExited) { 'EXITED code: 0x{0:X8} ({0})' -f $p.ExitCode } else { 'STILL RUNNING after 6s - the app actually starts. Stopping it.'; Stop-Process -Id $p.Id -Force }" >> "%OUT%" 2>&1
+) else >> "%OUT%" echo (skipped - no Manticore.exe found)
 
 >> "%OUT%" echo.
 >> "%OUT%" echo === Windows Event Log: crashes and .NET runtime errors (last 30) ===
