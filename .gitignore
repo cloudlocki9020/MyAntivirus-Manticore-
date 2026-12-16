@@ -5,5 +5,5 @@
 *.suo
 
 # GitHub blocks files over 100 MB; installers are release assets, not git blobs
-dist/Manticore-1.0-win64.msi
-dist/Manticore-1.0-win64.zip
+dist/*.msi
+dist/*.zip
