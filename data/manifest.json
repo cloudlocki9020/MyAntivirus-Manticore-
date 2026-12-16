@@ -1,0 +1,9 @@
+{
+  "version": "2.2.0",
+  "published_at": "2026-12-15T00:00:00Z",
+  "database_sha256": "95705a3deae07b654047fd178a1f7698783c0ab530352ca6f91c31fef0efc21e",
+  "signature": "MEUCIQCvC9PwZEBNuWNArj0kxVhwNczSQV5GDBDKOaGVOKQJHwIgdCGAq0PYyXIs//e0pFhDXbLeXAlssfIv8qhp9PFkyo8=",
+  "signing_key_id": "manticore-master-2026q4",
+  "manifest_version": 2,
+  "entry_count": 57
+}

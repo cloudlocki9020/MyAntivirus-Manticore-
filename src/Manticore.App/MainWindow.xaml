@@ -45,7 +45,7 @@
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
-            <TextBlock Text="ناوبری اصلی" Style="{StaticResource SectionLabel}"/>
+            <TextBlock Text="محافظت" Style="{StaticResource SectionLabel}"/>
             <RadioButton x:Name="NavDashboard" Style="{StaticResource NavButton}" GroupName="nav" Tag="dashboard" Checked="Nav_Checked">
               <Grid>
                 <Grid.ColumnDefinitions>
@@ -74,6 +74,7 @@
                 </Border>
               </Grid>
             </RadioButton>
+            <TextBlock Text="ماژول‌ها" Style="{StaticResource SectionLabel}" Margin="0,14,0,8"/>
             <RadioButton x:Name="NavFirewall" Style="{StaticResource NavButton}" GroupName="nav" Tag="firewall" Checked="Nav_Checked">
               <Grid>
                 <Grid.ColumnDefinitions>
@@ -101,13 +102,22 @@
           </StackPanel>
         </ScrollViewer>
 
+        <StackPanel Grid.Row="2" VerticalAlignment="Bottom" Margin="0,12,0,10">
+          <Button x:Name="BtnLanguage" Style="{StaticResource SecondaryButton}" Content="English"
+                  Click="BtnLanguage_Click" HorizontalAlignment="Stretch"/>
+        </StackPanel>
+
         <Border Grid.Row="3" Background="#121822" BorderBrush="#1E2835" BorderThickness="1" CornerRadius="14" Padding="14">
           <StackPanel>
             <TextBlock Text="پایگاه امضاها" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
             <TextBlock x:Name="DbVersionText" Text="v—" FontSize="18" FontWeight="Bold" FlowDirection="LeftToRight"
                        TextAlignment="Right" Margin="0,5,0,0"/>
             <TextBlock x:Name="DbEntriesText" Text="— امضا" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
-            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+            <Border x:Name="DbProgressTrack" Height="5" CornerRadius="3" Background="#1B2531" Margin="0,10,0,0" ClipToBounds="True">
+              <Border x:Name="DbProgressFill" Width="0" HorizontalAlignment="Left" Background="{StaticResource AccentBrush}" CornerRadius="3"/>
+            </Border>
+            <TextBlock x:Name="DbLastSyncText" Text="آخرین همگام‌سازی: —" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
               <Ellipse x:Name="DbStateDot" Width="7" Height="7" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
               <TextBlock x:Name="DbStateText" Text="در حال بارگذاری" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
             </StackPanel>
@@ -561,10 +571,23 @@
               <StackPanel>
                 <Border Style="{StaticResource Card}">
                   <StackPanel>
-                    <TextBlock Text="پایگاه امضاها" Style="{StaticResource CardTitle}"/>
-                    <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,14"
-                               Text="به‌روزرسانی‌ها فقط با مانیفست امضاشده و تأییدشده پذیرفته می‌شوند."/>
-                    <Grid Margin="0,0,0,6">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="پایگاه امضاها" Style="{StaticResource CardTitle}"/>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0"
+                                   Text="به‌روزرسانی‌ها فقط با مانیفست امضاشده و تأییدشده پذیرفته می‌شوند."/>
+                      </StackPanel>
+                      <Button Grid.Column="1" x:Name="BtnCheckUpdate" Style="{StaticResource PrimaryButton}"
+                              Content="بررسی به‌روزرسانی" Click="BtnCheckUpdate_Click" VerticalAlignment="Center"/>
+                    </Grid>
+                    <Border x:Name="UpdateProgressTrack" Height="6" CornerRadius="3" Background="#1B2531" Margin="0,16,0,0" ClipToBounds="True" Visibility="Collapsed">
+                      <Border x:Name="UpdateProgressFill" Width="0" HorizontalAlignment="Left" Background="{StaticResource AccentBrush}" CornerRadius="3"/>
+                    </Border>
+                    <Grid Margin="0,16,0,6">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="150"/>
                         <ColumnDefinition Width="*"/>
@@ -586,12 +609,58 @@
                                  Foreground="{StaticResource MutedBrush}" FlowDirection="LeftToRight" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
                     </Grid>
                     <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                      <Button x:Name="BtnPickUpdate" Style="{StaticResource PrimaryButton}" Content="انتخاب پوشه به‌روزرسانی"
+                      <Button x:Name="BtnPickUpdate" Style="{StaticResource SecondaryButton}" Content="انتخاب پوشه به‌روزرسانی"
                               Click="BtnPickUpdate_Click" Margin="0,0,8,0"/>
                       <Button x:Name="BtnRollback" Style="{StaticResource SecondaryButton}" Content="بازگردانی نسخه قبلی"
                               Click="BtnRollback_Click"/>
                     </StackPanel>
                     <TextBlock x:Name="UpdateResultText" Style="{StaticResource MutedText}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+
+                <Grid Margin="0,16,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Border Grid.Column="0" Style="{StaticResource CardSoft}" Margin="0,0,10,0">
+                    <StackPanel>
+                      <TextBlock Text="سلامت پایگاه" Style="{StaticResource MutedText}"/>
+                      <TextBlock x:Name="UpdateHealthText" Text="—" FontSize="24" FontWeight="Bold" Margin="0,8,0,0"/>
+                      <TextBlock x:Name="UpdateHealthHint" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="1" Style="{StaticResource CardSoft}" Margin="0,0,10,0">
+                    <StackPanel>
+                      <TextBlock Text="دریافتی امروز" Style="{StaticResource MutedText}"/>
+                      <TextBlock x:Name="UpdateTodayText" Text="—" FontSize="24" FontWeight="Bold" Margin="0,8,0,0"/>
+                      <TextBlock x:Name="UpdateTodayHint" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="2" Style="{StaticResource CardSoft}">
+                    <StackPanel>
+                      <TextBlock Text="امضای دیجیتال" Style="{StaticResource MutedText}"/>
+                      <TextBlock x:Name="UpdateKeyText" Text="—" FontSize="14" FontWeight="SemiBold" Margin="0,10,0,0"
+                                 FlowDirection="LeftToRight" TextAlignment="Left" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock x:Name="UpdateKeyHint" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <TextBlock Text="منبع به‌روزرسانی" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="UpdateSourceInfoText" Style="{StaticResource MutedText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="UpdateSourceUrlText" Style="{StaticResource MutedText}" Margin="0,4,0,0"
+                               FlowDirection="LeftToRight" TextAlignment="Left" TextWrapping="Wrap" FontSize="11.5"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <TextBlock Text="آخرین تغییرات" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="UpdateChangesText" Style="{StaticResource MutedText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
               </StackPanel>
