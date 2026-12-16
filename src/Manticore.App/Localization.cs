@@ -1,0 +1,246 @@
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace Manticore.App;
+
+public static class Loc
+{
+    public static bool IsEnglish { get; private set; }
+    public static string Language => IsEnglish ? "en" : "fa";
+
+    public static void Set(string? language) =>
+        IsEnglish = string.Equals(language, "en", StringComparison.OrdinalIgnoreCase);
+
+    public static string T(string fa, string en) => IsEnglish ? en : fa;
+
+    private static readonly char[] FaDigits = { '۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹' };
+
+    public static string Num(long n)
+    {
+        var s = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (IsEnglish) return s;
+        var chars = s.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+            if (chars[i] >= '0' && chars[i] <= '9')
+                chars[i] = FaDigits[chars[i] - '0'];
+        return new string(chars);
+    }
+
+    public static string Num(double n, string format = "0")
+    {
+        var s = n.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+        if (IsEnglish) return s;
+        var chars = s.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+            if (chars[i] >= '0' && chars[i] <= '9')
+                chars[i] = FaDigits[chars[i] - '0'];
+        return new string(chars);
+    }
+
+    public static string Plural(long n, string one, string many) => n == 1 ? one : many;
+
+    public static readonly IReadOnlyDictionary<string, string> StaticEn = new Dictionary<string, string>
+    {
+        ["محافظت"] = "Protection",
+        ["ماژول‌ها"] = "Modules",
+        ["ناوبری اصلی"] = "Main navigation",
+        ["داشبورد"] = "Dashboard",
+        ["قرنطینه"] = "Quarantine",
+        ["فایروال"] = "Firewall",
+        ["به‌روزرسانی"] = "Updates",
+        ["داشبورد امنیتی"] = "Security dashboard",
+        ["آماده برای اسکن"] = "Ready to scan",
+        ["اسکن سریع"] = "Quick scan",
+        ["اسکن کامل"] = "Full scan",
+        ["اعمال تنظیمات امن"] = "Apply secure settings",
+        ["امتیاز امنیت"] = "Security score",
+        ["امضاها: —"] = "Signatures: —",
+        ["امضاهای فعال"] = "Active signatures",
+        ["انتخاب پوشه به‌روزرسانی"] = "Choose update folder",
+        ["به‌روزرسانی از پوشه…"] = "Update from folder…",
+        ["بررسی به‌روزرسانی"] = "Check for updates",
+        ["در حال بررسی به‌روزرسانی…"] = "Checking for updates…",
+        ["با روشن کردن آن، فایل‌های جدید به‌صورت خودکار بررسی می‌شوند."] = "Turn it on to check new files automatically.",
+        ["بازگردانی نسخه قبلی"] = "Roll back previous version",
+        ["بازیابی"] = "Restore",
+        ["بر اساس وضعیت واقعی سیستم"] = "Based on actual system status",
+        ["برای بررسی خودکار فایل‌های جدید، محافظت لحظه‌ای را روشن کنید."] = "Turn on real-time protection to automatically check new files.",
+        ["بررسی بسته امضای جدید"] = "Check for a new signature pack",
+        ["بررسی مجدد"] = "Refresh",
+        ["به‌روزرسانی امضاها"] = "Update signatures",
+        ["به‌روزرسانی‌ها فقط با مانیفست امضاشده و تأییدشده پذیرفته می‌شوند."] = "Updates are accepted only with a signed and verified manifest.",
+        ["تاریخ انتشار"] = "Release date",
+        ["تعداد امضاها"] = "Signatures",
+        ["تغییر تنظیمات فایروال ویندوز ممکن است به دسترسی مدیر نیاز داشته باشد؛ اگر عملیات انجام نشد برنامه را با Run as administrator اجرا کنید."] = "Changing Windows Firewall settings may require administrator rights; if the action fails, run the app as administrator.",
+        ["تهدید بلاک‌شده"] = "Threats blocked",
+        ["تهدیدهای بلاک‌شده"] = "Blocked threats",
+        ["تهدیدهای بلاک‌شده در ۳۰ روز گذشته"] = "Threats blocked in the last 30 days",
+        ["حافظه (برنامه)"] = "Memory (app)",
+        ["حذف برای همیشه"] = "Delete permanently",
+        ["خاموش کردن"] = "Turn off",
+        ["دانلودها، دسکتاپ و پوشه موقت"] = "Downloads, desktop and temp folder",
+        ["در این نشست"] = "This session",
+        ["در حال بارگذاری"] = "Loading",
+        ["در حال بررسی"] = "Checking",
+        ["در حال بررسی وضعیت فایروال…"] = "Checking firewall status…",
+        ["دیسک سیستم"] = "System disk",
+        ["رادار زنده فرآیندها"] = "Live process radar",
+        ["روشن کردن"] = "Turn on",
+        ["روشن کردن محافظت لحظه‌ای"] = "Turn on real-time protection",
+        ["روشن کردن همه پروفایل‌ها"] = "Turn on all profiles",
+        ["شمارش روزانه تهدیدهای مسدودشده"] = "Daily count of blocked threats",
+        ["عملکرد سیستم"] = "System performance",
+        ["فایروال هوشمند ویندوز"] = "Smart Windows Firewall",
+        ["فایروال: نامشخص"] = "Firewall: unknown",
+        ["فایل آلوده‌ای قرنطینه نشده است."] = "No infected files are quarantined.",
+        ["فایل‌های اسکن‌شده"] = "Files scanned",
+        ["فایل‌های ایزوله‌شده"] = "Isolated files",
+        ["فایل‌های قرنطینه‌شده"] = "Quarantined files",
+        ["فعالیت‌های اخیر"] = "Recent activity",
+        ["محافظت غیرفعال"] = "Protection off",
+        ["محافظت غیرفعال است"] = "Protection is off",
+        ["محافظت لحظه‌ای"] = "Real-time protection",
+        ["محافظت لحظه‌ای خاموش است"] = "Real-time protection is off",
+        ["محافظت لحظه‌ای: خاموش"] = "Real-time protection: off",
+        ["مصرف لحظه‌ای برنامه و دیسک"] = "Live app and disk usage",
+        ["نسخه فعلی"] = "Current version",
+        ["همه فایل‌ها، آرشیوها و اسکریپت‌ها"] = "All files, archives and scripts",
+        ["هیچ فایلی در قرنطینه نیست."] = "No files are quarantined.",
+        ["وضعیت فایروال"] = "Firewall status",
+        ["وضعیت لحظه‌ای سیستم"] = "Live system status",
+        ["پایش زنده همه فرآیندهای ویندوز — سبز: ایجادشده، آبی: فعال، بنفش: مصرف CPU، کهربایی: بسته‌شده"] = "Live monitoring of all Windows processes — green: created, blue: active, purple: CPU usage, amber: exited",
+        ["پایگاه امضاها"] = "Signature database",
+        ["پردازنده (برنامه)"] = "CPU (app)",
+        ["پوشه داده"] = "Data folder",
+        ["۰"] = "0",
+        ["۰ تهدید"] = "0 threats",
+        ["۳۰ روز پیش ← امروز"] = "30 days ago ← today",
+        ["— امضا"] = "— signatures",
+        ["آخرین همگام‌سازی: —"] = "Last sync: —",
+        ["سلامت پایگاه"] = "Database health",
+        ["دریافتی امروز"] = "Received today",
+        ["امضای دیجیتال"] = "Digital signature",
+        ["منبع به‌روزرسانی"] = "Update source",
+        ["آخرین تغییرات"] = "Recent changes",
+        ["در حال محاسبه…"] = "Calculating…",
+        ["فرآیند فعال"] = "Active processes",
+        ["فرآیند جدید"] = "New processes",
+        ["بسته‌شده"] = "Exited",
+        ["جهش پردازشی در این لحظه نیست"] = "No CPU spike at the moment",
+    };
+
+    private sealed class Originals
+    {
+        public string? Text;
+        public string? Content;
+    }
+
+    private static readonly ConditionalWeakTable<FrameworkElement, Originals> Origins = new();
+
+    public static void Apply(DependencyObject root)
+    {
+        if (root is FrameworkElement fe)
+            fe.FlowDirection = IsEnglish ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+        Walk(root, new HashSet<DependencyObject>());
+    }
+
+    private static void Walk(DependencyObject node, HashSet<DependencyObject> seen)
+    {
+        if (!seen.Add(node)) return;
+
+        if (node is TextBlock tb)
+        {
+            var o = Origins.GetOrCreateValue(tb);
+            o.Text ??= tb.Text;
+            if (StaticEn.TryGetValue(o.Text, out var en) && (tb.Text == o.Text || tb.Text == en))
+                tb.Text = IsEnglish ? en : o.Text;
+        }
+        else if (node is ContentControl cc && cc.Content is string s)
+        {
+            var o = Origins.GetOrCreateValue(cc);
+            o.Content ??= s;
+            if (StaticEn.TryGetValue(o.Content, out var en) && (s == o.Content || s == en))
+                cc.Content = IsEnglish ? en : o.Content;
+        }
+
+        foreach (var child in LogicalTreeHelper.GetChildren(node))
+            if (child is DependencyObject d)
+                Walk(d, seen);
+    }
+
+    public static string DescribeUpdateMessage(string message)
+    {
+        if (IsEnglish || string.IsNullOrWhiteSpace(message)) return message;
+
+        var m = message.Trim();
+        if (m.StartsWith("Updated to v", StringComparison.Ordinal))
+            return "به " + m["Updated to ".Length..] + " به‌روزرسانی شد";
+        if (m == "Update manifest is not signed; rejected.")
+            return "مانیفست به‌روزرسانی امضا نشده است؛ به‌روزرسانی رد شد.";
+        if (m == "Update manifest has a malformed database hash; rejected.")
+            return "هش پایگاه‌داده در مانیفست نامعتبر است؛ به‌روزرسانی رد شد.";
+        if (m.StartsWith("Unsupported manifest format", StringComparison.Ordinal))
+            return "قالب مانیفست پشتیبانی نمی‌شود؛ به‌روزرسانی رد شد.";
+        if (m.StartsWith("Signature hash mismatch", StringComparison.Ordinal))
+            return "هش بستهٔ امضا با مانیفست مطابقت ندارد؛ به‌روزرسانی رد شد.";
+        if (m.StartsWith("Unknown signing key", StringComparison.Ordinal))
+            return "کلید امضای ناشناخته است؛ به‌روزرسانی رد شد.";
+        if (m == "Manifest signature invalid; update rejected.")
+            return "امضای مانیفست نامعتبر است؛ به‌روزرسانی رد شد.";
+        if (m == "Signature pack has no entries; update rejected.")
+            return "بستهٔ امضا خالی است؛ به‌روزرسانی رد شد.";
+        if (m == "Signature count mismatch between manifest and database; rejected.")
+            return "تعداد امضاها با مانیفست مطابقت ندارد؛ به‌روزرسانی رد شد.";
+        if (m == "No backup available to roll back.")
+            return "نسخهٔ پشتیبانی برای بازگردانی وجود ندارد.";
+        if (m == "Backup is empty; rollback refused.")
+            return "نسخهٔ پشتیبان خالی است؛ بازگردانی انجام نشد.";
+        if (m.StartsWith("Rolled back to v", StringComparison.Ordinal))
+            return "به " + m["Rolled back to ".Length..] + " بازگردانده شد";
+        if (m.StartsWith("Rollback failed: ", StringComparison.Ordinal))
+            return "بازگردانی ناموفق بود: " + DescribeUpdateMessage(m["Rollback failed: ".Length..]);
+        if (m.StartsWith("Update failed: ", StringComparison.Ordinal))
+        {
+            var rest = m["Update failed: ".Length..];
+            const string rolled = ". Rolled back to v";
+            var idx = rest.IndexOf(rolled, StringComparison.Ordinal);
+            if (idx >= 0)
+            {
+                var err = rest[..idx];
+                var ver = rest[(idx + rolled.Length)..].TrimEnd('.');
+                return $"به‌روزرسانی ناموفق بود: {DescribeUpdateMessage(err)}. به v{ver} بازگردانده شد.";
+            }
+            const string restoreFailed = ". Backup restore also failed: ";
+            idx = rest.IndexOf(restoreFailed, StringComparison.Ordinal);
+            if (idx >= 0)
+            {
+                var err = rest[..idx];
+                var err2 = rest[(idx + restoreFailed.Length)..];
+                return $"به‌روزرسانی ناموفق بود: {DescribeUpdateMessage(err)}. بازگردانی پشتیبان هم ناموفق بود: {DescribeUpdateMessage(err2)}";
+            }
+            return "به‌روزرسانی ناموفق بود: " + DescribeUpdateMessage(rest.TrimEnd('.'));
+        }
+        if (m.StartsWith("update source returned HTTP ", StringComparison.Ordinal))
+            return "سرور به‌روزرسانی پاسخ " + m["update source returned ".Length..] + " داد";
+        if (m == "update payload not found")
+            return "فایل به‌روزرسانی در منبع پیدا نشد";
+        if (m == "Invalid update manifest")
+            return "مانیفست به‌روزرسانی نامعتبر است";
+        if (m.StartsWith("update payload exceeds ", StringComparison.Ordinal))
+            return "حجم بستهٔ به‌روزرسانی بیشتر از حد مجاز است";
+        if (m.StartsWith("update host ", StringComparison.Ordinal))
+            return "میزبان منبع به‌روزرسانی مجاز نیست";
+        if (m.StartsWith("update source redirected", StringComparison.Ordinal))
+            return "منبع به‌روزرسانی به میزبان دیگری هدایت شد؛ رد شد";
+        if (m.Contains("No such host is known", StringComparison.OrdinalIgnoreCase)
+            || m.Contains("Name or service not known", StringComparison.OrdinalIgnoreCase)
+            || m.Contains("Network is unreachable", StringComparison.OrdinalIgnoreCase)
+            || m.Contains("Connection refused", StringComparison.OrdinalIgnoreCase))
+            return "اتصال به سرور به‌روزرسانی برقرار نشد؛ اتصال اینترنت را بررسی کنید";
+        if (m.Contains("timed out", StringComparison.OrdinalIgnoreCase))
+            return "زمان اتصال به سرور به‌روزرسانی تمام شد";
+        return Regex.Replace(m, @"^update source scheme '(.+)' is not allowed$", "پروتکل منبع به‌روزرسانی «$1» مجاز نیست");
+    }
+}

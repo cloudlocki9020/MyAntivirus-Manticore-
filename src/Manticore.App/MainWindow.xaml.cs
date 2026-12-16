@@ -40,6 +40,13 @@ public partial class MainWindow : Window
     private long _sessionBlocked;
     private DateTime _lastCpuSample = DateTime.UtcNow;
     private TimeSpan _lastCpuTime;
+    private string _language = "fa";
+    private string _currentView = "dashboard";
+    private bool _updateBusy;
+    private long _updateReceivedToday;
+    private DateTime? _lastUpdateAppliedUtc;
+    private System.Windows.Threading.DispatcherTimer? _updateProgressTimer;
+    private double _updateProgressPct;
 
     public MainWindow()
     {
@@ -48,6 +55,10 @@ public partial class MainWindow : Window
         BrandImage.Source = Icon;
 
         LoadState();
+        Loc.Set(_language);
+        ApplyLanguageStatic();
+        DbProgressTrack.SizeChanged += (_, _) => UpdateDbProgress();
+
         _engine = LoadEngine(out _dataDir, out _dbNote);
         _quarantine = new QuarantineManager();
         _lastCpuSample = DateTime.UtcNow;
@@ -61,11 +72,12 @@ public partial class MainWindow : Window
         NavDashboard.IsChecked = true;
         RefreshDashboard();
 
-        AddActivity("info", "برنامه راه‌اندازی شد");
+        AddActivity("info", Loc.T("برنامه راه‌اندازی شد", "Application started"));
         if (_dbNote is null)
-            AddActivity("ok", $"پایگاه امضاها بارگذاری شد — v{_engine.Database.Version} با {Fa(_engine.SignatureCount)} امضا");
+            AddActivity("ok", Loc.T($"پایگاه امضاها بارگذاری شد — v{_engine.Database.Version} با {Fa(_engine.SignatureCount)} امضا",
+                $"Signature database loaded — v{_engine.Database.Version} with {Fa(_engine.SignatureCount)} {Loc.Plural(_engine.SignatureCount, "signature", "signatures")}"));
         else
-            AddActivity("warn", "پایگاه امضاها بارگذاری نشد؛ برنامه بدون امضا اجرا شد");
+            AddActivity("warn", Loc.T("پایگاه امضاها بارگذاری نشد؛ برنامه بدون امضا اجرا شد", "Signature database failed to load; running without signatures"));
 
         _perfTimer.Tick += (_, _) => UpdatePerf();
         _perfTimer.Start();
@@ -74,6 +86,29 @@ public partial class MainWindow : Window
             UpdatePerf();
             await RefreshFirewallAsync();
         };
+    }
+
+    private void ApplyLanguageStatic()
+    {
+        Loc.Apply(this);
+        BtnLanguage.Content = Loc.IsEnglish ? "فارسی" : "English";
+        PidRadar?.RefreshLanguage();
+    }
+
+    private void BtnLanguage_Click(object sender, RoutedEventArgs e)
+    {
+        _language = Loc.IsEnglish ? "fa" : "en";
+        Loc.Set(_language);
+        SaveState();
+        ApplyLanguageStatic();
+        ShowView(_currentView);
+        UpdateDbStatus();
+        RefreshQuarantine();
+        RefreshUpdateInfo();
+        RefreshDashboard();
+        UpdatePerf();
+        LanguageChanged?.Invoke();
+        if (_currentView == "firewall") _ = RefreshFirewallAsync();
     }
 
     private static ManticoreEngine LoadEngine(out string dataDir, out string? note)
@@ -133,6 +168,7 @@ public partial class MainWindow : Window
 
     /// <summary>Raised the first time the window is closed into the notification area.</summary>
     public event Action? HiddenToTray;
+    public event Action? LanguageChanged;
 
     public void SetProtection(bool on)
     {
@@ -144,14 +180,14 @@ public partial class MainWindow : Window
             _realtime.Error += OnRealtimeError;
             _realtime.StartDefaultScope();
             changed = true;
-            AddActivity("ok", "محافظت لحظه‌ای روشن شد");
+            AddActivity("ok", Loc.T("محافظت لحظه‌ای روشن شد", "Real-time protection enabled"));
         }
         else if (!on && _realtime is not null)
         {
             _realtime.Dispose();
             _realtime = null;
             changed = true;
-            AddActivity("warn", "محافظت لحظه‌ای خاموش شد");
+            AddActivity("warn", Loc.T("محافظت لحظه‌ای خاموش شد", "Real-time protection disabled"));
         }
 
         RefreshDashboard();
@@ -162,13 +198,14 @@ public partial class MainWindow : Window
     {
         _sessionBlocked++;
         AddHistoryToday(1);
-        AddActivity("bad", $"محافظت لحظه‌ای مسدود کرد: {t.ThreatName} — {IOPath.GetFileName(t.FilePath)}");
+        AddActivity("bad", Loc.T($"محافظت لحظه‌ای مسدود کرد: {t.ThreatName} — {IOPath.GetFileName(t.FilePath)}",
+            $"Real-time protection blocked: {t.ThreatName} — {IOPath.GetFileName(t.FilePath)}"));
         RefreshQuarantine();
         RefreshDashboard();
     });
 
     private void OnRealtimeError(string message) => Dispatcher.Invoke(() =>
-        AddActivity("warn", $"خطای پایش لحظه‌ای: {message}"));
+        AddActivity("warn", Loc.T($"خطای پایش لحظه‌ای: {message}", $"Real-time monitor error: {message}")));
 
     private void BtnRealtime_Click(object sender, RoutedEventArgs e) => SetProtection(_realtime is null);
 
@@ -185,9 +222,9 @@ public partial class MainWindow : Window
 
         _scanCts = new CancellationTokenSource();
         BtnHeroScan.IsEnabled = false;
-        var title = mode == ScanMode.Quick ? "اسکن سریع" : "اسکن کامل";
-        ScanStatus.Text = $"{title} در حال اجرا…";
-        AddActivity("info", $"{title} شروع شد");
+        var title = mode == ScanMode.Quick ? Loc.T("اسکن سریع", "Quick scan") : Loc.T("اسکن کامل", "Full scan");
+        ScanStatus.Text = Loc.T($"{title} در حال اجرا…", $"{title} running…");
+        AddActivity("info", Loc.T($"{title} شروع شد", $"{title} started"));
         _engine.Progress += OnScanProgress;
         try
         {
@@ -198,7 +235,8 @@ public partial class MainWindow : Window
                 _sessionBlocked += report.ThreatsFound;
                 AddHistoryToday((int)report.ThreatsFound);
                 foreach (var t in report.Threats)
-                    AddActivity("bad", $"تهدید قرنطینه شد: {t.ThreatName} — {IOPath.GetFileName(t.FilePath)}");
+                    AddActivity("bad", Loc.T($"تهدید قرنطینه شد: {t.ThreatName} — {IOPath.GetFileName(t.FilePath)}",
+                        $"Threat quarantined: {t.ThreatName} — {IOPath.GetFileName(t.FilePath)}"));
             }
             if (mode == ScanMode.Full)
             {
@@ -206,9 +244,12 @@ public partial class MainWindow : Window
                 SaveState();
             }
 
-            ScanStatus.Text = $"{title} کامل شد — {Fa(report.FilesScanned)} فایل بررسی شد، {Fa(report.ThreatsFound)} تهدید، {Fa(report.FilesSkipped)} رد شد";
-            AddActivity(report.ThreatsFound > 0 ? "warn" : "ok",
-                $"{title} پایان یافت: {Fa(report.FilesScanned)} فایل، {Fa(report.ThreatsFound)} تهدید");
+            ScanStatus.Text = Loc.T(
+                $"{title} کامل شد — {Fa(report.FilesScanned)} فایل بررسی شد، {Fa(report.ThreatsFound)} تهدید، {Fa(report.FilesSkipped)} رد شد",
+                $"{title} complete — {Fa(report.FilesScanned)} {Loc.Plural(report.FilesScanned, "file", "files")} scanned, {Fa(report.ThreatsFound)} {Loc.Plural(report.ThreatsFound, "threat", "threats")}, {Fa(report.FilesSkipped)} skipped");
+            AddActivity(report.ThreatsFound > 0 ? "warn" : "ok", Loc.T(
+                $"{title} پایان یافت: {Fa(report.FilesScanned)} فایل، {Fa(report.ThreatsFound)} تهدید",
+                $"{title} finished: {Fa(report.FilesScanned)} {Loc.Plural(report.FilesScanned, "file", "files")}, {Fa(report.ThreatsFound)} {Loc.Plural(report.ThreatsFound, "threat", "threats")}"));
             if (report.ThreatsFound > 0)
             {
                 RefreshQuarantine();
@@ -217,13 +258,13 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            ScanStatus.Text = "اسکن لغو شد.";
-            AddActivity("warn", $"{title} لغو شد");
+            ScanStatus.Text = Loc.T("اسکن لغو شد.", "Scan cancelled.");
+            AddActivity("warn", Loc.T($"{title} لغو شد", $"{title} cancelled"));
         }
         catch (Exception ex)
         {
-            ScanStatus.Text = $"اسکن ناموفق بود: {ex.Message}";
-            AddActivity("bad", $"{title} ناموفق بود: {ex.Message}");
+            ScanStatus.Text = Loc.T($"اسکن ناموفق بود: {ex.Message}", $"Scan failed: {ex.Message}");
+            AddActivity("bad", Loc.T($"{title} ناموفق بود: {ex.Message}", $"{title} failed: {ex.Message}"));
         }
         finally
         {
@@ -239,8 +280,8 @@ public partial class MainWindow : Window
     {
         if (_scanCts is null) return;
         ScanStatus.Text = total > 0
-            ? $"در حال اسکن… {Fa(done)} از {Fa(total)} فایل"
-            : $"در حال اسکن… {Fa(done)} فایل";
+            ? Loc.T($"در حال اسکن… {Fa(done)} از {Fa(total)} فایل", $"Scanning… {Fa(done)} of {Fa(total)} {Loc.Plural(total, "file", "files")}")
+            : Loc.T($"در حال اسکن… {Fa(done)} فایل", $"Scanning… {Fa(done)} {Loc.Plural(done, "file", "files")}");
     });
 
     private void BtnUpdateTile_Click(object sender, RoutedEventArgs e) => NavUpdate.IsChecked = true;
@@ -258,6 +299,7 @@ public partial class MainWindow : Window
 
     private void ShowView(string tag)
     {
+        _currentView = tag;
         ViewDashboard.Visibility = tag == "dashboard" ? Visibility.Visible : Visibility.Collapsed;
         ViewQuarantine.Visibility = tag == "quarantine" ? Visibility.Visible : Visibility.Collapsed;
         ViewFirewall.Visibility = tag == "firewall" ? Visibility.Visible : Visibility.Collapsed;
@@ -266,23 +308,23 @@ public partial class MainWindow : Window
         switch (tag)
         {
             case "quarantine":
-                PageTitle.Text = "قرنطینه";
-                PageSub.Text = "مدیریت فایل‌های ایزوله‌شده";
+                PageTitle.Text = Loc.T("قرنطینه", "Quarantine");
+                PageSub.Text = Loc.T("مدیریت فایل‌های ایزوله‌شده", "Manage isolated files");
                 RefreshQuarantine();
                 break;
             case "firewall":
-                PageTitle.Text = "فایروال";
-                PageSub.Text = "وضعیت و کنترل فایروال ویندوز";
+                PageTitle.Text = Loc.T("فایروال", "Firewall");
+                PageSub.Text = Loc.T("وضعیت و کنترل فایروال ویندوز", "Windows Firewall status and control");
                 _ = RefreshFirewallAsync();
                 break;
             case "update":
-                PageTitle.Text = "به‌روزرسانی";
-                PageSub.Text = "وضعیت پایگاه امضاها";
+                PageTitle.Text = Loc.T("به‌روزرسانی", "Updates");
+                PageSub.Text = Loc.T("وضعیت پایگاه امضاها", "Signature database status");
                 RefreshUpdateInfo();
                 break;
             default:
-                PageTitle.Text = "داشبورد امنیتی";
-                PageSub.Text = $"وضعیت لحظه‌ای سیستم · {PersianDate(DateTime.Now)}";
+                PageTitle.Text = Loc.T("داشبورد امنیتی", "Security dashboard");
+                PageSub.Text = Loc.T($"وضعیت لحظه‌ای سیستم · {PersianDate(DateTime.Now)}", $"Live system status · {PersianDate(DateTime.Now)}");
                 RefreshDashboard();
                 break;
         }
@@ -354,17 +396,38 @@ public partial class MainWindow : Window
     {
         var db = _engine.Database;
         DbVersionText.Text = "v" + db.Version;
-        DbEntriesText.Text = $"{Fa(_engine.SignatureCount)} امضا";
+        DbEntriesText.Text = Loc.T($"{Fa(_engine.SignatureCount)} امضا", $"{Fa(_engine.SignatureCount)} {Loc.Plural(_engine.SignatureCount, "signature", "signatures")}");
         if (_engine.SignatureCount > 0 && _dbNote is null)
         {
             DbStateDot.Fill = B("#3DDC97");
-            DbStateText.Text = "پایگاه امضاها فعال است";
+            DbStateText.Text = Loc.T("پایگاه امضاها فعال است", "Signature database is active");
         }
         else
         {
             DbStateDot.Fill = B("#F5A623");
-            DbStateText.Text = "پایگاه امضاها بارگذاری نشد";
+            DbStateText.Text = Loc.T("پایگاه امضاها بارگذاری نشد", "Signature database failed to load");
         }
+        var sync = _lastUpdateAppliedUtc;
+        if (sync is null)
+        {
+            try
+            {
+                var dbPath = IOPath.Combine(_dataDir, "signatures.json");
+                if (File.Exists(dbPath)) sync = File.GetLastWriteTimeUtc(dbPath);
+            }
+            catch (Exception) { }
+        }
+        DbLastSyncText.Text = Loc.T($"آخرین همگام‌سازی: {RelativeFa(sync)}", $"Last sync: {RelativeFa(sync)}");
+        UpdateDbProgress();
+    }
+
+    private void UpdateDbProgress()
+    {
+        double pct = _engine is not null && _engine.SignatureCount > 0 && _dbNote is null ? 100 : 0;
+        double width = DbProgressTrack.ActualWidth;
+        if (width <= 0) width = 200;
+        DbProgressFill.Width = Math.Max(0, width * pct / 100.0);
+        DbProgressFill.Background = B(pct > 0 ? "#3DDC97" : "#F5A623");
     }
 
     private void RefreshDashboard()
@@ -376,26 +439,32 @@ public partial class MainWindow : Window
 
         int score = (on ? 35 : 0) + (sigOk ? 25 : 0) + (_firewallOn == true ? 25 : 0) + (recentFull ? 15 : 0);
 
-        HeroTitle.Text = on ? "سیستم شما محافظت می‌شود" : "محافظت غیرفعال است";
+        HeroTitle.Text = on
+            ? Loc.T("سیستم شما محافظت می‌شود", "Your system is protected")
+            : Loc.T("محافظت غیرفعال است", "Protection is off");
         HeroSub.Text = on
-            ? "محافظت لحظه‌ای فعال است و فایل‌های جدید در دانلودها و دسکتاپ را خودکار بررسی می‌کند."
-            : "برای بررسی خودکار فایل‌های جدید، محافظت لحظه‌ای را روشن کنید.";
-        BtnRealtime.Content = on ? "خاموش کردن محافظت لحظه‌ای" : "روشن کردن محافظت لحظه‌ای";
+            ? Loc.T("محافظت لحظه‌ای فعال است و فایل‌های جدید در دانلودها و دسکتاپ را خودکار بررسی می‌کند.",
+                "Real-time protection is on and automatically checks new files in Downloads and Desktop.")
+            : Loc.T("برای بررسی خودکار فایل‌های جدید، محافظت لحظه‌ای را روشن کنید.",
+                "Turn on real-time protection to automatically check new files.");
+        BtnRealtime.Content = on
+            ? Loc.T("خاموش کردن محافظت لحظه‌ای", "Turn off real-time protection")
+            : Loc.T("روشن کردن محافظت لحظه‌ای", "Turn on real-time protection");
 
-        StatusPillText.Text = on ? "محافظت فعال" : "محافظت غیرفعال";
+        StatusPillText.Text = on ? Loc.T("محافظت فعال", "Protection on") : Loc.T("محافظت غیرفعال", "Protection off");
         StatusPill.Background = B(on ? "#12201C" : "#241C12");
         StatusPill.BorderBrush = B(on ? "#24443A" : "#4A3A1E");
         StatusPillDot.Fill = B(on ? "#3DDC97" : "#F5A623");
 
         HeroGaugePct.Text = $"{score}%";
-        HeroGaugeLabel.Text = "امتیاز امنیت";
+        HeroGaugeLabel.Text = Loc.T("امتیاز امنیت", "Security score");
         SetRing(HeroRing, score / 100.0, B(on ? "#3DDC97" : "#F5A623"), 13);
         ScorePct.Text = $"{score}%";
         SetRing(ScoreRing, score / 100.0, B(on ? "#3DDC97" : "#F5A623"), 9);
 
-        ChipRealtimeText.Text = on ? "محافظت لحظه‌ای: روشن" : "محافظت لحظه‌ای: خاموش";
-        ChipFirewallText.Text = _firewallOn == true ? "فایروال: روشن" : _firewallOn == false ? "فایروال: خاموش" : "فایروال: نامشخص";
-        ChipSigText.Text = sigOk ? $"نسخه {_engine.Database.Version}" : "امضاها: بارگذاری نشد";
+        ChipRealtimeText.Text = on ? Loc.T("محافظت لحظه‌ای: روشن", "Real-time: on") : Loc.T("محافظت لحظه‌ای: خاموش", "Real-time: off");
+        ChipFirewallText.Text = _firewallOn == true ? Loc.T("فایروال: روشن", "Firewall: on") : _firewallOn == false ? Loc.T("فایروال: خاموش", "Firewall: off") : Loc.T("فایروال: نامشخص", "Firewall: unknown");
+        ChipSigText.Text = sigOk ? Loc.T($"نسخه {_engine.Database.Version}", $"Version {_engine.Database.Version}") : Loc.T("امضاها: بارگذاری نشد", "Signatures: not loaded");
         ChipRealtime.Background = B(on ? "#16281F" : "#141C26");
         ChipFirewall.Background = B(_firewallOn == true ? "#16281F" : _firewallOn == false ? "#2A1D14" : "#141C26");
 
@@ -403,37 +472,45 @@ public partial class MainWindow : Window
         StatScanned.Text = Fa(_sessionScanned);
         StatSignatures.Text = Fa(_engine.SignatureCount);
         StatSignaturesSub.Text = "v" + _engine.Database.Version;
-        StatFirewall.Text = _firewallOn == true ? "روشن" : _firewallOn == false ? "خاموش" : "نامشخص";
-        StatFirewallSub.Text = _firewallOn == true ? "همه پروفایل‌ها فعال" : _firewallOn == false ? "برخی پروفایل‌ها غیرفعال" : (_firewallSupported ? "در حال بررسی" : "در دسترس نیست");
+        StatFirewall.Text = _firewallOn == true ? Loc.T("روشن", "On") : _firewallOn == false ? Loc.T("خاموش", "Off") : Loc.T("نامشخص", "Unknown");
+        StatFirewallSub.Text = _firewallOn == true
+            ? Loc.T("همه پروفایل‌ها فعال", "All profiles active")
+            : _firewallOn == false
+                ? Loc.T("برخی پروفایل‌ها غیرفعال", "Some profiles are off")
+                : (_firewallSupported ? Loc.T("در حال بررسی", "Checking") : Loc.T("در دسترس نیست", "Unavailable"));
 
         if (!on)
         {
-            RecoTitle.Text = "محافظت لحظه‌ای خاموش است";
-            RecoText.Text = "با روشن کردن آن، فایل‌های جدید در دانلودها و دسکتاپ به‌صورت خودکار بررسی می‌شوند.";
-            RecoButton.Content = "روشن کردن";
+            RecoTitle.Text = Loc.T("محافظت لحظه‌ای خاموش است", "Real-time protection is off");
+            RecoText.Text = Loc.T("با روشن کردن آن، فایل‌های جدید در دانلودها و دسکتاپ به‌صورت خودکار بررسی می‌شوند.",
+                "Turn it on to automatically check new files in Downloads and Desktop.");
+            RecoButton.Content = Loc.T("روشن کردن", "Turn on");
             RecoButton.Tag = "realtime";
             RecoButton.Visibility = Visibility.Visible;
         }
         else if (!sigOk)
         {
-            RecoTitle.Text = "پایگاه امضاها بارگذاری نشد";
-            RecoText.Text = "برای شناسایی تهدیدها فایل امضاها را در پوشه data قرار دهید یا به‌روزرسانی کنید.";
-            RecoButton.Content = "به‌روزرسانی";
+            RecoTitle.Text = Loc.T("پایگاه امضاها بارگذاری نشد", "Signature database failed to load");
+            RecoText.Text = Loc.T("برای شناسایی تهدیدها فایل امضاها را در پوشه data قرار دهید یا به‌روزرسانی کنید.",
+                "Place the signature file in the data folder or update it to detect threats.");
+            RecoButton.Content = Loc.T("به‌روزرسانی", "Updates");
             RecoButton.Tag = "update";
             RecoButton.Visibility = Visibility.Visible;
         }
         else if (_firewallOn == false)
         {
-            RecoTitle.Text = "فایروال ویندوز خاموش است";
-            RecoText.Text = "برای محافظت بیشتر، فایروال را روشن یا تنظیمات امن را اعمال کنید.";
-            RecoButton.Content = "فایروال";
+            RecoTitle.Text = Loc.T("فایروال ویندوز خاموش است", "Windows Firewall is off");
+            RecoText.Text = Loc.T("برای محافظت بیشتر، فایروال را روشن یا تنظیمات امن را اعمال کنید.",
+                "Turn on the firewall or apply secure settings for better protection.");
+            RecoButton.Content = Loc.T("فایروال", "Firewall");
             RecoButton.Tag = "firewall";
             RecoButton.Visibility = Visibility.Visible;
         }
         else
         {
-            RecoTitle.Text = "همه‌چیز به‌روز است";
-            RecoText.Text = "محافظت لحظه‌ای فعال است و پایگاه امضاها بارگذاری شده است.";
+            RecoTitle.Text = Loc.T("همه‌چیز به‌روز است", "Everything is up to date");
+            RecoText.Text = Loc.T("محافظت لحظه‌ای فعال است و پایگاه امضاها بارگذاری شده است.",
+                "Real-time protection is active and the signature database is loaded.");
             RecoButton.Tag = "";
             RecoButton.Visibility = Visibility.Collapsed;
         }
@@ -445,10 +522,12 @@ public partial class MainWindow : Window
     private void BuildScoreList(bool on, bool sigOk, bool recentFull)
     {
         ScoreList.Children.Clear();
-        AddScoreRow("محافظت لحظه‌ای", on ? "روشن" : "خاموش", on);
-        AddScoreRow("پایگاه امضاها", sigOk ? $"فعال (v{_engine.Database.Version})" : "بارگذاری نشده", sigOk);
-        AddScoreRow("فایروال ویندوز", _firewallOn == true ? "روشن" : _firewallOn == false ? "خاموش" : "نامشخص", _firewallOn == true);
-        AddScoreRow("آخرین اسکن کامل", RelativeFa(_lastFullScanUtc), recentFull);
+        AddScoreRow(Loc.T("محافظت لحظه‌ای", "Real-time protection"), on ? Loc.T("روشن", "On") : Loc.T("خاموش", "Off"), on);
+        AddScoreRow(Loc.T("پایگاه امضاها", "Signature database"),
+            sigOk ? Loc.T($"فعال (v{_engine.Database.Version})", $"Active (v{_engine.Database.Version})") : Loc.T("بارگذاری نشده", "Not loaded"), sigOk);
+        AddScoreRow(Loc.T("فایروال ویندوز", "Windows Firewall"),
+            _firewallOn == true ? Loc.T("روشن", "On") : _firewallOn == false ? Loc.T("خاموش", "Off") : Loc.T("نامشخص", "Unknown"), _firewallOn == true);
+        AddScoreRow(Loc.T("آخرین اسکن کامل", "Last full scan"), RelativeFa(_lastFullScanUtc), recentFull);
     }
 
     private void AddScoreRow(string label, string value, bool ok)
@@ -499,12 +578,12 @@ public partial class MainWindow : Window
                 Background = v <= 0 ? B("#1D2833") : (i == 29 ? B("#3DDC97") : B("#2A7F65"))
             };
             if (v > 0)
-                bar.ToolTip = $"{PersianDate(d)} — {Fa(v)} تهدید";
+                bar.ToolTip = Loc.T($"{PersianDate(d)} — {Fa(v)} تهدید", $"{PersianDate(d)} — {Fa(v)} {Loc.Plural(v, "threat", "threats")}");
             col.Children.Add(bar);
             Grid.SetColumn(col, i);
             HistoryChartHost.Children.Add(col);
         }
-        HistoryTotal.Text = $"{Fa(total)} تهدید";
+        HistoryTotal.Text = Loc.T($"{Fa(total)} تهدید", $"{Fa(total)} {Loc.Plural(total, "threat", "threats")}");
     }
 
     private static void SetRing(Ellipse ring, double fraction, Brush brush, double thickness)
@@ -643,8 +722,9 @@ public partial class MainWindow : Window
         QuarantineEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         QuarantineList.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         QuarantineSummary.Text = rows.Count == 0
-            ? "فایل آلوده‌ای قرنطینه نشده است."
-            : $"{Fa(rows.Count)} فایل در قرنطینه نگهداری می‌شود.";
+            ? Loc.T("فایل آلوده‌ای قرنطینه نشده است.", "No infected files are quarantined.")
+            : Loc.T($"{Fa(rows.Count)} فایل در قرنطینه نگهداری می‌شود.",
+                rows.Count == 1 ? "1 file is quarantined." : $"{Fa(rows.Count)} files are quarantined.");
         NavQuarantineCount.Text = Fa(rows.Count);
         BtnRestore.IsEnabled = BtnDelete.IsEnabled = false;
     }
@@ -661,12 +741,12 @@ public partial class MainWindow : Window
         try
         {
             _quarantine.Restore(row.Id);
-            AddActivity("ok", $"فایل بازیابی شد: {row.ThreatName}");
+            AddActivity("ok", Loc.T($"فایل بازیابی شد: {row.ThreatName}", $"File restored: {row.ThreatName}"));
             RefreshQuarantine();
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "بازیابی ناموفق بود", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("بازیابی ناموفق بود", "Restore failed"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -676,12 +756,12 @@ public partial class MainWindow : Window
         try
         {
             _quarantine.Delete(row.Id);
-            AddActivity("info", $"فایل برای همیشه حذف شد: {row.ThreatName}");
+            AddActivity("info", Loc.T($"فایل برای همیشه حذف شد: {row.ThreatName}", $"File permanently deleted: {row.ThreatName}"));
             RefreshQuarantine();
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "حذف ناموفق بود", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("حذف ناموفق بود", "Delete failed"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -689,7 +769,7 @@ public partial class MainWindow : Window
 
     private async Task RefreshFirewallAsync()
     {
-        FirewallStatusText.Text = "در حال بررسی وضعیت فایروال…";
+        FirewallStatusText.Text = Loc.T("در حال بررسی وضعیت فایروال…", "Checking firewall status…");
         try
         {
             var status = await Task.Run(() => _firewall.GetStatus());
@@ -697,19 +777,20 @@ public partial class MainWindow : Window
             if (!status.Supported)
             {
                 _firewallOn = null;
-                FirewallStatusText.Text = "مدیریت فایروال ویندوز در این سیستم در دسترس نیست.";
+                FirewallStatusText.Text = Loc.T("مدیریت فایروال ویندوز در این سیستم در دسترس نیست.", "Windows Firewall management is not available on this system.");
             }
             else if (status.Profiles.Count == 0)
             {
                 _firewallOn = null;
-                FirewallStatusText.Text = "وضعیت پروفایل‌های فایروال خوانده نشد.";
+                FirewallStatusText.Text = Loc.T("وضعیت پروفایل‌های فایروال خوانده نشد.", "Could not read firewall profile status.");
             }
             else
             {
                 _firewallOn = status.Profiles.All(p => p.Enabled);
                 FirewallStatusText.Text = _firewallOn == true
-                    ? $"فایروال روشن است — {Fa(status.Profiles.Count)} پروفایل فعال، {Fa(status.Rules.Count)} قاعده."
-                    : "فایروال در برخی پروفایل‌ها خاموش است.";
+                    ? Loc.T($"فایروال روشن است — {Fa(status.Profiles.Count)} پروفایل فعال، {Fa(status.Rules.Count)} قاعده.",
+                        $"Firewall is on — {Fa(status.Profiles.Count)} active {Loc.Plural(status.Profiles.Count, "profile", "profiles")}, {Fa(status.Rules.Count)} {Loc.Plural(status.Rules.Count, "rule", "rules")}.")
+                    : Loc.T("فایروال در برخی پروفایل‌ها خاموش است.", "Firewall is off in some profiles.");
             }
 
             FirewallProfiles.Children.Clear();
@@ -731,7 +812,8 @@ public partial class MainWindow : Window
                 info.Children.Add(new TextBlock { Text = ProfileFa(p.Profile), FontSize = 12.5, FontWeight = FontWeights.SemiBold });
                 info.Children.Add(new TextBlock
                 {
-                    Text = $"ورودی: {PolicyFa(p.InboundPolicy)} · خروجی: {PolicyFa(p.OutboundPolicy)}",
+                    Text = Loc.T($"ورودی: {PolicyFa(p.InboundPolicy)} · خروجی: {PolicyFa(p.OutboundPolicy)}",
+                        $"Inbound: {PolicyFa(p.InboundPolicy)} · Outbound: {PolicyFa(p.OutboundPolicy)}"),
                     FontSize = 10.5,
                     Foreground = B("#8D99AB"),
                     Margin = new Thickness(0, 3, 0, 0)
@@ -745,7 +827,7 @@ public partial class MainWindow : Window
                 };
                 state.Child = new TextBlock
                 {
-                    Text = p.Enabled ? "روشن" : "خاموش",
+                    Text = p.Enabled ? Loc.T("روشن", "On") : Loc.T("خاموش", "Off"),
                     FontSize = 10.5,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = B(p.Enabled ? "#3DDC97" : "#F5A623")
@@ -760,35 +842,38 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _firewallOn = null;
-            FirewallStatusText.Text = $"خطا در خواندن وضعیت فایروال: {ex.Message}";
+            FirewallStatusText.Text = Loc.T($"خطا در خواندن وضعیت فایروال: {ex.Message}", $"Failed to read firewall status: {ex.Message}");
         }
         RefreshDashboard();
     }
 
     private async void BtnFirewallRefresh_Click(object sender, RoutedEventArgs e) => await RefreshFirewallAsync();
 
-    private async void BtnFirewallOn_Click(object sender, RoutedEventArgs e) => await FirewallActionAsync("روشن کردن فایروال", () => _firewall.SetEnabled(true));
+    private async void BtnFirewallOn_Click(object sender, RoutedEventArgs e) =>
+        await FirewallActionAsync(Loc.T("روشن کردن فایروال", "Turn on firewall"), () => _firewall.SetEnabled(true));
 
-    private async void BtnFirewallOff_Click(object sender, RoutedEventArgs e) => await FirewallActionAsync("خاموش کردن فایروال", () => _firewall.SetEnabled(false));
+    private async void BtnFirewallOff_Click(object sender, RoutedEventArgs e) =>
+        await FirewallActionAsync(Loc.T("خاموش کردن فایروال", "Turn off firewall"), () => _firewall.SetEnabled(false));
 
-    private async void BtnFirewallSecure_Click(object sender, RoutedEventArgs e) => await FirewallActionAsync("اعمال تنظیمات امن", () => _firewall.ApplySecureDefaults());
+    private async void BtnFirewallSecure_Click(object sender, RoutedEventArgs e) =>
+        await FirewallActionAsync(Loc.T("اعمال تنظیمات امن", "Apply secure settings"), () => _firewall.ApplySecureDefaults());
 
     private async Task FirewallActionAsync(string label, Func<bool> action)
     {
         BtnFirewallOn.IsEnabled = BtnFirewallOff.IsEnabled = BtnFirewallSecure.IsEnabled = false;
-        FirewallResultText.Text = $"{label} در حال اجرا…";
+        FirewallResultText.Text = Loc.T($"{label} در حال اجرا…", $"{label} running…");
         try
         {
             bool ok = await Task.Run(action);
             FirewallResultText.Text = ok
-                ? $"{label}: انجام شد."
-                : $"{label}: ناموفق بود — احتمالاً به دسترسی مدیر نیاز دارد.";
-            AddActivity(ok ? "ok" : "warn", $"{label}: {(ok ? "انجام شد" : "ناموفق")}");
+                ? Loc.T($"{label}: انجام شد.", $"{label}: done.")
+                : Loc.T($"{label}: ناموفق بود — احتمالاً به دسترسی مدیر نیاز دارد.", $"{label}: failed — administrator rights may be required.");
+            AddActivity(ok ? "ok" : "warn", Loc.T($"{label}: {(ok ? "انجام شد" : "ناموفق")}", $"{label}: {(ok ? "done" : "failed")}"));
         }
         catch (Exception ex)
         {
-            FirewallResultText.Text = $"{label}: خطا — {ex.Message}";
-            AddActivity("bad", $"{label}: خطا — {ex.Message}");
+            FirewallResultText.Text = Loc.T($"{label}: خطا — {ex.Message}", $"{label}: error — {ex.Message}");
+            AddActivity("bad", Loc.T($"{label}: خطا — {ex.Message}", $"{label}: error — {ex.Message}"));
         }
         finally
         {
@@ -799,46 +884,161 @@ public partial class MainWindow : Window
 
     private static string ProfileFa(string profile) => profile.ToLowerInvariant() switch
     {
-        "domainprofile" => "پروفایل دامنه",
-        "privateprofile" => "پروفایل شبکه خصوصی",
-        "publicprofile" => "پروفایل شبکه عمومی",
+        "domainprofile" => Loc.T("پروفایل دامنه", "Domain profile"),
+        "privateprofile" => Loc.T("پروفایل شبکه خصوصی", "Private network profile"),
+        "publicprofile" => Loc.T("پروفایل شبکه عمومی", "Public network profile"),
         _ => profile
     };
 
     private static string PolicyFa(string policy) => policy.ToLowerInvariant() switch
     {
-        "blockinbound" or "blockinboundalways" => "مسدود",
-        "allowinbound" => "مجاز",
-        "allowoutbound" => "مجاز",
-        "blockoutbound" => "مسدود",
-        _ => string.IsNullOrWhiteSpace(policy) ? "نامشخص" : policy
+        "blockinbound" or "blockinboundalways" => Loc.T("مسدود", "Block"),
+        "allowinbound" => Loc.T("مجاز", "Allow"),
+        "allowoutbound" => Loc.T("مجاز", "Allow"),
+        "blockoutbound" => Loc.T("مسدود", "Block"),
+        _ => string.IsNullOrWhiteSpace(policy) ? Loc.T("نامشخص", "Unknown") : policy
     };
 
     // ---------------- updates ----------------
 
+    private static string UpdateSourceUrl
+    {
+        get
+        {
+            var env = Environment.GetEnvironmentVariable("MANTICORE_UPDATE_URL");
+            return string.IsNullOrWhiteSpace(env)
+                ? "https://raw.githubusercontent.com/cloudlocki9020/MyAntivirus-Manticore-/main/data"
+                : env.Trim();
+        }
+    }
+
     private void RefreshUpdateInfo()
     {
         var db = _engine.Database;
+        bool sigOk = _engine.SignatureCount > 0 && _dbNote is null;
         UpdateVersionText.Text = "v" + db.Version;
-        UpdateEntriesText.Text = $"{Fa(_engine.SignatureCount)} امضا";
+        UpdateEntriesText.Text = Loc.T($"{Fa(_engine.SignatureCount)} امضا", $"{Fa(_engine.SignatureCount)} {Loc.Plural(_engine.SignatureCount, "signature", "signatures")}");
         UpdateUpdatedText.Text = PersianDate(db.UpdatedAt.ToLocalTime());
         UpdateSourceText.Text = _dataDir;
+
+        UpdateHealthText.Text = sigOk ? "100%" : "0%";
+        UpdateHealthHint.Text = sigOk
+            ? Loc.T("پایگاه امضاها بارگذاری شده و آماده است", "Signature database loaded and ready")
+            : Loc.T("پایگاه امضاها بارگذاری نشده است", "Signature database is not loaded");
+
+        UpdateTodayText.Text = Fa(_updateReceivedToday);
+        UpdateTodayHint.Text = _updateReceivedToday > 0
+            ? Loc.T("امضای جدید در آخرین به‌روزرسانی دریافت شد", "New signatures received in the latest update")
+            : Loc.T("به‌روزرسانی جدیدی امروز دریافت نشد", "No new update received today");
+
+        var keyId = ReadSigningKeyId();
+        UpdateKeyText.Text = string.IsNullOrEmpty(keyId) ? Loc.T("نامشخص", "Unknown") : keyId;
+        UpdateKeyHint.Text = string.IsNullOrEmpty(keyId)
+            ? Loc.T("کلید عمومی امضا یافت نشد", "Signing public key not found")
+            : Loc.T("کلید عمومی امضای مانیفست", "Manifest signing public key");
+
+        UpdateSourceInfoText.Text = Loc.T(
+            "به‌روزرسانی از منبع رسمی GitHub بررسی و نصب می‌شود؛ می‌توانید بسته را از پوشه محلی هم انتخاب کنید.",
+            "Updates are checked and installed from the official GitHub source; you can also pick a local folder.");
+        UpdateSourceUrlText.Text = UpdateSourceUrl;
+
+        var backup = ReadBackupVersion();
+        UpdateChangesText.Text = backup is null
+            ? Loc.T($"نسخه {db.Version} — {Fa(_engine.SignatureCount)} امضا · انتشار {PersianDate(db.UpdatedAt.ToLocalTime())} · کلید {keyId}",
+                $"Version {db.Version} — {Fa(_engine.SignatureCount)} {Loc.Plural(_engine.SignatureCount, "signature", "signatures")} · Released {PersianDate(db.UpdatedAt.ToLocalTime())} · Key {keyId}")
+            : Loc.T($"نسخه {db.Version} — {Fa(_engine.SignatureCount)} امضا · انتشار {PersianDate(db.UpdatedAt.ToLocalTime())} · نسخه پشتیبان v{backup}",
+                $"Version {db.Version} — {Fa(_engine.SignatureCount)} {Loc.Plural(_engine.SignatureCount, "signature", "signatures")} · Released {PersianDate(db.UpdatedAt.ToLocalTime())} · Backup v{backup}");
+    }
+
+    private string ReadSigningKeyId()
+    {
+        try
+        {
+            var keysDir = IOPath.Combine(_dataDir, "keys");
+            if (Directory.Exists(keysDir))
+            {
+                var key = Directory.GetFiles(keysDir, "*.pub").OrderBy(f => f).FirstOrDefault();
+                if (key is not null) return IOPath.GetFileNameWithoutExtension(key);
+            }
+            var manifest = IOPath.Combine(_dataDir, "manifest.json");
+            if (File.Exists(manifest))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(manifest));
+                if (doc.RootElement.TryGetProperty("signing_key_id", out var k)) return k.GetString() ?? "";
+            }
+        }
+        catch (Exception) { }
+        return "";
+    }
+
+    private string? ReadBackupVersion()
+    {
+        try
+        {
+            var backup = IOPath.Combine(_dataDir, "signatures.json.bak");
+            if (!File.Exists(backup)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(backup));
+            return doc.RootElement.TryGetProperty("Version", out var v) ? v.GetString() : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    private void StartUpdateProgress()
+    {
+        _updateProgressPct = 5;
+        UpdateProgressTrack.Visibility = Visibility.Visible;
+        UpdateProgressFill.Width = 0;
+        _updateProgressTimer?.Stop();
+        _updateProgressTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _updateProgressTimer.Tick += (_, _) =>
+        {
+            _updateProgressPct = Math.Min(92, _updateProgressPct + 3);
+            UpdateUpdateProgressWidth();
+        };
+        _updateProgressTimer.Start();
+        UpdateUpdateProgressWidth();
+    }
+
+    private void FinishUpdateProgress(bool success)
+    {
+        _updateProgressTimer?.Stop();
+        _updateProgressTimer = null;
+        _updateProgressPct = success ? 100 : 0;
+        UpdateUpdateProgressWidth();
+    }
+
+    private void UpdateUpdateProgressWidth()
+    {
+        double width = UpdateProgressTrack.ActualWidth;
+        if (width <= 0) width = 600;
+        UpdateProgressFill.Width = width * _updateProgressPct / 100.0;
+    }
+
+    private async void BtnCheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        await RunUpdateAsync(UpdateSourceUrl);
     }
 
     private async void BtnPickUpdate_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "انتخاب پوشه به‌روزرسانی امضاها" };
+        var dialog = new OpenFolderDialog { Title = Loc.T("انتخاب پوشه به‌روزرسانی امضاها", "Choose signature update folder") };
         if (dialog.ShowDialog(this) != true) return;
         await RunUpdateAsync(dialog.FolderName);
     }
 
-    private async Task RunUpdateAsync(string folder)
+    private async Task RunUpdateAsync(string source)
     {
+        if (_updateBusy) return;
+        _updateBusy = true;
+        BtnCheckUpdate.IsEnabled = false;
         BtnPickUpdate.IsEnabled = false;
         BtnRollback.IsEnabled = false;
-        UpdateResultText.Text = "در حال بررسی و به‌روزرسانی…";
+        UpdateResultText.Text = Loc.T("در حال بررسی و به‌روزرسانی…", "Checking and updating…");
+        StartUpdateProgress();
+        bool success = false;
         try
         {
+            var previousVersion = _engine.Database.Version;
             var targetDir = _dataDir;
             if (!IsWritable(targetDir))
             {
@@ -858,15 +1058,21 @@ public partial class MainWindow : Window
             }
 
             var service = new SignatureUpdateService(targetDir);
-            var result = await service.UpdateAsync(folder, _engine);
+            var result = await service.UpdateAsync(source, _engine);
+            var msg = Loc.DescribeUpdateMessage(result.Message);
+            success = result.Success;
             UpdateResultText.Text = result.Success
-                ? $"به‌روزرسانی انجام شد: {result.Message} ({Fa(result.NewCount)} امضا)"
-                : $"به‌روزرسانی رد شد: {result.Message}";
+                ? Loc.T($"به‌روزرسانی انجام شد: {msg} ({Fa(result.NewCount)} امضا)",
+                    $"Update complete: {msg} ({Fa(result.NewCount)} {Loc.Plural(result.NewCount, "signature", "signatures")})")
+                : Loc.T($"به‌روزرسانی رد شد: {msg}", $"Update rejected: {msg}");
             AddActivity(result.Success ? "ok" : "warn", result.Success
-                ? $"پایگاه امضاها به v{result.NewVersion} به‌روز شد"
-                : "به‌روزرسانی امضاها پذیرفته نشد");
+                ? Loc.T($"پایگاه امضاها به v{result.NewVersion} به‌روز شد", $"Signature database updated to v{result.NewVersion}")
+                : Loc.T("به‌روزرسانی امضاها پذیرفته نشد", "Signature update was rejected"));
             if (result.Success)
             {
+                if (!string.Equals(previousVersion, result.NewVersion, StringComparison.OrdinalIgnoreCase))
+                    _updateReceivedToday = result.NewCount;
+                _lastUpdateAppliedUtc = DateTime.UtcNow;
                 _dataDir = targetDir;
                 UpdateDbStatus();
                 RefreshUpdateInfo();
@@ -875,13 +1081,16 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            UpdateResultText.Text = $"به‌روزرسانی ناموفق بود: {ex.Message}";
-            AddActivity("bad", $"به‌روزرسانی ناموفق بود: {ex.Message}");
+            UpdateResultText.Text = Loc.T($"به‌روزرسانی ناموفق بود: {ex.Message}", $"Update failed: {ex.Message}");
+            AddActivity("bad", Loc.T($"به‌روزرسانی ناموفق بود: {ex.Message}", $"Update failed: {ex.Message}"));
         }
         finally
         {
+            _updateBusy = false;
+            BtnCheckUpdate.IsEnabled = true;
             BtnPickUpdate.IsEnabled = true;
             BtnRollback.IsEnabled = true;
+            FinishUpdateProgress(success);
         }
     }
 
@@ -891,12 +1100,16 @@ public partial class MainWindow : Window
         {
             var service = new SignatureUpdateService(_dataDir);
             var result = service.Rollback(_engine);
+            var msg = Loc.DescribeUpdateMessage(result.Message);
             UpdateResultText.Text = result.Success
-                ? $"بازگردانی انجام شد: {result.Message}"
-                : $"بازگردانی ناموفق بود: {result.Message}";
-            AddActivity(result.Success ? "info" : "warn", result.Success ? "به نسخه قبلی امضاها بازگشت" : "بازگردانی امضاها ناموفق بود");
+                ? Loc.T($"بازگردانی انجام شد: {msg}", $"Rollback complete: {msg}")
+                : Loc.T($"بازگردانی ناموفق بود: {msg}", $"Rollback failed: {msg}");
+            AddActivity(result.Success ? "info" : "warn", result.Success
+                ? Loc.T("به نسخه قبلی امضاها بازگشت", "Rolled back to previous signatures")
+                : Loc.T("بازگردانی امضاها ناموفق بود", "Signature rollback failed"));
             if (result.Success)
             {
+                _updateReceivedToday = 0;
                 UpdateDbStatus();
                 RefreshUpdateInfo();
                 RefreshDashboard();
@@ -904,7 +1117,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            UpdateResultText.Text = $"بازگردانی ناموفق بود: {ex.Message}";
+            UpdateResultText.Text = Loc.T($"بازگردانی ناموفق بود: {ex.Message}", $"Rollback failed: {ex.Message}");
         }
     }
 
@@ -937,6 +1150,7 @@ public partial class MainWindow : Window
             var state = JsonSerializer.Deserialize<UiState>(File.ReadAllText(StateFile));
             if (state is null) return;
             _lastFullScanUtc = state.LastFullScanUtc;
+            if (!string.IsNullOrWhiteSpace(state.Language)) _language = state.Language;
             foreach (var kv in state.History) _history[kv.Key] = kv.Value;
             var cutoff = DateTime.Today.AddDays(-60).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             foreach (var key in _history.Keys.Where(k => string.CompareOrdinal(k, cutoff) < 0).ToList())
@@ -953,7 +1167,7 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(IOPath.GetDirectoryName(StateFile)!);
-            var state = new UiState { LastFullScanUtc = _lastFullScanUtc, History = new Dictionary<string, int>(_history) };
+            var state = new UiState { LastFullScanUtc = _lastFullScanUtc, Language = _language, History = new Dictionary<string, int>(_history) };
             File.WriteAllText(StateFile, JsonSerializer.Serialize(state));
         }
         catch (Exception)
@@ -972,28 +1186,37 @@ public partial class MainWindow : Window
 
     private static string RelativeFa(DateTime? utc)
     {
-        if (utc is null) return "انجام نشده";
+        if (utc is null) return Loc.T("انجام نشده", "Never");
         var span = DateTime.UtcNow - utc.Value;
-        if (span.TotalMinutes < 1) return "همین حالا";
-        if (span.TotalHours < 1) return $"{Fa((long)span.TotalMinutes)} دقیقه پیش";
-        if (span.TotalDays < 1) return $"{Fa((long)span.TotalHours)} ساعت پیش";
-        return $"{Fa((long)span.TotalDays)} روز پیش";
+        if (span.TotalMinutes < 1) return Loc.T("همین حالا", "Just now");
+        if (span.TotalHours < 1)
+        {
+            var m = (long)span.TotalMinutes;
+            return Loc.T($"{Fa(m)} دقیقه پیش", $"{Fa(m)} {Loc.Plural(m, "minute", "minutes")} ago");
+        }
+        if (span.TotalDays < 1)
+        {
+            var h = (long)span.TotalHours;
+            return Loc.T($"{Fa(h)} ساعت پیش", $"{Fa(h)} {Loc.Plural(h, "hour", "hours")} ago");
+        }
+        var d = (long)span.TotalDays;
+        return Loc.T($"{Fa(d)} روز پیش", $"{Fa(d)} {Loc.Plural(d, "day", "days")} ago");
     }
 
     private static string SeverityFa(string severity) => severity.ToLowerInvariant() switch
     {
-        "critical" => "بحرانی",
-        "high" => "بالا",
-        "medium" => "متوسط",
-        "low" => "کم",
+        "critical" => Loc.T("بحرانی", "Critical"),
+        "high" => Loc.T("بالا", "High"),
+        "medium" => Loc.T("متوسط", "Medium"),
+        "low" => Loc.T("کم", "Low"),
         _ => severity
     };
 
     private static string FormatBytes(long bytes)
     {
-        if (bytes < 1024) return $"{Fa(bytes)} بایت";
-        if (bytes < 1024 * 1024) return $"{Fa(bytes / 1024)} کیلوبایت";
-        return $"{Fa(bytes / (1024 * 1024))} مگابایت";
+        if (bytes < 1024) return Loc.T($"{Fa(bytes)} بایت", $"{Fa(bytes)} {Loc.Plural(bytes, "byte", "bytes")}");
+        if (bytes < 1024 * 1024) return Loc.T($"{Fa(bytes / 1024)} کیلوبایت", $"{Fa(bytes / 1024)} KB");
+        return Loc.T($"{Fa(bytes / (1024 * 1024))} مگابایت", $"{Fa(bytes / (1024 * 1024))} MB");
     }
 
     private static readonly string[] FaDigitChars = { "۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹" };
@@ -1010,6 +1233,7 @@ public partial class MainWindow : Window
     private static string Fa(long n)
     {
         var s = n.ToString(CultureInfo.InvariantCulture);
+        if (Loc.IsEnglish) return s;
         var chars = s.ToCharArray();
         for (int i = 0; i < chars.Length; i++)
             if (chars[i] >= '0' && chars[i] <= '9')
@@ -1019,6 +1243,8 @@ public partial class MainWindow : Window
 
     private static string PersianDate(DateTime dt)
     {
+        if (Loc.IsEnglish)
+            return dt.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
         var pc = new PersianCalendar();
         return $"{DayNames[(int)dt.DayOfWeek]} {Fa(pc.GetDayOfMonth(dt))} {MonthNames[pc.GetMonth(dt) - 1]} {Fa(pc.GetYear(dt))}";
     }
@@ -1038,5 +1264,6 @@ public sealed class QuarantineRow
 public sealed class UiState
 {
     public DateTime? LastFullScanUtc { get; set; }
+    public string? Language { get; set; }
     public Dictionary<string, int> History { get; set; } = new();
 }

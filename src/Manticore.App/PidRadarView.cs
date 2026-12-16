@@ -43,12 +43,17 @@ public class PidRadarView : UserControl
     private readonly TextBlock _statExited = StatValue(ExitColor);
     private readonly TextBlock _statBusiest = new()
     {
-        Text = "در حال محاسبه…",
         FontSize = 11,
         FontFamily = UiFont,
         Margin = new Thickness(2, 0, 0, 6),
         Foreground = new SolidColorBrush(BusyColor)
     };
+    private readonly List<(DateTime Time, string Name, int Pid, bool Spawned)> _tickerItems = new();
+    private TextBlock _lblActive = new();
+    private TextBlock _lblSpawned = new();
+    private TextBlock _lblExited = new();
+    private string? _busiestName;
+    private double _busiestPercent;
     private int _spawned;
     private int _exited;
     private bool _started;
@@ -56,7 +61,32 @@ public class PidRadarView : UserControl
     public PidRadarView()
     {
         Content = BuildLayout();
+        RefreshLanguage();
         Loaded += (_, _) => { if (!_started) { _started = true; _ = RunAsync(); } };
+    }
+
+    public void RefreshLanguage()
+    {
+        _lblActive.Text = Loc.T("فرآیند فعال", "Active processes");
+        _lblSpawned.Text = Loc.T("فرآیند جدید", "New processes");
+        _lblExited.Text = Loc.T("بسته‌شده", "Exited");
+        UpdateBusiestText();
+        _ticker.Children.Clear();
+        foreach (var item in _tickerItems)
+            _ticker.Children.Add(TickerLine(item.Time, item.Name, item.Pid, item.Spawned));
+    }
+
+    private void UpdateBusiestText()
+    {
+        if (_busiestName is null)
+        {
+            _statBusiest.Text = Loc.T("در حال محاسبه…", "Calculating…");
+            return;
+        }
+        var pct = Loc.Num(_busiestPercent, "0");
+        _statBusiest.Text = Loc.T(
+            $"پرمصرف‌ترین: {_busiestName} · {pct}٪ از یک هسته",
+            $"Busiest: {_busiestName} · {pct}% of one core");
     }
 
     private Grid BuildLayout()
@@ -77,9 +107,9 @@ public class PidRadarView : UserControl
         grid.Children.Add(dialHost);
 
         var stats = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        stats.Children.Add(StatRow(_statActive, "فرآیند فعال"));
-        stats.Children.Add(StatRow(_statSpawned, "فرآیند جدید"));
-        stats.Children.Add(StatRow(_statExited, "بسته‌شده"));
+        stats.Children.Add(StatRow(_statActive, out _lblActive));
+        stats.Children.Add(StatRow(_statSpawned, out _lblSpawned));
+        stats.Children.Add(StatRow(_statExited, out _lblExited));
         var statsHost = new Border
         {
             Child = stats,
@@ -200,17 +230,17 @@ public class PidRadarView : UserControl
         Foreground = new SolidColorBrush(color)
     };
 
-    private static StackPanel StatRow(TextBlock value, string label)
+    private static StackPanel StatRow(TextBlock value, out TextBlock label)
     {
         var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
         panel.Children.Add(value);
-        panel.Children.Add(new TextBlock
+        label = new TextBlock
         {
-            Text = label,
             FontSize = 10.5,
             FontFamily = UiFont,
             Foreground = new SolidColorBrush(DimColor)
-        });
+        };
+        panel.Children.Add(label);
         return panel;
     }
 
@@ -280,24 +310,30 @@ public class PidRadarView : UserControl
             var delta = _prev.TryGetValue(s.Pid, out var p) ? s.Cpu - p.Cpu : TimeSpan.Zero;
             if (delta > busiestDelta) { busiestDelta = delta; busiest = s; }
             dot.Fill = new SolidColorBrush(delta.TotalMilliseconds > BusyDeltaMs ? BusyColor : IdleColor);
-            dot.ToolTip = $"{s.Name} · PID {s.Pid}\n{s.Threads} رشته · {s.Mem / (1024 * 1024)} MB";
+            dot.ToolTip = DotTooltip(s);
         }
         // freshly spawned dots keep their birth flash; still describe them
         foreach (var s in snapshot.Where(s => fresh.Contains(s.Pid)))
         {
             if (_dots.TryGetValue(s.Pid, out var dot))
-                dot.ToolTip = $"{s.Name} · PID {s.Pid}\n{s.Threads} رشته · {s.Mem / (1024 * 1024)} MB";
+                dot.ToolTip = DotTooltip(s);
         }
 
         _prev.Clear();
         foreach (var s in snapshot) _prev[s.Pid] = s;
 
-        _statActive.Text = snapshot.Count.ToString();
-        _statSpawned.Text = _spawned.ToString();
-        _statExited.Text = _exited.ToString();
-        _statBusiest.Text = busiest is null
-            ? "جهش پردازشی در این لحظه نیست"
-            : $"پرمصرف‌ترین: {busiest.Name} · {busiestDelta.TotalMilliseconds / 1000.0:0}٪ از یک هسته";
+        _statActive.Text = Loc.Num(snapshot.Count);
+        _statSpawned.Text = Loc.Num(_spawned);
+        _statExited.Text = Loc.Num(_exited);
+        _busiestName = busiest?.Name;
+        _busiestPercent = busiestDelta.TotalMilliseconds / 1000.0;
+        UpdateBusiestText();
+    }
+
+    private static string DotTooltip(ProcInfo s)
+    {
+        var threads = Loc.T($"{Loc.Num(s.Threads)} رشته", $"{Loc.Num(s.Threads)} {Loc.Plural(s.Threads, "thread", "threads")}");
+        return $"{s.Name} · PID {Loc.Num(s.Pid)}\n{threads} · {Loc.Num(s.Mem / (1024 * 1024))} MB";
     }
 
     private Ellipse AddDot(ProcInfo s)
@@ -313,7 +349,7 @@ public class PidRadarView : UserControl
         (double cx, double cy) = DotCenter(s.Pid);
         Canvas.SetLeft(dot, cx - size / 2);
         Canvas.SetTop(dot, cy - size / 2);
-        ToolTipService.SetToolTip(dot, $"{s.Name} · PID {s.Pid}");
+        ToolTipService.SetToolTip(dot, $"{s.Name} · PID {Loc.Num(s.Pid)}");
         _radar.Children.Add(dot);
 
         // green birth flash, then settle to the idle blue
@@ -371,16 +407,26 @@ public class PidRadarView : UserControl
 
     private void AddTicker(string name, int pid, bool spawned)
     {
-        var line = new TextBlock
+        var item = (DateTime.Now, name, pid, spawned);
+        _tickerItems.Insert(0, item);
+        while (_tickerItems.Count > MaxTickerLines)
+            _tickerItems.RemoveAt(_tickerItems.Count - 1);
+        _ticker.Children.Insert(0, TickerLine(item.Item1, name, pid, spawned));
+        while (_ticker.Children.Count > MaxTickerLines)
+            _ticker.Children.RemoveAt(_ticker.Children.Count - 1);
+    }
+
+    private static TextBlock TickerLine(DateTime time, string name, int pid, bool spawned)
+    {
+        var clock = time.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        var action = spawned ? Loc.T("ایجاد شد", "started") : Loc.T("بسته شد", "exited");
+        return new TextBlock
         {
-            Text = $"{DateTime.Now:HH:mm:ss} · {name} (PID {pid}) {(spawned ? "ایجاد شد" : "بسته شد")}",
+            Text = $"{clock} · {name} (PID {Loc.Num(pid)}) {action}",
             FontFamily = UiFont,
             FontSize = 11,
             FlowDirection = FlowDirection.LeftToRight,
             Foreground = new SolidColorBrush(spawned ? SpawnColor : ExitColor)
         };
-        _ticker.Children.Insert(0, line);
-        while (_ticker.Children.Count > MaxTickerLines)
-            _ticker.Children.RemoveAt(_ticker.Children.Count - 1);
     }
 }
