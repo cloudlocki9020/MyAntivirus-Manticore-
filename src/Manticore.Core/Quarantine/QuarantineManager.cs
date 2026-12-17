@@ -140,24 +140,33 @@ public sealed class QuarantineManager
         byte[] seed;
         if (File.Exists(seedPath))
         {
-            seed = File.ReadAllBytes(seedPath);
-            if (seed.Length != 32) throw new InvalidDataException("Corrupt quarantine key file");
+            var stored = File.ReadAllBytes(seedPath);
+            if (OperatingSystem.IsWindows())
+            {
+                if (stored.Length == 32)
+                {
+                    seed = stored;
+                }
+                else
+                {
+                    try { seed = Dpapi.Unprotect(stored); }
+                    catch (System.ComponentModel.Win32Exception) { throw new InvalidDataException("Corrupt quarantine key file"); }
+                    if (seed.Length != 32) throw new InvalidDataException("Corrupt quarantine key file");
+                }
+            }
+            else
+            {
+                if (stored.Length != 32) throw new InvalidDataException("Corrupt quarantine key file");
+                seed = stored;
+            }
         }
         else
         {
             seed = RandomNumberGenerator.GetBytes(32);
+            var toWrite = OperatingSystem.IsWindows() ? Dpapi.Protect(seed) : seed;
             using var fs = new FileStream(seedPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            fs.Write(seed);
+            fs.Write(toWrite);
             fs.Flush();
-        }
-        if (OperatingSystem.IsWindows())
-        {
-            try
-            {
-                var unprotected = Dpapi.Unprotect(seed);
-                if (unprotected.Length == 32) return unprotected;
-            }
-            catch (System.ComponentModel.Win32Exception) { /* پروفایل کاربر دیگر: از seed خام استفاده می‌شود */ }
         }
         return SHA256.HashData(Encoding.UTF8.GetBytes("Manticore.Quarantine.v1:" + Convert.ToHexString(seed)));
     }
@@ -172,8 +181,34 @@ public sealed class QuarantineManager
         private static extern bool CryptUnprotectData(ref DataBlob dataIn, IntPtr description,
             IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, ref DataBlob dataOut);
 
+        [System.Runtime.InteropServices.DllImport("crypt32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern bool CryptProtectData(ref DataBlob dataIn, string? description,
+            IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, ref DataBlob dataOut);
+
         [System.Runtime.InteropServices.DllImport("kernel32.dll")]
         private static extern IntPtr LocalFree(IntPtr handle);
+
+        public static byte[] Protect(byte[] data)
+        {
+            var input = new DataBlob { cbData = data.Length };
+            input.pbData = System.Runtime.InteropServices.Marshal.AllocHGlobal(data.Length);
+            System.Runtime.InteropServices.Marshal.Copy(data, 0, input.pbData, data.Length);
+            var output = new DataBlob();
+            try
+            {
+                const int cryptProtectUiForbidden = 0x1;
+                if (!CryptProtectData(ref input, "Manticore quarantine key", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, cryptProtectUiForbidden, ref output))
+                    throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+                var result = new byte[output.cbData];
+                System.Runtime.InteropServices.Marshal.Copy(output.pbData, result, 0, output.cbData);
+                return result;
+            }
+            finally
+            {
+                System.Runtime.InteropServices.Marshal.FreeHGlobal(input.pbData);
+                if (output.pbData != IntPtr.Zero) LocalFree(output.pbData);
+            }
+        }
 
         public static byte[] Unprotect(byte[] data)
         {

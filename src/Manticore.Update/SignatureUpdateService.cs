@@ -61,7 +61,7 @@ public sealed class UpdatePolicy
     }
 }
 
-public sealed class SignatureUpdateService
+public sealed class SignatureUpdateService : IDisposable
 {
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;

@@ -341,7 +341,8 @@ public sealed class ManticoreEngine
                     lock (report) report.Errors.Add($"Quarantine failed for {file}: {ex.Message}");
                 }
             }
-            Progress?.Invoke(Interlocked.Increment(ref done), files.Count);
+            try { Progress?.Invoke(Interlocked.Increment(ref done), files.Count); }
+            catch (Exception) { /* a faulty progress subscriber must not abort the scan */ }
             return ValueTask.CompletedTask;
         });
         report.FinishedAt = DateTime.UtcNow;
@@ -368,26 +369,48 @@ public sealed class ManticoreEngine
         var roots = mode == ScanMode.Quick ? QuickRoots(path) : new[] { path };
         var options = new EnumerationOptions
         {
-            IgnoreInaccessible = true,
-            RecurseSubdirectories = true,
+            IgnoreInaccessible = false,
+            RecurseSubdirectories = false,
             AttributesToSkip = FileAttributes.ReparsePoint,
             ReturnSpecialDirectories = false
         };
         var files = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var root in roots)
         {
             if (!Directory.Exists(root)) continue;
-            try
+            var pending = new Stack<string>();
+            pending.Push(root);
+            while (pending.Count > 0)
             {
-                foreach (var file in Directory.EnumerateFiles(root, "*", options))
+                ct.ThrowIfCancellationRequested();
+                var dir = pending.Pop();
+                if (!visited.Add(Path.TrimEndingDirectorySeparator(dir))) continue;
+                try
                 {
-                    ct.ThrowIfCancellationRequested();
-                    if (files.Count >= 1_000_000) throw new IOException("File enumeration limit reached.");
-                    if (seen.Add(file)) files.Add(file);
+                    foreach (var file in Directory.EnumerateFiles(dir, "*", options))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (files.Count >= 1_000_000) throw new IOException("File enumeration limit reached.");
+                        if (seen.Add(file)) files.Add(file);
+                    }
                 }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+                try
+                {
+                    foreach (var sub in Directory.EnumerateDirectories(dir, "*", options))
+                    {
+                        try
+                        {
+                            if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                        pending.Push(sub);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         return files;
     }

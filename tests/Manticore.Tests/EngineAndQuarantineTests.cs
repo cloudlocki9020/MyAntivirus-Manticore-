@@ -194,6 +194,20 @@ public class EngineAndQuarantineTests : IDisposable
         Assert.Equal(RealtimeState.Running, protector.State);
         Assert.Contains(errors, e => e.Contains("vanished", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task Scan_ProgressSubscriberThrows_DoesNotAbortScan()
+    {
+        var target = Path.Combine(_dir, "scan-target");
+        Directory.CreateDirectory(Path.Combine(target, "nested"));
+        File.WriteAllText(Path.Combine(target, "a.txt"), "clean");
+        File.WriteAllText(Path.Combine(target, "nested", "eicar.com"), Eicar);
+        var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
+        engine.Progress += (_, _) => throw new InvalidOperationException("UI handler failed");
+        var report = await engine.ScanAsync(target);
+        Assert.Equal(1, report.ThreatsFound);
+        Assert.Equal(2, report.FilesScanned);
+    }
 }
 
 public static class SignatureDatabaseForTests

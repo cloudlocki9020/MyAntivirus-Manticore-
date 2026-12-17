@@ -1097,7 +1097,7 @@ public partial class MainWindow : Window
                 }
             }
 
-            var service = new SignatureUpdateService(targetDir);
+            using var service = new SignatureUpdateService(targetDir);
             var result = await service.UpdateAsync(source, _engine);
             var msg = Loc.DescribeUpdateMessage(result.Message);
             success = result.Success;
@@ -1138,7 +1138,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var service = new SignatureUpdateService(_dataDir);
+            using var service = new SignatureUpdateService(_dataDir);
             var result = service.Rollback(_engine);
             var msg = Loc.DescribeUpdateMessage(result.Message);
             UpdateResultText.Text = result.Success
