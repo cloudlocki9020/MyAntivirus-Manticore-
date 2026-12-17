@@ -4,6 +4,7 @@
              ShutdownMode="OnExplicitShutdown">
   <Application.Resources>
     <FontFamily x:Key="UiFont">./fonts/#Vazirmatn</FontFamily>
+    <FontFamily x:Key="BrandFont">./fonts/#Kablammo</FontFamily>
     <FontFamily x:Key="MonoFont">Consolas</FontFamily>
 
     <SolidColorBrush x:Key="BgBrush" Color="#0F1115"/>

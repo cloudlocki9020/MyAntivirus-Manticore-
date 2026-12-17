@@ -554,7 +554,23 @@ public partial class MainWindow : Window
     public void ShowQuarantine()
     {
         ShowFromTray();
-        NavQuarantine.IsChecked = true;
+        if (NavQuarantine.IsChecked == true) ShowView("quarantine");
+        else NavQuarantine.IsChecked = true;
+    }
+
+    public void ShowSettings()
+    {
+        ShowFromTray();
+        if (NavSettings.IsChecked == true) ShowView("settings");
+        else NavSettings.IsChecked = true;
+    }
+
+    public void ShowUpdates(bool runCheck = false)
+    {
+        ShowFromTray();
+        if (NavUpdate.IsChecked == true) ShowView("update");
+        else NavUpdate.IsChecked = true;
+        if (runCheck) _ = RunUpdateAsync(UpdateSourceUrl, allowFallback: true);
     }
 
     /// <summary>The tray's Exit: really close, instead of hiding.</summary>

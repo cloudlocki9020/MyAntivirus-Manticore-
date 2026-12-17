@@ -96,6 +96,8 @@ public partial class App : Application
         _tray.QuickScanRequested += () => OnUi(_window.TriggerQuickScan);
         _tray.FullScanRequested += () => OnUi(_window.TriggerFullScan);
         _tray.QuarantineRequested += () => OnUi(_window.ShowQuarantine);
+        _tray.SettingsRequested += () => OnUi(_window.ShowSettings);
+        _tray.UpdateRequested += () => OnUi(() => _window.ShowUpdates(runCheck: true));
         _tray.ToggleProtectionRequested += () =>
             OnUi(() => _window.SetProtection(!_window.ProtectionOn));
         _tray.ExitRequested += ExitApplication;
