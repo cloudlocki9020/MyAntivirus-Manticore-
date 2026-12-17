@@ -55,6 +55,7 @@ public static class Loc
         ["اسکن سریع"] = "Quick scan",
         ["اسکن کامل"] = "Full scan",
         ["اعمال تنظیمات امن"] = "Apply secure settings",
+        ["مسدود کردن یک برنامه…"] = "Block an application…",
         ["امتیاز امنیت"] = "Security score",
         ["امضاها: —"] = "Signatures: —",
         ["امضاهای فعال"] = "Active signatures",
@@ -222,6 +223,8 @@ public static class Loc
             }
             return "به‌روزرسانی ناموفق بود: " + DescribeUpdateMessage(rest.TrimEnd('.'));
         }
+        if (m.StartsWith("update source returned HTTP 404", StringComparison.Ordinal))
+            return "فایل به‌روزرسانی پیدا نشد (HTTP 404)؛ اگر مخزن GitHub خصوصی است آن را عمومی کنید یا از پوشه محلی به‌روزرسانی کنید";
         if (m.StartsWith("update source returned HTTP ", StringComparison.Ordinal))
             return "سرور به‌روزرسانی پاسخ " + m["update source returned ".Length..] + " داد";
         if (m == "update payload not found")

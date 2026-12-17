@@ -243,7 +243,11 @@ public sealed class SignatureUpdateService
             using var request = new HttpRequestMessage(HttpMethod.Get, target);
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
+            {
+                if (response.StatusCode == HttpStatusCode.NotFound)
+                    throw new HttpRequestException("update source returned HTTP 404 (file not found; if the GitHub repository is private, make it public or choose a local update folder)");
                 throw new HttpRequestException($"update source returned HTTP {(int)response.StatusCode}");
+            }
             var finalUri = response.RequestMessage?.RequestUri;
             if (finalUri is not null && !string.Equals(finalUri.Host, target.Host, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("update source redirected to a different host; rejected");

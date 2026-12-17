@@ -558,6 +558,8 @@
                       <Button x:Name="BtnFirewallOff" Style="{StaticResource DangerButton}" Content="خاموش کردن"
                               Click="BtnFirewallOff_Click"/>
                     </StackPanel>
+                    <Button x:Name="BtnFirewallBlockApp" Style="{StaticResource SecondaryButton}" Content="مسدود کردن یک برنامه…"
+                            Click="BtnFirewallBlockApp_Click" Margin="0,10,0,0" HorizontalAlignment="Left"/>
                     <TextBlock x:Name="FirewallResultText" Style="{StaticResource MutedText}" Margin="0,12,0,0"/>
                     <TextBlock Style="{StaticResource DimText}" Margin="0,8,0,0" TextWrapping="Wrap"
                                Text="تغییر تنظیمات فایروال ویندوز ممکن است به دسترسی مدیر نیاز داشته باشد؛ اگر عملیات انجام نشد برنامه را با Run as administrator اجرا کنید."/>

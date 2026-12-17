@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
 
 namespace Manticore.Firewall;
 
@@ -16,35 +18,87 @@ public sealed class SmartFirewall
     public FirewallStatus GetStatus()
     {
         if (!IsWindows) return new FirewallStatus(false, Array.Empty<FirewallProfileStatus>(), Array.Empty<string>());
-        var output = RunNetsh("advfirewall show allprofiles");
+        const string script = """
+            $ErrorActionPreference = 'Stop'
+            $profiles = @(Get-NetFirewallProfile | ForEach-Object {
+                [pscustomobject]@{
+                    Profile = [string]$_.Name
+                    Enabled = [bool]$_.Enabled
+                    Inbound = [string]$_.DefaultInboundAction
+                    Outbound = [string]$_.DefaultOutboundAction
+                }
+            })
+            $rules = @(Get-NetFirewallRule -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.DisplayName })
+            ConvertTo-Json -InputObject ([pscustomobject]@{ Profiles = $profiles; Rules = $rules }) -Depth 4 -Compress
+            """;
+        var result = RunPowerShell(script, requireElevation: false, fallbackElevation: true);
         var profiles = new List<FirewallProfileStatus>();
-        if (!string.IsNullOrEmpty(output))
+        var rules = new List<string>();
+        if (result is { ExitCode: 0, StdOut: var json } && !string.IsNullOrWhiteSpace(json))
         {
-            var blocks = Regex.Split(output, @"Profile Settings for ([A-Za-z]+Profile)");
-            for (int i = 1; i + 1 < blocks.Length; i += 2)
+            try { ParseStatusJson(json, profiles, rules); }
+            catch (JsonException) { }
+        }
+        return new FirewallStatus(true, profiles, rules);
+    }
+
+    private static void ParseStatusJson(string json, List<FirewallProfileStatus> profiles, List<string> rules)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (root.TryGetProperty("Profiles", out var profileElements))
+        {
+            if (profileElements.ValueKind == JsonValueKind.Array)
+                foreach (var element in profileElements.EnumerateArray()) AddProfile(element);
+            else if (profileElements.ValueKind == JsonValueKind.Object)
+                AddProfile(profileElements);
+        }
+        if (root.TryGetProperty("Rules", out var ruleElements))
+        {
+            if (ruleElements.ValueKind == JsonValueKind.Array)
             {
-                var body = blocks[i + 1];
-                bool enabled = Regex.IsMatch(body, @"State\s+ON", RegexOptions.IgnoreCase);
-                var inbound = Regex.Match(body, @"FirewallPolicy\s+Inbound:\s*(\w+)", RegexOptions.IgnoreCase).Groups[1].Value;
-                var outbound = Regex.Match(body, @"Outbound:\s*(\w+)", RegexOptions.IgnoreCase).Groups[1].Value;
-                profiles.Add(new FirewallProfileStatus(blocks[i], enabled, inbound, outbound));
+                foreach (var element in ruleElements.EnumerateArray())
+                {
+                    var name = element.GetString();
+                    if (!string.IsNullOrWhiteSpace(name)) rules.Add(name);
+                }
+            }
+            else if (ruleElements.ValueKind == JsonValueKind.String)
+            {
+                var name = ruleElements.GetString();
+                if (!string.IsNullOrWhiteSpace(name)) rules.Add(name);
             }
         }
-        var rules = ListRules().ToList();
-        return new FirewallStatus(true, profiles, rules);
+
+        void AddProfile(JsonElement element)
+        {
+            if (element.ValueKind != JsonValueKind.Object) return;
+            var profile = element.TryGetProperty("Profile", out var p) ? p.GetString() ?? "" : "";
+            var enabled = element.TryGetProperty("Enabled", out var e)
+                && (e.ValueKind == JsonValueKind.True
+                    || (e.ValueKind == JsonValueKind.String && bool.TryParse(e.GetString(), out var parsed) && parsed));
+            var inbound = element.TryGetProperty("Inbound", out var i) ? i.GetString() ?? "" : "";
+            var outbound = element.TryGetProperty("Outbound", out var o) ? o.GetString() ?? "" : "";
+            profiles.Add(new FirewallProfileStatus(profile, enabled, inbound, outbound));
+        }
     }
 
     public bool SetEnabled(bool enabled)
     {
         if (!IsWindows) return false;
-        return RunNetsh($"advfirewall set allprofiles state {(enabled ? "on" : "off")}") is not null;
+        var state = enabled ? "$true" : "$false";
+        var script = $"$ErrorActionPreference = 'Stop'\nSet-NetFirewallProfile -Profile Domain,Private,Public -Enabled {state}";
+        return RunPowerShell(script, requireElevation: true) is { ExitCode: 0 };
     }
 
     public bool ApplySecureDefaults()
     {
         if (!IsWindows) return false;
-        return RunNetsh("advfirewall set allprofiles firewallpolicy blockinbound,allowoutbound") is not null
-            && RunNetsh("advfirewall set allprofiles state on") is not null;
+        const string script = """
+            $ErrorActionPreference = 'Stop'
+            Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled $true -DefaultInboundAction Block -DefaultOutboundAction Allow
+            """;
+        return RunPowerShell(script, requireElevation: true) is { ExitCode: 0 };
     }
 
     public bool BlockApplication(string exePath)
@@ -60,54 +114,174 @@ public sealed class SmartFirewall
     {
         if (!IsWindows) return false;
         if (dir is not ("in" or "out") || action is not ("allow" or "block")) return false;
-        var args = $"advfirewall firewall add rule name=\"{Escape(name)}\" dir={dir} action={action}";
+        var direction = dir == "in" ? "Inbound" : "Outbound";
+        var ruleAction = action == "allow" ? "Allow" : "Block";
+        var sb = new StringBuilder();
+        sb.AppendLine("$ErrorActionPreference = 'Stop'");
+        sb.AppendLine($"$name = '{EscapePs(name)}'");
+        sb.AppendLine("$pattern = [System.Management.Automation.WildcardPattern]::Escape($name)");
+        sb.AppendLine("Get-NetFirewallRule -DisplayName $pattern -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue");
+        sb.AppendLine("$params = @{");
+        sb.AppendLine("    DisplayName = $name");
+        sb.AppendLine($"    Direction = '{direction}'");
+        sb.AppendLine($"    Action = '{ruleAction}'");
+        sb.AppendLine("    Profile = 'Any'");
+        sb.AppendLine("    Enabled = 'True'");
         if (program is not null)
         {
             var full = Path.GetFullPath(program);
             if (!File.Exists(full)) return false;
-            args += $" program=\"{Escape(full)}\"";
+            sb.AppendLine($"    Program = '{EscapePs(full)}'");
         }
-        if (ports is not null) args += $" localport={Escape(ports)}";
-        args += proto is not null ? $" protocol={Escape(proto)}" : " protocol=any";
-        return RunNetsh(args) is not null;
+        if (!string.IsNullOrWhiteSpace(ports))
+        {
+            sb.AppendLine($"    LocalPort = '{EscapePs(ports)}'");
+            if (string.IsNullOrWhiteSpace(proto)) proto = "TCP";
+        }
+        if (!string.IsNullOrWhiteSpace(proto))
+            sb.AppendLine($"    Protocol = '{EscapePs(proto)}'");
+        sb.AppendLine("}");
+        sb.AppendLine("New-NetFirewallRule @params | Out-Null");
+        return RunPowerShell(sb.ToString(), requireElevation: true) is { ExitCode: 0 };
     }
 
-    public bool RemoveRule(string name) =>
-        !IsWindows || RunNetsh($"advfirewall firewall delete rule name=\"{Escape(name)}\"") is not null;
+    public bool RemoveRule(string name)
+    {
+        if (!IsWindows) return false;
+        var script = $"$ErrorActionPreference = 'Stop'\n$pattern = [System.Management.Automation.WildcardPattern]::Escape('{EscapePs(name)}')\nGet-NetFirewallRule -DisplayName $pattern -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue";
+        return RunPowerShell(script, requireElevation: true) is { ExitCode: 0 };
+    }
 
     public IEnumerable<string> ListRules()
     {
         if (!IsWindows) yield break;
-        var outp = RunNetsh("advfirewall firewall show rule name=all") ?? string.Empty;
-        foreach (var line in outp.Split('\n'))
+        const string script = "$ErrorActionPreference = 'SilentlyContinue'\nGet-NetFirewallRule | ForEach-Object { [string]$_.DisplayName }";
+        var result = RunPowerShell(script, requireElevation: false, fallbackElevation: true);
+        if (result is not { ExitCode: 0 }) yield break;
+        foreach (var line in result.StdOut.Split('\n'))
         {
-            var m = Regex.Match(line, @"Rule Name:\s*(.+)");
-            if (m.Success) yield return m.Groups[1].Value.Trim();
+            var name = line.Trim();
+            if (name.Length > 0) yield return name;
         }
     }
 
-    private static string Escape(string s) => s.Replace("\"", "").Replace('\0', ' ');
+    private static string EscapePs(string s) =>
+        s.Replace("'", "''").Replace('\0', ' ').Replace('\r', ' ').Replace('\n', ' ');
 
-    private static string? RunNetsh(string args)
+    private sealed record PowerShellResult(int ExitCode, string StdOut, string StdErr);
+
+    private static PowerShellResult? RunPowerShell(string script, bool requireElevation, bool fallbackElevation = false)
+    {
+        if (!IsWindows) return null;
+        try
+        {
+            if (requireElevation && !IsElevated()) return RunElevated(script);
+            var direct = RunDirect(script);
+            if (direct is { ExitCode: 0 } || !fallbackElevation || IsElevated()) return direct;
+            return RunElevated(script) ?? direct;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsElevated()
     {
         try
         {
-            var psi = new ProcessStartInfo("netsh", args)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            using var p = Process.Start(psi);
-            if (p is null) return null;
-            var output = p.StandardOutput.ReadToEnd();
-            p.WaitForExit(10_000);
-            return p.ExitCode == 0 ? output : null;
+            if (!OperatingSystem.IsWindows()) return false;
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        catch (Exception ex) when (ex is PlatformNotSupportedException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            return null;
+            return false;
+        }
+    }
+
+    private static PowerShellResult RunDirect(string script)
+    {
+        var wrapped = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n" + script;
+        var psi = new ProcessStartInfo("powershell.exe")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-NonInteractive");
+        psi.ArgumentList.Add("-ExecutionPolicy");
+        psi.ArgumentList.Add("Bypass");
+        psi.ArgumentList.Add("-EncodedCommand");
+        psi.ArgumentList.Add(Convert.ToBase64String(Encoding.Unicode.GetBytes(wrapped)));
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start PowerShell.");
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(30_000))
+        {
+            try { process.Kill(entireProcessTree: true); } catch (Exception) { }
+            return new PowerShellResult(-1, "", "PowerShell timed out.");
+        }
+        return new PowerShellResult(process.ExitCode, stdoutTask.GetAwaiter().GetResult(), stderrTask.GetAwaiter().GetResult());
+    }
+
+    private static PowerShellResult? RunElevated(string script)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "manticore-fw-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var scriptPath = Path.Combine(dir, "run.ps1");
+        var outPath = Path.Combine(dir, "out.txt");
+        var errPath = Path.Combine(dir, "err.txt");
+        try
+        {
+            var wrapper = new StringBuilder();
+            wrapper.AppendLine("[Console]::OutputEncoding = [System.Text.Encoding]::UTF8");
+            wrapper.AppendLine("$ErrorActionPreference = 'Stop'");
+            wrapper.AppendLine("try {");
+            wrapper.AppendLine("    $result = & {");
+            foreach (var line in script.Split('\n')) wrapper.AppendLine("        " + line.TrimEnd('\r'));
+            wrapper.AppendLine("    } | Out-String");
+            wrapper.AppendLine($"    [System.IO.File]::WriteAllText('{EscapePs(outPath)}', $result, [System.Text.UTF8Encoding]::new($false))");
+            wrapper.AppendLine("    exit 0");
+            wrapper.AppendLine("} catch {");
+            wrapper.AppendLine($"    [System.IO.File]::WriteAllText('{EscapePs(errPath)}', $_.Exception.Message, [System.Text.UTF8Encoding]::new($false))");
+            wrapper.AppendLine("    exit 1");
+            wrapper.AppendLine("}");
+            File.WriteAllText(scriptPath, wrapper.ToString(), new UTF8Encoding(true));
+
+            var psi = new ProcessStartInfo("powershell.exe")
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+                CreateNoWindow = true,
+                Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{scriptPath}\""
+            };
+            using var process = Process.Start(psi);
+            if (process is null) return null;
+            if (!process.WaitForExit(60_000))
+            {
+                try { process.Kill(entireProcessTree: true); } catch (Exception) { }
+                return new PowerShellResult(-1, "", "Elevated PowerShell timed out.");
+            }
+            var stdout = File.Exists(outPath) ? File.ReadAllText(outPath) : "";
+            var stderr = File.Exists(errPath) ? File.ReadAllText(errPath) : "";
+            return new PowerShellResult(process.ExitCode, stdout, stderr);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(scriptPath)) File.Delete(scriptPath);
+                if (File.Exists(outPath)) File.Delete(outPath);
+                if (File.Exists(errPath)) File.Delete(errPath);
+                if (Directory.Exists(dir)) Directory.Delete(dir);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 }

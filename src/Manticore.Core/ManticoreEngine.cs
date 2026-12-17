@@ -365,18 +365,50 @@ public sealed class ManticoreEngine
     private static List<string> CollectFiles(string path, ScanMode mode, CancellationToken ct)
     {
         if (File.Exists(path)) return [path];
+        var roots = mode == ScanMode.Quick ? QuickRoots(path) : new[] { path };
         var options = new EnumerationOptions
         {
-            IgnoreInaccessible = false, RecurseSubdirectories = mode != ScanMode.Quick,
-            AttributesToSkip = FileAttributes.ReparsePoint, ReturnSpecialDirectories = false
+            IgnoreInaccessible = true,
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            ReturnSpecialDirectories = false
         };
         var files = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(path, "*", options))
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var root in roots)
         {
-            ct.ThrowIfCancellationRequested();
-            if (files.Count >= 1_000_000) throw new IOException("File enumeration limit reached.");
-            files.Add(file);
+            if (!Directory.Exists(root)) continue;
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(root, "*", options))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (files.Count >= 1_000_000) throw new IOException("File enumeration limit reached.");
+                    if (seen.Add(file)) files.Add(file);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         return files;
+    }
+
+    private static IReadOnlyList<string> QuickRoots(string path)
+    {
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(profile)
+            || !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(profile)), StringComparison.OrdinalIgnoreCase))
+            return new[] { path };
+
+        var roots = new List<string>();
+        void AddIfExists(string? dir)
+        {
+            if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir)) roots.Add(dir);
+        }
+        AddIfExists(Path.Combine(profile, "Downloads"));
+        AddIfExists(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+        AddIfExists(Path.GetTempPath());
+        if (roots.Count == 0) roots.Add(path);
+        return roots;
     }
 }

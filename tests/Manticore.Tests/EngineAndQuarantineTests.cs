@@ -138,6 +138,42 @@ public class EngineAndQuarantineTests : IDisposable
         Assert.False(res.Success, "Unsigned manifest must be rejected");
         Assert.Contains("not signed", res.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void Scan_SkipsInaccessibleSubdirectories_AndStillFindsThreats()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var root = Path.Combine(_dir, "scan-root");
+        var locked = Path.Combine(root, "locked");
+        Directory.CreateDirectory(locked);
+        File.WriteAllText(Path.Combine(root, "eicar.com"), Eicar);
+        File.WriteAllText(Path.Combine(locked, "secret.txt"), "x");
+        File.SetUnixFileMode(locked, UnixFileMode.None);
+        try
+        {
+            var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
+            var report = engine.ScanAsync(root, ScanMode.Full).GetAwaiter().GetResult();
+            Assert.Equal(1, report.ThreatsFound);
+            Assert.Contains(report.Threats, t => t.FilePath.EndsWith("eicar.com", StringComparison.Ordinal));
+        }
+        finally
+        {
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void QuickScan_ScansNestedFolders_AndFindsThreats()
+    {
+        var root = Path.Combine(_dir, "quick-root");
+        var nested = Path.Combine(root, "sub");
+        Directory.CreateDirectory(nested);
+        File.WriteAllText(Path.Combine(nested, "eicar.com"), Eicar);
+        var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
+        var report = engine.ScanAsync(root, ScanMode.Quick).GetAwaiter().GetResult();
+        Assert.Equal(1, report.ThreatsFound);
+    }
 }
 
 public static class SignatureDatabaseForTests

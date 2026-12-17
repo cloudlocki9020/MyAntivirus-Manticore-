@@ -169,6 +169,18 @@ public class HardeningTests : IDisposable
     }
 
     [Fact]
+    public async Task Update_ReportsPrivateRepositoryHintOn404()
+    {
+        var handler = new StubHandler { Respond = _ => new HttpResponseMessage(HttpStatusCode.NotFound) };
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => Array.Empty<byte>());
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "0" });
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+        Assert.False(result.Success);
+        Assert.Contains("404", result.Message);
+        Assert.Contains("private", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Rollback_LoadsBackupIntoEngine()
     {
         var dbPath = Path.Combine(_dir, "signatures.json");
