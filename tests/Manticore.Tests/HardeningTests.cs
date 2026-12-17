@@ -181,6 +181,77 @@ public class HardeningTests : IDisposable
         Assert.Contains("private", result.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    private static HttpResponseMessage Redirect(string location) => new(HttpStatusCode.Found)
+    {
+        Headers = { Location = new Uri(location, UriKind.RelativeOrAbsolute) }
+    };
+
+    [Fact]
+    public async Task Update_FollowsRedirectWithinAllowedHosts()
+    {
+        var (manifest, publicKey, dbBytes) = SignedManifest("2.0.0", 1);
+        var handler = new StubHandler
+        {
+            Respond = request =>
+            {
+                if (request.RequestUri!.Host == "github.com")
+                    return Redirect("https://objects.githubusercontent.com/assets/" + Path.GetFileName(request.RequestUri.AbsolutePath));
+                return request.RequestUri.AbsolutePath.EndsWith("manifest.json", StringComparison.Ordinal)
+                    ? Json(JsonSerializer.Serialize(manifest))
+                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(dbBytes) };
+            }
+        };
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => publicKey);
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "0" });
+        var result = await service.UpdateAsync("https://github.com/cloudlocki9020/MyAntivirus-Manticore-/releases/latest/download", engine);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(1, engine.SignatureCount);
+    }
+
+    [Fact]
+    public async Task Update_RejectsRedirectToDisallowedHost()
+    {
+        var handler = new StubHandler { Respond = _ => Redirect("https://evil.example/manifest.json") };
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => Array.Empty<byte>());
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "0" });
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+        Assert.False(result.Success);
+        Assert.Contains("allow-list", result.Message);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task Update_FallsBackToNextSource_WhenPrimaryReturns404()
+    {
+        var (manifest, publicKey, dbBytes) = SignedManifest("2.0.0", 1);
+        var hosts = new List<string>();
+        var apiHeadersOk = false;
+        var handler = new StubHandler
+        {
+            Respond = request =>
+            {
+                lock (hosts) hosts.Add(request.RequestUri!.Host);
+                if (request.RequestUri.Host == "raw.githubusercontent.com")
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                if (request.RequestUri.Host == "api.github.com")
+                {
+                    apiHeadersOk = request.Headers.UserAgent.Count > 0
+                                   && request.Headers.Accept.ToString().Contains("application/vnd.github.raw", StringComparison.Ordinal);
+                }
+                return request.RequestUri.AbsolutePath.EndsWith("manifest.json", StringComparison.Ordinal)
+                    ? Json(JsonSerializer.Serialize(manifest))
+                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(dbBytes) };
+            }
+        };
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => publicKey);
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "0" });
+        var result = await service.UpdateWithFallbackAsync(SignatureUpdateSources.Primary, engine);
+        Assert.True(result.Success, result.Message);
+        Assert.Contains("raw.githubusercontent.com", hosts);
+        Assert.Contains("api.github.com", hosts);
+        Assert.True(apiHeadersOk);
+    }
+
     [Fact]
     public async Task Rollback_LoadsBackupIntoEngine()
     {
@@ -266,6 +337,58 @@ public class HardeningTests : IDisposable
         var merged = existing.Merge(incoming, "2.0");
         Assert.Equal(2, merged.Count);
         Assert.Equal("2.0", merged.Version);
+    }
+
+    [Fact]
+    public async Task Update_FailureWithoutApplyingUpdate_DoesNotRollBackCurrentDatabase()
+    {
+        var dbPath = Path.Combine(_dir, "signatures.json");
+        File.WriteAllText(dbPath, DatabaseJson("3.0.0"));
+        File.WriteAllText(dbPath + ".bak", DatabaseJson("1.0.0"));
+        var handler = new StubHandler { Respond = _ => new HttpResponseMessage(HttpStatusCode.NotFound) };
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => Array.Empty<byte>());
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("3.0.0")));
+
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+        Assert.False(result.Success);
+        Assert.DoesNotContain("Rolled back", result.Message);
+        Assert.Equal("3.0.0", engine.Database.Version);
+        Assert.Contains("\"Version\": \"3.0.0\"", File.ReadAllText(dbPath));
+        Assert.Contains("\"Version\": \"1.0.0\"", File.ReadAllText(dbPath + ".bak"));
+    }
+
+    [Fact]
+    public async Task Update_AcceptsAutoFollowedRedirectOnAllowedHost()
+    {
+        var (manifest, publicKey, dbBytes) = SignedManifest("2.0.0", 1);
+        var handler = new StubHandler
+        {
+            Respond = request =>
+            {
+                var response = request.RequestUri!.AbsolutePath.EndsWith("manifest.json", StringComparison.Ordinal)
+                    ? Json(JsonSerializer.Serialize(manifest))
+                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(dbBytes) };
+                response.RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://objects.githubusercontent.com/assets/" + Path.GetFileName(request.RequestUri.AbsolutePath));
+                return response;
+            }
+        };
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => publicKey);
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "0" });
+
+        var result = await service.UpdateAsync("https://github.com/cloudlocki9020/MyAntivirus-Manticore-/releases/latest/download", engine);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(1, engine.SignatureCount);
+    }
+
+    [Fact]
+    public void FirewallBlockScript_RemovesStaleOutboundRuleBeforeRecreate()
+    {
+        var block = SmartFirewall.BuildBlockScript("Manticore - Block app.exe", @"C:\Tools\app.exe");
+
+        Assert.Contains("Block app.exe (Out)", block);
+        Assert.Equal(2, block.Split("Remove-NetFirewallRule").Length - 1);
     }
 
     [Fact]

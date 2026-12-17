@@ -961,7 +961,7 @@ public partial class MainWindow : Window
         {
             var env = Environment.GetEnvironmentVariable("MANTICORE_UPDATE_URL");
             return string.IsNullOrWhiteSpace(env)
-                ? "https://raw.githubusercontent.com/cloudlocki9020/MyAntivirus-Manticore-/main/data"
+                ? SignatureUpdateSources.Primary
                 : env.Trim();
         }
     }
@@ -1070,7 +1070,7 @@ public partial class MainWindow : Window
 
     private async void BtnCheckUpdate_Click(object sender, RoutedEventArgs e)
     {
-        await RunUpdateAsync(UpdateSourceUrl);
+        await RunUpdateAsync(UpdateSourceUrl, allowFallback: true);
     }
 
     private async void BtnPickUpdate_Click(object sender, RoutedEventArgs e)
@@ -1080,7 +1080,7 @@ public partial class MainWindow : Window
         await RunUpdateAsync(dialog.FolderName);
     }
 
-    private async Task RunUpdateAsync(string source)
+    private async Task RunUpdateAsync(string source, bool allowFallback = false)
     {
         if (_updateBusy) return;
         _updateBusy = true;
@@ -1112,7 +1112,9 @@ public partial class MainWindow : Window
             }
 
             using var service = new SignatureUpdateService(targetDir);
-            var result = await service.UpdateAsync(source, _engine);
+            var result = allowFallback
+                ? await service.UpdateWithFallbackAsync(source, _engine)
+                : await service.UpdateAsync(source, _engine);
             var msg = Loc.DescribeUpdateMessage(result.Message);
             success = result.Success;
             UpdateResultText.Text = result.Success

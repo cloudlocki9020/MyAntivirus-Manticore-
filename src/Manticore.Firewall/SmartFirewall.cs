@@ -138,9 +138,11 @@ public sealed class SmartFirewall
     {
         var sb = new StringBuilder();
         sb.AppendLine("$ErrorActionPreference = 'Stop'");
-        sb.AppendLine($"$name = '{EscapePs(name)}'");
-        sb.AppendLine("$pattern = [System.Management.Automation.WildcardPattern]::Escape($name)");
-        sb.AppendLine("Get-NetFirewallRule -DisplayName $pattern -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue");
+        foreach (var rule in new[] { name, name + " (Out)" })
+        {
+            sb.AppendLine($"$pattern = [System.Management.Automation.WildcardPattern]::Escape('{EscapePs(rule)}')");
+            sb.AppendLine("Get-NetFirewallRule -DisplayName $pattern -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue");
+        }
         AppendRuleCreation(sb, "Inbound", fullPath, name);
         AppendRuleCreation(sb, "Outbound", fullPath, name + " (Out)");
         return sb.ToString();

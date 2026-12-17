@@ -37,6 +37,7 @@ public sealed class UpdatePolicy
         "github.com",
         "objects.githubusercontent.com",
         "raw.githubusercontent.com",
+        "api.github.com",
         "preview-check.vercel.run"
     };
 
@@ -58,6 +59,25 @@ public sealed class UpdatePolicy
             throw new InvalidDataException("update source must be a host name, not an IP literal");
         if (!AllowedHosts.Contains(uri.Host))
             throw new InvalidDataException($"update host '{uri.Host}' is not in the allow-list");
+    }
+}
+
+public static class SignatureUpdateSources
+{
+    public const string Primary = "https://raw.githubusercontent.com/cloudlocki9020/MyAntivirus-Manticore-/main/data";
+
+    public static readonly IReadOnlyList<string> Fallbacks = new[]
+    {
+        "https://api.github.com/repos/cloudlocki9020/MyAntivirus-Manticore-/contents/data",
+        "https://github.com/cloudlocki9020/MyAntivirus-Manticore-/releases/latest/download"
+    };
+
+    public static IReadOnlyList<string> WithFallbacks(string source)
+    {
+        var list = new List<string> { source };
+        if (string.Equals(source.TrimEnd('/'), Primary, StringComparison.OrdinalIgnoreCase))
+            list.AddRange(Fallbacks);
+        return list;
     }
 }
 
@@ -102,6 +122,7 @@ public sealed class SignatureUpdateService : IDisposable
 
     public async Task<UpdateResult> UpdateAsync(string source, Manticore.Core.ManticoreEngine engine, CancellationToken ct = default)
     {
+        var dbReplaced = false;
         try
         {
             var dbBytes = await FetchAsync(source, "signatures.json", _policy.MaxDatabaseSize, ct);
@@ -142,6 +163,7 @@ public sealed class SignatureUpdateService : IDisposable
             var tmp = _dbPath + ".tmp";
             await File.WriteAllBytesAsync(tmp, dbBytes, ct);
             File.Move(tmp, _dbPath, overwrite: true);
+            dbReplaced = true;
 
             engine.ReplaceDatabase(db);
             LastUpdate = DateTime.UtcNow;
@@ -156,7 +178,7 @@ public sealed class SignatureUpdateService : IDisposable
                                        or JsonException or InvalidDataException or FormatException
                                        or CryptographicException or ArgumentException or NotSupportedException)
         {
-            if (File.Exists(_backupPath))
+            if (dbReplaced && File.Exists(_backupPath))
             {
                 try
                 {
@@ -173,6 +195,18 @@ public sealed class SignatureUpdateService : IDisposable
             }
             return new UpdateResult(false, $"Update failed: {ex.Message}.");
         }
+    }
+
+    public async Task<UpdateResult> UpdateWithFallbackAsync(string source, Manticore.Core.ManticoreEngine engine, CancellationToken ct = default)
+    {
+        UpdateResult? firstFailure = null;
+        foreach (var candidate in SignatureUpdateSources.WithFallbacks(source))
+        {
+            var result = await UpdateAsync(candidate, engine, ct).ConfigureAwait(false);
+            if (result.Success) return result;
+            firstFailure ??= result;
+        }
+        return firstFailure ?? new UpdateResult(false, "No update source configured.");
     }
 
     /// <summary>بازگشت به نسخه‌ی قبلی؛ نسخه‌ی بازگشتی قبل از فعال‌شدن اعتبارسنجی می‌شود.</summary>
@@ -242,25 +276,43 @@ public sealed class SignatureUpdateService : IDisposable
             var baseUri = new Uri(source.EndsWith(Uri.SchemeDelimiter, StringComparison.Ordinal) ? source : source + "/");
             _policy.Validate(baseUri);
             var target = new Uri(baseUri, fileName);
-            _policy.Validate(target);
 
-            using var request = new HttpRequestMessage(HttpMethod.Get, target);
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
+            for (var hop = 0; ; hop++)
             {
-                if (response.StatusCode == HttpStatusCode.NotFound)
-                    throw new HttpRequestException("update source returned HTTP 404 (file not found; if the GitHub repository is private, make it public or choose a local update folder)");
-                throw new HttpRequestException($"update source returned HTTP {(int)response.StatusCode}");
-            }
-            var finalUri = response.RequestMessage?.RequestUri;
-            if (finalUri is not null && !string.Equals(finalUri.Host, target.Host, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("update source redirected to a different host; rejected");
-            var declared = response.Content.Headers.ContentLength;
-            if (declared is > 0 && declared > maxBytes)
-                throw new InvalidDataException($"update payload exceeds {maxBytes} bytes");
+                _policy.Validate(target);
+                using var request = new HttpRequestMessage(HttpMethod.Get, target);
+                request.Headers.TryAddWithoutValidation("User-Agent", "Manticore-Updater");
+                if (string.Equals(target.Host, "api.github.com", StringComparison.OrdinalIgnoreCase))
+                    request.Headers.TryAddWithoutValidation("Accept", "application/vnd.github.raw+json");
+                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308)
+                {
+                    var location = response.Headers.Location
+                                   ?? throw new HttpRequestException("update source returned a redirect without a location");
+                    if (hop >= 5)
+                        throw new HttpRequestException("update source redirected too many times");
+                    target = location.IsAbsoluteUri ? location : new Uri(target, location);
+                    continue;
+                }
+                if (!response.IsSuccessStatusCode)
+                {
+                    if (response.StatusCode == HttpStatusCode.NotFound)
+                        throw new HttpRequestException("update source returned HTTP 404 (file not found; if the GitHub repository is private, make it public or choose a local update folder)");
+                    throw new HttpRequestException($"update source returned HTTP {(int)response.StatusCode}");
+                }
+                var finalUri = response.RequestMessage?.RequestUri;
+                if (finalUri is not null && finalUri != target)
+                {
+                    _policy.Validate(finalUri);
+                    target = finalUri;
+                }
+                var declared = response.Content.Headers.ContentLength;
+                if (declared is > 0 && declared > maxBytes)
+                    throw new InvalidDataException($"update payload exceeds {maxBytes} bytes");
 
-            await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-            return await ReadLimitedAsync(stream, maxBytes, ct).ConfigureAwait(false);
+                await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                return await ReadLimitedAsync(stream, maxBytes, ct).ConfigureAwait(false);
+            }
         }
 
         var path = Path.GetFullPath(source);

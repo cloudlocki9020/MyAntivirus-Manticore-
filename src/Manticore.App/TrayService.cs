@@ -139,7 +139,7 @@ public sealed class TrayService : IDisposable
     private void ShowAbout()
     {
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        var label = version is null ? "1.0" : $"{version.Major}.{version.Minor}";
+        var label = version is null ? "1.0.0" : $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
         var body = Loc.IsEnglish
             ? $"Real-time protection, signature and heuristic detection,\nquarantine and smart firewall — all in one window.\n\nProtection status: {(_protectionOn ? "On" : "Paused")}."
             : $"محافظت لحظه‌ای، تشخیص امضا و هیوریستیک،\nقرنطینه و فایروال هوشمند — همه در یک پنجره.\n\nوضعیت محافظت: {(_protectionOn ? "روشن" : "متوقف")}.";

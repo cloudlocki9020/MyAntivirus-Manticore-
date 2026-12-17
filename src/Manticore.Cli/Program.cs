@@ -40,7 +40,7 @@ internal static class Program
     private static void Banner()
     {
         Console.WriteLine("┌──────────────────────────────────────────────┐");
-        Console.WriteLine("│  Manticore Security Suite  ·  engine 1.3.0   │");
+        Console.WriteLine("│  Manticore Security Suite  ·  engine 1.4.0   │");
         Console.WriteLine("└──────────────────────────────────────────────┘");
     }
 
@@ -249,7 +249,7 @@ internal static class Program
             dataDir = local;
         }
         using var svc = new SignatureUpdateService(dataDir);
-        var res = await svc.UpdateAsync(args[0], engine);
+        var res = await svc.UpdateWithFallbackAsync(args[0], engine);
         Console.WriteLine(res.Success ? $"[ok] {res.Message} ({res.NewCount} signatures)" : $"[fail] {res.Message}");
         return res.Success ? 0 : 1;
     }
