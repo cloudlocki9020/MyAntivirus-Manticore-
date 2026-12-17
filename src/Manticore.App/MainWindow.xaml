@@ -124,7 +124,7 @@
           </StackPanel>
         </Border>
 
-        <TextBlock Grid.Row="4" Text="Manticore 2.0.0 · Windows" FontSize="10.5" Foreground="{StaticResource DimBrush}"
+        <TextBlock Grid.Row="4" Text="Manticore 2.1.0 · Windows" FontSize="10.5" Foreground="{StaticResource DimBrush}"
                    FlowDirection="LeftToRight" TextAlignment="Center" Margin="0,14,0,0"/>
       </Grid>
     </Border>
@@ -614,13 +614,7 @@
                       <TextBlock Grid.Row="3" Grid.Column="1" x:Name="UpdateSourceText" Text="—" FontSize="11.5"
                                  Foreground="{StaticResource MutedBrush}" FlowDirection="LeftToRight" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
                     </Grid>
-                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                      <Button x:Name="BtnPickUpdate" Style="{StaticResource SecondaryButton}" Content="انتخاب پوشه به‌روزرسانی"
-                              Click="BtnPickUpdate_Click" Margin="0,0,8,0"/>
-                      <Button x:Name="BtnRollback" Style="{StaticResource SecondaryButton}" Content="بازگردانی نسخه قبلی"
-                              Click="BtnRollback_Click"/>
-                    </StackPanel>
-                    <TextBlock x:Name="UpdateResultText" Style="{StaticResource MutedText}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="UpdateResultText" Style="{StaticResource MutedText}" Margin="0,16,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
 

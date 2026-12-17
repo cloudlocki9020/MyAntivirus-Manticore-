@@ -992,8 +992,8 @@ public partial class MainWindow : Window
             : Loc.T("کلید عمومی امضای مانیفست", "Manifest signing public key");
 
         UpdateSourceInfoText.Text = Loc.T(
-            "به‌روزرسانی از منبع رسمی GitHub بررسی و نصب می‌شود؛ می‌توانید بسته را از پوشه محلی هم انتخاب کنید.",
-            "Updates are checked and installed from the official GitHub source; you can also pick a local folder.");
+            "به‌روزرسانی به‌صورت خودکار از منبع رسمی GitHub بررسی و در پوشه داده ذخیره می‌شود.",
+            "Updates are checked automatically from the official GitHub source and stored in the app data folder.");
         UpdateSourceUrlText.Text = UpdateSourceUrl;
 
         var backup = ReadBackupVersion();
@@ -1073,30 +1073,24 @@ public partial class MainWindow : Window
         await RunUpdateAsync(UpdateSourceUrl, allowFallback: true);
     }
 
-    private async void BtnPickUpdate_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFolderDialog { Title = Loc.T("انتخاب پوشه به‌روزرسانی امضاها", "Choose signature update folder") };
-        if (dialog.ShowDialog(this) != true) return;
-        await RunUpdateAsync(dialog.FolderName);
-    }
-
     private async Task RunUpdateAsync(string source, bool allowFallback = false)
     {
         if (_updateBusy) return;
         _updateBusy = true;
         BtnCheckUpdate.IsEnabled = false;
-        BtnPickUpdate.IsEnabled = false;
-        BtnRollback.IsEnabled = false;
         UpdateResultText.Text = Loc.T("در حال بررسی و به‌روزرسانی…", "Checking and updating…");
         StartUpdateProgress();
         bool success = false;
         try
         {
             var previousVersion = _engine.Database.Version;
-            var targetDir = _dataDir;
+            var targetDir = IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data");
             if (!IsWritable(targetDir))
             {
-                targetDir = IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data");
+                targetDir = _dataDir;
+            }
+            else if (!string.Equals(IOPath.GetFullPath(targetDir), IOPath.GetFullPath(_dataDir), StringComparison.OrdinalIgnoreCase))
+            {
                 Directory.CreateDirectory(targetDir);
                 var localDb = IOPath.Combine(targetDir, "signatures.json");
                 var currentDb = IOPath.Combine(_dataDir, "signatures.json");
@@ -1144,36 +1138,7 @@ public partial class MainWindow : Window
         {
             _updateBusy = false;
             BtnCheckUpdate.IsEnabled = true;
-            BtnPickUpdate.IsEnabled = true;
-            BtnRollback.IsEnabled = true;
             FinishUpdateProgress(success);
-        }
-    }
-
-    private void BtnRollback_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            using var service = new SignatureUpdateService(_dataDir);
-            var result = service.Rollback(_engine);
-            var msg = Loc.DescribeUpdateMessage(result.Message);
-            UpdateResultText.Text = result.Success
-                ? Loc.T($"بازگردانی انجام شد: {msg}", $"Rollback complete: {msg}")
-                : Loc.T($"بازگردانی ناموفق بود: {msg}", $"Rollback failed: {msg}");
-            AddActivity(result.Success ? "info" : "warn", result.Success
-                ? Loc.T("به نسخه قبلی امضاها بازگشت", "Rolled back to previous signatures")
-                : Loc.T("بازگردانی امضاها ناموفق بود", "Signature rollback failed"));
-            if (result.Success)
-            {
-                _updateReceivedToday = 0;
-                UpdateDbStatus();
-                RefreshUpdateInfo();
-                RefreshDashboard();
-            }
-        }
-        catch (Exception ex)
-        {
-            UpdateResultText.Text = Loc.T($"بازگردانی ناموفق بود: {ex.Message}", $"Rollback failed: {ex.Message}");
         }
     }
 
