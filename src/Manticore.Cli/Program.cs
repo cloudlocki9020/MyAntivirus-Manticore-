@@ -40,7 +40,7 @@ internal static class Program
     private static void Banner()
     {
         Console.WriteLine("┌──────────────────────────────────────────────┐");
-        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.1.0   │");
+        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.2.0   │");
         Console.WriteLine("└──────────────────────────────────────────────┘");
     }
 

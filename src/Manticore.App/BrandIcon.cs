@@ -15,6 +15,7 @@ namespace Manticore.App;
 internal static class BrandIcon
 {
     private static readonly Uri EmbeddedSource = new("pack://application:,,,/brand/Manticore.ico", UriKind.Absolute);
+    private static readonly Uri LogoSource = new("pack://application:,,,/brand/manticore-logo-light.png", UriKind.Absolute);
 
     public static Icon? Load()
     {
@@ -49,6 +50,24 @@ internal static class BrandIcon
             stream.CopyTo(buffer);
             buffer.Position = 0;
             return new Icon(buffer);
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    public static System.Windows.Media.ImageSource? LoadBrandLogo()
+    {
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.UriSource = LogoSource;
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.EndInit();
+            image.Freeze();
+            return image;
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException)
         {

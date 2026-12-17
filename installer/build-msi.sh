@@ -10,7 +10,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 payload="${1:-$root/dist/Manticore-win64}"
-out="${2:-$root/dist/Manticore-2.1.0-win64.msi}"
+out="${2:-$root/dist/Manticore-2.2.0-win64.msi}"
 wxs="$(mktemp -t manticore-XXXXXX.wxs)"
 
 python3 "$root/installer/gen-wxs.py" "$payload" "$wxs"

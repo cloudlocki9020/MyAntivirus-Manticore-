@@ -11,6 +11,7 @@ using Microsoft.Win32;
 using Manticore.Core;
 using Manticore.Core.Models;
 using Manticore.Core.Quarantine;
+using Manticore.Core.Settings;
 using Manticore.Core.Signatures;
 using Manticore.Firewall;
 using Manticore.Realtime;
@@ -52,7 +53,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Icon = BrandIcon.LoadImageSource();
-        BrandImage.Source = Icon;
+        BrandImage.Source = BrandIcon.LoadBrandLogo() ?? Icon;
 
         LoadState();
         Loc.Set(_language);
@@ -85,6 +86,7 @@ public partial class MainWindow : Window
         {
             UpdatePerf();
             SetProtection(true);
+            InitializeSettingsAndMonitors();
             await RefreshFirewallAsync();
         };
     }
@@ -94,6 +96,11 @@ public partial class MainWindow : Window
         Loc.Apply(this);
         BtnLanguage.Content = Loc.IsEnglish ? "فارسی" : "English";
         PidRadar?.RefreshLanguage();
+        if (SwitchStartWithWindows is not null)
+        {
+            RefreshSettingsUi();
+            RefreshScansUi();
+        }
     }
 
     private void BtnLanguage_Click(object sender, RoutedEventArgs e)
@@ -241,22 +248,31 @@ public partial class MainWindow : Window
 
     private async void BtnFull_Click(object sender, RoutedEventArgs e) => await RunScan(ScanMode.Full);
 
-    private async Task RunScan(ScanMode mode)
+    private async Task<bool> RunScan(ScanMode mode, bool scheduled = false)
     {
-        if (_scanCts is not null) return;
+        if (_scanCts is not null) return false;
 
         var root = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) root = AppContext.BaseDirectory;
 
         _scanCts = new CancellationTokenSource();
-        BtnHeroScan.IsEnabled = false;
-        var title = mode == ScanMode.Quick ? Loc.T("اسکن سریع", "Quick scan") : Loc.T("اسکن کامل", "Full scan");
+        var completed = false;
+        var title = mode == ScanMode.Quick ? Loc.T("اسکن هوشمند", "Smart scan") : Loc.T("اسکن کامل", "Full scan");
+        if (BtnHeroScan is not null) BtnHeroScan.IsEnabled = false;
+        if (BtnScanSmart is not null) BtnScanSmart.IsEnabled = false;
+        if (BtnScanFull is not null) BtnScanFull.IsEnabled = false;
+        if (BtnScanCancel is not null) BtnScanCancel.Visibility = Visibility.Visible;
+        if (ScanProgressTrack is not null) ScanProgressTrack.Visibility = Visibility.Visible;
+        if (ScanProgressFill is not null) ScanProgressFill.Width = 0;
+        if (ScanViewStatus is not null)
+            ScanViewStatus.Text = Loc.T($"{title} در حال اجرا…", $"{title} running…");
         ScanStatus.Text = Loc.T($"{title} در حال اجرا…", $"{title} running…");
         AddActivity("info", Loc.T($"{title} شروع شد", $"{title} started"));
         _engine.Progress += OnScanProgress;
         try
         {
             var report = await _engine.ScanAsync(root, mode, ThreatAction.Quarantine, _quarantine, _scanCts.Token);
+            completed = true;
             _sessionScanned += report.FilesScanned;
             if (report.ThreatsFound > 0)
             {
@@ -272,12 +288,17 @@ public partial class MainWindow : Window
                 SaveState();
             }
 
-            ScanStatus.Text = Loc.T(
+            var summary = Loc.T(
                 $"{title} کامل شد — {Fa(report.FilesScanned)} فایل بررسی شد، {Fa(report.ThreatsFound)} تهدید، {Fa(report.FilesSkipped)} رد شد",
                 $"{title} complete — {Fa(report.FilesScanned)} {Loc.Plural(report.FilesScanned, "file", "files")} scanned, {Fa(report.ThreatsFound)} {Loc.Plural(report.ThreatsFound, "threat", "threats")}, {Fa(report.FilesSkipped)} skipped");
+            ScanStatus.Text = summary;
+            if (ScanViewStatus is not null) ScanViewStatus.Text = summary;
+            if (ScanProgressFill is not null && ScanProgressTrack is not null)
+                ScanProgressFill.Width = ScanProgressTrack.ActualWidth;
             AddActivity(report.ThreatsFound > 0 ? "warn" : "ok", Loc.T(
                 $"{title} پایان یافت: {Fa(report.FilesScanned)} فایل، {Fa(report.ThreatsFound)} تهدید",
                 $"{title} finished: {Fa(report.FilesScanned)} {Loc.Plural(report.FilesScanned, "file", "files")}, {Fa(report.ThreatsFound)} {Loc.Plural(report.ThreatsFound, "threat", "threats")}"));
+            AddScanHistory(title, report, scheduled);
             if (report.ThreatsFound > 0)
             {
                 RefreshQuarantine();
@@ -287,29 +308,43 @@ public partial class MainWindow : Window
         catch (OperationCanceledException)
         {
             ScanStatus.Text = Loc.T("اسکن لغو شد.", "Scan cancelled.");
+            if (ScanViewStatus is not null) ScanViewStatus.Text = ScanStatus.Text;
             AddActivity("warn", Loc.T($"{title} لغو شد", $"{title} cancelled"));
         }
         catch (Exception ex)
         {
             ScanStatus.Text = Loc.T($"اسکن ناموفق بود: {ex.Message}", $"Scan failed: {ex.Message}");
+            if (ScanViewStatus is not null) ScanViewStatus.Text = ScanStatus.Text;
             AddActivity("bad", Loc.T($"{title} ناموفق بود: {ex.Message}", $"{title} failed: {ex.Message}"));
         }
         finally
         {
             _engine.Progress -= OnScanProgress;
-            BtnHeroScan.IsEnabled = true;
+            if (BtnHeroScan is not null) BtnHeroScan.IsEnabled = true;
+            if (BtnScanSmart is not null) BtnScanSmart.IsEnabled = true;
+            if (BtnScanFull is not null) BtnScanFull.IsEnabled = true;
+            if (BtnScanCancel is not null) BtnScanCancel.Visibility = Visibility.Collapsed;
+            if (ScanProgressTrack is not null) ScanProgressTrack.Visibility = Visibility.Collapsed;
             _scanCts?.Dispose();
             _scanCts = null;
             RefreshDashboard();
         }
+        return completed;
     }
 
     private void OnScanProgress(long done, long total) => OnUi(() =>
     {
         if (_scanCts is null) return;
-        ScanStatus.Text = total > 0
+        var text = total > 0
             ? Loc.T($"در حال اسکن… {Fa(done)} از {Fa(total)} فایل", $"Scanning… {Fa(done)} of {Fa(total)} {Loc.Plural(total, "file", "files")}")
             : Loc.T($"در حال اسکن… {Fa(done)} فایل", $"Scanning… {Fa(done)} {Loc.Plural(done, "file", "files")}");
+        ScanStatus.Text = text;
+        if (ScanViewStatus is not null) ScanViewStatus.Text = text;
+        if (ScanProgressTrack is not null && ScanProgressFill is not null && ScanProgressTrack.ActualWidth > 0)
+        {
+            var fraction = total > 0 ? Math.Clamp((double)done / total, 0.02, 1.0) : 0.05;
+            ScanProgressFill.Width = ScanProgressTrack.ActualWidth * fraction;
+        }
     });
 
     private void BtnUpdateTile_Click(object sender, RoutedEventArgs e) => NavUpdate.IsChecked = true;
@@ -332,9 +367,22 @@ public partial class MainWindow : Window
         ViewQuarantine.Visibility = tag == "quarantine" ? Visibility.Visible : Visibility.Collapsed;
         ViewFirewall.Visibility = tag == "firewall" ? Visibility.Visible : Visibility.Collapsed;
         ViewUpdate.Visibility = tag == "update" ? Visibility.Visible : Visibility.Collapsed;
+        ViewScans.Visibility = tag == "scans" ? Visibility.Visible : Visibility.Collapsed;
+        ViewSettings.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
 
         switch (tag)
         {
+            case "scans":
+                PageTitle.Text = Loc.T("اسکن‌ها", "Scans");
+                PageSub.Text = Loc.T("اسکن هوشمند، اسکن کامل و اسکن خودکار زمان‌بندی‌شده", "Smart scan, full scan and scheduled self-scan");
+                RefreshScansUi();
+                break;
+            case "settings":
+                PageTitle.Text = Loc.T("تنظیمات", "Settings");
+                PageSub.Text = Loc.T("راه‌اندازی، اسکن خودکار، اعلان‌ها و مسیرهای مستثنی", "Startup, self-scan schedule, notifications and exclusions");
+                RefreshSettingsUi();
+                RefreshScansUi();
+                break;
             case "quarantine":
                 PageTitle.Text = Loc.T("قرنطینه", "Quarantine");
                 PageSub.Text = Loc.T("مدیریت فایل‌های ایزوله‌شده", "Manage isolated files");
@@ -395,7 +443,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (!_allowClose)
+        if (!_allowClose && _settings.MinimizeToTray)
         {
             e.Cancel = true;
             Hide();
@@ -413,6 +461,8 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _perfTimer.Stop();
+        _selfScanTimer?.Stop();
+        _processTimer?.Stop();
         _realtime?.Dispose();
         _scanCts?.Cancel();
         base.OnClosed(e);
@@ -471,12 +521,12 @@ public partial class MainWindow : Window
             ? Loc.T("سیستم شما محافظت می‌شود", "Your system is protected")
             : Loc.T("محافظت غیرفعال است", "Protection is off");
         HeroSub.Text = on
-            ? Loc.T("محافظت لحظه‌ای فعال است و فایل‌های جدید در دانلودها و دسکتاپ را خودکار بررسی می‌کند.",
-                "Real-time protection is on and automatically checks new files in Downloads and Desktop.")
+            ? Loc.T("سپر لحظه‌ای فعال است، پایگاه امضاها به‌روز است و فایروال هوشمند همه اتصالات را زیر نظر دارد؛ یک نگاه همه‌چیز را نشان می‌دهد و یک کلیک اسکن کامل را اجرا می‌کند.",
+                "Real-time shield active, signature database current, and the smart firewall watching every connection. One glance tells you everything; one click runs a full scan.")
             : Loc.T("برای بررسی خودکار فایل‌های جدید، محافظت لحظه‌ای را روشن کنید.",
                 "Turn on real-time protection to automatically check new files.");
         BtnRealtime.Content = on
-            ? Loc.T("خاموش کردن محافظت لحظه‌ای", "Turn off real-time protection")
+            ? Loc.T("محافظت لحظه‌ای: فعال", "Real-time protection: on")
             : Loc.T("روشن کردن محافظت لحظه‌ای", "Turn on real-time protection");
 
         StatusPillText.Text = on ? Loc.T("محافظت فعال", "Protection on") : Loc.T("محافظت غیرفعال", "Protection off");
@@ -819,6 +869,29 @@ public partial class MainWindow : Window
                     ? Loc.T($"فایروال روشن است — {Fa(status.Profiles.Count)} پروفایل فعال، {Fa(status.Rules.Count)} قاعده.",
                         $"Firewall is on — {Fa(status.Profiles.Count)} active {Loc.Plural(status.Profiles.Count, "profile", "profiles")}, {Fa(status.Rules.Count)} {Loc.Plural(status.Rules.Count, "rule", "rules")}.")
                     : Loc.T("فایروال در برخی پروفایل‌ها خاموش است.", "Firewall is off in some profiles.");
+
+                if (status.Supported && status.Profiles.Any(p => !p.Enabled) && !_autoFirewallAttempted)
+                {
+                    _autoFirewallAttempted = true;
+                    var enabled = await Task.Run(() => _firewall.SetEnabled(true));
+                    if (enabled)
+                    {
+                        AddActivity("info", Loc.T("فایروال به‌صورت خودکار روشن شد", "Firewall enabled automatically"));
+                        var refreshed = await Task.Run(() => _firewall.GetStatus());
+                        if (refreshed.Supported && refreshed.Profiles.Count > 0) status = refreshed;
+                        _firewallOn = status.Profiles.All(p => p.Enabled);
+                        FirewallStatusText.Text = _firewallOn == true
+                            ? Loc.T($"فایروال روشن است — {Fa(status.Profiles.Count)} پروفایل فعال، {Fa(status.Rules.Count)} قاعده.",
+                                $"Firewall is on — {Fa(status.Profiles.Count)} active {Loc.Plural(status.Profiles.Count, "profile", "profiles")}, {Fa(status.Rules.Count)} {Loc.Plural(status.Rules.Count, "rule", "rules")}.")
+                            : Loc.T("فایروال در برخی پروفایل‌ها خاموش است؛ برای روشن کردن به دسترسی مدیر نیاز است.",
+                                "Firewall is off in some profiles; administrator rights are required to enable it.");
+                    }
+                    else
+                    {
+                        AddActivity("warn", Loc.T("روشن کردن خودکار فایروال ناموفق بود؛ به دسترسی مدیر نیاز است.",
+                            "Automatic firewall enable failed; administrator rights are required."));
+                    }
+                }
             }
 
             FirewallProfiles.Children.Clear();
@@ -1176,6 +1249,11 @@ public partial class MainWindow : Window
             var cutoff = DateTime.Today.AddDays(-60).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             foreach (var key in _history.Keys.Where(k => string.CompareOrdinal(k, cutoff) < 0).ToList())
                 _history.Remove(key);
+            if (state.ScanHistory is not null)
+            {
+                _scanHistory.Clear();
+                _scanHistory.AddRange(state.ScanHistory.Take(12));
+            }
         }
         catch (Exception)
         {
@@ -1188,7 +1266,13 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(IOPath.GetDirectoryName(StateFile)!);
-            var state = new UiState { LastFullScanUtc = _lastFullScanUtc, Language = _language, History = new Dictionary<string, int>(_history) };
+            var state = new UiState
+            {
+                LastFullScanUtc = _lastFullScanUtc,
+                Language = _language,
+                History = new Dictionary<string, int>(_history),
+                ScanHistory = new List<ScanHistoryRow>(_scanHistory),
+            };
             File.WriteAllText(StateFile, JsonSerializer.Serialize(state));
         }
         catch (Exception)
@@ -1287,4 +1371,5 @@ public sealed class UiState
     public DateTime? LastFullScanUtc { get; set; }
     public string? Language { get; set; }
     public Dictionary<string, int> History { get; set; } = new();
+    public List<ScanHistoryRow> ScanHistory { get; set; } = new();
 }

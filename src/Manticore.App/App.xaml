@@ -6,36 +6,37 @@
     <FontFamily x:Key="UiFont">./fonts/#Vazirmatn</FontFamily>
     <FontFamily x:Key="MonoFont">Consolas</FontFamily>
 
-    <SolidColorBrush x:Key="BgBrush" Color="#0B0E13"/>
-    <SolidColorBrush x:Key="SideBrush" Color="#0E1218"/>
-    <SolidColorBrush x:Key="CardBrush" Color="#121720"/>
-    <SolidColorBrush x:Key="CardAltBrush" Color="#161C26"/>
-    <SolidColorBrush x:Key="TrackBrush" Color="#1B2430"/>
-    <SolidColorBrush x:Key="LineBrush" Color="#212B38"/>
-    <SolidColorBrush x:Key="LineSoftBrush" Color="#1A222D"/>
-    <SolidColorBrush x:Key="TextBrush" Color="#E9EEF6"/>
-    <SolidColorBrush x:Key="MutedBrush" Color="#8D99AB"/>
-    <SolidColorBrush x:Key="DimBrush" Color="#5F6C7E"/>
-    <SolidColorBrush x:Key="AccentBrush" Color="#3DDC97"/>
-    <SolidColorBrush x:Key="AccentInkBrush" Color="#062116"/>
-    <SolidColorBrush x:Key="AmberBrush" Color="#F5A623"/>
-    <SolidColorBrush x:Key="RedBrush" Color="#FF5C6C"/>
-    <SolidColorBrush x:Key="BlueBrush" Color="#4D8BFF"/>
+    <SolidColorBrush x:Key="BgBrush" Color="#0F1115"/>
+    <SolidColorBrush x:Key="SideBrush" Color="#0C0E12"/>
+    <SolidColorBrush x:Key="CardBrush" Color="#151A21"/>
+    <SolidColorBrush x:Key="CardAltBrush" Color="#1A2029"/>
+    <SolidColorBrush x:Key="TrackBrush" Color="#222A35"/>
+    <SolidColorBrush x:Key="LineBrush" Color="#262E39"/>
+    <SolidColorBrush x:Key="LineSoftBrush" Color="#1E252E"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#E8ECEF"/>
+    <SolidColorBrush x:Key="HeadingBrush" Color="#F4F7F8"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#98A4B3"/>
+    <SolidColorBrush x:Key="DimBrush" Color="#8491A1"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#3CCFA3"/>
+    <SolidColorBrush x:Key="AccentInkBrush" Color="#042116"/>
+    <SolidColorBrush x:Key="AmberBrush" Color="#F2B33D"/>
+    <SolidColorBrush x:Key="RedBrush" Color="#FF6B6B"/>
+    <SolidColorBrush x:Key="BlueBrush" Color="#5B9DFF"/>
     <SolidColorBrush x:Key="VioletBrush" Color="#A78BFA"/>
-    <SolidColorBrush x:Key="TealBrush" Color="#2DD4BF"/>
+    <SolidColorBrush x:Key="TealBrush" Color="#3CCFA3"/>
 
     <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1">
-      <GradientStop Color="#152A33" Offset="0"/>
-      <GradientStop Color="#111823" Offset="0.65"/>
-      <GradientStop Color="#0F141D" Offset="1"/>
+      <GradientStop Color="#15231F" Offset="0"/>
+      <GradientStop Color="#131A21" Offset="0.6"/>
+      <GradientStop Color="#11161C" Offset="1"/>
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="BrandBrush" StartPoint="0,0" EndPoint="1,1">
-      <GradientStop Color="#3DDC97" Offset="0"/>
-      <GradientStop Color="#4D8BFF" Offset="1"/>
+      <GradientStop Color="#3CCFA3" Offset="0"/>
+      <GradientStop Color="#5B9DFF" Offset="1"/>
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="IconAccentBg" StartPoint="0,0" EndPoint="1,1">
-      <GradientStop Color="#1D4A3C" Offset="0"/>
-      <GradientStop Color="#16332B" Offset="1"/>
+      <GradientStop Color="#1B4438" Offset="0"/>
+      <GradientStop Color="#153129" Offset="1"/>
     </LinearGradientBrush>
 
     <Geometry x:Key="IconDashboard">M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z</Geometry>
@@ -90,7 +91,7 @@
       <Setter Property="Background" Value="{StaticResource CardBrush}"/>
       <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="18"/>
+      <Setter Property="CornerRadius" Value="12"/>
       <Setter Property="Padding" Value="20"/>
       <Setter Property="SnapsToDevicePixels" Value="True"/>
     </Style>
@@ -289,6 +290,31 @@
                 </Track.IncreaseRepeatButton>
               </Track>
             </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="DarkInput" TargetType="TextBox">
+      <Setter Property="Background" Value="#1A2029"/>
+      <Setter Property="SelectionBrush" Value="#3CCFA3"/>
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}"/>
+      <Setter Property="Padding" Value="10,8"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10">
+              <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>

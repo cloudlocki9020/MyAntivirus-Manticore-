@@ -8,7 +8,7 @@
     <RootNamespace>Manticore.Cli</RootNamespace>
     <AssemblyName>manticore</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />

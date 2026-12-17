@@ -1,0 +1,483 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.Principal;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Manticore.Core.Models;
+using Manticore.Core.Settings;
+using IOPath = System.IO.Path;
+
+namespace Manticore.App;
+
+public partial class MainWindow
+{
+    private ManticoreSettings _settings = new();
+    private DispatcherTimer? _selfScanTimer;
+    private DispatcherTimer? _processTimer;
+    private bool _selfScanRunning;
+    private bool _settingsLoading;
+    private bool _autoFirewallAttempted;
+    private bool _processMonitorPaused;
+    private readonly List<ScanHistoryRow> _scanHistory = new();
+
+    private string SettingsFile => IOPath.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "settings.json");
+
+    private void InitializeSettingsAndMonitors()
+    {
+        _settingsLoading = true;
+        _settings = SettingsStore.Load(SettingsFile);
+        _settingsLoading = false;
+        ApplyStartupRegistration(notify: false);
+        RefreshSettingsUi();
+        RefreshScansUi();
+        StartSelfScanScheduler();
+        StartProcessMonitor();
+    }
+
+    private void SaveSettings() => SettingsStore.Save(SettingsFile, _settings);
+
+    private void ApplyStartupRegistration(bool notify)
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exe)) exe = Process.GetCurrentProcess().MainModule?.FileName ?? "";
+            if (!StartupRegistration.TryApply(_settings.StartWithWindows, exe, out var message))
+            {
+                if (notify && SettingsHintText is not null)
+                    SettingsHintText.Text = Loc.T($"ثبت اجرای خودکار ناموفق بود: {message}", $"Could not update startup entry: {message}");
+                return;
+            }
+            if (notify)
+            {
+                var text = _settings.StartWithWindows
+                    ? Loc.T("اجرای خودکار با شروع ویندوز فعال شد.", "Start with Windows enabled.")
+                    : Loc.T("اجرای خودکار با شروع ویندوز غیرفعال شد.", "Start with Windows disabled.");
+                if (SettingsHintText is not null) SettingsHintText.Text = text;
+                AddActivity("info", text);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (notify && SettingsHintText is not null)
+                SettingsHintText.Text = Loc.T($"ثبت اجرای خودکار ناموفق بود: {ex.Message}", $"Could not update startup entry: {ex.Message}");
+        }
+    }
+
+    private static bool IsAdministrator()
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private void RefreshSettingsUi()
+    {
+        if (SwitchStartWithWindows is null) return;
+        _settingsLoading = true;
+        try
+        {
+            SwitchStartWithWindows.IsChecked = _settings.StartWithWindows;
+            SwitchMinimizeToTray.IsChecked = _settings.MinimizeToTray;
+            SwitchSelfScan.IsChecked = _settings.SelfScanEnabled;
+            SwitchAutoUpdate.IsChecked = _settings.AutoUpdateSignatures;
+            SwitchThreatNotify.IsChecked = _settings.ThreatNotifications;
+            SwitchUpdateNotify.IsChecked = _settings.UpdateNotifications;
+            RbInterval6.IsChecked = _settings.SelfScanIntervalHours == 6;
+            RbInterval12.IsChecked = _settings.SelfScanIntervalHours == 12;
+            RbInterval24.IsChecked = _settings.SelfScanIntervalHours == 24;
+            RbInterval72.IsChecked = _settings.SelfScanIntervalHours == 72;
+            RbInterval168.IsChecked = _settings.SelfScanIntervalHours == 168;
+            RbTypeSmart.IsChecked = _settings.SelfScanType == "smart";
+            RbTypeFull.IsChecked = _settings.SelfScanType == "full";
+
+            var admin = IsAdministrator();
+            AdminStatusText.Text = admin
+                ? Loc.T("در حال اجرا با دسترسی مدیر", "Running as administrator")
+                : Loc.T("بدون دسترسی مدیر", "Administrator rights not granted");
+            AdminStatusText.Foreground = (Brush)FindResource(admin ? "AccentBrush" : "AmberBrush");
+            AdminStatusHint.Text = admin
+                ? Loc.T("برنامه به‌صورت پیش‌فرض با دسترسی مدیر (requireAdministrator) اجرا می‌شود؛ فایروال و قرنطینه کامل فعال‌اند.",
+                    "Manticore runs elevated by default (requireAdministrator); firewall and quarantine are fully active.")
+                : Loc.T("ویندوز هنگام شروع برنامه دسترسی مدیر را درخواست می‌کند (UAC). برای فعال‌سازی کامل فایروال برنامه را دوباره باز کنید.",
+                    "Windows asks for elevation (UAC) at launch. Restart Manticore to grant administrator rights to the firewall.");
+
+            var excluded = _settings.Exclusions;
+            ExclusionList.ItemsSource = null;
+            ExclusionList.ItemsSource = excluded;
+            ExclusionEmptyText.Visibility = excluded.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        finally
+        {
+            _settingsLoading = false;
+        }
+        RefreshScheduleUi();
+    }
+
+    private void RefreshScheduleUi()
+    {
+        if (SettingsNextScanText is null) return;
+        var next = SelfScanPolicy.NextRunUtc(_settings.SelfScanEnabled, _settings.LastSelfScanUtc, _settings.SelfScanIntervalHours, DateTime.UtcNow);
+        var interval = IntervalLabel(_settings.SelfScanIntervalHours);
+        SettingsNextScanText.Text = next is null
+            ? Loc.T("اسکن خودکار غیرفعال است.", "Scheduled self-scan is off.")
+            : Loc.T($"اسکن بعدی: {FormatLocalTime(next.Value)} ({interval})", $"Next scan: {FormatLocalTime(next.Value)} ({interval})");
+        SettingsLastScanText.Text = Loc.T($"آخرین اسکن زمان‌بندی‌شده: {RelativeFa(_settings.LastSelfScanUtc)}",
+            $"Last scheduled scan: {RelativeFa(_settings.LastSelfScanUtc)}");
+
+        if (SelfScanSummaryText is not null)
+        {
+            var typeLabel = _settings.SelfScanType == "full" ? Loc.T("اسکن کامل", "full scan") : Loc.T("اسکن هوشمند", "smart scan");
+            SelfScanSummaryText.Text = _settings.SelfScanEnabled
+                ? Loc.T($"اسکن خودکار فعال است — {interval} با {typeLabel}.", $"Automatic scanning is on — {interval}, {typeLabel}.")
+                : Loc.T("اسکن خودکار غیرفعال است؛ از تنظیمات فعالش کنید.", "Automatic scanning is off; enable it in Settings.");
+            SelfScanNextText.Text = SettingsNextScanText.Text;
+            SelfScanLastText.Text = SettingsLastScanText.Text;
+        }
+    }
+
+    private static string IntervalLabel(int hours) => hours switch
+    {
+        6 => Loc.T("هر ۶ ساعت", "every 6 hours"),
+        12 => Loc.T("هر ۱۲ ساعت", "every 12 hours"),
+        24 => Loc.T("هر روز", "every day"),
+        72 => Loc.T("هر ۳ روز", "every 3 days"),
+        168 => Loc.T("هر هفته", "every week"),
+        _ => Loc.T($"هر {hours} ساعت", $"every {hours} hours"),
+    };
+
+    private static string FormatLocalTime(DateTime time) => time.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+    // ---------------- scheduled self-scan ----------------
+
+    private void StartSelfScanScheduler()
+    {
+        if (_selfScanTimer is null)
+        {
+            _selfScanTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            _selfScanTimer.Tick += SelfScanTick;
+        }
+        _selfScanTimer.Start();
+        _ = CheckScheduledSelfScanAsync();
+    }
+
+    private async void SelfScanTick(object? sender, EventArgs e) => await CheckScheduledSelfScanAsync();
+
+    private async Task CheckScheduledSelfScanAsync()
+    {
+        if (_selfScanRunning || _scanCts is not null) return;
+        if (!SelfScanPolicy.IsDue(_settings.SelfScanEnabled, _settings.LastSelfScanUtc, _settings.SelfScanIntervalHours, DateTime.UtcNow)) return;
+        await RunScheduledSelfScanNowAsync();
+    }
+
+    private async Task RunScheduledSelfScanNowAsync()
+    {
+        if (_selfScanRunning || _scanCts is not null) return;
+        _selfScanRunning = true;
+        try
+        {
+            var mode = _settings.SelfScanType == "full" ? ScanMode.Full : ScanMode.Quick;
+            AddActivity("info", Loc.T("اسکن خودکار زمان‌بندی‌شده آغاز شد", "Scheduled self-scan started"));
+            var completed = await RunScan(mode, scheduled: true);
+            if (completed)
+            {
+                _settings.LastSelfScanUtc = DateTime.UtcNow;
+                SaveSettings();
+                RefreshScheduleUi();
+            }
+        }
+        finally
+        {
+            _selfScanRunning = false;
+        }
+    }
+
+    private async void BtnSettingsScanNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scanCts is not null || _selfScanRunning) return;
+        await RunScheduledSelfScanNowAsync();
+    }
+
+    private void BtnOpenSchedule_Click(object sender, RoutedEventArgs e)
+    {
+        NavSettings.IsChecked = true;
+    }
+
+    private void BtnScanCancel_Click(object sender, RoutedEventArgs e)
+    {
+        try { _scanCts?.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    // ---------------- settings handlers ----------------
+
+    private void SwitchStartWithWindows_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsLoading) return;
+        _settings.StartWithWindows = SwitchStartWithWindows.IsChecked == true;
+        SaveSettings();
+        ApplyStartupRegistration(notify: true);
+    }
+
+    private void SwitchMinimizeToTray_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsLoading) return;
+        _settings.MinimizeToTray = SwitchMinimizeToTray.IsChecked == true;
+        SaveSettings();
+    }
+
+    private void SwitchSelfScan_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsLoading) return;
+        _settings.SelfScanEnabled = SwitchSelfScan.IsChecked == true;
+        SaveSettings();
+        RefreshScheduleUi();
+        RefreshScansUi();
+    }
+
+    private void SwitchAutoUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsLoading) return;
+        _settings.AutoUpdateSignatures = SwitchAutoUpdate.IsChecked == true;
+        SaveSettings();
+    }
+
+    private void SwitchThreatNotify_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsLoading) return;
+        _settings.ThreatNotifications = SwitchThreatNotify.IsChecked == true;
+        SaveSettings();
+    }
+
+    private void SwitchUpdateNotify_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsLoading) return;
+        _settings.UpdateNotifications = SwitchUpdateNotify.IsChecked == true;
+        SaveSettings();
+    }
+
+    private void ScanInterval_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_settingsLoading) return;
+        if (sender is FrameworkElement fe && int.TryParse(fe.Tag as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours))
+        {
+            _settings.SelfScanIntervalHours = SelfScanPolicy.NormalizeInterval(hours);
+            SaveSettings();
+            RefreshScheduleUi();
+            RefreshScansUi();
+        }
+    }
+
+    private void ScanTypeSmart_Checked(object sender, RoutedEventArgs e) => SetSelfScanType("smart");
+    private void ScanTypeFull_Checked(object sender, RoutedEventArgs e) => SetSelfScanType("full");
+
+    private void SetSelfScanType(string type)
+    {
+        if (_settingsLoading) return;
+        _settings.SelfScanType = SelfScanPolicy.NormalizeScanType(type);
+        SaveSettings();
+        RefreshScheduleUi();
+        RefreshScansUi();
+    }
+
+    private void BtnAddExclusion_Click(object sender, RoutedEventArgs e)
+    {
+        var raw = (NewExclusionBox.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            SettingsHintText.Text = Loc.T("یک مسیر معتبر وارد کنید.", "Enter a valid folder path.");
+            return;
+        }
+        if (!_settings.Exclusions.Contains(raw, StringComparer.OrdinalIgnoreCase))
+        {
+            _settings.Exclusions.Add(raw);
+            SaveSettings();
+            RefreshSettingsUi();
+            SettingsHintText.Text = Loc.T($"مسیر مستثنی اضافه شد: {raw}", $"Exclusion added: {raw}");
+            AddActivity("info", Loc.T($"مسیر مستثنی شد: {raw}", $"Excluded from scans: {raw}"));
+        }
+        NewExclusionBox.Text = string.Empty;
+    }
+
+    private void BtnRemoveExclusion_Click(object sender, RoutedEventArgs e)
+    {
+        var path = (sender as FrameworkElement)?.Tag as string;
+        if (string.IsNullOrWhiteSpace(path)) return;
+        if (_settings.Exclusions.RemoveAll(x => string.Equals(x, path, StringComparison.OrdinalIgnoreCase)) > 0)
+        {
+            SaveSettings();
+            RefreshSettingsUi();
+            SettingsHintText.Text = Loc.T($"مسیر از فهرست مستثنی‌ها حذف شد: {path}", $"Exclusion removed: {path}");
+        }
+    }
+
+    private void BtnResetSettings_Click(object sender, RoutedEventArgs e)
+    {
+        _settings = new ManticoreSettings();
+        SaveSettings();
+        ApplyStartupRegistration(notify: false);
+        RefreshSettingsUi();
+        RefreshScansUi();
+        SettingsHintText.Text = Loc.T("تنظیمات به مقادیر پیش‌فرض امن بازگشت.", "Settings restored to safe defaults.");
+        AddActivity("info", Loc.T("تنظیمات بازنشانی شد", "Settings reset to defaults"));
+    }
+
+    // ---------------- scan history ----------------
+
+    private void AddScanHistory(string title, ScanReport report, bool scheduled)
+    {
+        _scanHistory.Insert(0, new ScanHistoryRow
+        {
+            TimestampUtc = DateTime.UtcNow,
+            Title = scheduled ? Loc.T($"{title} (زمان‌بندی‌شده)", $"{title} (scheduled)") : title,
+            Detail = Loc.T($"{Fa(report.FilesScanned)} فایل · {Fa(report.ThreatsFound)} تهدید · {Fa(report.FilesSkipped)} ردشده",
+                $"{Fa(report.FilesScanned)} files · {Fa(report.ThreatsFound)} threats · {Fa(report.FilesSkipped)} skipped"),
+        });
+        while (_scanHistory.Count > 12) _scanHistory.RemoveAt(_scanHistory.Count - 1);
+        SaveState();
+        RefreshScansUi();
+    }
+
+    private void RefreshScansUi()
+    {
+        if (ScanHistoryList is null) return;
+        ScanHistoryList.ItemsSource = null;
+        ScanHistoryList.ItemsSource = _scanHistory
+            .Select(h => new ScanHistoryRow
+            {
+                TimestampUtc = h.TimestampUtc,
+                Title = h.Title,
+                Detail = h.Detail,
+                WhenText = RelativeFa(h.TimestampUtc),
+            })
+            .ToList();
+        ScanHistoryEmpty.Visibility = _scanHistory.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RefreshScheduleUi();
+    }
+
+    // ---------------- firewall process monitor ----------------
+
+    private void StartProcessMonitor()
+    {
+        if (_processTimer is null)
+        {
+            _processTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            _processTimer.Tick += ProcessMonitorTick;
+        }
+        _processTimer.Start();
+        RefreshProcessMonitor();
+    }
+
+    private void ProcessMonitorTick(object? sender, EventArgs e)
+    {
+        if (_processMonitorPaused) return;
+        if (_currentView == "firewall") RefreshProcessMonitor();
+    }
+
+    private void RefreshProcessMonitor()
+    {
+        if (ProcessList is null) return;
+        try
+        {
+            var rows = new List<ProcessRow>();
+            foreach (var p in Process.GetProcesses())
+            {
+                try
+                {
+                    var name = p.ProcessName;
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    long mem = 0;
+                    try { mem = p.WorkingSet64; } catch (Exception) { }
+                    string path = "";
+                    try { path = p.MainModule?.FileName ?? ""; } catch (Exception) { }
+                    rows.Add(new ProcessRow
+                    {
+                        Name = name,
+                        MemoryBytes = mem,
+                        PidText = "#" + p.Id.ToString(CultureInfo.InvariantCulture),
+                        MemoryText = FormatMemory(mem),
+                        Path = path,
+                        PathText = string.IsNullOrEmpty(path) ? "—" : path,
+                    });
+                }
+                catch (Exception) { }
+                finally { try { p.Dispose(); } catch (Exception) { } }
+            }
+            var top = rows.OrderByDescending(r => r.MemoryBytes).Take(30).ToList();
+            ProcessList.ItemsSource = top;
+            ProcessEmptyText.Visibility = top.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ProcessMonitorStatus.Text = _processMonitorPaused
+                ? Loc.T("پایش فرآیندها متوقف شد.", "Process monitoring paused.")
+                : Loc.T($"پایش زنده فعال است — {Fa(top.Count)} فرآیند تحت نظر فایروال (به‌روزرسانی هر ۴ ثانیه).",
+                    $"Live monitoring active — {Fa(top.Count)} processes watched by the firewall (refreshes every 4 seconds).");
+        }
+        catch (Exception ex)
+        {
+            ProcessMonitorStatus.Text = Loc.T($"خطا در پایش فرآیندها: {ex.Message}", $"Failed to monitor processes: {ex.Message}");
+        }
+    }
+
+    private static string FormatMemory(long bytes)
+    {
+        if (bytes >= 1024L * 1024L * 1024L) return (bytes / (1024.0 * 1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " GB";
+        return (bytes / (1024.0 * 1024.0)).ToString("0", CultureInfo.InvariantCulture) + " MB";
+    }
+
+    private void BtnProcessPause_Click(object sender, RoutedEventArgs e)
+    {
+        _processMonitorPaused = !_processMonitorPaused;
+        BtnProcessPause.Content = _processMonitorPaused
+            ? Loc.T("ادامه پایش", "Resume monitoring")
+            : Loc.T("توقف پایش", "Pause monitoring");
+        if (!_processMonitorPaused) RefreshProcessMonitor();
+        else ProcessMonitorStatus.Text = Loc.T("پایش فرآیندها متوقف شد.", "Process monitoring paused.");
+    }
+
+    private void BtnProcessRefresh_Click(object sender, RoutedEventArgs e) => RefreshProcessMonitor();
+
+    private async void BtnProcessBlock_Click(object sender, RoutedEventArgs e)
+    {
+        var button = sender as FrameworkElement;
+        var path = button?.Tag as string ?? string.Empty;
+        var name = (button?.DataContext as ProcessRow)?.Name ?? Loc.T("فرآیند", "process");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            ProcessMonitorStatus.Text = Loc.T("مسیر این فرآیند در دسترس نیست (نیاز به دسترسی مدیر).",
+                "The path of this process is unavailable (administrator rights required).");
+            return;
+        }
+        if (string.Equals(path, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
+        {
+            ProcessMonitorStatus.Text = Loc.T("مسدودسازی خود مانتیکور مجاز نیست.", "Manticore cannot block itself.");
+            return;
+        }
+        await FirewallActionAsync(Loc.T($"مسدودسازی {name}", $"Block {name}"), () => _firewall.BlockApplication(path));
+        RefreshProcessMonitor();
+    }
+}
+
+public sealed class ScanHistoryRow
+{
+    public DateTime TimestampUtc { get; set; }
+    public string Title { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public string WhenText { get; set; } = "";
+}
+
+public sealed class ProcessRow
+{
+    public string Name { get; set; } = "";
+    public long MemoryBytes { get; set; }
+    public string PidText { get; set; } = "";
+    public string MemoryText { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string PathText { get; set; } = "";
+}
