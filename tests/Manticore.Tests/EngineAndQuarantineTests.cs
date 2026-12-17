@@ -1,3 +1,7 @@
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Manticore.Core;
 using Manticore.Core.Quarantine;
 using Manticore.Core.Signatures;
@@ -207,6 +211,79 @@ public class EngineAndQuarantineTests : IDisposable
         var report = await engine.ScanAsync(target);
         Assert.Equal(1, report.ThreatsFound);
         Assert.Equal(2, report.FilesScanned);
+    }
+
+    [Fact]
+    public void Quarantine_UsesAesGcm_AndRestores()
+    {
+        var file = Path.Combine(_dir, "gcm-threat.txt");
+        const string content = "modern authenticated quarantine payload";
+        File.WriteAllText(file, content);
+        var threat = new ThreatInfo
+        {
+            FilePath = file, ThreatName = "Test-Threat",
+            DetectionType = DetectionType.TestFile
+        };
+        var q = new QuarantineManager(Path.Combine(_dir, "q-gcm"));
+        var rec = q.Quarantine(threat);
+        var payload = File.ReadAllBytes(rec.EncryptedFile);
+        Assert.True(payload.Length >= 32);
+        Assert.Equal("MQC2", Encoding.ASCII.GetString(payload, 0, 4));
+        Assert.DoesNotContain(content, Encoding.UTF8.GetString(payload));
+        var restore = Path.Combine(_dir, "gcm-restored.txt");
+        q.Restore(rec.Id, restore);
+        Assert.Equal(content, File.ReadAllText(restore));
+    }
+
+    [Fact]
+    public void Quarantine_RestoresLegacyCbcPayloads()
+    {
+        var qRoot = Path.Combine(_dir, "q-legacy");
+        var q0 = new QuarantineManager(qRoot);
+        var keyField = typeof(QuarantineManager).GetField("_key", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var key = (byte[])keyField.GetValue(q0)!;
+        const string content = "legacy quarantined payload";
+        var plain = Encoding.UTF8.GetBytes(content);
+        using var aes = Aes.Create();
+        aes.Key = key;
+        aes.GenerateIV();
+        var cipher = aes.EncryptCbc(plain, aes.IV, PaddingMode.PKCS7);
+        var legacy = new byte[cipher.Length + 16];
+        cipher.CopyTo(legacy, 0);
+        aes.IV.CopyTo(legacy, cipher.Length);
+        const string id = "legacy000001";
+        var encrypted = Path.Combine(qRoot, id + ".aqz");
+        File.WriteAllBytes(encrypted, legacy);
+        var record = new QuarantineRecord
+        {
+            Id = id,
+            OriginalPath = Path.Combine(_dir, "legacy-restored.txt"),
+            ThreatName = "Legacy",
+            Severity = "Low",
+            Size = plain.Length,
+            EncryptedFile = encrypted,
+            Sha256 = Convert.ToHexString(SHA256.HashData(plain)).ToLowerInvariant()
+        };
+        File.WriteAllText(Path.Combine(qRoot, "index.json"), JsonSerializer.Serialize(new[] { record }));
+        var q = new QuarantineManager(qRoot);
+        q.Restore(id);
+        Assert.Equal(content, File.ReadAllText(record.OriginalPath));
+    }
+
+    [Fact]
+    public async Task FullScan_ExcludesQuarantineDirectory()
+    {
+        var root = Path.Combine(_dir, "full-scan-root");
+        var qRoot = Path.Combine(root, "quarantine");
+        Directory.CreateDirectory(qRoot);
+        File.WriteAllText(Path.Combine(root, "eicar.com"), Eicar);
+        var q = new QuarantineManager(qRoot);
+        File.WriteAllText(Path.Combine(qRoot, "stored.aqz"), Eicar);
+        var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
+        var report = await engine.ScanAsync(root, ScanMode.Full, ThreatAction.LogOnly, q);
+        Assert.Equal(1, report.ThreatsFound);
+        Assert.Contains(report.Threats, t => t.FilePath.EndsWith("eicar.com", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.Threats, t => t.FilePath.StartsWith(qRoot, StringComparison.Ordinal));
     }
 }
 

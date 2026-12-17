@@ -124,7 +124,7 @@
           </StackPanel>
         </Border>
 
-        <TextBlock Grid.Row="4" Text="Manticore 1.4.0 · Windows" FontSize="10.5" Foreground="{StaticResource DimBrush}"
+        <TextBlock Grid.Row="4" Text="Manticore 2.0.0 · Windows" FontSize="10.5" Foreground="{StaticResource DimBrush}"
                    FlowDirection="LeftToRight" TextAlignment="Center" Margin="0,14,0,0"/>
       </Grid>
     </Border>

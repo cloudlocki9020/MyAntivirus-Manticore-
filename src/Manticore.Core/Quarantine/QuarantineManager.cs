@@ -38,6 +38,7 @@ public sealed class QuarantineManager
     }
 
     public IReadOnlyList<QuarantineRecord> Records { get { lock (_gate) return _records.ToArray(); } }
+    public string RootPath => _root;
 
     public QuarantineRecord Quarantine(ThreatInfo threat)
     {
@@ -51,16 +52,7 @@ public sealed class QuarantineManager
         var id = Guid.NewGuid().ToString("N")[..12];
         var encryptedFile = Path.Combine(_root, id + ".aqz");
         var plain = File.ReadAllBytes(threat.FilePath);
-        byte[] payload;
-        using (var aes = Aes.Create())
-        {
-            aes.Key = _key;
-            aes.GenerateIV();
-            var cipher = aes.EncryptCbc(plain, aes.IV, PaddingMode.PKCS7);
-            payload = new byte[cipher.Length + 16];
-            cipher.CopyTo(payload, 0);
-            aes.IV.CopyTo(payload, cipher.Length);
-        }
+        var payload = ProtectPayload(_key, plain);
         File.WriteAllBytes(encryptedFile, payload);
         try
         {
@@ -98,15 +90,7 @@ public sealed class QuarantineManager
                   ?? throw new KeyNotFoundException($"Quarantine record '{id}' not found");
         }
         var payload = File.ReadAllBytes(rec.EncryptedFile);
-        if (payload.Length < 32) throw new InvalidDataException("Corrupt quarantine file");
-        var cipher = payload.AsSpan(0, payload.Length - 16).ToArray();
-        var iv = payload.AsSpan(payload.Length - 16).ToArray();
-        byte[] plain;
-        using (var aes = Aes.Create())
-        {
-            aes.Key = _key;
-            plain = aes.DecryptCbc(cipher, iv, PaddingMode.PKCS7);
-        }
+        var plain = UnprotectPayload(_key, payload);
         if (Convert.ToHexString(SHA256.HashData(plain)).ToLowerInvariant() != rec.Sha256)
             throw new CryptographicException("SHA-256 mismatch; quarantine payload integrity failed");
         var dest = Path.GetFullPath(destination ?? rec.OriginalPath);
@@ -132,6 +116,48 @@ public sealed class QuarantineManager
             _records.Remove(rec);
             SaveIndex();
         }
+    }
+
+    private const int GcmNonceSize = 12;
+    private const int GcmTagSize = 16;
+    private static readonly byte[] PayloadMagic = "MQC2"u8.ToArray();
+    private static readonly int PayloadHeaderSize = PayloadMagic.Length + GcmNonceSize + GcmTagSize;
+
+    private static byte[] ProtectPayload(byte[] key, byte[] plain)
+    {
+        var nonce = RandomNumberGenerator.GetBytes(GcmNonceSize);
+        var cipher = new byte[plain.Length];
+        var tag = new byte[GcmTagSize];
+        using var gcm = new AesGcm(key, GcmTagSize);
+        gcm.Encrypt(nonce, plain, cipher, tag);
+        var payload = new byte[PayloadHeaderSize + cipher.Length];
+        PayloadMagic.CopyTo(payload, 0);
+        nonce.CopyTo(payload, PayloadMagic.Length);
+        tag.CopyTo(payload, PayloadMagic.Length + GcmNonceSize);
+        cipher.CopyTo(payload, PayloadHeaderSize);
+        return payload;
+    }
+
+    private static byte[] UnprotectPayload(byte[] key, byte[] payload)
+    {
+        if (payload.Length < PayloadHeaderSize)
+            throw new InvalidDataException("Corrupt quarantine file");
+        if (payload.AsSpan(0, PayloadMagic.Length).SequenceEqual(PayloadMagic))
+        {
+            var nonce = payload.AsSpan(PayloadMagic.Length, GcmNonceSize);
+            var tag = payload.AsSpan(PayloadMagic.Length + GcmNonceSize, GcmTagSize);
+            var cipher = payload.AsSpan(PayloadHeaderSize);
+            var plain = new byte[cipher.Length];
+            using var gcm = new AesGcm(key, GcmTagSize);
+            try { gcm.Decrypt(nonce, cipher, tag, plain); }
+            catch (CryptographicException ex) { throw new CryptographicException("Quarantine payload authentication failed", ex); }
+            return plain;
+        }
+        var cipherLegacy = payload.AsSpan(0, payload.Length - 16).ToArray();
+        var iv = payload.AsSpan(payload.Length - 16).ToArray();
+        using var aes = Aes.Create();
+        aes.Key = key;
+        return aes.DecryptCbc(cipherLegacy, iv, PaddingMode.PKCS7);
     }
 
     private byte[] DeriveKey()

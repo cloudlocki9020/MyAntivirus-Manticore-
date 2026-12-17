@@ -69,6 +69,7 @@ public static class SignatureUpdateSources
     public static readonly IReadOnlyList<string> Fallbacks = new[]
     {
         "https://api.github.com/repos/cloudlocki9020/MyAntivirus-Manticore-/contents/data",
+        "https://github.com/cloudlocki9020/MyAntivirus-Manticore-/raw/main/data",
         "https://github.com/cloudlocki9020/MyAntivirus-Manticore-/releases/latest/download"
     };
 

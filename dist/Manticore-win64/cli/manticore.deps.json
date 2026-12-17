@@ -7,12 +7,12 @@
   "targets": {
     ".NETCoreApp,Version=v8.0": {},
     ".NETCoreApp,Version=v8.0/win-x64": {
-      "manticore/1.4.0": {
+      "manticore/2.0.0": {
         "dependencies": {
-          "Manticore.Core": "1.4.0",
-          "Manticore.Firewall": "1.4.0",
-          "Manticore.Realtime": "1.4.0",
-          "Manticore.Update": "1.4.0",
+          "Manticore.Core": "2.0.0",
+          "Manticore.Firewall": "2.0.0",
+          "Manticore.Realtime": "2.0.0",
+          "Manticore.Update": "2.0.0",
           "runtimepack.Microsoft.NETCore.App.Runtime.win-x64": "8.0.34"
         },
         "runtime": {
@@ -739,48 +739,48 @@
           }
         }
       },
-      "Manticore.Core/1.4.0": {
+      "Manticore.Core/2.0.0": {
         "runtime": {
           "Manticore.Core.dll": {
-            "assemblyVersion": "1.4.0",
-            "fileVersion": "1.4.0.0"
+            "assemblyVersion": "2.0.0",
+            "fileVersion": "2.0.0.0"
           }
         }
       },
-      "Manticore.Firewall/1.4.0": {
+      "Manticore.Firewall/2.0.0": {
         "runtime": {
           "Manticore.Firewall.dll": {
-            "assemblyVersion": "1.4.0",
-            "fileVersion": "1.4.0.0"
+            "assemblyVersion": "2.0.0",
+            "fileVersion": "2.0.0.0"
           }
         }
       },
-      "Manticore.Realtime/1.4.0": {
+      "Manticore.Realtime/2.0.0": {
         "dependencies": {
-          "Manticore.Core": "1.4.0"
+          "Manticore.Core": "2.0.0"
         },
         "runtime": {
           "Manticore.Realtime.dll": {
-            "assemblyVersion": "1.4.0",
-            "fileVersion": "1.4.0.0"
+            "assemblyVersion": "2.0.0",
+            "fileVersion": "2.0.0.0"
           }
         }
       },
-      "Manticore.Update/1.4.0": {
+      "Manticore.Update/2.0.0": {
         "dependencies": {
-          "Manticore.Core": "1.4.0"
+          "Manticore.Core": "2.0.0"
         },
         "runtime": {
           "Manticore.Update.dll": {
-            "assemblyVersion": "1.4.0",
-            "fileVersion": "1.4.0.0"
+            "assemblyVersion": "2.0.0",
+            "fileVersion": "2.0.0.0"
           }
         }
       }
     }
   },
   "libraries": {
-    "manticore/1.4.0": {
+    "manticore/2.0.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""
@@ -790,22 +790,22 @@
       "serviceable": false,
       "sha512": ""
     },
-    "Manticore.Core/1.4.0": {
+    "Manticore.Core/2.0.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""
     },
-    "Manticore.Firewall/1.4.0": {
+    "Manticore.Firewall/2.0.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""
     },
-    "Manticore.Realtime/1.4.0": {
+    "Manticore.Realtime/2.0.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""
     },
-    "Manticore.Update/1.4.0": {
+    "Manticore.Update/2.0.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""

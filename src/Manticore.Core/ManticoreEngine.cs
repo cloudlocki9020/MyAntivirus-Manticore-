@@ -308,7 +308,7 @@ public sealed class ManticoreEngine
         path = Path.GetFullPath(path);
         if (!File.Exists(path) && !Directory.Exists(path)) throw new FileNotFoundException("Scan path not found.", path);
         var report = new ScanReport { Mode = mode };
-        var files = await Task.Run(() => CollectFiles(path, mode, ct), ct);
+        var files = await Task.Run(() => CollectFiles(path, mode, quarantine?.RootPath, ct), ct);
         long done = 0;
         await Parallel.ForEachAsync(files, new ParallelOptions
         {
@@ -365,10 +365,10 @@ public sealed class ManticoreEngine
         return upper;
     }
 
-    private static List<string> CollectFiles(string path, ScanMode mode, CancellationToken ct)
+    private static List<string> CollectFiles(string path, ScanMode mode, string? excludedRoot, CancellationToken ct)
     {
         if (File.Exists(path)) return [path];
-        var roots = mode == ScanMode.Quick ? QuickRoots(path) : new[] { path };
+        var roots = mode == ScanMode.Quick ? QuickRoots(path) : FullRoots(path);
         var options = new EnumerationOptions
         {
             IgnoreInaccessible = false,
@@ -376,6 +376,13 @@ public sealed class ManticoreEngine
             AttributesToSkip = FileAttributes.ReparsePoint,
             ReturnSpecialDirectories = false
         };
+        var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string? excluded = null;
+        if (!string.IsNullOrWhiteSpace(excludedRoot))
+        {
+            try { excluded = Path.TrimEndingDirectorySeparator(Path.GetFullPath(excludedRoot)); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { }
+        }
         var files = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -388,7 +395,11 @@ public sealed class ManticoreEngine
             {
                 ct.ThrowIfCancellationRequested();
                 var dir = pending.Pop();
-                if (!visited.Add(Path.TrimEndingDirectorySeparator(dir))) continue;
+                var normalizedDir = Path.TrimEndingDirectorySeparator(dir);
+                if (excluded is not null && (string.Equals(normalizedDir, excluded, pathComparison)
+                    || normalizedDir.StartsWith(excluded + Path.DirectorySeparatorChar, pathComparison)))
+                    continue;
+                if (!visited.Add(normalizedDir)) continue;
                 try
                 {
                     foreach (var file in Directory.EnumerateFiles(dir, "*", options))
@@ -435,5 +446,33 @@ public sealed class ManticoreEngine
         AddIfExists(Path.GetTempPath());
         if (roots.Count == 0) roots.Add(path);
         return roots;
+    }
+
+    private static IReadOnlyList<string> FullRoots(string path)
+    {
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(profile))
+            return new[] { path };
+        try
+        {
+            if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)),
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(profile)), StringComparison.OrdinalIgnoreCase))
+                return new[] { path };
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return new[] { path };
+        }
+        try
+        {
+            var drives = DriveInfo.GetDrives()
+                .Where(d => d.IsReady && d.DriveType == DriveType.Fixed)
+                .Select(d => d.RootDirectory.FullName)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (drives.Count > 0) return drives;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return new[] { path };
     }
 }

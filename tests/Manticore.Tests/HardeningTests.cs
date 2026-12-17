@@ -383,6 +383,19 @@ public class HardeningTests : IDisposable
     }
 
     [Fact]
+    public void UpdateSources_IncludeGitHubRawMirror_AndAllHostsAreAllowed()
+    {
+        var sources = SignatureUpdateSources.WithFallbacks(SignatureUpdateSources.Primary);
+        Assert.Contains("https://github.com/cloudlocki9020/MyAntivirus-Manticore-/raw/main/data", sources);
+        var policy = new UpdatePolicy();
+        foreach (var source in sources)
+        {
+            policy.Validate(new Uri(source.TrimEnd('/') + "/"));
+        }
+        Assert.Contains("api.github.com", policy.AllowedHosts);
+    }
+
+    [Fact]
     public void FirewallBlockScript_RemovesStaleOutboundRuleBeforeRecreate()
     {
         var block = SmartFirewall.BuildBlockScript("Manticore - Block app.exe", @"C:\Tools\app.exe");
