@@ -246,11 +246,21 @@ public class PidRadarView : UserControl
 
     private async Task RunAsync()
     {
-        while (true)
+        while (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
         {
-            var snapshot = await Task.Run(TakeSnapshot);
-            Render(snapshot);
-            await Task.Delay(1000);
+            try
+            {
+                var snapshot = await Task.Run(TakeSnapshot);
+                if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) break;
+                Render(snapshot);
+                await Task.Delay(1000);
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex) when (ex is TaskCanceledException or InvalidOperationException) { break; }
+            catch (Exception)
+            {
+                try { await Task.Delay(2000); } catch (Exception) { break; }
+            }
         }
     }
 
@@ -278,10 +288,12 @@ public class PidRadarView : UserControl
     private void Render(List<ProcInfo> snapshot)
     {
         bool baseline = _prev.Count == 0 && _dots.Count == 0;
-        var now = snapshot.ToDictionary(s => s.Pid, s => s);
+        var now = new Dictionary<int, ProcInfo>();
+        foreach (var s in snapshot) now[s.Pid] = s;
+        var unique = now.Values.ToList();
         var fresh = new HashSet<int>();
 
-        foreach (var s in snapshot)
+        foreach (var s in unique)
         {
             if (_dots.ContainsKey(s.Pid)) continue;
             _dots[s.Pid] = AddDot(s);
@@ -304,7 +316,7 @@ public class PidRadarView : UserControl
 
         ProcInfo? busiest = null;
         var busiestDelta = TimeSpan.Zero;
-        foreach (var s in snapshot)
+        foreach (var s in unique)
         {
             if (!_dots.TryGetValue(s.Pid, out var dot) || fresh.Contains(s.Pid)) continue;
             var delta = _prev.TryGetValue(s.Pid, out var p) ? s.Cpu - p.Cpu : TimeSpan.Zero;
@@ -313,16 +325,16 @@ public class PidRadarView : UserControl
             dot.ToolTip = DotTooltip(s);
         }
         // freshly spawned dots keep their birth flash; still describe them
-        foreach (var s in snapshot.Where(s => fresh.Contains(s.Pid)))
+        foreach (var s in unique.Where(s => fresh.Contains(s.Pid)))
         {
             if (_dots.TryGetValue(s.Pid, out var dot))
                 dot.ToolTip = DotTooltip(s);
         }
 
         _prev.Clear();
-        foreach (var s in snapshot) _prev[s.Pid] = s;
+        foreach (var s in unique) _prev[s.Pid] = s;
 
-        _statActive.Text = Loc.Num(snapshot.Count);
+        _statActive.Text = Loc.Num(unique.Count);
         _statSpawned.Text = Loc.Num(_spawned);
         _statExited.Text = Loc.Num(_exited);
         _busiestName = busiest?.Name;

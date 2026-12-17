@@ -64,11 +64,14 @@ public sealed class QuarantineManager
         File.WriteAllBytes(encryptedFile, payload);
         try
         {
+            if ((info.Attributes & FileAttributes.ReadOnly) != 0)
+                File.SetAttributes(threat.FilePath, info.Attributes & ~FileAttributes.ReadOnly);
             File.Delete(threat.FilePath);
         }
         catch
         {
-            File.Delete(encryptedFile);
+            try { File.Delete(encryptedFile); }
+            catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException) { }
             throw;
         }
 
@@ -116,7 +119,7 @@ public sealed class QuarantineManager
             _records.Remove(rec);
             SaveIndex();
         }
-        try { File.Delete(rec.EncryptedFile); } catch (IOException) { }
+        try { File.Delete(rec.EncryptedFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     public void Delete(string id)
@@ -125,7 +128,7 @@ public sealed class QuarantineManager
         {
             var rec = _records.FirstOrDefault(r => r.Id == id);
             if (rec is null) return;
-            try { File.Delete(rec.EncryptedFile); } catch (IOException) { }
+            try { File.Delete(rec.EncryptedFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             _records.Remove(rec);
             SaveIndex();
         }

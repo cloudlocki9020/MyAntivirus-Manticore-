@@ -150,8 +150,9 @@ public sealed class SignatureUpdateService
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
-                                       or InvalidDataException or FormatException or CryptographicException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException
+                                       or JsonException or InvalidDataException or FormatException
+                                       or CryptographicException or ArgumentException or NotSupportedException)
         {
             if (File.Exists(_backupPath))
             {
@@ -162,7 +163,8 @@ public sealed class SignatureUpdateService
                     engine.ReplaceDatabase(restored);
                     return new UpdateResult(false, $"Update failed: {ex.Message}. Rolled back to v{restored.Version}.");
                 }
-                catch (Exception restoreError) when (restoreError is IOException or JsonException or InvalidDataException)
+                catch (Exception restoreError) when (restoreError is IOException or UnauthorizedAccessException
+                    or JsonException or InvalidDataException)
                 {
                     return new UpdateResult(false, $"Update failed: {ex.Message}. Backup restore also failed: {restoreError.Message}");
                 }
@@ -183,7 +185,7 @@ public sealed class SignatureUpdateService
             engine?.ReplaceDatabase(db);
             return new UpdateResult(true, $"Rolled back to v{db.Version}", db.Version, db.Count);
         }
-        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
             return new UpdateResult(false, $"Rollback failed: {ex.Message}");
         }

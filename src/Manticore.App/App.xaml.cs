@@ -74,12 +74,12 @@ public partial class App : Application
         if (_window is null) return;
 
         _tray = new TrayService();
-        _tray.OpenRequested += () => _window.Dispatcher.Invoke(_window.ShowFromTray);
-        _tray.QuickScanRequested += () => _window.Dispatcher.Invoke(_window.TriggerQuickScan);
-        _tray.FullScanRequested += () => _window.Dispatcher.Invoke(_window.TriggerFullScan);
-        _tray.QuarantineRequested += () => _window.Dispatcher.Invoke(_window.ShowQuarantine);
+        _tray.OpenRequested += () => OnUi(_window.ShowFromTray);
+        _tray.QuickScanRequested += () => OnUi(_window.TriggerQuickScan);
+        _tray.FullScanRequested += () => OnUi(_window.TriggerFullScan);
+        _tray.QuarantineRequested += () => OnUi(_window.ShowQuarantine);
         _tray.ToggleProtectionRequested += () =>
-            _window.Dispatcher.Invoke(() => _window.SetProtection(!_window.ProtectionOn));
+            OnUi(() => _window.SetProtection(!_window.ProtectionOn));
         _tray.ExitRequested += ExitApplication;
 
         _window.ProtectionChanged += on => _tray?.SetProtection(on);
@@ -128,6 +128,19 @@ public partial class App : Application
         ApplicationPath = exe,
         IconResourcePath = exe,
     };
+
+    private void OnUi(Action action)
+    {
+        var window = _window;
+        if (window is null || window.Dispatcher.HasShutdownStarted || window.Dispatcher.HasShutdownFinished) return;
+        try
+        {
+            if (window.Dispatcher.CheckAccess()) action();
+            else window.Dispatcher.Invoke(action);
+        }
+        catch (Exception ex) when (ex is System.Threading.Tasks.TaskCanceledException
+            or OperationCanceledException or InvalidOperationException) { }
+    }
 
     private void ExitApplication()
     {

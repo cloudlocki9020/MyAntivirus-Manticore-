@@ -175,16 +175,32 @@ public partial class MainWindow : Window
         bool changed = false;
         if (on && _realtime is null)
         {
-            _realtime = new RealTimeProtector(_engine, _quarantine);
-            _realtime.ThreatDetected += OnThreatDetected;
-            _realtime.Error += OnRealtimeError;
-            _realtime.StartDefaultScope();
-            changed = true;
-            AddActivity("ok", Loc.T("محافظت لحظه‌ای روشن شد", "Real-time protection enabled"));
+            RealTimeProtector? protector = null;
+            try
+            {
+                protector = new RealTimeProtector(_engine, _quarantine);
+                protector.ThreatDetected += OnThreatDetected;
+                protector.Error += OnRealtimeError;
+                protector.StartDefaultScope();
+                _realtime = protector;
+                changed = true;
+                AddActivity("ok", Loc.T("محافظت لحظه‌ای روشن شد", "Real-time protection enabled"));
+            }
+            catch (Exception ex)
+            {
+                try { protector?.Dispose(); } catch (Exception) { }
+                AddActivity("warn", Loc.T($"روشن‌کردن محافظت لحظه‌ای ناموفق بود: {ex.Message}",
+                    $"Failed to enable real-time protection: {ex.Message}"));
+            }
         }
         else if (!on && _realtime is not null)
         {
-            _realtime.Dispose();
+            try { _realtime.Dispose(); }
+            catch (Exception ex)
+            {
+                AddActivity("warn", Loc.T($"خاموش‌کردن محافظت لحظه‌ای با خطا مواجه شد: {ex.Message}",
+                    $"Disabling real-time protection reported an error: {ex.Message}"));
+            }
             _realtime = null;
             changed = true;
             AddActivity("warn", Loc.T("محافظت لحظه‌ای خاموش شد", "Real-time protection disabled"));
@@ -194,7 +210,18 @@ public partial class MainWindow : Window
         if (changed) ProtectionChanged?.Invoke(ProtectionOn);
     }
 
-    private void OnThreatDetected(ThreatInfo t) => Dispatcher.Invoke(() =>
+    private void OnUi(Action action)
+    {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        try
+        {
+            if (Dispatcher.CheckAccess()) action();
+            else Dispatcher.Invoke(action);
+        }
+        catch (Exception ex) when (ex is TaskCanceledException or OperationCanceledException or InvalidOperationException) { }
+    }
+
+    private void OnThreatDetected(ThreatInfo t) => OnUi(() =>
     {
         _sessionBlocked++;
         AddHistoryToday(1);
@@ -204,7 +231,7 @@ public partial class MainWindow : Window
         RefreshDashboard();
     });
 
-    private void OnRealtimeError(string message) => Dispatcher.Invoke(() =>
+    private void OnRealtimeError(string message) => OnUi(() =>
         AddActivity("warn", Loc.T($"خطای پایش لحظه‌ای: {message}", $"Real-time monitor error: {message}")));
 
     private void BtnRealtime_Click(object sender, RoutedEventArgs e) => SetProtection(_realtime is null);
@@ -276,7 +303,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnScanProgress(long done, long total) => Dispatcher.Invoke(() =>
+    private void OnScanProgress(long done, long total) => OnUi(() =>
     {
         if (_scanCts is null) return;
         ScanStatus.Text = total > 0

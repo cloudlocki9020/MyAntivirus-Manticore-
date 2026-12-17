@@ -39,38 +39,60 @@ public sealed class RealTimeProtector : IDisposable
 
     public void Watch(string path)
     {
-        if (!Directory.Exists(path)) return;
-        lock (_gate)
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
         {
+            if (!Directory.Exists(path)) return;
             var full = Path.GetFullPath(path);
-            if (_roots.Contains(full)) return;
-            _roots.Add(full);
+            lock (_gate)
+            {
+                if (_roots.Contains(full)) return;
+                _roots.Add(full);
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException
+            or IOException or UnauthorizedAccessException)
+        {
+            RaiseError($"Watch failed for {path}: {ex.Message}");
         }
     }
 
     public void CommitWatchers()
     {
+        var failures = new List<string>();
         lock (_gate)
         {
             foreach (var root in _roots)
             {
-                if (_watchers.Any(w => string.Equals(w.Path, root, StringComparison.OrdinalIgnoreCase))) continue;
-                var watcher = new FileSystemWatcher(root)
+                FileSystemWatcher? watcher = null;
+                try
                 {
-                    IncludeSubdirectories = true,
-                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
-                    InternalBufferSize = 64 * 1024
-                };
-                RansomwareCanary.Deploy(root);
-                watcher.Created += (_, e) => Enqueue(e.FullPath);
-                watcher.Changed += (_, e) => Enqueue(e.FullPath);
-                watcher.Renamed += (_, e) => Enqueue(e.FullPath);
-                watcher.Error += (_, e) => Error?.Invoke(e.GetException().Message);
-                watcher.EnableRaisingEvents = true;
-                _watchers.Add(watcher);
+                    if (_watchers.Any(w => string.Equals(w.Path, root, StringComparison.OrdinalIgnoreCase))) continue;
+                    watcher = new FileSystemWatcher(root)
+                    {
+                        IncludeSubdirectories = true,
+                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+                        InternalBufferSize = 64 * 1024
+                    };
+                    RansomwareCanary.Deploy(root);
+                    watcher.Created += (_, e) => Enqueue(e.FullPath);
+                    watcher.Changed += (_, e) => Enqueue(e.FullPath);
+                    watcher.Renamed += (_, e) => Enqueue(e.FullPath);
+                    watcher.Error += (_, e) => RaiseError(e.GetException().Message);
+                    watcher.EnableRaisingEvents = true;
+                    _watchers.Add(watcher);
+                    watcher = null;
+                }
+                catch (Exception ex)
+                {
+                    failures.Add($"{root}: {ex.Message}");
+                    try { watcher?.Dispose(); } catch (Exception) { }
+                }
             }
             State = RealtimeState.Running;
         }
+
+        foreach (var failure in failures) RaiseError($"Could not watch {failure}");
     }
 
     public void StartDefaultScope()
@@ -85,72 +107,106 @@ public sealed class RealTimeProtector : IDisposable
 
     public void Stop()
     {
-        State = RealtimeState.Stopped;
-        foreach (var w in _watchers) { w.EnableRaisingEvents = false; w.Dispose(); }
-        _watchers.Clear();
+        lock (_gate)
+        {
+            State = RealtimeState.Stopped;
+            foreach (var w in _watchers)
+            {
+                try { w.EnableRaisingEvents = false; } catch (Exception) { }
+                try { w.Dispose(); } catch (Exception) { }
+            }
+            _watchers.Clear();
+        }
     }
 
     private void Enqueue(string path)
     {
-        if (_queue.IsAddingCompleted) return;
-        if (RansomwareCanary.IsCanaryPath(path)) { try { _queue.TryAdd(path); } catch (InvalidOperationException) { } return; }
-        var ext = Path.GetExtension(path);
-        if (ext is ".tmp" or ".log" or ".manticore" or ".aqz") return;
-        try { _queue.TryAdd(path); } catch (InvalidOperationException) { }
+        try
+        {
+            if (_queue.IsAddingCompleted) return;
+            if (RansomwareCanary.IsCanaryPath(path)) { _queue.TryAdd(path); return; }
+            var ext = Path.GetExtension(path);
+            if (ext is ".tmp" or ".log" or ".manticore" or ".aqz") return;
+            _queue.TryAdd(path);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or ArgumentException)
+        {
+        }
     }
 
     private async Task ProcessLoop()
     {
-        foreach (var path in _queue.GetConsumingEnumerable(_cts.Token))
+        try
         {
-            try
+            foreach (var path in _queue.GetConsumingEnumerable(_cts.Token))
             {
-                await Task.Delay(250, _cts.Token);
-
-                // canary hit: raise the critical alert before anything else runs
-                if (RansomwareCanary.IsCanaryPath(path) && File.Exists(path))
+                try
                 {
-                    // our own deploy writes fire Created/Changed — never alert on those
-                    if (!RansomwareCanary.IsSelfWrite(path, DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(250)))
-                    {
-                        var ransom = RansomwareCanary.ThreatFor(path);
-                        try { _quarantine.Quarantine(ransom); }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-                        { Error?.Invoke($"Canary quarantine failed for {path}: {ex.Message}"); }
-                        Interlocked.Increment(ref _threatsBlocked);
-                        ThreatDetected?.Invoke(ransom);
-                    }
-                    continue;
-                }
+                    await Task.Delay(250, _cts.Token);
 
-                if (!File.Exists(path)) continue;
-                Interlocked.Increment(ref _filesChecked);
-                var result = _engine.ScanFile(path, _cts.Token);
-                FileChecked?.Invoke(path);
-                if (result.IsThreat && result.Threat is { } threat
-                    && threat.DetectionType != DetectionType.Heuristic)
-                {
-                    try { _quarantine.Quarantine(threat); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                    // canary hit: raise the critical alert before anything else runs
+                    if (RansomwareCanary.IsCanaryPath(path) && File.Exists(path))
                     {
-                        Error?.Invoke($"Quarantine failed for {path}: {ex.Message}");
+                        // our own deploy writes fire Created/Changed — never alert on those
+                        if (!RansomwareCanary.IsSelfWrite(path, DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(250)))
+                        {
+                            var ransom = RansomwareCanary.ThreatFor(path);
+                            try { _quarantine.Quarantine(ransom); }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                            { RaiseError($"Canary quarantine failed for {path}: {ex.Message}"); }
+                            Interlocked.Increment(ref _threatsBlocked);
+                            RaiseThreat(ransom);
+                        }
                         continue;
                     }
-                    Interlocked.Increment(ref _threatsBlocked);
-                    ThreatDetected?.Invoke(threat);
+
+                    if (!File.Exists(path)) continue;
+                    Interlocked.Increment(ref _filesChecked);
+                    var result = _engine.ScanFile(path, _cts.Token);
+                    RaiseFileChecked(path);
+                    if (result.IsThreat && result.Threat is { } threat
+                        && threat.DetectionType != DetectionType.Heuristic)
+                    {
+                        try { _quarantine.Quarantine(threat); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                        {
+                            RaiseError($"Quarantine failed for {path}: {ex.Message}");
+                            continue;
+                        }
+                        Interlocked.Increment(ref _threatsBlocked);
+                        RaiseThreat(threat);
+                    }
                 }
+                catch (OperationCanceledException) { break; }
+                catch (ObjectDisposedException) { break; }
+                catch (Exception ex) { RaiseError(ex.Message); }
             }
-            catch (OperationCanceledException) { break; }
-            catch (Exception ex) { Error?.Invoke(ex.Message); }
         }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    private void RaiseThreat(ThreatInfo threat)
+    {
+        try { ThreatDetected?.Invoke(threat); } catch (Exception) { }
+    }
+
+    private void RaiseFileChecked(string path)
+    {
+        try { FileChecked?.Invoke(path); } catch (Exception) { }
+    }
+
+    private void RaiseError(string message)
+    {
+        try { Error?.Invoke(message); } catch (Exception) { }
     }
 
     public void Dispose()
     {
         Stop();
-        _queue.CompleteAdding();
-        _cts.Cancel();
-        try { _worker.Wait(TimeSpan.FromSeconds(2)); } catch (AggregateException) { }
+        try { _queue.CompleteAdding(); } catch (ObjectDisposedException) { }
+        try { _cts.Cancel(); } catch (ObjectDisposedException) { }
+        try { _worker.Wait(TimeSpan.FromSeconds(2)); } catch (Exception ex) when (ex is AggregateException or ObjectDisposedException) { }
         _cts.Dispose();
     }
 }

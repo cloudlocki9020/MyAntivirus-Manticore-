@@ -2,6 +2,7 @@ using Manticore.Core;
 using Manticore.Core.Quarantine;
 using Manticore.Core.Signatures;
 using Manticore.Core.Models;
+using Manticore.Realtime;
 using Manticore.Update;
 using Xunit;
 
@@ -173,6 +174,25 @@ public class EngineAndQuarantineTests : IDisposable
         var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
         var report = engine.ScanAsync(root, ScanMode.Quick).GetAwaiter().GetResult();
         Assert.Equal(1, report.ThreatsFound);
+    }
+
+    [Fact]
+    public void RealTimeProtector_WatcherFailure_IsReportedWithoutCrashing()
+    {
+        var goneRoot = Path.Combine(_dir, "vanished");
+        var goodRoot = Path.Combine(_dir, "watched");
+        Directory.CreateDirectory(goneRoot);
+        Directory.CreateDirectory(goodRoot);
+        var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
+        using var protector = new RealTimeProtector(engine, new QuarantineManager(Path.Combine(_dir, "q")));
+        var errors = new List<string>();
+        protector.Error += m => { lock (errors) errors.Add(m); };
+        protector.Watch(goneRoot);
+        protector.Watch(goodRoot);
+        Directory.Delete(goneRoot);
+        protector.CommitWatchers();
+        Assert.Equal(RealtimeState.Running, protector.State);
+        Assert.Contains(errors, e => e.Contains("vanished", StringComparison.Ordinal));
     }
 }
 
