@@ -938,6 +938,38 @@
 
                 <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                   <StackPanel>
+                    <TextBlock x:Name="LevelCardTitle" Text="سطح محافظت" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="LevelCardSub" Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="حالت محافظت، رفتار همهٔ سامانه‌های دفاعی را تعیین می‌کند."/>
+                    <WrapPanel Margin="0,14,0,0">
+                      <RadioButton x:Name="RbLevelNormal" Style="{StaticResource NavButton}" GroupName="protlevel" Tag="normal"
+                                   Content="محافظت معمولی" Checked="ProtectionLevel_Checked" Margin="0,0,6,6"/>
+                      <RadioButton x:Name="RbLevelSilent" Style="{StaticResource NavButton}" GroupName="protlevel" Tag="silent"
+                                   Content="محافظت بی‌صدا" Checked="ProtectionLevel_Checked" Margin="0,0,6,6"/>
+                      <RadioButton x:Name="RbLevelFull" Style="{StaticResource NavButton}" GroupName="protlevel" Tag="full"
+                                   Content="محافظت کامل" Checked="ProtectionLevel_Checked" Margin="0,0,6,6"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="LevelHintText" Style="{StaticResource MutedText}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock x:Name="UsbScanTitle" Text="اسکن خودکار دستگاه‌های جداشدنی" FontWeight="SemiBold" FontSize="13"/>
+                        <TextBlock x:Name="UsbScanHint" Style="{StaticResource MutedText}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                   Text="حافظهٔ USB و کارت حافظه پس از اتصال به‌صورت خودکار اسکن می‌شود و موارد مشکوک قرنطینه می‌شوند."/>
+                      </StackPanel>
+                      <ToggleButton x:Name="SwitchUsbScan" Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                    Click="SwitchUsbScan_Click" VerticalAlignment="Center"
+                                    AutomationProperties.Name="اسکن خودکار USB"/>
+                    </Grid>
+                    <TextBlock x:Name="LevelStatusText" Style="{StaticResource MutedText}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
                     <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>

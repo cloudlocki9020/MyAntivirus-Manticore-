@@ -62,6 +62,7 @@ public sealed class AutomaticUpdateService : IDisposable
             feedError = ex.Message;
         }
 
+        engine.ReplaceIntel(Manticore.Core.Detection.ThreatIntelIndex.Load(_dataDir));
         var after = engine.SignatureCount;
         var added = Math.Max(0, after - before);
         var feedsOk = feeds?.Success == true;

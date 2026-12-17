@@ -2,6 +2,7 @@ using Manticore.Core;
 using Manticore.Core.Engines;
 using Manticore.Core.Models;
 using Manticore.Core.Quarantine;
+using Manticore.Core.Settings;
 using Manticore.Core.ThreatManagement;
 using Manticore.Firewall;
 using Manticore.Realtime;
@@ -23,6 +24,8 @@ internal static class Program
             {
                 case "scan": return CmdScan(args[1..]);
                 case "monitor": return CmdMonitor();
+                case "protection": return CmdProtection(args[1..]);
+                case "usb": return CmdUsbScan(args[1..]);
                 case "quarantine": return CmdQuarantine(args[1..]);
                 case "update": return await CmdUpdateAsync(args[1..]);
                 case "firewall": return CmdFirewall(args[1..]);
@@ -42,7 +45,7 @@ internal static class Program
     private static void Banner()
     {
         Console.WriteLine("┌──────────────────────────────────────────────┐");
-        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.3.0   │");
+        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.4.0   │");
         Console.WriteLine("└──────────────────────────────────────────────┘");
     }
 
@@ -197,6 +200,60 @@ internal static class Program
         {
             Console.WriteLine($"[i] engines unavailable: {ex.Message}");
         }
+    }
+
+    /// <summary>Show or change the protection level (normal | silent | full).</summary>
+    private static int CmdProtection(string[] args)
+    {
+        var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Manticore", "settings.json");
+        var settings = SettingsStore.Load(file);
+        if (args.Length == 0)
+        {
+            Console.WriteLine($"protection level: {ProtectionLevelPolicy.Name(settings.Level)}");
+            Console.WriteLine("usage: manticore protection <normal|silent|full>");
+            Console.WriteLine("  normal  background protection, heuristics, notifications, asks before sensitive actions");
+            Console.WriteLine("  silent  everything normal does, plus automatic containment without prompts");
+            Console.WriteLine("  full    adds sandbox emulation, memory analysis, USB auto-scan, EDR self-response");
+            return 0;
+        }
+        var requested = args[0].Trim().ToLowerInvariant();
+        if (requested is not ("normal" or "silent" or "full"))
+        {
+            Console.Error.WriteLine($"[error] unknown level '{requested}' (use normal, silent or full)");
+            return 1;
+        }
+        settings.Level = ProtectionLevelPolicy.Parse(requested);
+        SettingsStore.Save(file, settings);
+        Console.WriteLine($"[ok] protection level set to {requested}");
+        return 0;
+    }
+    /// <summary>Scan a removable device (USB stick, memory card) on demand.</summary>
+    private static int CmdUsbScan(string[] args)
+    {
+        var autoQuarantine = !args.Contains("--no-quarantine");
+        var drives = args.Where(a => a.EndsWith(':') || a.EndsWith(@":\") || Directory.Exists(a)).ToList();
+        if (drives.Count == 0) drives = RemovableDeviceScanner.GetRemovableDrives().ToList();
+        if (drives.Count == 0)
+        {
+            Console.WriteLine("[ok] no removable devices mounted");
+            return 0;
+        }
+
+        var (engine, quarantine) = CreateEngine();
+        var scanner = new RemovableDeviceScanner(engine, quarantine);
+        var totalThreats = 0;
+        foreach (var drive in drives)
+        {
+            Console.WriteLine($"[i] scanning {drive} …");
+            var result = scanner.ScanDrive(drive, autoQuarantine);
+            Console.WriteLine($"[done] {drive}: {result.Summary}");
+            foreach (var t in result.Threats)
+                Console.WriteLine($"[!] {t.Severity,-8} {t.ThreatName,-40} {t.FilePath}");
+            foreach (var q in result.Quarantined) Console.WriteLine($"[ok] quarantined {q}");
+            totalThreats += result.Threats.Count;
+        }
+        return totalThreats > 0 ? 2 : 0;
     }
 
     private static int CmdMonitor()

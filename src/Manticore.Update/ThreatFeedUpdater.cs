@@ -56,7 +56,17 @@ public static class ThreatFeedSources
         new ThreatFeedSource("cins-badguys", "CINS Score bad guys",
             "https://cinsscore.com/list/ci-badguys.txt", ThreatFeedFormat.HostList),
         new ThreatFeedSource("phishing-database", "Phishing.Database active domains",
-            "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt", ThreatFeedFormat.HostList)
+            "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("blocklistproject-ransomware", "Blocklist Project ransomware domains",
+            "https://raw.githubusercontent.com/blocklistproject/Lists/master/ransomware.txt", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("blocklistproject-phishing", "Blocklist Project phishing domains",
+            "https://raw.githubusercontent.com/blocklistproject/Lists/master/phishing.txt", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("blocklistproject-scam", "Blocklist Project scam domains",
+            "https://raw.githubusercontent.com/blocklistproject/Lists/master/scam.txt", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("stevenblack-hosts", "StevenBlack unified hosts",
+            "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("anti-malware-hosts", "DandelionSprout anti-malware hosts",
+            "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Alternate%20versions%20Anti-Malware%20List/AntiMalwareHosts.txt", ThreatFeedFormat.HostList)
     };
 }
 
@@ -84,7 +94,7 @@ public sealed class ThreatIntelStore
 
 public sealed class ThreatFeedUpdater : IDisposable
 {
-    public const int MaxFeedBytes = 32 * 1024 * 1024;
+    public const int MaxFeedBytes = 64 * 1024 * 1024;
     private const int MaxNetworkIndicators = 500_000;
     private static readonly JsonSerializerOptions JsonOpts = new()
     {

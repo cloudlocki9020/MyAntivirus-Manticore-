@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
@@ -195,6 +196,8 @@ public partial class MainWindow : Window
                 _realtime = protector;
                 changed = true;
                 AddActivity("ok", Loc.T("محافظت لحظه‌ای روشن شد", "Real-time protection enabled"));
+                StartEdrLoop();
+                StartUsbWatcher();
             }
             catch (Exception ex)
             {
@@ -212,6 +215,8 @@ public partial class MainWindow : Window
                     $"Disabling real-time protection reported an error: {ex.Message}"));
             }
             _realtime = null;
+            StopEdrLoop();
+            StopUsbWatcher();
             changed = true;
             AddActivity("warn", Loc.T("محافظت لحظه‌ای خاموش شد", "Real-time protection disabled"));
         }
@@ -229,6 +234,122 @@ public partial class MainWindow : Window
             else Dispatcher.Invoke(action);
         }
         catch (Exception ex) when (ex is TaskCanceledException or OperationCanceledException or InvalidOperationException) { }
+    }
+
+    // ---- EDR self-defense loop + removable-device watcher (Full level) ----
+
+    private EdrSelfDefense? _edr;
+    private System.Threading.Timer? _edrTimer;
+    private readonly HashSet<string> _usbScanned = new();
+    private readonly object _usbLock = new();
+
+    private void StartEdrLoop()
+    {
+        if (_edr is not null) return;
+        _edr = new EdrSelfDefense(new ProtectionLevelGate(() => _settings.Level), null);
+        _edr.DetectionObserved += d => OnUi(() => AddActivity("warn", Loc.T(
+            $"EDR: {d.Name} روی {d.Target} ({d.Severity})",
+            $"EDR: {d.Name} on {d.Target} ({d.Severity})")));
+        _edr.Responded += (d, outcomes) => OnUi(() =>
+        {
+            foreach (var o in outcomes)
+                AddActivity(o.Executed ? "ok" : "warn", Loc.T(
+                    $"پاسخ خودکار EDR به {d.Target}: {o.Detail}",
+                    $"EDR self-response on {d.Target}: {o.Detail}"));
+        });
+        _edrTimer = new System.Threading.Timer(_ =>
+        {
+            if (_settings.Level < ProtectionLevel.Full) return;
+            foreach (var proc in Process.GetProcesses())
+            {
+                try
+                {
+                    if (EdrSelfDefenseIsSystemProcess(proc.ProcessName)) continue;
+                    var findings = KeyloggerDetector.InspectProcess(proc);
+                    foreach (var f in findings)
+                        _edr.Report(new EdrDetection("keylogger", "Behavior.Keylogger.Hooks",
+                            proc.ProcessName, SafeProcId(proc), f.Severity, f.Evidence));
+                }
+                catch (Exception ex) when (ex is InvalidOperationException
+                    or System.ComponentModel.Win32Exception or System.IO.IOException) { }
+                finally { proc.Dispose(); }
+            }
+        }, null, TimeSpan.FromSeconds(45), TimeSpan.FromMinutes(5));
+    }
+
+    private void StopEdrLoop()
+    {
+        _edrTimer?.Dispose();
+        _edrTimer = null;
+        _edr = null;
+    }
+
+    private static bool EdrSelfDefenseIsSystemProcess(string name) =>
+        name.Equals("manticore", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("explorer", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("wininit", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("csrss", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("services", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("lsass", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("smss", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("winlogon", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("dwm", StringComparison.OrdinalIgnoreCase);
+
+    private static int? SafeProcId(Process proc)
+    {
+        try { return proc.Id; }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return null; }
+    }
+
+    private void StartUsbWatcher()
+    {
+        // First sweep of whatever is already mounted, then poll for arrivals.
+        CheckUsbDrives();
+        _usbTimer ??= new System.Threading.Timer(_ => CheckUsbDrives(), null,
+            TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+    }
+
+    private System.Threading.Timer? _usbTimer;
+
+    private void StopUsbWatcher()
+    {
+        _usbTimer?.Dispose();
+        _usbTimer = null;
+        lock (_usbLock) _usbScanned.Clear();
+    }
+
+    private void CheckUsbDrives()
+    {
+        if (!_settings.UsbScanEnabled) return;
+        if (_settings.Level < ProtectionLevel.Normal) return;
+        var scanner = new RemovableDeviceScanner(_engine, _quarantine,
+            t => OnThreatDetected(t));
+        foreach (var drive in RemovableDeviceScanner.GetRemovableDrives())
+        {
+            bool firstTime;
+            lock (_usbLock) firstTime = _usbScanned.Add(drive);
+            if (!firstTime) continue;
+            Task.Run(() =>
+            {
+                try
+                {
+                    var autoQuarantine = _settings.UsbScanAutoQuarantine;
+                    var result = scanner.ScanDrive(drive, autoQuarantine);
+                    OnUi(() => AddActivity(
+                        result.Threats.Count == 0 ? "ok" : "warn",
+                        Loc.T($"اسکن {drive}: {result.Summary}",
+                            $"Scan of {drive}: {result.Summary}")));
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                    or System.Security.SecurityException or InvalidOperationException)
+                {
+                    OnUi(() => AddActivity("warn", Loc.T(
+                        $"اسکن {drive} ناموفق بود: {ex.Message}",
+                        $"Scan of {drive} failed: {ex.Message}")));
+                }
+            });
+        }
     }
 
     private void OnThreatDetected(ThreatInfo t) => OnUi(() =>

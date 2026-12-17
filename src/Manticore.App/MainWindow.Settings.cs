@@ -102,6 +102,12 @@ public partial class MainWindow
             RbInterval168.IsChecked = _settings.SelfScanIntervalHours == 168;
             RbTypeSmart.IsChecked = _settings.SelfScanType == "smart";
             RbTypeFull.IsChecked = _settings.SelfScanType == "full";
+            RbLevelNormal.IsChecked = _settings.Level == ProtectionLevel.Normal;
+            RbLevelSilent.IsChecked = _settings.Level == ProtectionLevel.Silent;
+            RbLevelFull.IsChecked = _settings.Level == ProtectionLevel.Full;
+            SwitchUsbScan.IsChecked = _settings.UsbScanEnabled;
+            LevelHintText.Text = Loc.T(
+                LevelHintFa(_settings.Level), LevelHintEn(_settings.Level));
 
             var admin = IsAdministrator();
             AdminStatusText.Text = admin
@@ -245,6 +251,59 @@ public partial class MainWindow
         RefreshScheduleUi();
         RefreshScansUi();
     }
+
+    private void ProtectionLevel_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_settingsLoading) return;
+        var level = sender switch
+        {
+            RadioButton { Tag: "silent" } => ProtectionLevel.Silent,
+            RadioButton { Tag: "full" } => ProtectionLevel.Full,
+            _ => ProtectionLevel.Normal,
+        };
+        _settings.Level = level;
+        SaveSettings();
+        if (LevelHintText is not null)
+            LevelHintText.Text = Loc.T(LevelHintFa(level), LevelHintEn(level));
+        if (LevelStatusText is not null)
+            LevelStatusText.Text = Loc.T("سطح محافظت ذخیره شد.", "Protection level saved.");
+        AddActivity("info", Loc.T($"سطح محافظت: {LevelFa(level)}", $"Protection level: {LevelEn(level)}"));
+    }
+
+    private void SwitchUsbScan_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsLoading) return;
+        _settings.UsbScanEnabled = SwitchUsbScan.IsChecked == true;
+        SaveSettings();
+    }
+
+    private static string LevelFa(ProtectionLevel level) => level switch
+    {
+        ProtectionLevel.Silent => "بی‌صدا",
+        ProtectionLevel.Full => "کامل",
+        _ => "معمولی",
+    };
+
+    private static string LevelEn(ProtectionLevel level) => level switch
+    {
+        ProtectionLevel.Silent => "silent",
+        ProtectionLevel.Full => "full",
+        _ => "normal",
+    };
+
+    private static string LevelHintFa(ProtectionLevel level) => level switch
+    {
+        ProtectionLevel.Silent => "همهٔ تشخیص‌ها فعال‌اند و اقدامات پیشنهادی بی‌سؤال اجرا می‌شوند؛ بدون اعلان و صدا.",
+        ProtectionLevel.Full => "همهٔ سامانه‌ها فعال: شبیه‌ساز سندباکس، تحلیل حافظه، اسکن خودکار USB و پاسخ خودکار EDR به تهدیدهای سطح بالا.",
+        _ => "محافظت پس‌زمینه با تشخیص رفتاری و اعلان‌ها؛ اقدامات حساس با تأیید شما انجام می‌شود.",
+    };
+
+    private static string LevelHintEn(ProtectionLevel level) => level switch
+    {
+        ProtectionLevel.Silent => "All detections on; recommended actions run without prompts — no notifications or sounds.",
+        ProtectionLevel.Full => "Everything on: sandbox emulation, memory analysis, automatic USB scanning and EDR self-response on high alert.",
+        _ => "Background protection with heuristics and notifications; sensitive actions ask first.",
+    };
 
     private void SwitchAutoUpdate_Click(object sender, RoutedEventArgs e)
     {

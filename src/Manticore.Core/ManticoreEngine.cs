@@ -11,9 +11,11 @@ public sealed class ManticoreEngine
 {
     public const int MaxFileBytes = 64 * 1024 * 1024;
     private SignatureDatabase _db;
+    private Detection.ThreatIntelIndex _intel = Detection.ThreatIntelIndex.Empty;
     public event Action<long, long>? Progress;
     public SignatureDatabase Database => Volatile.Read(ref _db);
     public int SignatureCount => Database.Count;
+    public int ThreatIntelCount => Volatile.Read(ref _intel).Count;
 
     public ManticoreEngine(SignatureDatabase db)
     {
@@ -27,8 +29,16 @@ public sealed class ManticoreEngine
         Interlocked.Exchange(ref _db, db);
     }
 
-    public static ManticoreEngine LoadDefault(string dataDir = "data") =>
-        new(SignatureDatabase.LoadFromFile(Path.Combine(dataDir, "signatures.json")));
+    /// <summary>Install a freshly loaded threat-intel index for the next scans.</summary>
+    public void ReplaceIntel(Detection.ThreatIntelIndex intel) =>
+        Interlocked.Exchange(ref _intel, intel ?? Detection.ThreatIntelIndex.Empty);
+
+    public static ManticoreEngine LoadDefault(string dataDir = "data")
+    {
+        var engine = new ManticoreEngine(SignatureDatabase.LoadFromFile(Path.Combine(dataDir, "signatures.json")));
+        engine.ReplaceIntel(Detection.ThreatIntelIndex.Load(dataDir));
+        return engine;
+    }
 
     public FileScanResult ScanFile(string path, CancellationToken ct = default)
     {
@@ -126,7 +136,7 @@ public sealed class ManticoreEngine
         }
     }
 
-    private static ThreatInfo? Detect(byte[] bytes, string outer, string label,
+    private ThreatInfo? Detect(byte[] bytes, string outer, string label,
         SignatureDatabase db, int depth, ref int budget, ref int entries, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -269,6 +279,60 @@ public sealed class ManticoreEngine
                         string.Join(" | ", script.Findings.Select(f => $"L{f.Layer}: {f.Marker} — {f.Snippet}")))
                 };
         }
+
+        // worm / file-infector heuristics: self-replication, propagation, embedded PE overlay
+        var worm = Detection.WormHeuristics.Analyze(label, bytes);
+        if (worm.IsMalicious)
+            return new ThreatInfo
+            {
+                FilePath = label, ThreatName = worm.ThreatName,
+                DetectionType = DetectionType.Heuristic, Severity = worm.Severity,
+                Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                Evidence = $"worm score {worm.Score}",
+                Details = Join(string.Join(" | ", worm.Findings))
+            };
+
+        // office macros, LNK/HTA/REG/URL document droppers
+        var document = Detection.DocumentAnalyzer.Analyze(label, bytes);
+        if (document is { IsMalicious: true })
+            return new ThreatInfo
+            {
+                FilePath = label, ThreatName = document.ThreatName,
+                DetectionType = DetectionType.Heuristic, Severity = document.Severity,
+                Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                Evidence = $"document score {document.Score}",
+                Details = Join(string.Join(" | ", document.Findings))
+            };
+
+        // batch/cmd/script semantics (plain-ASCII droppers the deobfuscator does not decode)
+        var labelExt = Path.GetExtension(label).ToLowerInvariant();
+        if (labelExt is ".bat" or ".cmd" or ".ps1" or ".vbs" or ".vbe" or ".js" or ".jse" or ".wsf" or ".hta")
+        {
+            var deep = Detection.StaticDeepAnalyzer.Analyze(label, bytes, runSandbox: false);
+            if (deep.IsMalicious)
+                return new ThreatInfo
+                {
+                    FilePath = label, ThreatName = "Heuristic.Script.DeepStatic",
+                    DetectionType = DetectionType.Heuristic, Severity = deep.Severity,
+                    Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                    Evidence = $"deep score {deep.Score}",
+                    Details = Join(string.Join(" | ", deep.Findings))
+                };
+        }
+
+        // threat-intelligence matches from the automatically updated feeds
+        var intel = Volatile.Read(ref _intel);
+        if (intel.HasAny && bytes.Length <= 4 * 1024 * 1024 && intel.Match(bytes, sha) is { } hit)
+            return new ThreatInfo
+            {
+                FilePath = label, ThreatName = "ThreatIntel.KnownIndicator",
+                DetectionType = DetectionType.Heuristic, Severity = ThreatSeverity.High,
+                Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                Evidence = $"{hit.Kind}:{hit.Value}",
+                Source = hit.Source,
+                Details = Join($"Matched threat-intel {hit.Kind} indicator {hit.Value}",
+                    $"threat={hit.Threat}", $"family={hit.Family}", $"source={hit.Source}")
+            };
 
         if (!label.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return null;
         if (depth >= 2) throw new InvalidDataException("Nested archive depth limit reached.");

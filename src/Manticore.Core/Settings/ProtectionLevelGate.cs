@@ -1,0 +1,58 @@
+using Manticore.Core.Detection;
+using Manticore.Core.Models;
+
+namespace Manticore.Core.Settings;
+
+/// <summary>
+/// Central place that maps a <see cref="ProtectionLevel"/> to the concrete
+/// set of defensive behaviours that are active. The gate is consultative:
+/// every defensive subsystem asks it before it acts, so a single change of
+/// level in settings flips the whole product without code changes.
+/// </summary>
+public sealed class ProtectionLevelGate
+{
+    private readonly Func<ProtectionLevel> _level;
+
+    public ProtectionLevelGate(Func<ProtectionLevel> level) => _level = level;
+
+    public ProtectionLevel Level => _level();
+
+    /// <summary>Background protection with heuristic detection and notifications.</summary>
+    public bool RealtimeHeuristics => true;
+
+    /// <summary>Automatic response without asking the user (silent mode and up).</summary>
+    public bool AutomaticResponse => Level >= ProtectionLevel.Silent;
+
+    /// <summary>Emulated execution analysis of suspicious binaries (full mode).</summary>
+    public bool SandboxAnalysis => Level >= ProtectionLevel.Full;
+
+    /// <summary>Memory-dump and abnormal-addressing analysis (full mode).</summary>
+    public bool MemoryAnalysis => Level >= ProtectionLevel.Full;
+
+    /// <summary>EDR-style self response on high alert: terminate, quarantine, firewall block (full mode).</summary>
+    public bool EdrAutoResponse => Level >= ProtectionLevel.Full;
+
+    /// <summary>Scan removable devices on arrival, before the user opens them (full mode; settings-gated).</summary>
+    public bool RemovableScan => Level >= ProtectionLevel.Full;
+
+    /// <summary>Aggressive deep static analysis of executables and scripts (full mode).</summary>
+    public bool DeepStaticAnalysis => Level >= ProtectionLevel.Full;
+
+    /// <summary>TCP/IP stack hardening and packet filtering enforcement (full mode).</summary>
+    public bool NetworkHardening => Level >= ProtectionLevel.Full;
+
+    /// <summary>
+    /// Whether a finding with this severity should trigger automatic containment.
+    /// Normal mode contains only Critical threats; Silent contains High+;
+    /// Full contains Medium+ (EDR self-response decides High+ for process kills).
+    /// </summary>
+    public bool ShouldAutoContain(ThreatSeverity severity)
+    {
+        if (AutomaticResponse) return severity >= ThreatSeverity.High;
+        return severity >= ThreatSeverity.Critical;
+    }
+
+    /// <summary>Full mode takes silent containment of medium findings from the static analyzers.</summary>
+    public bool ShouldAutoContainFromSandbox(ThreatSeverity severity) =>
+        Level >= ProtectionLevel.Full && severity >= ThreatSeverity.Medium;
+}

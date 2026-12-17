@@ -2,10 +2,52 @@ using System.Text.Json;
 
 namespace Manticore.Core.Settings;
 
+/// <summary>
+/// Protection level, in increasing aggressiveness:
+/// Normal: silent background protection, heuristic detection, notifications.
+/// Silent: everything Normal does but without any UI prompts or sounds —
+/// recommended actions are taken automatically and logged.
+/// Full: adds sandbox emulation, memory analysis, removable-device scan on
+/// arrival, EDR self-response on high alert and TCP/IP hardening enforcement.
+/// </summary>
+public enum ProtectionLevel { Normal = 0, Silent = 1, Full = 2 }
+
+public static class ProtectionLevelPolicy
+{
+    public static ProtectionLevel Parse(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "silent" => ProtectionLevel.Silent,
+        "full" => ProtectionLevel.Full,
+        _ => ProtectionLevel.Normal,
+    };
+
+    public static string Name(ProtectionLevel level) => level switch
+    {
+        ProtectionLevel.Silent => "silent",
+        ProtectionLevel.Full => "full",
+        _ => "normal",
+    };
+
+    public static ProtectionLevel Normalize(ProtectionLevel level) => level;
+}
+
 public sealed class ManticoreSettings
 {
     public bool StartWithWindows { get; set; } = true;
     public bool MinimizeToTray { get; set; } = true;
+    public string ProtectionMode { get; set; } = "full";
+    public bool UsbScanEnabled { get; set; } = true;
+    public bool UsbScanAutoQuarantine { get; set; } = true;
+    public bool SandboxAnalysisEnabled { get; set; } = true;
+    public bool MemoryAnalysisEnabled { get; set; } = true;
+    public bool EdrAutoResponseEnabled { get; set; } = true;
+    public bool StaticDeepScanEnabled { get; set; } = true;
+
+    public ProtectionLevel Level
+    {
+        get => ProtectionLevelPolicy.Parse(ProtectionMode);
+        set => ProtectionMode = ProtectionLevelPolicy.Name(value);
+    }
     public bool SelfScanEnabled { get; set; } = true;
     public int SelfScanIntervalHours { get; set; } = SelfScanPolicy.DefaultIntervalHours;
     public string SelfScanType { get; set; } = "smart";
@@ -17,6 +59,7 @@ public sealed class ManticoreSettings
 
     public ManticoreSettings Normalize()
     {
+        ProtectionMode = ProtectionLevelPolicy.Name(ProtectionLevelPolicy.Parse(ProtectionMode));
         SelfScanIntervalHours = SelfScanPolicy.NormalizeInterval(SelfScanIntervalHours);
         SelfScanType = SelfScanPolicy.NormalizeScanType(SelfScanType);
         Exclusions ??= new List<string>();
