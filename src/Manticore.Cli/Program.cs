@@ -206,7 +206,7 @@ internal static class Program
     {
         if (args.Length == 0) { Console.Error.WriteLine("usage: manticore update <source-folder-or-url>"); return 1; }
         var engine = ManticoreEngine.LoadDefault(FindDataDir());
-        var svc = new SignatureUpdateService(FindDataDir());
+        using var svc = new SignatureUpdateService(FindDataDir());
         var res = await svc.UpdateAsync(args[0], engine);
         Console.WriteLine(res.Success ? $"[ok] {res.Message} ({res.NewCount} signatures)" : $"[fail] {res.Message}");
         return res.Success ? 0 : 1;
@@ -231,7 +231,8 @@ internal static class Program
             case "off": Console.WriteLine(fw.SetEnabled(false) ? "[ok] firewall OFF" : "[fail]"); return 0;
             case "secure": Console.WriteLine(fw.ApplySecureDefaults() ? "[ok] secure defaults applied (block inbound, allow outbound, ON)" : "[fail]"); return 0;
             case "block" when args.Length > 1: Console.WriteLine(fw.BlockApplication(args[1]) ? $"[ok] blocked {args[1]}" : "[fail]"); return 0;
-            default: Console.Error.WriteLine("usage: manticore firewall status|on|off|secure|block <exe>"); return 1;
+            case "unblock" when args.Length > 1: Console.WriteLine(fw.UnblockApplication(args[1]) ? $"[ok] unblocked {args[1]}" : "[fail]"); return 0;
+            default: Console.Error.WriteLine("usage: manticore firewall status|on|off|secure|block <exe>|unblock <exe>"); return 1;
         }
     }
 }

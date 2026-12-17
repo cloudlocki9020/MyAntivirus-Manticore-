@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Manticore.Core;
 using Manticore.Core.Signatures;
+using Manticore.Firewall;
 using Manticore.Update;
 using Xunit;
 
@@ -265,5 +266,19 @@ public class HardeningTests : IDisposable
         var merged = existing.Merge(incoming, "2.0");
         Assert.Equal(2, merged.Count);
         Assert.Equal("2.0", merged.Version);
+    }
+
+    [Fact]
+    public void FirewallBlockScript_CreatesBothDirectionsInOneRun_AndUnblockRemovesBoth()
+    {
+        var block = SmartFirewall.BuildBlockScript("Manticore - Block app.exe", @"C:\Program Files\O'Brien\app.exe");
+        Assert.Contains("Direction = 'Inbound'", block);
+        Assert.Contains("Direction = 'Outbound'", block);
+        Assert.Contains("Action = 'Block'", block);
+        Assert.Contains(@"C:\Program Files\O''Brien\app.exe", block);
+        Assert.Equal(2, block.Split("New-NetFirewallRule @params").Length - 1);
+        var unblock = SmartFirewall.BuildUnblockScript("Manticore - Block app.exe");
+        Assert.Contains("Block app.exe (Out)", unblock.Replace("''", "'"));
+        Assert.Equal(2, unblock.Split("Remove-NetFirewallRule").Length - 1);
     }
 }

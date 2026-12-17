@@ -898,9 +898,22 @@ public partial class MainWindow : Window
         await FirewallActionAsync(Loc.T($"مسدود کردن {name}", $"Block {name}"), () => _firewall.BlockApplication(path));
     }
 
+    private async void BtnFirewallUnblockApp_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = Loc.T("برنامه‌های اجرایی (*.exe)|*.exe", "Programs (*.exe)|*.exe"),
+            Title = Loc.T("انتخاب برنامه برای رفع مسدودی", "Choose an application to unblock")
+        };
+        if (dialog.ShowDialog() != true) return;
+        var path = dialog.FileName;
+        var name = IOPath.GetFileName(path);
+        await FirewallActionAsync(Loc.T($"رفع مسدودی {name}", $"Unblock {name}"), () => _firewall.UnblockApplication(path));
+    }
+
     private async Task FirewallActionAsync(string label, Func<bool> action)
     {
-        BtnFirewallOn.IsEnabled = BtnFirewallOff.IsEnabled = BtnFirewallSecure.IsEnabled = BtnFirewallBlockApp.IsEnabled = false;
+        BtnFirewallOn.IsEnabled = BtnFirewallOff.IsEnabled = BtnFirewallSecure.IsEnabled = BtnFirewallBlockApp.IsEnabled = BtnFirewallUnblockApp.IsEnabled = false;
         FirewallResultText.Text = Loc.T($"{label} در حال اجرا…", $"{label} running…");
         try
         {
@@ -917,7 +930,7 @@ public partial class MainWindow : Window
         }
         finally
         {
-            BtnFirewallOn.IsEnabled = BtnFirewallOff.IsEnabled = BtnFirewallSecure.IsEnabled = BtnFirewallBlockApp.IsEnabled = true;
+            BtnFirewallOn.IsEnabled = BtnFirewallOff.IsEnabled = BtnFirewallSecure.IsEnabled = BtnFirewallBlockApp.IsEnabled = BtnFirewallUnblockApp.IsEnabled = true;
         }
         await RefreshFirewallAsync();
     }

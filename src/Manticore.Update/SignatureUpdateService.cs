@@ -112,6 +112,8 @@ public sealed class SignatureUpdateService : IDisposable
                            ?? throw new InvalidDataException("Invalid update manifest");
             if (string.IsNullOrEmpty(manifest.SigningKeyId) || string.IsNullOrEmpty(manifest.SignatureBase64))
                 return new UpdateResult(false, "Update manifest is not signed; rejected.");
+            if (string.IsNullOrWhiteSpace(manifest.Version))
+                return new UpdateResult(false, "Update manifest has no version; rejected.");
             if (!IsHex(manifest.DatabaseSha256, 64))
                 return new UpdateResult(false, "Update manifest has a malformed database hash; rejected.");
             if (manifest.ManifestVersion is not (0 or 2))

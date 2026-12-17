@@ -103,11 +103,72 @@ public sealed class SmartFirewall
 
     public bool BlockApplication(string exePath)
     {
-        if (!IsWindows || !File.Exists(exePath)) return false;
-        var full = Path.GetFullPath(exePath);
+        if (!IsWindows) return false;
+        var full = ResolveExe(exePath);
+        if (full is null || !File.Exists(full)) return false;
         var name = $"Manticore - Block {Path.GetFileName(full)}";
-        return AddRule(name, "in", "block", full, null, null)
-            && AddRule(name + " (Out)", "out", "block", full, null, null);
+        return RunPowerShell(BuildBlockScript(name, full), requireElevation: true) is { ExitCode: 0 };
+    }
+
+    public bool UnblockApplication(string exePath)
+    {
+        if (!IsWindows) return false;
+        var full = ResolveExe(exePath);
+        if (full is null) return false;
+        var name = $"Manticore - Block {Path.GetFileName(full)}";
+        return RunPowerShell(BuildUnblockScript(name), requireElevation: true) is { ExitCode: 0 };
+    }
+
+    private static string? ResolveExe(string path)
+    {
+        try
+        {
+            var expanded = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+            if (string.IsNullOrWhiteSpace(expanded)) return null;
+            return Path.GetFullPath(expanded);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException
+                                       or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
+
+    public static string BuildBlockScript(string name, string fullPath)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("$ErrorActionPreference = 'Stop'");
+        sb.AppendLine($"$name = '{EscapePs(name)}'");
+        sb.AppendLine("$pattern = [System.Management.Automation.WildcardPattern]::Escape($name)");
+        sb.AppendLine("Get-NetFirewallRule -DisplayName $pattern -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue");
+        AppendRuleCreation(sb, "Inbound", fullPath, name);
+        AppendRuleCreation(sb, "Outbound", fullPath, name + " (Out)");
+        return sb.ToString();
+    }
+
+    public static string BuildUnblockScript(string name)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("$ErrorActionPreference = 'Stop'");
+        foreach (var rule in new[] { name, name + " (Out)" })
+        {
+            sb.AppendLine($"$pattern = [System.Management.Automation.WildcardPattern]::Escape('{EscapePs(rule)}')");
+            sb.AppendLine("Get-NetFirewallRule -DisplayName $pattern -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue");
+        }
+        return sb.ToString();
+    }
+
+    private static void AppendRuleCreation(StringBuilder sb, string direction, string program, string displayName)
+    {
+        sb.AppendLine("$params = @{");
+        sb.AppendLine($"    DisplayName = '{EscapePs(displayName)}'");
+        sb.AppendLine($"    Direction = '{direction}'");
+        sb.AppendLine("    Action = 'Block'");
+        sb.AppendLine("    Profile = 'Any'");
+        sb.AppendLine("    Enabled = 'True'");
+        sb.AppendLine($"    Program = '{EscapePs(program)}'");
+        sb.AppendLine("}");
+        sb.AppendLine("New-NetFirewallRule @params | Out-Null");
     }
 
     public bool AddRule(string name, string dir, string action, string? program, string? ports, string? proto)
