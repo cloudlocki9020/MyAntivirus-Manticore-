@@ -1,9 +1,9 @@
 {
-  "version": "2.2.0",
-  "published_at": "2026-12-15T00:00:00Z",
-  "database_sha256": "95705a3deae07b654047fd178a1f7698783c0ab530352ca6f91c31fef0efc21e",
-  "signature": "MEUCIQCvC9PwZEBNuWNArj0kxVhwNczSQV5GDBDKOaGVOKQJHwIgdCGAq0PYyXIs//e0pFhDXbLeXAlssfIv8qhp9PFkyo8=",
-  "signing_key_id": "manticore-master-2026q4",
+  "version": "2.3.0",
+  "published_at": "2026-12-17T00:00:00Z",
+  "database_sha256": "1cfdab47e2eab37d6e2efc78a925e87701a7362120f426e3ac80794f1932b6d9",
+  "signature": "MEYCIQCuyCjD3zWWrmm7LHQR5NvmQP8z+IJPQbci8+GF5eqShQIhALhlmEr9EA5nVncEWOB+hq7pjTL2OigTfE/6iRGoYege",
+  "signing_key_id": "manticore-master-2026q4v2",
   "manifest_version": 2,
-  "entry_count": 57
+  "entry_count": 196
 }

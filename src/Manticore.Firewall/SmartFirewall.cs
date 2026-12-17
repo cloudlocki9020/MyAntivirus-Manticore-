@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Manticore.Firewall;
 
@@ -94,11 +96,83 @@ public sealed class SmartFirewall
     public bool ApplySecureDefaults()
     {
         if (!IsWindows) return false;
-        const string script = """
-            $ErrorActionPreference = 'Stop'
-            Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled $true -DefaultInboundAction Block -DefaultOutboundAction Allow
-            """;
-        return RunPowerShell(script, requireElevation: true) is { ExitCode: 0 };
+        return TcpIpHardeningService.Apply(strictOutbound: false);
+    }
+
+    public static string BuildAddressBlockScript(string addressOrCidr)
+    {
+        if (!ValidateAddressList(addressOrCidr))
+            throw new ArgumentException("Remote address must be a comma-separated list of IP addresses or CIDR ranges.", nameof(addressOrCidr));
+        var trimmed = addressOrCidr.Trim();
+        var name = $"Manticore - Block {trimmed}";
+        var sb = new StringBuilder();
+        sb.AppendLine("$ErrorActionPreference = 'Stop'");
+        foreach (var rule in new[] { name, name + " (Out)" })
+        {
+            sb.AppendLine($"$pattern = [System.Management.Automation.WildcardPattern]::Escape('{EscapePs(rule)}')");
+            sb.AppendLine("Get-NetFirewallRule -DisplayName $pattern -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue");
+        }
+        foreach (var (direction, displayName) in new[] { ("Inbound", name), ("Outbound", name + " (Out)") })
+        {
+            sb.AppendLine("$params = @{");
+            sb.AppendLine($"    DisplayName = '{EscapePs(displayName)}'");
+            sb.AppendLine($"    Direction = '{direction}'");
+            sb.AppendLine("    Action = 'Block'");
+            sb.AppendLine("    Profile = 'Any'");
+            sb.AppendLine("    Enabled = 'True'");
+            sb.AppendLine($"    RemoteAddress = '{EscapePs(trimmed)}'");
+            sb.AppendLine("}");
+            sb.AppendLine("New-NetFirewallRule @params | Out-Null");
+        }
+        return sb.ToString();
+    }
+
+    public bool AddAddressBlock(string addressOrCidr)
+    {
+        if (!IsWindows) return false;
+        if (!ValidateAddressList(addressOrCidr)) return false;
+        return RunPowerShell(BuildAddressBlockScript(addressOrCidr), requireElevation: true) is { ExitCode: 0 };
+    }
+
+    public static bool ValidateAddressList(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var parts = value.Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length == 0 || parts.Length > 256) return false;
+        foreach (var part in parts)
+        {
+            if (part.Length == 0 || part.Length > 64 || part.Contains('%')) return false;
+            var slash = part.IndexOf('/');
+            var addressPart = slash >= 0 ? part[..slash] : part;
+            if (!IPAddress.TryParse(addressPart, out var address)) return false;
+            if (slash >= 0)
+            {
+                var prefixPart = part[(slash + 1)..];
+                var max = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128;
+                if (!int.TryParse(prefixPart, out var prefix) || prefix < 0 || prefix > max) return false;
+            }
+        }
+        return true;
+    }
+
+    public static bool ValidatePortList(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        if (value.Length > 256) return false;
+        foreach (var part in value.Split(',', StringSplitOptions.TrimEntries))
+        {
+            var dash = part.IndexOf('-');
+            if (dash >= 0)
+            {
+                if (!int.TryParse(part[..dash], out var start) || !int.TryParse(part[(dash + 1)..], out var end)) return false;
+                if (start < 1 || end > 65535 || start > end) return false;
+            }
+            else
+            {
+                if (!int.TryParse(part, out var port) || port < 1 || port > 65535) return false;
+            }
+        }
+        return true;
     }
 
     public bool BlockApplication(string exePath)
@@ -173,10 +247,15 @@ public sealed class SmartFirewall
         sb.AppendLine("New-NetFirewallRule @params | Out-Null");
     }
 
-    public bool AddRule(string name, string dir, string action, string? program, string? ports, string? proto)
+    public bool AddRule(string name, string dir, string action, string? program, string? ports, string? proto, string? remoteAddress = null)
     {
         if (!IsWindows) return false;
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || name.Any(char.IsControl)) return false;
         if (dir is not ("in" or "out") || action is not ("allow" or "block")) return false;
+        if (!string.IsNullOrWhiteSpace(ports) && !ValidatePortList(ports)) return false;
+        if (remoteAddress is not null && !ValidateAddressList(remoteAddress)) return false;
+        var normalizedProto = string.IsNullOrWhiteSpace(proto) ? null : proto.Trim();
+        if (normalizedProto is not null && normalizedProto.ToLowerInvariant() is not ("tcp" or "udp" or "icmpv4" or "icmpv6" or "any")) return false;
         var direction = dir == "in" ? "Inbound" : "Outbound";
         var ruleAction = action == "allow" ? "Allow" : "Block";
         var sb = new StringBuilder();
@@ -192,17 +271,25 @@ public sealed class SmartFirewall
         sb.AppendLine("    Enabled = 'True'");
         if (program is not null)
         {
-            var full = Path.GetFullPath(program);
+            string full;
+            try { full = Path.GetFullPath(program); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
+            { return false; }
             if (!File.Exists(full)) return false;
             sb.AppendLine($"    Program = '{EscapePs(full)}'");
         }
         if (!string.IsNullOrWhiteSpace(ports))
         {
-            sb.AppendLine($"    LocalPort = '{EscapePs(ports)}'");
-            if (string.IsNullOrWhiteSpace(proto)) proto = "TCP";
+            if (direction == "Inbound")
+                sb.AppendLine($"    LocalPort = '{EscapePs(ports)}'");
+            else
+                sb.AppendLine($"    RemotePort = '{EscapePs(ports)}'");
+            normalizedProto ??= "TCP";
         }
-        if (!string.IsNullOrWhiteSpace(proto))
-            sb.AppendLine($"    Protocol = '{EscapePs(proto)}'");
+        if (normalizedProto is not null)
+            sb.AppendLine($"    Protocol = '{EscapePs(normalizedProto)}'");
+        if (remoteAddress is not null)
+            sb.AppendLine($"    RemoteAddress = '{EscapePs(remoteAddress.Trim())}'");
         sb.AppendLine("}");
         sb.AppendLine("New-NetFirewallRule @params | Out-Null");
         return RunPowerShell(sb.ToString(), requireElevation: true) is { ExitCode: 0 };
@@ -226,6 +313,12 @@ public sealed class SmartFirewall
             var name = line.Trim();
             if (name.Length > 0) yield return name;
         }
+    }
+
+    internal static bool RunScriptElevated(string script)
+    {
+        if (!IsWindows) return false;
+        return RunPowerShell(script, requireElevation: true) is { ExitCode: 0 };
     }
 
     private static string EscapePs(string s) =>

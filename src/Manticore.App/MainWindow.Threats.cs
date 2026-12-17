@@ -1,0 +1,221 @@
+using System.Windows;
+using Manticore.Core.Models;
+using Manticore.Core.ThreatManagement;
+using Manticore.Firewall;
+using Manticore.Firewall.Packets;
+using Manticore.Realtime;
+
+namespace Manticore.App;
+
+public partial class MainWindow
+{
+    private readonly ThreatManager _threatManager = new();
+    private ThreatResponseExecutor? _threatExecutor;
+    private NetworkConnectionBehaviorMonitor? _connectionMonitor;
+    private LivePacketSensor? _packetSensor;
+    private PostureReport? _postureReport;
+    private bool _postureBusy;
+    private bool _threatCenterWired;
+    private long _packetBlockedCount;
+    private long _packetInspectedCount;
+
+    public sealed class ThreatIncidentRow
+    {
+        public required string Title { get; init; }
+        public required string Summary { get; init; }
+        public required string SeverityText { get; init; }
+        public required string StatusText { get; init; }
+        public required string RiskText { get; init; }
+    }
+
+    private void InitializeThreatCenter()
+    {
+        if (_threatCenterWired) return;
+        _threatCenterWired = true;
+
+        _threatExecutor = new ThreatResponseExecutor(_engine, _quarantine);
+        _threatExecutor.Completed += OnThreatResponseCompleted;
+        _threatManager.ResponseRequested += req => _threatExecutor?.Handle(req);
+
+        _connectionMonitor = new NetworkConnectionBehaviorMonitor(_threatManager);
+        _connectionMonitor.Findings += OnNetworkFindings;
+        _connectionMonitor.Error += msg => AddActivity("warn", Loc.T($"خطای پایش اتصالات: {msg}", $"Connection monitor error: {msg}"));
+        _connectionMonitor.Start();
+
+        _packetSensor = new LivePacketSensor();
+        _packetSensor.PacketInspected += OnPacketInspected;
+        _packetSensor.ThreatDetected += OnPacketThreatDetected;
+        _packetSensor.Error += msg => AddActivity("warn", Loc.T($"خطای حسگر بسته‌ها: {msg}", $"Packet sensor error: {msg}"));
+        if (_packetSensor.TryStart(out var sensorError))
+        {
+            NetworkSensorStatusText.Text = Loc.T(
+                $"حسگر بسته‌ها فعال است — {_packetSensor.LocalAddress}",
+                $"Packet sensor active — {_packetSensor.LocalAddress}");
+        }
+        else
+        {
+            NetworkSensorStatusText.Text = Loc.T($"حسگر بسته‌ها غیرفعال است: {sensorError}", $"Packet sensor inactive: {sensorError}");
+        }
+
+        _ = AssessPostureAsync(announce: false);
+    }
+
+    private void OnNetworkFindings(IReadOnlyList<AnomalyFinding> findings)
+    {
+        foreach (var finding in findings)
+        {
+            OnUi(() =>
+            {
+                AddActivity(finding.Severity >= ThreatSeverity.High ? "bad" : "warn",
+                    Loc.T($"ناهنجاری شبکه: {finding.Title} — {finding.Evidence}", $"Network anomaly: {finding.Title} — {finding.Evidence}"));
+            });
+        }
+    }
+
+    private void OnPacketInspected(DecodedPacket packet, FilterDecision decision, PacketDirection direction)
+    {
+        Interlocked.Increment(ref _packetInspectedCount);
+        if (decision.IsBlocked) Interlocked.Increment(ref _packetBlockedCount);
+    }
+
+    private void OnPacketThreatDetected(FilterDecision decision, DecodedPacket packet)
+    {
+        if (decision.Findings.Count == 0) return;
+        var remote = packet.SourceAddress == _packetSensor?.LocalAddress ? packet.DestinationAddress : packet.SourceAddress;
+        var remotePort = packet.SourceAddress == _packetSensor?.LocalAddress ? packet.DestinationPort : packet.SourcePort;
+        foreach (var dpi in decision.Findings)
+        {
+            var finding = new AnomalyFinding
+            {
+                Code = dpi.Code,
+                Title = dpi.Title,
+                Severity = dpi.Severity,
+                Score = dpi.Severity >= ThreatSeverity.Critical ? 95 : dpi.Severity >= ThreatSeverity.High ? 75 : 40,
+                Evidence = $"{dpi.Details} [{packet.SourceAddress}:{packet.SourcePort} -> {packet.DestinationAddress}:{packet.DestinationPort}]",
+                RemoteHost = remote,
+                MitreTechnique = "T1071",
+                RecommendedAction = dpi.Severity >= ThreatSeverity.High
+                    ? ThreatResponseAction.BlockNetworkAddress
+                    : ThreatResponseAction.Alert,
+                IsZeroDayHeuristic = true,
+            };
+            _threatManager.Report(finding);
+            OnUi(() => AddActivity(dpi.Severity >= ThreatSeverity.High ? "bad" : "warn",
+                Loc.T($"بازرسی بسته: {dpi.Title} — {remote}:{remotePort}",
+                    $"Packet inspection: {dpi.Title} — {remote}:{remotePort}")));
+        }
+    }
+
+    private void OnThreatResponseCompleted(ResponseOutcome outcome)
+    {
+        OnUi(() => AddActivity(outcome.Executed ? "ok" : "warn",
+            Loc.T($"پاسخ خودکار {outcome.Action}: {outcome.Target} — {outcome.Detail}",
+                $"Automated response {outcome.Action}: {outcome.Target} — {outcome.Detail}")));
+    }
+
+    private void RefreshThreatCenter()
+    {
+        if (!_threatCenterWired || ThreatSummaryText is null) return;
+        var summary = _threatManager.Summary();
+        ThreatSummaryText.Text = Loc.T(
+            $"رخدادهای باز: {summary.OpenIncidents} · بحرانی: {summary.CriticalIncidents} · سطح ریسک: {summary.RiskLevel}",
+            $"Open incidents: {summary.OpenIncidents} · Critical: {summary.CriticalIncidents} · Risk level: {summary.RiskLevel}");
+        ThreatRiskText.Text = Loc.T($"امتیاز ریسک: {summary.RiskScore:0}/100 · بسته‌های بازرسی‌شده: {_packetInspectedCount} · مسدودشده: {_packetBlockedCount}",
+            $"Risk score: {summary.RiskScore:0}/100 · Packets inspected: {_packetInspectedCount} · Blocked: {_packetBlockedCount}");
+
+        var incidents = _threatManager.GetIncidents(limit: 8);
+        ThreatIncidentList.ItemsSource = incidents.Select(i => new ThreatIncidentRow
+        {
+            Title = i.Title,
+            Summary = string.IsNullOrWhiteSpace(i.Summary) ? i.PrimaryAsset : i.Summary,
+            SeverityText = i.Severity.ToString(),
+            StatusText = i.Status.ToString(),
+            RiskText = $"Risk {i.RiskScore:0} · {i.RecommendedAction}",
+        }).ToList();
+    }
+
+    private async Task AssessPostureAsync(bool announce)
+    {
+        if (_postureBusy) return;
+        _postureBusy = true;
+        try
+        {
+            PostureSummaryText.Text = Loc.T("در حال ارزیابی وضعیت امنیتی…", "Assessing security posture…");
+            var report = await Task.Run(() =>
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    var snapshot = new SecurityPostureSnapshot { CollectionError = "Windows-only posture collection." };
+                    return new VulnerabilityPostureAnalyzer().Analyze(snapshot);
+                }
+                return new VulnerabilityPostureAnalyzer().Analyze(WindowsPostureCollector.Collect());
+            });
+            _postureReport = report;
+            OnUi(() =>
+            {
+                PostureSummaryText.Text = Loc.T(
+                    $"امتیاز امنیتی: {report.Score:0}/100 (درجه {report.Grade}) · کنترل‌های قبول‌شده {report.PassedControls}/{report.EvaluatedControls} · یافته‌های بالا/بحرانی: {report.CriticalOrHigh.Count}",
+                    $"Security score: {report.Score:0}/100 (grade {report.Grade}) · Controls passed {report.PassedControls}/{report.EvaluatedControls} · High/critical findings: {report.CriticalOrHigh.Count}");
+                if (announce)
+                {
+                    AddActivity("info", Loc.T($"ارزیابی امنیتی کامل شد — امتیاز {report.Score:0}", $"Posture assessment complete — score {report.Score:0}"));
+                    foreach (var f in report.CriticalOrHigh.Take(3))
+                        AddActivity("warn", Loc.T($"{f.Title} — {f.Evidence}", $"{f.Title} — {f.Evidence}"));
+                }
+                RefreshThreatCenter();
+            });
+        }
+        catch (Exception ex)
+        {
+            OnUi(() =>
+            {
+                PostureSummaryText.Text = Loc.T($"ارزیابی ناموفق بود: {ex.Message}", $"Assessment failed: {ex.Message}");
+            });
+        }
+        finally
+        {
+            _postureBusy = false;
+        }
+    }
+
+    private async void BtnAssessPosture_Click(object sender, RoutedEventArgs e) => await AssessPostureAsync(announce: true);
+
+    private async void BtnHardenSystem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_postureBusy) return;
+        _postureBusy = true;
+        try
+        {
+            AddActivity("info", Loc.T("در حال اعمال سخت‌سازی امنیتی ویندوز…", "Applying Windows security hardening…"));
+            var ids = (_postureReport?.Findings ?? Array.Empty<PostureFinding>())
+                .Where(f => f.AutoRemediable)
+                .Select(f => f.Id)
+                .ToArray();
+            var result = await Task.Run(() => new WindowsHardeningService().Apply(ids));
+            OnUi(() =>
+            {
+                AddActivity(result.Success ? "ok" : "warn", result.Success
+                    ? Loc.T("سخت‌سازی امنیتی اعمال شد", "Security hardening applied")
+                    : Loc.T($"سخت‌سازی ناموفق بود: {result.Error}", $"Hardening failed: {result.Error}"));
+            });
+            _postureBusy = false;
+            await AssessPostureAsync(announce: true);
+        }
+        catch (Exception ex)
+        {
+            OnUi(() => AddActivity("warn", Loc.T($"سخت‌سازی ناموفق بود: {ex.Message}", $"Hardening failed: {ex.Message}")));
+        }
+        finally
+        {
+            _postureBusy = false;
+        }
+    }
+
+    private void StopThreatCenter()
+    {
+        try { _connectionMonitor?.Dispose(); } catch (Exception) { }
+        try { _packetSensor?.Dispose(); } catch (Exception) { }
+        _connectionMonitor = null;
+        _packetSensor = null;
+    }
+}

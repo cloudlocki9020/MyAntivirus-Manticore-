@@ -16,6 +16,8 @@ public partial class MainWindow
     private ManticoreSettings _settings = new();
     private DispatcherTimer? _selfScanTimer;
     private DispatcherTimer? _processTimer;
+    private DispatcherTimer? _autoUpdateTimer;
+    private DateTime _lastAutoUpdateAttemptUtc = DateTime.MinValue;
     private bool _selfScanRunning;
     private bool _settingsLoading;
     private bool _autoFirewallAttempted;
@@ -34,6 +36,7 @@ public partial class MainWindow
         RefreshSettingsUi();
         RefreshScansUi();
         StartSelfScanScheduler();
+        StartAutoUpdateScheduler();
         StartProcessMonitor();
     }
 
@@ -248,6 +251,28 @@ public partial class MainWindow
         if (_settingsLoading) return;
         _settings.AutoUpdateSignatures = SwitchAutoUpdate.IsChecked == true;
         SaveSettings();
+        if (_settings.AutoUpdateSignatures) _ = AutoUpdateCheckAsync(force: true);
+    }
+
+    private void StartAutoUpdateScheduler()
+    {
+        if (_autoUpdateTimer is null)
+        {
+            _autoUpdateTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };
+            _autoUpdateTimer.Tick += async (_, _) => await AutoUpdateCheckAsync();
+        }
+        _autoUpdateTimer.Start();
+        if (_settings.AutoUpdateSignatures) _ = AutoUpdateCheckAsync();
+    }
+
+    private async Task AutoUpdateCheckAsync(bool force = false)
+    {
+        if (!_settings.AutoUpdateSignatures || _updateBusy) return;
+        if (!force && _lastAutoUpdateAttemptUtc != DateTime.MinValue &&
+            DateTime.UtcNow - _lastAutoUpdateAttemptUtc < TimeSpan.FromHours(6)) return;
+        _lastAutoUpdateAttemptUtc = DateTime.UtcNow;
+        try { await RunUpdateAsync(UpdateSourceUrl, allowFallback: true, background: true); }
+        catch (Exception) { }
     }
 
     private void SwitchThreatNotify_Click(object sender, RoutedEventArgs e)

@@ -2,6 +2,7 @@ using Manticore.Core;
 using Manticore.Core.Engines;
 using Manticore.Core.Models;
 using Manticore.Core.Quarantine;
+using Manticore.Core.ThreatManagement;
 using Manticore.Firewall;
 using Manticore.Realtime;
 using Manticore.Update;
@@ -25,6 +26,7 @@ internal static class Program
                 case "quarantine": return CmdQuarantine(args[1..]);
                 case "update": return await CmdUpdateAsync(args[1..]);
                 case "firewall": return CmdFirewall(args[1..]);
+                case "threat": return CmdThreat(args[1..]);
                 case "version": return 0;
                 case "diagnose-startup": return DiagnoseStartupCommand.Run(args[1..]);
                 default: Help(); return 1;
@@ -40,7 +42,7 @@ internal static class Program
     private static void Banner()
     {
         Console.WriteLine("┌──────────────────────────────────────────────┐");
-        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.2.0   │");
+        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.3.0   │");
         Console.WriteLine("└──────────────────────────────────────────────┘");
     }
 
@@ -50,8 +52,9 @@ internal static class Program
         Console.WriteLine("  manticore scan <path> [--quick|--full] [--quarantine]");
         Console.WriteLine("  manticore monitor");
         Console.WriteLine("  manticore quarantine list | restore <id> | delete <id>");
-        Console.WriteLine("  manticore update <source-folder-or-url>");
+        Console.WriteLine("  manticore update [auto|<source-folder-or-url>]");
         Console.WriteLine("  manticore firewall status | on | off | secure | block <exe> | unblock <exe>");
+        Console.WriteLine("  manticore threat posture | harden");
         Console.WriteLine("  manticore diagnose-startup [startup-log-path]");
     }
 
@@ -199,15 +202,51 @@ internal static class Program
     private static int CmdMonitor()
     {
         var (engine, quarantine) = CreateEngine();
-        using var rt = new RealTimeProtector(engine, quarantine);
+        var threats = new ThreatManager();
+        var executor = new ThreatResponseExecutor(engine, quarantine);
+        executor.Completed += outcome => Console.WriteLine($"[{ (outcome.Executed ? "ok" : "warn") }] response {outcome.Action} {outcome.Target}: {outcome.Detail}");
+        threats.ResponseRequested += req => executor.Handle(req);
+        using var monitor = new NetworkConnectionBehaviorMonitor(threats);
+        monitor.Error += msg => Console.Error.WriteLine($"[monitor] {msg}");
+        monitor.Start();
+        using var rt = new RealTimeProtector(engine, quarantine, threats);
         rt.ThreatDetected += t => Console.WriteLine($"[!!] BLOCKED {t.ThreatName} → quarantine ({t.FilePath})");
+        rt.AnomalyDetected += f => Console.WriteLine($"[!] ANOMALY {f.Severity} {f.Title}: {f.Evidence}");
         rt.Error += msg => Console.Error.WriteLine($"[monitor] {msg}");
         rt.StartDefaultScope();
-        Console.WriteLine("[i] real-time protection is RUNNING (FileSystemWatcher scope). Ctrl+C to stop.");
+        Console.WriteLine("[i] real-time protection, behavioural analysis and connection monitoring are RUNNING. Ctrl+C to stop.");
         var reset = new ManualResetEvent(false);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; reset.Set(); };
         reset.WaitOne();
         return 0;
+    }
+
+    private static int CmdThreat(string[] args)
+    {
+        var sub = args.Length > 0 ? args[0].ToLowerInvariant() : "posture";
+        var analyzer = new VulnerabilityPostureAnalyzer();
+        var snapshot = OperatingSystem.IsWindows()
+            ? WindowsPostureCollector.Collect()
+            : new SecurityPostureSnapshot { CollectionError = "Windows-only posture collection." };
+        var report = analyzer.Analyze(snapshot);
+        if (sub == "posture")
+        {
+            Console.WriteLine($"[i] posture score {report.Score:0}/100 grade {report.Grade} controls {report.PassedControls}/{report.EvaluatedControls}");
+            if (!string.IsNullOrEmpty(snapshot.CollectionError)) Console.WriteLine($"[i] {snapshot.CollectionError}");
+            foreach (var f in report.CriticalOrHigh)
+                Console.WriteLine($"  [{f.Severity}] {f.Title} — {f.Evidence}");
+            return 0;
+        }
+        if (sub == "harden")
+        {
+            if (!OperatingSystem.IsWindows()) { Console.WriteLine("[!] Windows-only hardening. Here: not supported."); return 0; }
+            var ids = report.Findings.Where(f => f.AutoRemediable).Select(f => f.Id).ToArray();
+            var result = new WindowsHardeningService().Apply(ids);
+            Console.WriteLine(result.Success ? "[ok] hardening applied" : $"[fail] {result.Error}");
+            return result.Success ? 0 : 1;
+        }
+        Console.Error.WriteLine("usage: manticore threat posture|harden");
+        return 1;
     }
 
     private static int CmdQuarantine(string[] args)
@@ -228,7 +267,11 @@ internal static class Program
 
     private static async Task<int> CmdUpdateAsync(string[] args)
     {
-        if (args.Length == 0) { Console.Error.WriteLine("usage: manticore update <source-folder-or-url>"); return 1; }
+        if (args.Length > 1) { Console.Error.WriteLine("usage: manticore update [auto|<source-folder-or-url>]"); return 1; }
+        var requested = args.Length > 0 ? args[0] : "auto";
+        var source = requested.Equals("auto", StringComparison.OrdinalIgnoreCase)
+            ? SignatureUpdateSources.Primary
+            : requested;
         var dataDir = FindDataDir();
         var engine = ManticoreEngine.LoadDefault(dataDir);
         if (!IsWritable(dataDir))
@@ -248,9 +291,23 @@ internal static class Program
             }
             dataDir = local;
         }
-        using var svc = new SignatureUpdateService(dataDir);
-        var res = await svc.UpdateWithFallbackAsync(args[0], engine);
-        Console.WriteLine(res.Success ? $"[ok] {res.Message} ({res.NewCount} signatures)" : $"[fail] {res.Message}");
+        using var svc = new AutomaticUpdateService(dataDir);
+        var res = await svc.UpdateAsync(source, engine,
+            allowFallback: requested.Equals("auto", StringComparison.OrdinalIgnoreCase) || source == SignatureUpdateSources.Primary);
+        if (res.FeedResult is { } feed)
+        {
+            foreach (var outcome in feed.Sources)
+                Console.WriteLine(outcome.Success
+                    ? $"  [feed ok] {outcome.Id}: +{outcome.ImportedSignatures} sigs, {outcome.Indicators} indicators, {outcome.Vulnerabilities} vulns"
+                    : $"  [feed --] {outcome.Id}: {outcome.Message}");
+            foreach (var warning in feed.Warnings)
+            {
+                if (feed.Sources.Any(s => !s.Success && warning.StartsWith(s.Name + ":", StringComparison.Ordinal)))
+                    continue;
+                Console.WriteLine($"  [warn] {warning}");
+            }
+        }
+        Console.WriteLine(res.Success ? $"[ok] {res.Message} ({res.TotalSignatures} signatures, v{res.Version})" : $"[fail] {res.Message}");
         return res.Success ? 0 : 1;
     }
 

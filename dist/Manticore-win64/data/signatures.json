@@ -1,6 +1,6 @@
 {
-  "Version": "2.2.0",
-  "UpdatedAt": "2026-12-15T00:00:00Z",
+  "Version": "2.3.0",
+  "UpdatedAt": "2026-12-17T00:00:00Z",
   "Entries": [
     {
       "Name": "Script.PowerShell.EncodedDownload",
@@ -514,6 +514,1257 @@
       "Vendor": "manticore-rules",
       "Family": "RunPE",
       "Description": "Process hollowing / RunPE loader sequence (unmap, remap, redirect thread, resume)."
+    },
+    {
+      "Name": "Ransomware.DarkSide",
+      "Rule": "rule DarkSide_Ransomware { meta: family = \"DarkSide\" strings: $a = \"DarkSide\" nocase ascii $b = \"darkside_readme\" nocase ascii $c = \".darkside\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "DarkSide",
+      "Description": "DarkSide ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Avaddon",
+      "Rule": "rule Avaddon_Ransomware { meta: family = \"Avaddon\" strings: $a = \"Avaddon\" nocase ascii $b = \".avdn\" nocase ascii $c = \"avaddon_readme.txt\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Avaddon",
+      "Description": "Avaddon ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Royal",
+      "Rule": "rule Royal_Ransomware { meta: family = \"Royal\" strings: $a = \"Royal ransomware\" nocase ascii $b = \".royal\" nocase ascii $c = \"royal_decrypt\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Royal",
+      "Description": "Royal ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.BlackSuit",
+      "Rule": "rule BlackSuit_Ransomware { meta: family = \"BlackSuit\" strings: $a = \"BlackSuit\" nocase ascii $b = \".blacksuit\" nocase ascii $c = \"BlackSuitReadMe\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "BlackSuit",
+      "Description": "BlackSuit ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Play",
+      "Rule": "rule Play_Ransomware { meta: family = \"Play\" strings: $a = \"PLAY Ransomware\" nocase ascii $b = \".play\" nocase ascii $c = \"play_ransom_note\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Play",
+      "Description": "Play ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Qilin",
+      "Rule": "rule Qilin_Ransomware { meta: family = \"Qilin\" strings: $a = \"Qilin ransomware\" nocase ascii $b = \".qilin\" nocase ascii $c = \"qilin_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Qilin",
+      "Description": "Qilin ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Rhysida",
+      "Rule": "rule Rhysida_Ransomware { meta: family = \"Rhysida\" strings: $a = \"Rhysida\" nocase ascii $b = \".rhysida\" nocase ascii $c = \"Rhysida-\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Rhysida",
+      "Description": "Rhysida ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Cactus",
+      "Rule": "rule Cactus_Ransomware { meta: family = \"Cactus\" strings: $a = \"Cactus ransomware\" nocase ascii $b = \".cactus\" nocase ascii $c = \"cactus_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Cactus",
+      "Description": "Cactus ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Medusa",
+      "Rule": "rule Medusa_Ransomware { meta: family = \"Medusa\" strings: $a = \"Medusa ransomware\" nocase ascii $b = \".medusa\" nocase ascii $c = \"medusa_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Medusa",
+      "Description": "Medusa ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Lorenz",
+      "Rule": "rule Lorenz_Ransomware { meta: family = \"Lorenz\" strings: $a = \"Lorenz ransomware\" nocase ascii $b = \".lorenz\" nocase ascii $c = \"LorenzReadMe\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Lorenz",
+      "Description": "Lorenz ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Nefilim",
+      "Rule": "rule Nefilim_Ransomware { meta: family = \"Nefilim\" strings: $a = \"Nefilim\" nocase ascii $b = \".NEFILIM\" nocase ascii $c = \"NefilimReadMe\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Nefilim",
+      "Description": "Nefilim ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Netwalker",
+      "Rule": "rule Netwalker_Ransomware { meta: family = \"Netwalker\" strings: $a = \"Netwalker\" nocase ascii $b = \".netwalker\" nocase ascii $c = \"netwalker_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Netwalker",
+      "Description": "Netwalker ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.RagnarLocker",
+      "Rule": "rule RagnarLocker_Ransomware { meta: family = \"RagnarLocker\" strings: $a = \"RagnarLocker\" nocase ascii $b = \".ragnar\" nocase ascii $c = \"RagnarLockerNote\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "RagnarLocker",
+      "Description": "RagnarLocker ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.ViceSociety",
+      "Rule": "rule ViceSociety_Ransomware { meta: family = \"ViceSociety\" strings: $a = \"Vice Society\" nocase ascii $b = \".vicesociety\" nocase ascii $c = \"vice_society\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "ViceSociety",
+      "Description": "ViceSociety ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.BianLian",
+      "Rule": "rule BianLian_Ransomware { meta: family = \"BianLian\" strings: $a = \"BianLian\" nocase ascii $b = \".bianlian\" nocase ascii $c = \"BianLianReadMe\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "BianLian",
+      "Description": "BianLian ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Makop",
+      "Rule": "rule Makop_Ransomware { meta: family = \"Makop\" strings: $a = \"Makop ransomware\" nocase ascii $b = \".makop\" nocase ascii $c = \"readme-makop\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Makop",
+      "Description": "Makop ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Memento",
+      "Rule": "rule Memento_Ransomware { meta: family = \"Memento\" strings: $a = \"Memento ransomware\" nocase ascii $b = \".memento\" nocase ascii $c = \"memento_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Memento",
+      "Description": "Memento ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.NoEscape",
+      "Rule": "rule NoEscape_Ransomware { meta: family = \"NoEscape\" strings: $a = \"NoEscape\" nocase ascii $b = \".noescape\" nocase ascii $c = \"NoEscape_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "NoEscape",
+      "Description": "NoEscape ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Trigona",
+      "Rule": "rule Trigona_Ransomware { meta: family = \"Trigona\" strings: $a = \"Trigona\" nocase ascii $b = \".trigona\" nocase ascii $c = \"trigona_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Trigona",
+      "Description": "Trigona ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Cuba",
+      "Rule": "rule Cuba_Ransomware { meta: family = \"Cuba\" strings: $a = \"Cuba ransomware\" nocase ascii $b = \".cuba\" nocase ascii $c = \"cuba_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Cuba",
+      "Description": "Cuba ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Dharma",
+      "Rule": "rule Dharma_Ransomware { meta: family = \"Dharma\" strings: $a = \"Dharma ransomware\" nocase ascii $b = \".dharma\" nocase ascii $c = \"dharma_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Dharma",
+      "Description": "Dharma ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Rorschach",
+      "Rule": "rule Rorschach_Ransomware { meta: family = \"Rorschach\" strings: $a = \"Rorschach\" nocase ascii $b = \".rorschach\" nocase ascii $c = \"RorschachReadMe\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Rorschach",
+      "Description": "Rorschach ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.HuntersInternational",
+      "Rule": "rule Hunters_International_Ransomware { meta: family = \"HuntersInternational\" strings: $a = \"Hunters International\" nocase ascii $b = \".hunters\" nocase ascii $c = \"HuntersReadMe\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "HuntersInternational",
+      "Description": "HuntersInternational ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.8Base",
+      "Rule": "rule EightBase_Ransomware { meta: family = \"8Base\" strings: $a = \"8Base ransomware\" nocase ascii $b = \".8base\" nocase ascii $c = \"8base_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "8Base",
+      "Description": "8Base ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Infostealer.Vidar",
+      "Rule": "rule Vidar_Stealer { meta: family = \"VidarStealer\" strings: $a = \"Vidar Stealer\" nocase ascii $b = \"vidar.txt\" nocase ascii $c = \"Vidar grabber\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "VidarStealer",
+      "Description": "Vidar credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.StealC",
+      "Rule": "rule StealC_Stealer { meta: family = \"StealCStealer\" strings: $a = \"StealC stealer\" nocase ascii $b = \"stealc_panel\" nocase ascii $c = \"StealC\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "StealCStealer",
+      "Description": "StealC credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.Azorult",
+      "Rule": "rule Azorult_Stealer { meta: family = \"AzorultStealer\" strings: $a = \"Azorult stealer\" nocase ascii $b = \"azorult\" nocase ascii $c = \"Azorult\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "AzorultStealer",
+      "Description": "Azorult credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.CryptBot",
+      "Rule": "rule CryptBot_Stealer { meta: family = \"CryptBotStealer\" strings: $a = \"CryptBot stealer\" nocase ascii $b = \"cryptbot\" nocase ascii $c = \"CryptBot\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "CryptBotStealer",
+      "Description": "CryptBot credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.Titan",
+      "Rule": "rule Titan_Stealer { meta: family = \"TitanStealer\" strings: $a = \"Titan Stealer\" nocase ascii $b = \"titan_stealer\" nocase ascii $c = \"TitanStealer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "TitanStealer",
+      "Description": "Titan credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.WhiteSnake",
+      "Rule": "rule WhiteSnake_Stealer { meta: family = \"WhiteSnakeStealer\" strings: $a = \"WhiteSnake Stealer\" nocase ascii $b = \"whitesnake\" nocase ascii $c = \"WhiteSnake\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "WhiteSnakeStealer",
+      "Description": "WhiteSnake credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.Pony",
+      "Rule": "rule Pony_Stealer { meta: family = \"PonyStealer\" strings: $a = \"Pony Stealer\" nocase ascii $b = \"PonyFormGrabber\" nocase ascii $c = \"pony_stealer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "PonyStealer",
+      "Description": "Pony credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.LokiBot",
+      "Rule": "rule LokiBot_Stealer { meta: family = \"LokiBotStealer\" strings: $a = \"LokiBot\" nocase ascii $b = \"lokibot\" nocase ascii $c = \"Loki Password Recovery\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "LokiBotStealer",
+      "Description": "LokiBot credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.SnakeKeylogger",
+      "Rule": "rule Snake_Keylogger { meta: family = \"SnakeKeyloggerStealer\" strings: $a = \"Snake Keylogger\" nocase ascii $b = \"snake_keylogger\" nocase ascii $c = \"SnakeLogger\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "SnakeKeyloggerStealer",
+      "Description": "SnakeKeylogger credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.MassLogger",
+      "Rule": "rule MassLogger_Stealer { meta: family = \"MassLoggerStealer\" strings: $a = \"MassLogger\" nocase ascii $b = \"masslogger\" nocase ascii $c = \"MassLogger stealer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "MassLoggerStealer",
+      "Description": "MassLogger credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.Aurora",
+      "Rule": "rule Aurora_Stealer { meta: family = \"AuroraStealer\" strings: $a = \"Aurora Stealer\" nocase ascii $b = \"aurora_stealer\" nocase ascii $c = \"AuroraStealer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "AuroraStealer",
+      "Description": "Aurora credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.Meta",
+      "Rule": "rule Meta_Stealer { meta: family = \"MetaStealer\" strings: $a = \"Meta Stealer\" nocase ascii $b = \"meta_stealer\" nocase ascii $c = \"MetaStealer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "MetaStealer",
+      "Description": "Meta credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.Taurus",
+      "Rule": "rule Taurus_Stealer { meta: family = \"TaurusStealer\" strings: $a = \"Taurus Stealer\" nocase ascii $b = \"taurus_stealer\" nocase ascii $c = \"TaurusStealer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "TaurusStealer",
+      "Description": "Taurus credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.SNode",
+      "Rule": "rule SNode_Keylogger { meta: family = \"SNodeStealer\" strings: $a = \"SNode Keylogger\" nocase ascii $b = \"snode_keylogger\" nocase ascii $c = \"SNode\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "SNodeStealer",
+      "Description": "SNode credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "RAT.XWorm",
+      "Rule": "rule XWorm_RAT { meta: family = \"XWorm\" strings: $a = \"XWorm RAT\" nocase ascii $b = \"xworm\" nocase ascii $c = \"XWorm\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "XWorm",
+      "Description": "XWorm remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.VenomRAT",
+      "Rule": "rule VenomRAT { meta: family = \"VenomRAT\" strings: $a = \"Venom RAT\" nocase ascii $b = \"venomrat\" nocase ascii $c = \"VenomRAT\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "VenomRAT",
+      "Description": "VenomRAT remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.NanoCore",
+      "Rule": "rule NanoCore_RAT { meta: family = \"NanoCore\" strings: $a = \"NanoCore RAT\" nocase ascii $b = \"NanoCore.Client\" nocase ascii $c = \"NanoCore\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "NanoCore",
+      "Description": "NanoCore remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.DarkComet",
+      "Rule": "rule DarkComet_RAT { meta: family = \"DarkComet\" strings: $a = \"DarkComet RAT\" nocase ascii $b = \"DarkComet\" nocase ascii $c = \"DCReGate\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "DarkComet",
+      "Description": "DarkComet remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.Orcus",
+      "Rule": "rule Orcus_RAT { meta: family = \"Orcus\" strings: $a = \"Orcus RAT\" nocase ascii $b = \"OrcusServer\" nocase ascii $c = \"Orcus\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Orcus",
+      "Description": "Orcus remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.RevengeRAT",
+      "Rule": "rule Revenge_RAT { meta: family = \"RevengeRAT\" strings: $a = \"Revenge RAT\" nocase ascii $b = \"RevengeRAT\" nocase ascii $c = \"Revenge_RAT\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "RevengeRAT",
+      "Description": "RevengeRAT remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.Gh0stRAT",
+      "Rule": "rule Gh0st_RAT { meta: family = \"Gh0stRAT\" strings: $a = \"Gh0st RAT\" nocase ascii $b = \"Gh0stClient\" nocase ascii $c = \"gh0st.dll\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Gh0stRAT",
+      "Description": "Gh0stRAT remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.PlugX",
+      "Rule": "rule PlugX_RAT { meta: family = \"PlugX\" strings: $a = \"PlugX RAT\" nocase ascii $b = \"PlugX\" nocase ascii $c = \"Korplug\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "PlugX",
+      "Description": "PlugX remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.ShadowPad",
+      "Rule": "rule ShadowPad_RAT { meta: family = \"ShadowPad\" strings: $a = \"ShadowPad RAT\" nocase ascii $b = \"ShadowPad\" nocase ascii $c = \"shadowpad\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "ShadowPad",
+      "Description": "ShadowPad remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.BitRAT",
+      "Rule": "rule BitRAT { meta: family = \"BitRAT\" strings: $a = \"BitRAT Client\" nocase ascii $b = \"BitRAT\" nocase ascii $c = \"bitrat\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "BitRAT",
+      "Description": "BitRAT remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.SectopRAT",
+      "Rule": "rule SectopRAT { meta: family = \"SectopRAT\" strings: $a = \"SectopRAT\" nocase ascii $b = \"Sectop RAT\" nocase ascii $c = \"SectopRATClient\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "SectopRAT",
+      "Description": "SectopRAT remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.WarzoneRAT",
+      "Rule": "rule Warzone_RAT { meta: family = \"WarzoneRAT\" strings: $a = \"Warzone RAT\" nocase ascii $b = \"WarzoneRAT\" nocase ascii $c = \"WarzoneClient\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "WarzoneRAT",
+      "Description": "WarzoneRAT remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.NetWire",
+      "Rule": "rule NetWire_RAT { meta: family = \"NetWire\" strings: $a = \"NetWire RAT\" nocase ascii $b = \"NetWire\" nocase ascii $c = \"NetWireRC\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "NetWire",
+      "Description": "NetWire remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.PoisonIvy",
+      "Rule": "rule PoisonIvy_RAT { meta: family = \"PoisonIvy\" strings: $a = \"Poison Ivy\" nocase ascii $b = \"PoisonIvy\" nocase ascii $c = \"PoisonIvy RAT\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "PoisonIvy",
+      "Description": "PoisonIvy remote-access trojan indicators."
+    },
+    {
+      "Name": "Loader.BumbleBee",
+      "Rule": "rule BumbleBee_Loader { meta: family = \"BumbleBee\" strings: $a = \"BumbleBee loader\" nocase ascii $b = \"BumbleBee\" nocase ascii $c = \"bumblebee_loader\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "BumbleBee",
+      "Description": "BumbleBee loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.Latrodectus",
+      "Rule": "rule Latrodectus_Loader { meta: family = \"Latrodectus\" strings: $a = \"Latrodectus loader\" nocase ascii $b = \"Latrodectus\" nocase ascii $c = \"latrodectus\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Latrodectus",
+      "Description": "Latrodectus loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.Pikabot",
+      "Rule": "rule Pikabot_Loader { meta: family = \"Pikabot\" strings: $a = \"PikaBot\" nocase ascii $b = \"Pikabot\" nocase ascii $c = \"pikabot\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Pikabot",
+      "Description": "Pikabot loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.DarkGate",
+      "Rule": "rule DarkGate_Loader { meta: family = \"DarkGate\" strings: $a = \"DarkGate loader\" nocase ascii $b = \"DarkGate\" nocase ascii $c = \"darkgate\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "DarkGate",
+      "Description": "DarkGate loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.SmokeLoader",
+      "Rule": "rule Smoke_Loader { meta: family = \"SmokeLoader\" strings: $a = \"Smoke Loader\" nocase ascii $b = \"smokeloader\" nocase ascii $c = \"SmokeLoader\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "SmokeLoader",
+      "Description": "SmokeLoader loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.Amadey",
+      "Rule": "rule Amadey_Loader { meta: family = \"Amadey\" strings: $a = \"Amadey loader\" nocase ascii $b = \"Amadey\" nocase ascii $c = \"amadey\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Amadey",
+      "Description": "Amadey loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.SystemBC",
+      "Rule": "rule SystemBC_Proxy { meta: family = \"SystemBC\" strings: $a = \"SystemBC proxy\" nocase ascii $b = \"SystemBC\" nocase ascii $c = \"systembc\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "SystemBC",
+      "Description": "SystemBC loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.GuLoader",
+      "Rule": "rule GuLoader { meta: family = \"GuLoader\" strings: $a = \"GuLoader\" nocase ascii $b = \"guloader\" nocase ascii $c = \"GuLoader loader\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "GuLoader",
+      "Description": "GuLoader loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.PrivateLoader",
+      "Rule": "rule PrivateLoader { meta: family = \"PrivateLoader\" strings: $a = \"PrivateLoader\" nocase ascii $b = \"private_loader\" nocase ascii $c = \"PrivateLoader loader\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "PrivateLoader",
+      "Description": "PrivateLoader loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.ZLoader",
+      "Rule": "rule ZLoader { meta: family = \"ZLoader\" strings: $a = \"ZLoader\" nocase ascii $b = \"zloader\" nocase ascii $c = \"ZLoader loader\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "ZLoader",
+      "Description": "ZLoader loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.Dridex",
+      "Rule": "rule Dridex { meta: family = \"Dridex\" strings: $a = \"Dridex loader\" nocase ascii $b = \"Dridex\" nocase ascii $c = \"dridex\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Dridex",
+      "Description": "Dridex loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.TrickBot",
+      "Rule": "rule TrickBot { meta: family = \"TrickBot\" strings: $a = \"TrickBot loader\" nocase ascii $b = \"TrickBot\" nocase ascii $c = \"trickbot\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "TrickBot",
+      "Description": "TrickBot loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.BazarLoader",
+      "Rule": "rule BazarLoader { meta: family = \"BazarLoader\" strings: $a = \"BazarLoader\" nocase ascii $b = \"bazarloader\" nocase ascii $c = \"BazarLoader loader\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "BazarLoader",
+      "Description": "BazarLoader loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.Ursnif",
+      "Rule": "rule Ursnif_Loader { meta: family = \"Ursnif\" strings: $a = \"Ursnif\" nocase ascii $b = \"ursnif\" nocase ascii $c = \"Gozi Ursnif\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Ursnif",
+      "Description": "Ursnif loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.Meterpreter",
+      "Rule": "rule Meterpreter { meta: family = \"Meterpreter\" strings: $a = \"Meterpreter\" nocase ascii $b = \"metsrv\" nocase ascii $c = \"meterpreter\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Meterpreter",
+      "Description": "Meterpreter loader or dropper indicators."
+    },
+    {
+      "Name": "Botnet.Mozi",
+      "Rule": "rule Mozi_Botnet { meta: family = \"Mozi\" strings: $a = \"Mozi botnet\" nocase ascii $b = \"Mozi.m\" nocase ascii $c = \"Mozi\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "Mozi",
+      "Description": "Mozi IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.Gafgyt",
+      "Rule": "rule Gafgyt_Botnet { meta: family = \"Gafgyt\" strings: $a = \"Gafgyt\" nocase ascii $b = \"Bashlite\" nocase ascii $c = \"gafgyt\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "Gafgyt",
+      "Description": "Gafgyt IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.Hajime",
+      "Rule": "rule Hajime_Botnet { meta: family = \"Hajime\" strings: $a = \"Hajime botnet\" nocase ascii $b = \".hajime\" nocase ascii $c = \"Hajime\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "Hajime",
+      "Description": "Hajime IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.Muhstik",
+      "Rule": "rule Muhstik_Botnet { meta: family = \"Muhstik\" strings: $a = \"Muhstik botnet\" nocase ascii $b = \"Muhstik\" nocase ascii $c = \"muhstik\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "Muhstik",
+      "Description": "Muhstik IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.EnemyBot",
+      "Rule": "rule EnemyBot { meta: family = \"EnemyBot\" strings: $a = \"EnemyBot\" nocase ascii $b = \"enemybot\" nocase ascii $c = \"EnemyBot botnet\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "EnemyBot",
+      "Description": "EnemyBot IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.Condi",
+      "Rule": "rule Condi_Botnet { meta: family = \"Condi\" strings: $a = \"Condi botnet\" nocase ascii $b = \"Condi malware\" nocase ascii $c = \"Condi\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "Condi",
+      "Description": "Condi IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.DarkNexus",
+      "Rule": "rule DarkNexus_Botnet { meta: family = \"DarkNexus\" strings: $a = \"Dark Nexus\" nocase ascii $b = \"darknexus\" nocase ascii $c = \"DarkNexus botnet\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "DarkNexus",
+      "Description": "DarkNexus IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.JenX",
+      "Rule": "rule JenX_Botnet { meta: family = \"JenX\" strings: $a = \"JenX botnet\" nocase ascii $b = \"jenx botnet\" nocase ascii $c = \"JenX\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "JenX",
+      "Description": "JenX IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Miner.LemonDuck",
+      "Rule": "rule LemonDuck_Miner { meta: family = \"LemonDuck\" strings: $a = \"Lemon Duck\" nocase ascii $b = \"lemonduck\" nocase ascii $c = \"LemonDuck miner\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "LemonDuck",
+      "Description": "LemonDuck cryptomining component indicators."
+    },
+    {
+      "Name": "Miner.Kinsing",
+      "Rule": "rule Kinsing_Miner { meta: family = \"Kinsing\" strings: $a = \"Kinsing miner\" nocase ascii $b = \"kinsing\" nocase ascii $c = \"Kinsing\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "Kinsing",
+      "Description": "Kinsing cryptomining component indicators."
+    },
+    {
+      "Name": "Miner.TeamTNT",
+      "Rule": "rule TeamTNT_Miner { meta: family = \"TeamTNT\" strings: $a = \"TeamTNT miner\" nocase ascii $b = \"TeamTNT\" nocase ascii $c = \"teamtnt\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "TeamTNT",
+      "Description": "TeamTNT cryptomining component indicators."
+    },
+    {
+      "Name": "Miner.Watchdog",
+      "Rule": "rule Watchdog_Miner { meta: family = \"Watchdog\" strings: $a = \"Watchdog miner\" nocase ascii $b = \"watchdog_miner\" nocase ascii $c = \"XMRig Watchdog\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "Watchdog",
+      "Description": "Watchdog cryptomining component indicators."
+    },
+    {
+      "Name": "Miner.CoinMiner",
+      "Rule": "rule CoinMiner { meta: family = \"CoinMiner\" strings: $a = \"CoinMiner module\" nocase ascii $b = \"CoinMiner\" nocase ascii $c = \"coinminer\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "CoinMiner",
+      "Description": "CoinMiner cryptomining component indicators."
+    },
+    {
+      "Name": "HackTool.SharpHound",
+      "Rule": "rule SharpHound { meta: family = \"SharpHound\" strings: $a = \"SharpHound\" nocase ascii $b = \"BloodHound\" nocase ascii $c = \"sharphound.exe\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "SharpHound",
+      "Description": "SharpHound offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Rubeus",
+      "Rule": "rule Rubeus { meta: family = \"Rubeus\" strings: $a = \"rubeus.exe\" nocase ascii $b = \"Rubeus kerberoast\" nocase ascii $c = \"Rubeus\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Rubeus",
+      "Description": "Rubeus offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Certify",
+      "Rule": "rule Certify { meta: family = \"Certify\" strings: $a = \"Certify.exe\" nocase ascii $b = \"Certify find\" nocase ascii $c = \"Certify tool\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Certify",
+      "Description": "Certify offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.CrackMapExec",
+      "Rule": "rule CrackMapExec { meta: family = \"CrackMapExec\" strings: $a = \"CrackMapExec\" nocase ascii $b = \"crackmapexec\" nocase ascii $c = \"CrackMapExec.py\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "CrackMapExec",
+      "Description": "CrackMapExec offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Impacket",
+      "Rule": "rule Impacket { meta: family = \"Impacket\" strings: $a = \"Impacket\" nocase ascii $b = \"impacket\" nocase ascii $c = \"secretsdump.py\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Impacket",
+      "Description": "Impacket offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.SecretsDump",
+      "Rule": "rule SecretsDump { meta: family = \"SecretsDump\" strings: $a = \"secretsdump.py\" nocase ascii $b = \"secretsdump\" nocase ascii $c = \"secretsdump -just-dc\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "SecretsDump",
+      "Description": "SecretsDump offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.ProcDump",
+      "Rule": "rule ProcDump { meta: family = \"ProcDump\" strings: $a = \"procdump.exe\" nocase ascii $b = \"ProcDump\" nocase ascii $c = \"procdump -ma\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "ProcDump",
+      "Description": "ProcDump offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Nmap",
+      "Rule": "rule Nmap { meta: family = \"Nmap\" strings: $a = \"Nmap scan report\" nocase ascii $b = \"nmap.exe\" nocase ascii $c = \"Nmap\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Nmap",
+      "Description": "Nmap offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.WCE",
+      "Rule": "rule WCE { meta: family = \"WCE\" strings: $a = \"wce.exe\" nocase ascii $b = \"Windows Credentials Editor\" nocase ascii $c = \"wce -w\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "WCE",
+      "Description": "WCE offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Pwdump",
+      "Rule": "rule Pwdump { meta: family = \"Pwdump\" strings: $a = \"pwdump7\" nocase ascii $b = \"pwdump\" nocase ascii $c = \"fgexec\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Pwdump",
+      "Description": "Pwdump offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.NCrack",
+      "Rule": "rule NCrack { meta: family = \"NCrack\" strings: $a = \"ncrack.exe\" nocase ascii $b = \"NCrack\" nocase ascii $c = \"ncrack\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "NCrack",
+      "Description": "NCrack offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.John",
+      "Rule": "rule JohnTheRipper { meta: family = \"John\" strings: $a = \"john.exe\" nocase ascii $b = \"John the Ripper\" nocase ascii $c = \"john --format\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "John",
+      "Description": "John offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Hashcat",
+      "Rule": "rule Hashcat { meta: family = \"Hashcat\" strings: $a = \"hashcat.exe\" nocase ascii $b = \"Hashcat\" nocase ascii $c = \"hashcat -m\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Hashcat",
+      "Description": "Hashcat offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Metasploit",
+      "Rule": "rule Metasploit { meta: family = \"Metasploit\" strings: $a = \"msfvenom\" nocase ascii $b = \"Metasploit\" nocase ascii $c = \"msfvenom -p\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Metasploit",
+      "Description": "Metasploit offensive security tool indicators."
+    },
+    {
+      "Name": "Webshell.Behinder",
+      "Rule": "rule Behinder_Webshell { meta: family = \"Behinder\" strings: $a = \"BehinderShell\" nocase ascii $b = \"behinder\" nocase ascii $c = \"Behinder\" ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "Behinder",
+      "Description": "Behinder encrypted webshell client/server indicators."
+    },
+    {
+      "Name": "Webshell.Godzilla",
+      "Rule": "rule Godzilla_Webshell { meta: family = \"Godzilla\" strings: $a = \"GodzillaShell\" nocase ascii $b = \"Godzilla\" nocase ascii $c = \"godzilla\" ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "Godzilla",
+      "Description": "Godzilla webshell management panel indicators."
+    },
+    {
+      "Name": "Webshell.WSO",
+      "Rule": "rule WSO_Webshell { meta: family = \"WSO\" strings: $a = \"WSO 2.\" nocase ascii $b = \"wso.php\" nocase ascii $c = \"WSO shell\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "WSO",
+      "Description": "WSO PHP webshell artifacts."
+    },
+    {
+      "Name": "Webshell.b374k",
+      "Rule": "rule b374k_Webshell { meta: family = \"b374k\" strings: $a = \"b374k shell\" nocase ascii $b = \"b374k.php\" nocase ascii $c = \"b374k\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "b374k",
+      "Description": "b374k PHP webshell artifacts."
+    },
+    {
+      "Name": "Webshell.r57",
+      "Rule": "rule r57_Webshell { meta: family = \"r57\" strings: $a = \"r57shell\" nocase ascii $b = \"r57.php\" nocase ascii $c = \"r57 shell\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "r57",
+      "Description": "r57 PHP webshell artifacts."
+    },
+    {
+      "Name": "Webshell.JSP.Exec",
+      "Rule": "rule JSP_Webshell_Exec { meta: family = \"JspWebshell\" strings: $a = \"Runtime.getRuntime().exec(request.getParameter\" ascii condition: 1 of them }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "JspWebshell",
+      "Description": "JSP webshell executing request-controlled commands."
+    },
+    {
+      "Name": "Webshell.PHP.EvalRequest",
+      "Rule": "rule PHP_Webshell_EvalRequest { meta: family = \"PhpWebshell\" strings: $a = \"eval($_REQUEST[\" ascii $b = \"assert($_REQUEST[\" ascii $c = \"shell_exec($_REQUEST[\" nocase ascii condition: 1 of them }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "PhpWebshell",
+      "Description": "PHP webshell evaluating request parameters."
+    },
+    {
+      "Name": "Webshell.PHP.Passthru",
+      "Rule": "rule PHP_Webshell_Passthru { meta: family = \"PhpWebshell\" strings: $a = \"passthru($_GET[\" nocase ascii $b = \"shell_exec($_REQUEST[\" nocase ascii $c = \"popen($_POST[\" nocase ascii condition: 1 of them }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "PhpWebshell",
+      "Description": "PHP webshell passthru/shell_exec on request input."
+    },
+    {
+      "Name": "Webshell.ASP.ShellExec",
+      "Rule": "rule ASP_Webshell_ShellExec { meta: family = \"AspWebshell\" strings: $a = \"WSCRIPT.SHELL\" nocase ascii $b = \"Request.Item\" nocase ascii $c = \"Server.CreateObject\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "AspWebshell",
+      "Description": "Classic ASP webshell spawning a shell."
+    },
+    {
+      "Name": "Exploit.ProxyShell",
+      "Rule": "rule ProxyShell { meta: family = \"ProxyShell\" strings: $a = \"autodiscover/autodiscover.json\" nocase ascii $b = \"mapi/nspi\" nocase ascii $c = \"ProxyShell\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "ProxyShell",
+      "Description": "Exchange ProxyShell exploit request chain."
+    },
+    {
+      "Name": "Exploit.PrintNightmare",
+      "Rule": "rule PrintNightmare { meta: family = \"PrintNightmare\" strings: $a = \"CVE-2021-34527\" nocase ascii $b = \"PrintNightmare\" nocase ascii $c = \"MS-RPRN\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "PrintNightmare",
+      "Description": "Windows PrintNightmare exploitation indicators."
+    },
+    {
+      "Name": "Exploit.Spring4Shell",
+      "Rule": "rule Spring4Shell { meta: family = \"Spring4Shell\" strings: $a = \"spring.cloud.function.routing-expression\" nocase ascii $b = \"class.module.classLoader\" nocase ascii $c = \"Spring4Shell\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "Spring4Shell",
+      "Description": "Spring4Shell class-loader exploit payload."
+    },
+    {
+      "Name": "Exploit.Shellshock",
+      "Rule": "rule Shellshock { meta: family = \"Shellshock\" strings: $a = \"() { :;};\" ascii $b = \"Shellshock\" nocase ascii condition: 1 of them }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "Shellshock",
+      "Description": "Bash Shellshock environment function payload."
+    },
+    {
+      "Name": "Exploit.Heartbleed",
+      "Rule": "rule Heartbleed { meta: family = \"Heartbleed\" strings: $a = \"CVE-2014-0160\" nocase ascii $b = \"OpenSSL heartbeat\" nocase ascii $c = \"Heartbleed\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "Heartbleed",
+      "Description": "Heartbleed TLS heartbeat exploitation indicators."
+    },
+    {
+      "Name": "Exploit.Zerologon",
+      "Rule": "rule Zerologon { meta: family = \"Zerologon\" strings: $a = \"CVE-2020-1472\" nocase ascii $b = \"Zerologon\" nocase ascii $c = \"Netlogon elevation\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "Zerologon",
+      "Description": "Zerologon Netlogon privilege escalation indicators."
+    },
+    {
+      "Name": "Exploit.Follina",
+      "Rule": "rule Follina { meta: family = \"Follina\" strings: $a = \"ms-msdt:/id\" nocase ascii $b = \"CVE-2022-30190\" nocase ascii $c = \"Follina\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "Follina",
+      "Description": "Follina MSDT remote code execution URI."
+    },
+    {
+      "Name": "Exploit.BlueKeep",
+      "Rule": "rule BlueKeep { meta: family = \"BlueKeep\" strings: $a = \"CVE-2019-0708\" nocase ascii $b = \"BlueKeep\" nocase ascii $c = \"MS_T120\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "BlueKeep",
+      "Description": "BlueKeep RDP pre-auth RCE indicators."
+    },
+    {
+      "Name": "Exploit.Struts2.OGNL",
+      "Rule": "rule Struts2_OGNL { meta: family = \"Struts2\" strings: $a = \"ognl.OgnlContext\" nocase ascii $b = \"Struts2\" nocase ascii $c = \"struts2-rest-showcase\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Struts2",
+      "Description": "Apache Struts OGNL injection payload."
+    },
+    {
+      "Name": "Exploit.SQLInjection.Automated",
+      "Rule": "rule SQLInjection_Automated { meta: family = \"SqlInjection\" strings: $a = \"sqlmap\" nocase ascii $b = \"information_schema.tables\" nocase ascii $c = \"UNION SELECT\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "SqlInjection",
+      "Description": "Automated SQL injection tooling payload."
+    },
+    {
+      "Name": "Script.PowerShell.DownloadCradle",
+      "Rule": "rule PS_DownloadCradle { meta: family = \"PowerShellDownloader\" strings: $a = \"DownloadFile(\" nocase ascii $b = \"Start-Process\" nocase ascii $c = \"powershell -nop\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "PowerShellDownloader",
+      "Description": "PowerShell download-and-execute cradle."
+    },
+    {
+      "Name": "Script.PowerShell.CredentialDump",
+      "Rule": "rule PS_CredentialDump { meta: family = \"PowerShellCredential\" strings: $a = \"Invoke-Mimikatz\" nocase ascii $b = \"DumpCreds\" nocase ascii $c = \"Out-EncryptedScript\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "PowerShellCredential",
+      "Description": "PowerShell credential dumping toolkit usage."
+    },
+    {
+      "Name": "Script.Mshta.Remote",
+      "Rule": "rule Mshta_Remote { meta: family = \"Mshta\" strings: $a = \"mshta http\" nocase ascii $b = \"mshta.exe\" nocase ascii $c = \"vbscript:Execute\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Mshta",
+      "Description": "mshta remote script execution."
+    },
+    {
+      "Name": "Script.Regsvr32.Squiblydoo",
+      "Rule": "rule Regsvr32_Squiblydoo { meta: family = \"Squiblydoo\" strings: $a = \"regsvr32 /s /n /u /i:\" nocase ascii $b = \"scrobj.dll\" nocase ascii $c = \"Regsvr32\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Squiblydoo",
+      "Description": "regsvr32 squiblydoo scriptlet execution."
+    },
+    {
+      "Name": "Script.Bitsadmin.Transfer",
+      "Rule": "rule Bitsadmin_Transfer { meta: family = \"Bitsadmin\" strings: $a = \"bitsadmin /transfer\" nocase ascii $b = \"bitsadmin /create\" nocase ascii $c = \"bitsadmin.exe\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "Bitsadmin",
+      "Description": "BITSAdmin background file transfer abuse."
+    },
+    {
+      "Name": "Script.WMI.ProcessCreate",
+      "Rule": "rule WMI_ProcessCreate { meta: family = \"WmiExecution\" strings: $a = \"wmic process call create\" nocase ascii $b = \"win32_process\" nocase ascii $c = \"Create(\" ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "WmiExecution",
+      "Description": "WMI process creation abuse."
+    },
+    {
+      "Name": "Script.CurlPipeShell",
+      "Rule": "rule Curl_Pipe_Shell { meta: family = \"ShellDownloader\" strings: $a = \"curl -fsSL\" nocase ascii $b = \"| bash\" ascii $c = \"wget -qO-\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "ShellDownloader",
+      "Description": "Shell one-liner downloading and piping a script."
+    },
+    {
+      "Name": "Script.HTML.Dropper",
+      "Rule": "rule HTML_Dropper { meta: family = \"HtmlDropper\" strings: $a = \"Msxml2.XMLHTTP\" nocase ascii $b = \"ADODB.Stream\" nocase ascii $c = \"WScript.Shell\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "HtmlDropper",
+      "Description": "HTML/JS dropper fetching and launching a payload."
+    },
+    {
+      "Name": "Script.VBS.Download",
+      "Rule": "rule VBS_Download { meta: family = \"VbsDownloader\" strings: $a = \"MSXML2.ServerXMLHTTP\" nocase ascii $b = \"ADODB.Stream\" nocase ascii $c = \"Scripting.FileSystemObject\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "VbsDownloader",
+      "Description": "VBScript downloader staging a payload."
+    },
+    {
+      "Name": "Script.JS.Download",
+      "Rule": "rule JS_Download { meta: family = \"JsDownloader\" strings: $a = \"Microsoft.XMLHTTP\" nocase ascii $b = \"WScript.CreateObject\" nocase ascii $c = \"ADODB.Stream\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "JsDownloader",
+      "Description": "JScript downloader staging a payload."
+    },
+    {
+      "Name": "Script.Batch.DefenderDisable",
+      "Rule": "rule Batch_DefenderDisable { meta: family = \"DefenseEvasion\" strings: $a = \"sc stop WinDefend\" nocase ascii $b = \"netsh advfirewall set\" nocase ascii $c = \"Set-MpPreference -Disable\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "DefenseEvasion",
+      "Description": "Batch script disabling Windows security services."
+    },
+    {
+      "Name": "Behavior.Persistence.RunKey",
+      "Rule": "rule Persistence_RunKey { meta: family = \"Persistence\" strings: $a = \"CurrentVersion\\\\Run\" nocase ascii $b = \"RunOnce\" ascii $c = \"HKCU:Software\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "Persistence",
+      "Description": "Registry Run-key persistence installation."
+    },
+    {
+      "Name": "Behavior.Persistence.ScheduledTask",
+      "Rule": "rule Persistence_Schtasks { meta: family = \"Persistence\" strings: $a = \"schtasks /create\" nocase ascii $b = \"schtasks.exe\" nocase ascii $c = \"/sc onlogon\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "Persistence",
+      "Description": "Scheduled task persistence via schtasks."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.DisableDefender",
+      "Rule": "rule Disable_Defender { meta: family = \"DefenseEvasion\" strings: $a = \"DisableAntiSpyware\" nocase ascii $b = \"DisableRealtimeMonitoring\" nocase ascii $c = \"Set-MpPreference\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "DefenseEvasion",
+      "Description": "Tampering with Windows Defender protection settings."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.DisableFirewall",
+      "Rule": "rule Disable_Firewall { meta: family = \"DefenseEvasion\" strings: $a = \"netsh advfirewall set allprofiles state off\" nocase ascii $b = \"netsh firewall set opmode disable\" nocase ascii $c = \"Set-NetFirewallProfile -Enabled False\" nocase ascii condition: 1 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "DefenseEvasion",
+      "Description": "Turning off Windows Firewall via commands."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.UACBypass.Fodhelper",
+      "Rule": "rule UACBypass_Fodhelper { meta: family = \"UacBypass\" strings: $a = \"fodhelper.exe\" nocase ascii $b = \"ms-settings\" nocase ascii $c = \"DelegationExecute\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "UacBypass",
+      "Description": "fodhelper UAC bypass registry hijack."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.UACBypass.ComputerDefaults",
+      "Rule": "rule UACBypass_ComputerDefaults { meta: family = \"UacBypass\" strings: $a = \"computerdefaults.exe\" nocase ascii $b = \"ms-settings\" nocase ascii $c = \"HKCU:Software\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "UacBypass",
+      "Description": "computerdefaults UAC bypass registry hijack."
+    },
+    {
+      "Name": "Behavior.Persistence.WMIEventConsumer",
+      "Rule": "rule Persistence_WMI { meta: family = \"Persistence\" strings: $a = \"ActiveScriptEventConsumer\" nocase ascii $b = \"__EventFilter\" nocase ascii $c = \"CommandLineEventConsumer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Persistence",
+      "Description": "WMI event subscription persistence."
+    },
+    {
+      "Name": "Behavior.Credential.DCSync",
+      "Rule": "rule Credential_DCSync { meta: family = \"DCSync\" strings: $a = \"DCSync\" nocase ascii $b = \"DRSUAPI\" nocase ascii $c = \"GetNCChanges\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "DCSync",
+      "Description": "DCSync directory replication credential theft."
+    },
+    {
+      "Name": "Behavior.Credential.Kerberoast",
+      "Rule": "rule Credential_Kerberoast { meta: family = \"Kerberoast\" strings: $a = \"kerberoast\" nocase ascii $b = \"KerberosRequestorSecurityToken\" nocase ascii $c = \"TGS-REQ\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Kerberoast",
+      "Description": "Kerberoasting service ticket requests."
+    },
+    {
+      "Name": "Behavior.Credential.BrowserData",
+      "Rule": "rule Credential_BrowserData { meta: family = \"BrowserStealer\" strings: $a = \"Login Data\" ascii $b = \"Local State\" ascii $c = \"Web Data\" ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "BrowserStealer",
+      "Description": "Browser credential store harvesting."
+    },
+    {
+      "Name": "Behavior.Credential.Wallet",
+      "Rule": "rule Credential_Wallet { meta: family = \"WalletStealer\" strings: $a = \"wallet.dat\" nocase ascii $b = \"electrum\" nocase ascii $c = \"Keystore\" ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "WalletStealer",
+      "Description": "Cryptocurrency wallet file harvesting."
+    },
+    {
+      "Name": "Behavior.Keylogger.API",
+      "Rule": "rule Behavior_Keylogger { meta: family = \"Keylogger\" strings: $a = \"SetWindowsHookEx\" ascii $b = \"GetAsyncKeyState\" ascii $c = \"GetKeyboardState\" ascii condition: 3 of them }",
+      "Severity": "Medium",
+      "Confidence": 62,
+      "Vendor": "manticore-rules",
+      "Family": "Keylogger",
+      "Description": "Low-level keyboard hook and polling API combination."
+    },
+    {
+      "Name": "Behavior.ScreenCapture",
+      "Rule": "rule Behavior_ScreenCapture { meta: family = \"ScreenCapture\" strings: $a = \"BitBlt\" ascii $b = \"GetDC\" ascii $c = \"CreateCompatibleBitmap\" ascii condition: 3 of them }",
+      "Severity": "Medium",
+      "Confidence": 60,
+      "Vendor": "manticore-rules",
+      "Family": "ScreenCapture",
+      "Description": "Screen capture API sequence."
+    },
+    {
+      "Name": "Behavior.Ransomware.WallpaperChange",
+      "Rule": "rule Ransomware_Wallpaper { meta: family = \"Ransomware\" strings: $a = \"SPI_SETDESKWALLPAPER\" nocase ascii $b = \"SystemParametersInfo\" ascii $c = \"ransom note\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Ransomware",
+      "Description": "Ransomware wallpaper change to display ransom note."
+    },
+    {
+      "Name": "Behavior.AntiAnalysis.DebuggerCheck",
+      "Rule": "rule AntiAnalysis_Debugger { meta: family = \"AntiAnalysis\" strings: $a = \"IsDebuggerPresent\" ascii $b = \"CheckRemoteDebuggerPresent\" ascii $c = \"NtQueryInformationProcess\" ascii condition: 2 of them }",
+      "Severity": "Low",
+      "Confidence": 55,
+      "Vendor": "manticore-rules",
+      "Family": "AntiAnalysis",
+      "Description": "Anti-debugging API combination."
     }
   ]
 }

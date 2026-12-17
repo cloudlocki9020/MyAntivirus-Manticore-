@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using Manticore.Core;
 using Manticore.Core.Models;
 using Manticore.Core.Quarantine;
+using Manticore.Core.ThreatManagement;
+using Manticore.Firewall;
 
 namespace Manticore.Realtime;
 
@@ -11,6 +13,7 @@ public sealed class RealTimeProtector : IDisposable
 {
     private readonly ManticoreEngine _engine;
     private readonly QuarantineManager _quarantine;
+    private readonly ThreatManager? _threatManager;
     private readonly List<FileSystemWatcher> _watchers = new();
     private readonly BlockingCollection<string> _queue = new(new ConcurrentQueue<string>(), 10_000);
     private readonly CancellationTokenSource _cts = new();
@@ -25,14 +28,20 @@ public sealed class RealTimeProtector : IDisposable
     public long FilesChecked => Interlocked.Read(ref _filesChecked);
     public long ThreatsBlocked => Interlocked.Read(ref _threatsBlocked);
 
+    public RansomwareBehaviorGuard BehaviorGuard { get; }
+
     public event Action<ThreatInfo>? ThreatDetected;
+    public event Action<AnomalyFinding>? AnomalyDetected;
     public event Action<string>? FileChecked;
     public event Action<string>? Error;
 
-    public RealTimeProtector(ManticoreEngine engine, QuarantineManager? quarantine = null)
+    public RealTimeProtector(ManticoreEngine engine, QuarantineManager? quarantine = null,
+        ThreatManager? threatManager = null, RansomwareBehaviorGuard? behaviorGuard = null)
     {
         _engine = engine;
         _quarantine = quarantine ?? new QuarantineManager();
+        _threatManager = threatManager;
+        BehaviorGuard = behaviorGuard ?? new RansomwareBehaviorGuard();
         _worker = Task.Factory.StartNew(ProcessLoop, _cts.Token,
             TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
     }
@@ -75,14 +84,24 @@ public sealed class RealTimeProtector : IDisposable
                         InternalBufferSize = 64 * 1024
                     };
                     RansomwareCanary.Deploy(root);
-                    watcher.Created += (_, e) => Enqueue(e.FullPath);
-                    watcher.Changed += (_, e) => Enqueue(e.FullPath);
+                    watcher.Created += (_, e) =>
+                    {
+                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
+                        Enqueue(e.FullPath);
+                    };
+                    watcher.Changed += (_, e) =>
+                    {
+                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
+                        Enqueue(e.FullPath);
+                    };
                     watcher.Deleted += (_, e) =>
                     {
+                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileDelete);
                         if (RansomwareCanary.IsCanaryPath(e.FullPath)) Enqueue(e.FullPath);
                     };
                     watcher.Renamed += (_, e) =>
                     {
+                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileRename);
                         if (RansomwareCanary.IsCanaryPath(e.OldFullPath)) Enqueue(e.OldFullPath);
                         Enqueue(e.FullPath);
                     };
@@ -169,6 +188,7 @@ public sealed class RealTimeProtector : IDisposable
                                 { RaiseError($"Canary quarantine failed for {path}: {ex.Message}"); }
                             }
                             Interlocked.Increment(ref _threatsBlocked);
+                            ReportFileThreat(ransom.FilePath, "Ransomware.Canary", ransom.Severity, ransom.Details);
                             RaiseThreat(ransom);
                         }
                         continue;
@@ -179,7 +199,8 @@ public sealed class RealTimeProtector : IDisposable
                     var result = _engine.ScanFile(path, _cts.Token);
                     RaiseFileChecked(path);
                     if (result.IsThreat && result.Threat is { } threat
-                        && threat.DetectionType != DetectionType.Heuristic)
+                        && (threat.DetectionType != DetectionType.Heuristic
+                            || threat.Severity >= ThreatSeverity.High))
                     {
                         try { _quarantine.Quarantine(threat); }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
@@ -188,6 +209,7 @@ public sealed class RealTimeProtector : IDisposable
                             continue;
                         }
                         Interlocked.Increment(ref _threatsBlocked);
+                        ReportFileThreat(threat.FilePath, threat.ThreatName, threat.Severity, threat.Details);
                         RaiseThreat(threat);
                     }
                 }
@@ -198,6 +220,62 @@ public sealed class RealTimeProtector : IDisposable
         }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
+    }
+
+    private void RecordFileBehavior(string path, BehavioralEventType type)
+    {
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            IReadOnlyList<AnomalyFinding> findings = type switch
+            {
+                BehavioralEventType.FileWrite => BehaviorGuard.RecordWrite(path, now),
+                BehavioralEventType.FileRename => BehaviorGuard.RecordRename(path, now),
+                BehavioralEventType.FileDelete => BehaviorGuard.RecordDelete(path, now),
+                _ => Array.Empty<AnomalyFinding>()
+            };
+            foreach (var finding in findings)
+            {
+                ReportFinding(finding);
+                try { AnomalyDetected?.Invoke(finding); } catch (Exception) { }
+                RaiseThreat(new ThreatInfo
+                {
+                    FilePath = finding.FilePath.Length > 0 ? finding.FilePath : finding.ProcessName,
+                    ThreatName = $"Behavior.{finding.Code}",
+                    DetectionType = DetectionType.Heuristic,
+                    Severity = finding.Severity,
+                    Evidence = finding.Evidence,
+                    Details = $"{finding.Title} ({finding.MitreTechnique}) — {finding.Evidence}",
+                });
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            RaiseError($"Behavioural analysis failed: {ex.Message}");
+        }
+    }
+
+    private void ReportFileThreat(string filePath, string threatName, ThreatSeverity severity, string details)
+    {
+        if (_threatManager is null || string.IsNullOrWhiteSpace(filePath)) return;
+        try
+        {
+            _threatManager.Report(new ThreatInfo
+            {
+                FilePath = filePath,
+                ThreatName = threatName,
+                DetectionType = DetectionType.Heuristic,
+                Severity = severity,
+                Details = details,
+            });
+        }
+        catch (Exception) { }
+    }
+
+    private void ReportFinding(AnomalyFinding finding)
+    {
+        if (_threatManager is null) return;
+        try { _threatManager.Report(finding); } catch (Exception) { }
     }
 
     private void RaiseThreat(ThreatInfo threat)

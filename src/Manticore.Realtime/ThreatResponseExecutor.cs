@@ -1,0 +1,162 @@
+using System.Diagnostics;
+using Manticore.Core;
+using Manticore.Core.Models;
+using Manticore.Core.Quarantine;
+using Manticore.Core.ThreatManagement;
+using Manticore.Firewall;
+
+namespace Manticore.Realtime;
+
+public sealed record ResponseOutcome(ThreatResponseAction Action, string Target, bool Executed, string Detail);
+
+/// <summary>
+/// Executes high-confidence containment requests emitted by ThreatManager.
+/// Actions are fail-closed and re-verified: files are rescanned before
+/// quarantine, only medium/high-confidence non-system processes are terminated
+/// and only syntactically valid IP/CIDR addresses are added to the firewall.
+/// Host-wide network isolation is never automatic because of availability risk.
+/// </summary>
+public sealed class ThreatResponseExecutor
+{
+    private static readonly HashSet<string> ProtectedProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "system", "idle", "smss", "csrss", "wininit", "winlogon", "services", "lsass", "lsaiso",
+        "svchost", "dwm", "fontdrvhost", "sihost", "taskhostw", "explorer", "winlogon", "memory compression",
+        "registry", "secure system", "spoolsv", "audiodg", "conhost", "runtimebroker", "shellexperiencehost",
+        "startmenuexperiencehost", "searchhost", "textinputhost", "lockapp", "dllhost"
+    };
+
+    private readonly ManticoreEngine _engine;
+    private readonly QuarantineManager _quarantine;
+    private readonly SmartFirewall _firewall;
+    private readonly bool _allowProcessTermination;
+    private readonly object _gate = new();
+    private readonly HashSet<string> _completed = new(StringComparer.Ordinal);
+    private readonly List<ResponseOutcome> _history = new();
+
+    public event Action<ResponseOutcome>? Completed;
+    public IReadOnlyList<ResponseOutcome> History { get { lock (_gate) return _history.ToList(); } }
+
+    public ThreatResponseExecutor(ManticoreEngine engine, QuarantineManager? quarantine = null,
+        SmartFirewall? firewall = null, bool allowProcessTermination = true)
+    {
+        _engine = engine;
+        _quarantine = quarantine ?? new QuarantineManager();
+        _firewall = firewall ?? new SmartFirewall();
+        _allowProcessTermination = allowProcessTermination;
+    }
+
+    public static bool IsProtectedProcess(string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return true;
+        var name = processName.Trim();
+        try { name = Path.GetFileName(name); } catch (ArgumentException) { }
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        return ProtectedProcesses.Contains(name);
+    }
+
+    public static bool MatchesTargetProcess(string? actualName, string? target)
+    {
+        if (string.IsNullOrWhiteSpace(actualName) || string.IsNullOrWhiteSpace(target)) return false;
+        static string Clean(string value)
+        {
+            var name = value.Trim();
+            try { name = Path.GetFileName(name); } catch (ArgumentException) { }
+            if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+            return name;
+        }
+        return string.Equals(Clean(actualName), Clean(target), StringComparison.OrdinalIgnoreCase);
+    }
+
+    public IReadOnlyList<ResponseOutcome> Handle(ThreatResponseRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Action is ThreatResponseAction.None or ThreatResponseAction.Alert or ThreatResponseAction.RemediatePosture)
+            return Array.Empty<ResponseOutcome>();
+        if (request.Severity < ThreatSeverity.High)
+            return Record(new ResponseOutcome(request.Action, request.Target, false,
+                "Automatic containment requires High or Critical severity."));
+
+        var key = $"{request.Action}|{request.Target}|{request.ProcessId}";
+        lock (_gate)
+        {
+            if (_completed.Contains(key))
+                return Array.Empty<ResponseOutcome>();
+            _completed.Add(key);
+        }
+
+        return request.Action switch
+        {
+            ThreatResponseAction.QuarantineFile => Record(QuarantineVerified(request)),
+            ThreatResponseAction.BlockProcess => Record(TerminateVerified(request)),
+            ThreatResponseAction.BlockNetworkAddress => Record(BlockAddress(request)),
+            ThreatResponseAction.IsolateHost => Record(new ResponseOutcome(request.Action, request.Target, false,
+                "Full host isolation requires operator confirmation; the offending process/address is contained separately.")),
+            _ => Array.Empty<ResponseOutcome>()
+        };
+    }
+
+    private ResponseOutcome QuarantineVerified(ThreatResponseRequest request)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(request.Target) || !File.Exists(request.Target))
+                return new ResponseOutcome(request.Action, request.Target, false, "File no longer exists.");
+            var scan = _engine.ScanFile(request.Target, CancellationToken.None);
+            if (!scan.IsThreat || scan.Threat is null)
+                return new ResponseOutcome(request.Action, request.Target, false, "Rescan no longer detects a threat; not quarantined.");
+            _quarantine.Quarantine(scan.Threat);
+            return new ResponseOutcome(request.Action, request.Target, true, $"Quarantined as {scan.Threat.ThreatName}.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            return new ResponseOutcome(request.Action, request.Target, false, ex.Message);
+        }
+    }
+
+    private ResponseOutcome TerminateVerified(ThreatResponseRequest request)
+    {
+        if (!_allowProcessTermination)
+            return new ResponseOutcome(request.Action, request.Target, false, "Process termination is disabled by policy.");
+        if (request.ProcessId <= 4)
+            return new ResponseOutcome(request.Action, request.Target, false, "Invalid or system process id.");
+        try
+        {
+            using var process = Process.GetProcessById(request.ProcessId);
+            var name = process.ProcessName;
+            if (IsProtectedProcess(name))
+                return new ResponseOutcome(request.Action, request.Target, false, $"Refused to terminate protected process {name}.");
+            if (!MatchesTargetProcess(name, request.Target))
+                return new ResponseOutcome(request.Action, request.Target, false, $"PID {request.ProcessId} is {name}, not {request.Target}.");
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit(2000);
+            return new ResponseOutcome(request.Action, request.Target, true, $"Terminated {name} (pid {request.ProcessId}).");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            return new ResponseOutcome(request.Action, request.Target, false, ex.Message);
+        }
+    }
+
+    private ResponseOutcome BlockAddress(ThreatResponseRequest request)
+    {
+        if (!SmartFirewall.ValidateAddressList(request.Target) || request.Target.Contains(','))
+            return new ResponseOutcome(request.Action, request.Target, false, "Target is not a single valid IP address or CIDR range.");
+        if (!OperatingSystem.IsWindows())
+            return new ResponseOutcome(request.Action, request.Target, false, "Windows Firewall address blocking is Windows-only.");
+        var ok = _firewall.AddAddressBlock(request.Target);
+        return new ResponseOutcome(request.Action, request.Target, ok,
+            ok ? "Blocked inbound and outbound traffic for the address." : "Windows Firewall rule creation failed.");
+    }
+
+    private IReadOnlyList<ResponseOutcome> Record(ResponseOutcome outcome)
+    {
+        lock (_gate)
+        {
+            _history.Add(outcome);
+            if (_history.Count > 500) _history.RemoveRange(0, _history.Count - 500);
+        }
+        try { Completed?.Invoke(outcome); } catch (Exception) { }
+        return new[] { outcome };
+    }
+}

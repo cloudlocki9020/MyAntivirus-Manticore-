@@ -104,7 +104,7 @@ public static class ThreatFeedImporter
                 Severity = "High",
                 Confidence = 90,
                 Vendor = "abuse.ch",
-                Family = Or(family, tags),
+                Family = Or(family, tags ?? "unknown"),
                 Description = Clip($"MalwareBazaar sample file={Or(fileName, "unknown")} tags={Or(tags, "none")}")
             });
             if (entries.Count >= MaxRows) break;
@@ -122,7 +122,7 @@ public static class ThreatFeedImporter
         foreach (var row in rows.Skip(1))
         {
             var value = Sanitize(Field(row, header, "ioc_value"));
-            var type = Sanitize(Field(row, header, "ioc_type")).ToLowerInvariant();
+            var type = Sanitize(Field(row, header, "ioc_type"))?.ToLowerInvariant() ?? "";
             var threat = Or(Sanitize(Field(row, header, "threat_type")), "malware");
             var family = Or(Sanitize(Field(row, header, "malware_printable")), "unknown");
             var confidence = Field(row, header, "confidence_level");
@@ -145,14 +145,14 @@ public static class ThreatFeedImporter
                 entries.Add(new SignatureEntry
                 {
                     Name = Clip($"abuse.ch.ThreatFox.{family}.{value![..12]}"),
-                    Md5 = value.ToLowerInvariant(), Severity = "High",
+                    Md5 = value!.ToLowerInvariant(), Severity = "High",
                     Confidence = Math.Clamp(score, 50, 100), Vendor = "abuse.ch", Family = family,
                     Description = Clip($"ThreatFox IOC {threat} ({family}) confidence={score}")
                 });
             }
-            else
+            else if (!string.IsNullOrWhiteSpace(value))
             {
-                network?.Add(new NetworkIndicator(value, type, threat, family, "ThreatFox"));
+                network?.Add(new NetworkIndicator(value!, type, threat, family, "ThreatFox"));
             }
             if (entries.Count >= MaxRows || (network?.Count ?? 0) >= MaxRows) break;
         }

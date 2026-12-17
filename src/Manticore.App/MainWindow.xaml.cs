@@ -85,9 +85,11 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             UpdatePerf();
+            InitializeThreatCenter();
             SetProtection(true);
             InitializeSettingsAndMonitors();
             await RefreshFirewallAsync();
+            RefreshThreatCenter();
         };
     }
 
@@ -186,7 +188,7 @@ public partial class MainWindow : Window
             RealTimeProtector? protector = null;
             try
             {
-                protector = new RealTimeProtector(_engine, _quarantine);
+                protector = new RealTimeProtector(_engine, _quarantine, _threatManager);
                 protector.ThreatDetected += OnThreatDetected;
                 protector.Error += OnRealtimeError;
                 protector.StartDefaultScope();
@@ -463,6 +465,8 @@ public partial class MainWindow : Window
         _perfTimer.Stop();
         _selfScanTimer?.Stop();
         _processTimer?.Stop();
+        _autoUpdateTimer?.Stop();
+        StopThreatCenter();
         _realtime?.Dispose();
         _scanCts?.Cancel();
         base.OnClosed(e);
@@ -769,6 +773,7 @@ public partial class MainWindow : Window
             SetFill(PerfCpuTrack, PerfCpuFill, cpuPct);
             SetFill(PerfRamTrack, PerfRamFill, Math.Min(100, ramMb / 512.0 * 100));
             SetFill(PerfDiskTrack, PerfDiskFill, diskPct);
+            RefreshThreatCenter();
         }
         catch (Exception) { }
     }
@@ -1065,8 +1070,8 @@ public partial class MainWindow : Window
             : Loc.T("کلید عمومی امضای مانیفست", "Manifest signing public key");
 
         UpdateSourceInfoText.Text = Loc.T(
-            "به‌روزرسانی به‌صورت خودکار از منبع رسمی GitHub بررسی و در پوشه داده ذخیره می‌شود.",
-            "Updates are checked automatically from the official GitHub source and stored in the app data folder.");
+            "به‌روزرسانی به‌صورت خودکار از منابع امضاشده (GitHub و آینه‌ها) و خوراک‌های عمومی تهدید دریافت و در پوشه داده ذخیره می‌شود.",
+            "Updates are fetched automatically from signed GitHub mirrors and public threat feeds, then stored in the app data folder.");
         UpdateSourceUrlText.Text = UpdateSourceUrl;
 
         var backup = ReadBackupVersion();
@@ -1146,13 +1151,16 @@ public partial class MainWindow : Window
         await RunUpdateAsync(UpdateSourceUrl, allowFallback: true);
     }
 
-    private async Task RunUpdateAsync(string source, bool allowFallback = false)
+    private async Task RunUpdateAsync(string source, bool allowFallback = false, bool background = false)
     {
         if (_updateBusy) return;
         _updateBusy = true;
         BtnCheckUpdate.IsEnabled = false;
-        UpdateResultText.Text = Loc.T("در حال بررسی و به‌روزرسانی…", "Checking and updating…");
-        StartUpdateProgress();
+        if (!background)
+        {
+            UpdateResultText.Text = Loc.T("در حال بررسی و به‌روزرسانی…", "Checking and updating…");
+            StartUpdateProgress();
+        }
         bool success = false;
         try
         {
@@ -1178,23 +1186,22 @@ public partial class MainWindow : Window
                 }
             }
 
-            using var service = new SignatureUpdateService(targetDir);
-            var result = allowFallback
-                ? await service.UpdateWithFallbackAsync(source, _engine)
-                : await service.UpdateAsync(source, _engine);
+            using var service = new AutomaticUpdateService(targetDir);
+            var result = await service.UpdateAsync(source, _engine, allowFallback);
             var msg = Loc.DescribeUpdateMessage(result.Message);
             success = result.Success;
             UpdateResultText.Text = result.Success
-                ? Loc.T($"به‌روزرسانی انجام شد: {msg} ({Fa(result.NewCount)} امضا)",
-                    $"Update complete: {msg} ({Fa(result.NewCount)} {Loc.Plural(result.NewCount, "signature", "signatures")})")
+                ? Loc.T($"به‌روزرسانی انجام شد: {msg} ({Fa(result.TotalSignatures)} امضا)",
+                    $"Update complete: {msg} ({Fa(result.TotalSignatures)} {Loc.Plural(result.TotalSignatures, "signature", "signatures")})")
                 : Loc.T($"به‌روزرسانی رد شد: {msg}", $"Update rejected: {msg}");
-            AddActivity(result.Success ? "ok" : "warn", result.Success
-                ? Loc.T($"پایگاه امضاها به v{result.NewVersion} به‌روز شد", $"Signature database updated to v{result.NewVersion}")
-                : Loc.T("به‌روزرسانی امضاها پذیرفته نشد", "Signature update was rejected"));
+            if (!background || !result.Success)
+                AddActivity(result.Success ? "ok" : "warn", result.Success
+                    ? Loc.T($"پایگاه امضاها به v{result.Version} به‌روز شد", $"Signature database updated to v{result.Version}")
+                    : Loc.T("به‌روزرسانی امضاها پذیرفته نشد", "Signature update was rejected"));
             if (result.Success)
             {
-                if (!string.Equals(previousVersion, result.NewVersion, StringComparison.OrdinalIgnoreCase))
-                    _updateReceivedToday = result.NewCount;
+                if (!string.Equals(previousVersion, result.Version, StringComparison.OrdinalIgnoreCase))
+                    _updateReceivedToday = result.AddedSignatures;
                 _lastUpdateAppliedUtc = DateTime.UtcNow;
                 _dataDir = targetDir;
                 UpdateDbStatus();

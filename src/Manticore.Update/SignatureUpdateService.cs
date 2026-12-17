@@ -38,7 +38,21 @@ public sealed class UpdatePolicy
         "objects.githubusercontent.com",
         "raw.githubusercontent.com",
         "api.github.com",
-        "preview-check.vercel.run"
+        "preview-check.vercel.run",
+        "bazaar.abuse.ch",
+        "threatfox.abuse.ch",
+        "urlhaus.abuse.ch",
+        "feodotracker.abuse.ch",
+        "www.cisa.gov",
+        "openphish.com",
+        "phishing.army",
+        "rules.emergingthreats.net",
+        "www.spamhaus.org",
+        "sslbl.abuse.ch",
+        "lists.blocklist.de",
+        "cinsscore.com",
+        "cdn.jsdelivr.net",
+        "cdn.statically.io"
     };
 
     public int MaxDatabaseSize { get; init; } = MaxDatabaseBytes;
@@ -70,6 +84,8 @@ public static class SignatureUpdateSources
     {
         "https://api.github.com/repos/cloudlocki9020/MyAntivirus-Manticore-/contents/data",
         "https://github.com/cloudlocki9020/MyAntivirus-Manticore-/raw/main/data",
+        "https://cdn.jsdelivr.net/gh/cloudlocki9020/MyAntivirus-Manticore-@main/data",
+        "https://cdn.statically.io/gh/cloudlocki9020/MyAntivirus-Manticore-/main/data",
         "https://github.com/cloudlocki9020/MyAntivirus-Manticore-/releases/latest/download"
     };
 

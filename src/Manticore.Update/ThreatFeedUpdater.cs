@@ -1,0 +1,531 @@
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using Manticore.Core;
+using Manticore.Core.Signatures;
+
+namespace Manticore.Update;
+
+public enum ThreatFeedFormat
+{
+    AbuseChCsv,
+    CisaKevJson,
+    HostList,
+    UrlList,
+    CidrList
+}
+
+public sealed record ThreatFeedSource(
+    string Id, string Name, string Url, ThreatFeedFormat Format, bool RequiresAuthKey = false);
+
+public static class ThreatFeedSources
+{
+    public const string AbuseChAuthKeyEnv = "MANTICORE_ABUSECH_AUTH_KEY";
+
+    public static readonly IReadOnlyList<ThreatFeedSource> All = new[]
+    {
+        new ThreatFeedSource("malwarebazaar", "abuse.ch MalwareBazaar",
+            "https://bazaar.abuse.ch/export/csv/recent/", ThreatFeedFormat.AbuseChCsv, true),
+        new ThreatFeedSource("threatfox", "abuse.ch ThreatFox",
+            "https://threatfox.abuse.ch/export/csv/recent/", ThreatFeedFormat.AbuseChCsv, true),
+        new ThreatFeedSource("urlhaus", "abuse.ch URLhaus",
+            "https://urlhaus.abuse.ch/downloads/csv_recent/", ThreatFeedFormat.AbuseChCsv, true),
+        new ThreatFeedSource("cisa-kev", "CISA Known Exploited Vulnerabilities",
+            "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", ThreatFeedFormat.CisaKevJson),
+        new ThreatFeedSource("openphish", "OpenPhish",
+            "https://openphish.com/feed.txt", ThreatFeedFormat.UrlList),
+        new ThreatFeedSource("phishing-army", "Phishing Army",
+            "https://phishing.army/download/phishing_army_blocklist_extended.txt", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("et-compromised", "Emerging Threats compromised IPs",
+            "https://rules.emergingthreats.net/blockrules/compromised-ips.txt", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("spamhaus-drop", "Spamhaus DROP",
+            "https://www.spamhaus.org/drop/drop.txt", ThreatFeedFormat.CidrList),
+        new ThreatFeedSource("spamhaus-edrop", "Spamhaus EDROP",
+            "https://www.spamhaus.org/drop/edrop.txt", ThreatFeedFormat.CidrList),
+        new ThreatFeedSource("feodo-tracker", "abuse.ch Feodo Tracker",
+            "https://feodotracker.abuse.ch/downloads/ipblocklist.txt", ThreatFeedFormat.HostList, true),
+        new ThreatFeedSource("urlhaus-hostfile", "abuse.ch URLhaus hostfile",
+            "https://urlhaus.abuse.ch/downloads/hostfile/", ThreatFeedFormat.HostList, true),
+        new ThreatFeedSource("sslbl-ip", "abuse.ch SSL Blacklist IPs",
+            "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt", ThreatFeedFormat.HostList, true),
+        new ThreatFeedSource("firehol-level1", "FireHOL level 1",
+            "https://raw.githubusercontent.com/firehol/blocklist-ipsets/master/firehol_level1.netset", ThreatFeedFormat.CidrList),
+        new ThreatFeedSource("blocklist-de", "Blocklist.de",
+            "https://lists.blocklist.de/lists/all.txt", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("cins-badguys", "CINS Score bad guys",
+            "https://cinsscore.com/list/ci-badguys.txt", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("phishing-database", "Phishing.Database active domains",
+            "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt", ThreatFeedFormat.HostList)
+    };
+}
+
+public sealed record FeedSourceOutcome(
+    string Id, string Name, bool Success, int ImportedSignatures, int Indicators, int Vulnerabilities, string Message);
+
+public sealed record ThreatFeedUpdateResult(
+    bool Success,
+    string Version,
+    int TotalSignatures,
+    int AddedSignatures,
+    int ImportedSignatures,
+    int NetworkIndicators,
+    int Vulnerabilities,
+    string Message,
+    IReadOnlyList<FeedSourceOutcome> Sources,
+    IReadOnlyList<string> Warnings);
+
+public sealed class ThreatIntelStore
+{
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public List<NetworkIndicator> Network { get; set; } = new();
+    public List<KnownExploitedVulnerability> Vulnerabilities { get; set; } = new();
+}
+
+public sealed class ThreatFeedUpdater : IDisposable
+{
+    public const int MaxFeedBytes = 32 * 1024 * 1024;
+    private const int MaxNetworkIndicators = 500_000;
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true,
+        MaxDepth = 32
+    };
+
+    private readonly HttpClient _http;
+    private readonly bool _ownsHttp;
+    private readonly string _dataDir;
+    private readonly string _dbPath;
+    private readonly string _cachePath;
+    private readonly string _intelPath;
+    private readonly UpdatePolicy _policy;
+    private readonly IReadOnlyList<ThreatFeedSource> _sources;
+
+    public ThreatFeedUpdater(string dataDir, HttpClient? http = null,
+        UpdatePolicy? policy = null, IReadOnlyList<ThreatFeedSource>? sources = null)
+    {
+        Directory.CreateDirectory(dataDir);
+        _dataDir = dataDir;
+        _dbPath = Path.Combine(dataDir, "signatures.json");
+        _cachePath = Path.Combine(dataDir, "feed-signatures.json");
+        _intelPath = Path.Combine(dataDir, "threat-intel.json");
+        _policy = policy ?? new UpdatePolicy();
+        _sources = sources ?? ThreatFeedSources.All;
+        if (http is null)
+        {
+            var handler = new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                ConnectTimeout = TimeSpan.FromSeconds(10),
+                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli
+            };
+            _http = new HttpClient(handler) { Timeout = _policy.Timeout };
+            _ownsHttp = true;
+        }
+        else
+        {
+            _http = http;
+        }
+    }
+
+    public async Task<ThreatFeedUpdateResult> UpdateAsync(ManticoreEngine engine, CancellationToken ct = default)
+    {
+        if (engine is null) throw new ArgumentNullException(nameof(engine));
+
+        var outcomes = new List<FeedSourceOutcome>();
+        var warnings = new List<string>();
+        var fetchedEntries = new List<SignatureEntry>();
+        var fetchedNetwork = new List<NetworkIndicator>();
+        var fetchedVulnerabilities = new List<KnownExploitedVulnerability>();
+
+        foreach (var source in _sources)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                Uri.TryCreate(source.Url, UriKind.Absolute, out var uri);
+                if (uri is null) throw new InvalidDataException("feed URL is invalid");
+                _policy.Validate(uri);
+                var text = Encoding.UTF8.GetString(await FetchAsync(uri, source, ct).ConfigureAwait(false));
+
+                List<SignatureEntry> entries;
+                List<NetworkIndicator> network = new();
+                List<KnownExploitedVulnerability> kev = new();
+
+                switch (source.Format)
+                {
+                    case ThreatFeedFormat.AbuseChCsv:
+                        entries = ParseAbuseCh(source, text, network, warnings);
+                        break;
+                    case ThreatFeedFormat.CisaKevJson:
+                        entries = new List<SignatureEntry>();
+                        kev.AddRange(ThreatFeedImporter.CisaKev(text));
+                        break;
+                    case ThreatFeedFormat.UrlList:
+                        entries = new List<SignatureEntry>();
+                        network.AddRange(ParseUrlList(text, source.Name));
+                        break;
+                    case ThreatFeedFormat.HostList:
+                        entries = new List<SignatureEntry>();
+                        network.AddRange(ParseHostList(text, source.Name));
+                        break;
+                    case ThreatFeedFormat.CidrList:
+                        entries = new List<SignatureEntry>();
+                        network.AddRange(ParseCidrList(text, source.Name));
+                        break;
+                    default:
+                        throw new FormatException("unsupported feed format");
+                }
+
+                var combined = entries.Count + network.Count + kev.Count;
+                if (combined == 0)
+                {
+                    outcomes.Add(new FeedSourceOutcome(source.Id, source.Name, false, 0, 0, 0,
+                        "no usable indicators in response"));
+                    continue;
+                }
+
+                fetchedEntries.AddRange(entries);
+                fetchedNetwork.AddRange(network);
+                fetchedVulnerabilities.AddRange(kev);
+                outcomes.Add(new FeedSourceOutcome(source.Id, source.Name, true, entries.Count,
+                    network.Count, kev.Count, $"imported {entries.Count} signatures, {network.Count} indicators, {kev.Count} KEV entries"));
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException
+                                           or JsonException or FormatException or InvalidDataException
+                                           or ArgumentException or NotSupportedException)
+            {
+                var hint = source.RequiresAuthKey && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv))
+                    ? $" (set {ThreatFeedSources.AbuseChAuthKeyEnv} for authenticated abuse.ch feeds)"
+                    : "";
+                outcomes.Add(new FeedSourceOutcome(source.Id, source.Name, false, 0, 0, 0, ex.Message + hint));
+            }
+        }
+
+        var baseDb = LoadDatabase(engine);
+        var cachedEntries = LoadFeedCache()?.Entries ?? new List<SignatureEntry>();
+        if (fetchedEntries.Count > 0)
+        {
+            var updatedCache = MergeEntries(cachedEntries, fetchedEntries);
+            if (updatedCache.Count > cachedEntries.Count)
+                SaveFeedCache(updatedCache);
+            cachedEntries = updatedCache;
+        }
+
+        var baseVersion = StripFeedSuffix(baseDb.Version);
+        var current = new SignatureDatabase
+        {
+            Version = baseDb.Version,
+            UpdatedAt = baseDb.UpdatedAt,
+            Entries = new List<SignatureEntry>(baseDb.Entries)
+        };
+        var beforeCount = current.Entries.Count;
+        var merged = current.Merge(cachedEntries, baseVersion, SignatureDatabase.MaxEntries);
+
+        var loadedIntel = LoadIntel();
+        var allNetwork = MergeIndicators(loadedIntel?.Network ?? new List<NetworkIndicator>(), fetchedNetwork);
+        var allKev = MergeVulnerabilities(loadedIntel?.Vulnerabilities ?? new List<KnownExploitedVulnerability>(), fetchedVulnerabilities);
+        if (allNetwork.Count > 0 || allKev.Count > 0)
+            SaveIntel(allNetwork, allKev);
+
+        var added = merged.Count - beforeCount;
+        var anySuccess = outcomes.Any(o => o.Success);
+        if (added > 0 || anySuccess)
+        {
+            merged.Version = added > 0 || anySuccess ? baseVersion + "+feeds" : baseVersion;
+            merged.UpdatedAt = DateTime.UtcNow;
+            AtomicWrite(_dbPath, JsonSerializer.Serialize(merged, JsonOpts));
+            engine.ReplaceDatabase(merged);
+        }
+        else
+        {
+            merged = current;
+        }
+
+        var okSources = outcomes.Count(o => o.Success);
+        var success = outcomes.Count == 0 ? added > 0 : anySuccess;
+        var message = success
+            ? $"Threat feeds updated: {okSources}/{_sources.Count} sources, +{added} signatures (total {merged.Count})"
+            : "No public threat feed could be reached.";
+        warnings.AddRange(outcomes.Where(o => !o.Success).Select(o => $"{o.Name}: {o.Message}"));
+
+        return new ThreatFeedUpdateResult(success, merged.Version, merged.Count, Math.Max(0, added),
+            fetchedEntries.Count, allNetwork.Count, allKev.Count, message, outcomes, warnings);
+    }
+
+    private static string StripFeedSuffix(string version)
+    {
+        var index = version.IndexOf("+feeds", StringComparison.OrdinalIgnoreCase);
+        return index >= 0 ? version[..index] : version;
+    }
+
+    private static List<SignatureEntry> ParseAbuseCh(ThreatFeedSource source, string text,
+        List<NetworkIndicator> network, List<string> warnings)
+    {
+        var csv = StripLeadingComments(text);
+        switch (source.Id)
+        {
+            case "malwarebazaar":
+                return ThreatFeedImporter.MalwareBazaar(csv);
+            case "threatfox":
+                return ThreatFeedImporter.ThreatFox(csv, network);
+            case "urlhaus":
+                network.AddRange(ThreatFeedImporter.Urlhaus(csv));
+                return new List<SignatureEntry>();
+            default:
+                throw new FormatException($"unknown abuse.ch feed '{source.Id}'");
+        }
+    }
+
+    private static string StripLeadingComments(string text)
+    {
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var first = 0;
+        while (first < lines.Length && (string.IsNullOrWhiteSpace(lines[first]) || lines[first].TrimStart().StartsWith('#')))
+            first++;
+        return first == 0 ? text : string.Join('\n', lines.Skip(first));
+    }
+
+    private static IEnumerable<NetworkIndicator> ParseUrlList(string text, string sourceName)
+    {
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            if (!Uri.TryCreate(line, UriKind.Absolute, out var uri)) continue;
+            if (uri.Scheme is not ("http" or "https")) continue;
+            if (IsValidHost(uri.Host))
+                yield return new NetworkIndicator(uri.Host.ToLowerInvariant(), "domain", "phishing", "phishing", sourceName);
+        }
+    }
+
+    private static IEnumerable<NetworkIndicator> ParseHostList(string text, string sourceName)
+    {
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#') || line.StartsWith(';')) continue;
+            var comment = line.IndexOfAny(new[] { '#', ';' });
+            if (comment >= 0) line = line[..comment].Trim();
+            if (line.Length == 0) continue;
+            if (line.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                line.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Uri.TryCreate(line, UriKind.Absolute, out var uri) && IsValidHost(uri.Host))
+                    yield return new NetworkIndicator(uri.Host.ToLowerInvariant(), "domain", "malicious", "unknown", sourceName);
+                continue;
+            }
+            var tokens = line.Split(new[] { ' ', '\t', ',' }, StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length == 0) continue;
+            var token = tokens[0].Trim();
+            if (IPAddress.TryParse(token, out var ip))
+            {
+                if (IsSinkholeIp(ip))
+                {
+                    // Hosts-file feeds map domains to 0.0.0.0/127.0.0.1; import the domain, never the sinkhole IP.
+                    if (tokens.Length > 1 && IsValidHost(tokens[1].Trim()))
+                        yield return new NetworkIndicator(tokens[1].Trim().ToLowerInvariant(), "domain", "malicious", "unknown", sourceName);
+                    continue;
+                }
+                yield return new NetworkIndicator(ip.ToString(), "ip", "malicious", "unknown", sourceName);
+                continue;
+            }
+            if (token.Count(c => c == ':') == 1 && token.Contains('.'))
+            {
+                var hostPart = token[..token.IndexOf(':')];
+                if (IPAddress.TryParse(hostPart, out ip))
+                {
+                    yield return new NetworkIndicator(ip.ToString(), "ip", "malicious", "unknown", sourceName);
+                    continue;
+                }
+            }
+            if (IsValidHost(token))
+                yield return new NetworkIndicator(token.ToLowerInvariant(), "domain", "malicious", "unknown", sourceName);
+        }
+    }
+
+    private static IEnumerable<NetworkIndicator> ParseCidrList(string text, string sourceName)
+    {
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#') || line.StartsWith(';')) continue;
+            var stops = line.IndexOfAny(new[] { ';', '#' });
+            if (stops >= 0) line = line[..stops].Trim();
+            var token = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (string.IsNullOrEmpty(token)) continue;
+            if (IsValidCidrOrIp(token))
+                yield return new NetworkIndicator(token, "cidr", "malicious", "unknown", sourceName);
+        }
+    }
+
+    private static bool IsValidCidrOrIp(string value)
+    {
+        var slash = value.IndexOf('/');
+        if (slash < 0) return IPAddress.TryParse(value, out _);
+        if (!IPAddress.TryParse(value[..slash], out var ip)) return false;
+        if (!int.TryParse(value[(slash + 1)..], out var bits)) return false;
+        return ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? bits is >= 0 and <= 32 : bits is >= 0 and <= 128;
+    }
+
+    private static bool IsSinkholeIp(IPAddress ip) =>
+        IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any);
+
+    private static bool IsValidHost(string host)
+    {
+        if (string.IsNullOrWhiteSpace(host) || host.Length > 253) return false;
+        if (IPAddress.TryParse(host, out _)) return false;
+        if (host.StartsWith('.') || host.EndsWith('.') || host.Contains("..")) return false;
+        foreach (var label in host.Split('.'))
+        {
+            if (label.Length is 0 or > 63) return false;
+            if (!label.All(c => char.IsLetterOrDigit(c) || c == '-' || c == '_')) return false;
+        }
+        return host.Contains('.');
+    }
+
+    private async Task<byte[]> FetchAsync(Uri target, ThreatFeedSource source, CancellationToken ct)
+    {
+        var authKey = Environment.GetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv);
+        for (var hop = 0; ; hop++)
+        {
+            _policy.Validate(target);
+            using var request = new HttpRequestMessage(HttpMethod.Get, target);
+            request.Headers.TryAddWithoutValidation("User-Agent", "Manticore-FeedUpdater/2.3");
+            if (source.RequiresAuthKey && !string.IsNullOrWhiteSpace(authKey))
+                request.Headers.TryAddWithoutValidation("Auth-Key", authKey.Trim());
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308)
+            {
+                var location = response.Headers.Location
+                               ?? throw new HttpRequestException("feed returned a redirect without a location");
+                if (hop >= 5) throw new HttpRequestException("feed redirected too many times");
+                target = location.IsAbsoluteUri ? location : new Uri(target, location);
+                continue;
+            }
+            if (!response.IsSuccessStatusCode)
+                throw new HttpRequestException($"HTTP {(int)response.StatusCode}");
+            var declared = response.Content.Headers.ContentLength;
+            if (declared is > 0 && declared > MaxFeedBytes)
+                throw new InvalidDataException($"feed payload exceeds {MaxFeedBytes} bytes");
+            await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[16 * 1024];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+            {
+                if (buffer.Length + read > MaxFeedBytes)
+                    throw new InvalidDataException($"feed payload exceeds {MaxFeedBytes} bytes");
+                buffer.Write(chunk, 0, read);
+            }
+            return buffer.ToArray();
+        }
+    }
+
+    private SignatureDatabase LoadDatabase(ManticoreEngine engine)
+    {
+        if (File.Exists(_dbPath))
+        {
+            try { return SignatureDatabase.LoadFromFile(_dbPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) { }
+        }
+        var db = engine.Database;
+        return new SignatureDatabase
+        {
+            Version = db.Version,
+            UpdatedAt = db.UpdatedAt,
+            Entries = new List<SignatureEntry>(db.Entries)
+        };
+    }
+
+    private SignatureDatabase? LoadFeedCache()
+    {
+        if (!File.Exists(_cachePath)) return null;
+        try { return SignatureDatabase.LoadFromFile(_cachePath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    private static List<SignatureEntry> MergeEntries(List<SignatureEntry> existing, IEnumerable<SignatureEntry> incoming)
+    {
+        var cache = new SignatureDatabase { Version = "feeds", Entries = new List<SignatureEntry>(existing) };
+        return cache.Merge(incoming, "feeds").Entries;
+    }
+
+    private void SaveFeedCache(List<SignatureEntry> entries)
+    {
+        var cache = new SignatureDatabase { Version = "feeds", Entries = entries };
+        AtomicWrite(_cachePath, JsonSerializer.Serialize(cache, JsonOpts));
+    }
+
+    private ThreatIntelStore? LoadIntel()
+    {
+        if (!File.Exists(_intelPath)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<ThreatIntelStore>(File.ReadAllText(_intelPath), JsonOpts);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private void SaveIntel(List<NetworkIndicator> network, List<KnownExploitedVulnerability> kev)
+    {
+        var store = new ThreatIntelStore
+        {
+            UpdatedAt = DateTime.UtcNow,
+            Network = network,
+            Vulnerabilities = kev
+        };
+        AtomicWrite(_intelPath, JsonSerializer.Serialize(store, JsonOpts));
+    }
+
+    private static List<NetworkIndicator> MergeIndicators(IEnumerable<NetworkIndicator> existing, IEnumerable<NetworkIndicator> fetched)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<NetworkIndicator>();
+        foreach (var item in existing.Concat(fetched))
+        {
+            if (result.Count >= MaxNetworkIndicators) break;
+            var value = item.Value?.Trim();
+            if (string.IsNullOrEmpty(value)) continue;
+            if (!seen.Add(item.Kind + ":" + value)) continue;
+            result.Add(item with { Value = value });
+        }
+        return result;
+    }
+
+    private static List<KnownExploitedVulnerability> MergeVulnerabilities(
+        IEnumerable<KnownExploitedVulnerability> existing, IEnumerable<KnownExploitedVulnerability> fetched)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<KnownExploitedVulnerability>();
+        foreach (var item in existing.Concat(fetched))
+        {
+            if (!seen.Add(item.Cve)) continue;
+            result.Add(item);
+        }
+        return result;
+    }
+
+    private static void AtomicWrite(string path, string content)
+    {
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, content);
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    public void Dispose()
+    {
+        if (_ownsHttp) _http.Dispose();
+    }
+}
