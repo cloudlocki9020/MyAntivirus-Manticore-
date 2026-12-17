@@ -56,6 +56,7 @@ public static class Loc
         ["اسکن کامل"] = "Full scan",
         ["اعمال تنظیمات امن"] = "Apply secure settings",
         ["مسدود کردن یک برنامه…"] = "Block an application…",
+        ["رفع مسدودی یک برنامه…"] = "Unblock an application…",
         ["امتیاز امنیت"] = "Security score",
         ["امضاها: —"] = "Signatures: —",
         ["امضاهای فعال"] = "Active signatures",

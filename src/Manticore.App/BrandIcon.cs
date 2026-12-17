@@ -58,11 +58,18 @@ internal static class BrandIcon
 
     public static System.Windows.Media.ImageSource? LoadImageSource()
     {
-        using var icon = Load();
+        var icon = Load();
         if (icon is null) return null;
-        var source = Imaging.CreateBitmapSourceFromHIcon(
-            icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-        source.Freeze();
-        return source;
+        try
+        {
+            var source = Imaging.CreateBitmapSourceFromHIcon(
+                icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            source.Freeze();
+            return source;
+        }
+        finally
+        {
+            if (!ReferenceEquals(icon, SystemIcons.Shield)) icon.Dispose();
+        }
     }
 }

@@ -84,6 +84,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             UpdatePerf();
+            SetProtection(true);
             await RefreshFirewallAsync();
         };
     }

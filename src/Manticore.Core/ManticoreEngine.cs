@@ -54,7 +54,8 @@ public sealed class ManticoreEngine
             };
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+                                       or ArgumentException or NotSupportedException or System.Security.SecurityException)
         {
             return new FileScanResult
             {
@@ -118,7 +119,8 @@ public sealed class ManticoreEngine
             var hash = await sha.ComputeHashAsync(stream, ct).ConfigureAwait(false);
             return Convert.ToHexString(hash).ToLowerInvariant();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                       or ArgumentException or NotSupportedException or System.Security.SecurityException)
         {
             return string.Empty;
         }

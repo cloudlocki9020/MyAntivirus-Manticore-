@@ -77,7 +77,15 @@ public sealed class RealTimeProtector : IDisposable
                     RansomwareCanary.Deploy(root);
                     watcher.Created += (_, e) => Enqueue(e.FullPath);
                     watcher.Changed += (_, e) => Enqueue(e.FullPath);
-                    watcher.Renamed += (_, e) => Enqueue(e.FullPath);
+                    watcher.Deleted += (_, e) =>
+                    {
+                        if (RansomwareCanary.IsCanaryPath(e.FullPath)) Enqueue(e.FullPath);
+                    };
+                    watcher.Renamed += (_, e) =>
+                    {
+                        if (RansomwareCanary.IsCanaryPath(e.OldFullPath)) Enqueue(e.OldFullPath);
+                        Enqueue(e.FullPath);
+                    };
                     watcher.Error += (_, e) => RaiseError(e.GetException().Message);
                     watcher.EnableRaisingEvents = true;
                     _watchers.Add(watcher);
@@ -98,9 +106,12 @@ public sealed class RealTimeProtector : IDisposable
     public void StartDefaultScope()
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        Watch(Path.Combine(home, "Downloads"));
-        Watch(Path.Combine(home, "Desktop"));
-        Watch(Path.Combine(home, "Documents"));
+        if (!string.IsNullOrWhiteSpace(home))
+        {
+            Watch(Path.Combine(home, "Downloads"));
+            Watch(Path.Combine(home, "Desktop"));
+            Watch(Path.Combine(home, "Documents"));
+        }
         Watch(Path.GetTempPath());
         CommitWatchers();
     }
@@ -145,15 +156,18 @@ public sealed class RealTimeProtector : IDisposable
                     await Task.Delay(250, _cts.Token);
 
                     // canary hit: raise the critical alert before anything else runs
-                    if (RansomwareCanary.IsCanaryPath(path) && File.Exists(path))
+                    if (RansomwareCanary.IsCanaryPath(path))
                     {
                         // our own deploy writes fire Created/Changed — never alert on those
                         if (!RansomwareCanary.IsSelfWrite(path, DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(250)))
                         {
                             var ransom = RansomwareCanary.ThreatFor(path);
-                            try { _quarantine.Quarantine(ransom); }
-                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-                            { RaiseError($"Canary quarantine failed for {path}: {ex.Message}"); }
+                            if (File.Exists(path))
+                            {
+                                try { _quarantine.Quarantine(ransom); }
+                                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                                { RaiseError($"Canary quarantine failed for {path}: {ex.Message}"); }
+                            }
                             Interlocked.Increment(ref _threatsBlocked);
                             RaiseThreat(ransom);
                         }

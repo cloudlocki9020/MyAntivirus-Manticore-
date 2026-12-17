@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Shell;
 
@@ -8,9 +9,13 @@ namespace Manticore.App;
 
 public partial class App : Application
 {
+    private const string InstanceMutexName = "Local\\ManticoreSecuritySuite.SingleInstance";
+    private const string ShowEventName = "Local\\ManticoreSecuritySuite.ShowWindow";
     private TrayService? _tray;
     private MainWindow? _window;
     private bool _fatalShown;
+    private Mutex? _instanceMutex;
+    private EventWaitHandle? _showEvent;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -19,6 +24,19 @@ public partial class App : Application
         // machine-specific launch failure leaves no other trace.
         Trace($"process started (pid {Environment.ProcessId}, .NET {Environment.Version}, " +
               $"{(Environment.Is64BitProcess ? "x64" : "x86")}) args: [{string.Join(" ", e.Args)}]");
+
+        if (!AcquireSingleInstance())
+        {
+            Trace("another instance is already running; asking it to show its window");
+            try
+            {
+                using var existing = EventWaitHandle.OpenExisting(ShowEventName);
+                existing.Set();
+            }
+            catch (Exception ex) when (ex is WaitHandleCannotBeOpenedException or UnauthorizedAccessException or IOException) { }
+            Shutdown();
+            return;
+        }
 
         AppDomain.CurrentDomain.UnhandledException += (_, ev) => ReportFatal(ev.ExceptionObject as Exception);
         DispatcherUnhandledException += (_, ev) =>
@@ -150,10 +168,56 @@ public partial class App : Application
         Shutdown();
     }
 
+    private bool AcquireSingleInstance()
+    {
+        try
+        {
+            var mutex = new Mutex(false, InstanceMutexName);
+            bool acquired;
+            try { acquired = mutex.WaitOne(0, false); }
+            catch (AbandonedMutexException) { acquired = true; }
+            if (!acquired)
+            {
+                mutex.Dispose();
+                return false;
+            }
+            _instanceMutex = mutex;
+            var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+            _showEvent = showEvent;
+            var listener = new Thread(() =>
+            {
+                while (true)
+                {
+                    try
+                    {
+                        if (!showEvent.WaitOne()) continue;
+                    }
+                    catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or NullReferenceException)
+                    {
+                        break;
+                    }
+                    OnUi(() => _window?.ShowFromTray());
+                }
+            }) { IsBackground = true, Name = "Manticore instance listener" };
+            listener.Start();
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException or NotSupportedException)
+        {
+            Trace($"single-instance guard unavailable: {ex.Message}");
+            return true;
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         _tray?.Dispose();
         _tray = null;
+        try { _instanceMutex?.ReleaseMutex(); } catch (Exception) { }
+        _instanceMutex?.Dispose();
+        _instanceMutex = null;
+        _showEvent?.Dispose();
+        _showEvent = null;
         base.OnExit(e);
     }
 

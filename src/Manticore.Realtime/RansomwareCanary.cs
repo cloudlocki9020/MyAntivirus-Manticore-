@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Text;
 using Manticore.Core;
 using Manticore.Core.Models;
 
@@ -22,8 +24,14 @@ public static class RansomwareCanary
     /// <summary>Canary file name for a root (stable per root, so alerts name the folder).</summary>
     public static string FileName(string root)
     {
-        var tag = Math.Abs((long)root.TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant().GetHashCode()).ToString("X8");
-        return $"{Prefix}-{tag}.docx";
+        var normalized = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).ToUpperInvariant();
+        uint hash = 2166136261;
+        foreach (var b in Encoding.UTF8.GetBytes(normalized))
+        {
+            hash ^= b;
+            hash *= 16777619;
+        }
+        return $"{Prefix}-{hash:X8}.docx";
     }
 
     /// <summary>Create the canary in a root if missing; returns its full path (null if it cannot be written).</summary>
@@ -32,7 +40,7 @@ public static class RansomwareCanary
         try
         {
             var path = Path.Combine(root, FileName(root));
-            if (File.Exists(path)) { MarkDeployed(path); return path; }
+            if (File.Exists(path)) return path;
             File.WriteAllText(path, ContentBodies[Environment.TickCount % ContentBodies.Length]);
             MarkDeployed(path);
             return path;
@@ -70,7 +78,7 @@ public static class RansomwareCanary
     private static string Normalize(string path) =>
         Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
 
-    private static readonly Dictionary<string, DateTimeOffset> _deployedAt = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> _deployedAt = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Record the deployment time of a canary we just wrote.</summary>
     public static void MarkDeployed(string path) =>

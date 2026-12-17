@@ -40,7 +40,7 @@ internal static class Program
     private static void Banner()
     {
         Console.WriteLine("┌──────────────────────────────────────────────┐");
-        Console.WriteLine("│  Manticore Security Suite  ·  engine 1.0     │");
+        Console.WriteLine("│  Manticore Security Suite  ·  engine 1.3.0   │");
         Console.WriteLine("└──────────────────────────────────────────────┘");
     }
 
@@ -51,20 +51,44 @@ internal static class Program
         Console.WriteLine("  manticore monitor");
         Console.WriteLine("  manticore quarantine list | restore <id> | delete <id>");
         Console.WriteLine("  manticore update <source-folder-or-url>");
-        Console.WriteLine("  manticore firewall status | on | off | secure | block <exe>");
+        Console.WriteLine("  manticore firewall status | on | off | secure | block <exe> | unblock <exe>");
         Console.WriteLine("  manticore diagnose-startup [startup-log-path]");
     }
 
     private static string FindDataDir()
     {
         var baseDir = AppContext.BaseDirectory;
+        var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data");
         var candidates = new[]
         {
-            "data",
+            local,
             Path.Combine(baseDir, "data"),
             Path.Combine(Path.GetFullPath(Path.Combine(baseDir, "..")), "data"),
+            "data"
         };
-        return candidates.FirstOrDefault(Directory.Exists) ?? "data";
+        var found = candidates
+            .Where(Directory.Exists)
+            .Select(d => Path.Combine(d, "signatures.json"))
+            .Select(f => (Dir: Path.GetDirectoryName(f)!, Stamp: File.Exists(f) ? File.GetLastWriteTimeUtc(f) : DateTime.MinValue))
+            .OrderByDescending(x => x.Stamp)
+            .ToList();
+        return found.Count > 0 ? found[0].Dir : Path.Combine(baseDir, "data");
+    }
+
+    private static bool IsWritable(string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var probe = Path.Combine(dir, ".write-test-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(probe, "x");
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     private static (ManticoreEngine, QuarantineManager) CreateEngine()
@@ -176,9 +200,9 @@ internal static class Program
     {
         var (engine, quarantine) = CreateEngine();
         using var rt = new RealTimeProtector(engine, quarantine);
-        rt.StartDefaultScope();
         rt.ThreatDetected += t => Console.WriteLine($"[!!] BLOCKED {t.ThreatName} → quarantine ({t.FilePath})");
         rt.Error += msg => Console.Error.WriteLine($"[monitor] {msg}");
+        rt.StartDefaultScope();
         Console.WriteLine("[i] real-time protection is RUNNING (FileSystemWatcher scope). Ctrl+C to stop.");
         var reset = new ManualResetEvent(false);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; reset.Set(); };
@@ -205,8 +229,26 @@ internal static class Program
     private static async Task<int> CmdUpdateAsync(string[] args)
     {
         if (args.Length == 0) { Console.Error.WriteLine("usage: manticore update <source-folder-or-url>"); return 1; }
-        var engine = ManticoreEngine.LoadDefault(FindDataDir());
-        using var svc = new SignatureUpdateService(FindDataDir());
+        var dataDir = FindDataDir();
+        var engine = ManticoreEngine.LoadDefault(dataDir);
+        if (!IsWritable(dataDir))
+        {
+            var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data");
+            Directory.CreateDirectory(local);
+            var localDb = Path.Combine(local, "signatures.json");
+            var currentDb = Path.Combine(dataDir, "signatures.json");
+            if (!File.Exists(localDb) && File.Exists(currentDb)) File.Copy(currentDb, localDb, overwrite: true);
+            var keysSource = Path.Combine(dataDir, "keys");
+            if (Directory.Exists(keysSource))
+            {
+                var keysTarget = Path.Combine(local, "keys");
+                Directory.CreateDirectory(keysTarget);
+                foreach (var keyFile in Directory.GetFiles(keysSource))
+                    File.Copy(keyFile, Path.Combine(keysTarget, Path.GetFileName(keyFile)), overwrite: true);
+            }
+            dataDir = local;
+        }
+        using var svc = new SignatureUpdateService(dataDir);
         var res = await svc.UpdateAsync(args[0], engine);
         Console.WriteLine(res.Success ? $"[ok] {res.Message} ({res.NewCount} signatures)" : $"[fail] {res.Message}");
         return res.Success ? 0 : 1;

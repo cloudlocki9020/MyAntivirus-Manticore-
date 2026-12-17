@@ -438,6 +438,23 @@ public class ClassifierAndScriptTests : IDisposable
         Assert.Equal(ThreatSeverity.Critical, threat.Severity);
     }
 
+    [Fact]
+    public void Canary_FileName_IsDeterministic_AcrossRestarts()
+    {
+        Assert.Equal("!ManticoreCanary-1F85CB46.docx", RansomwareCanary.FileName("/tmp/manticore-canary-root/"));
+    }
+
+    [Fact]
+    public void Canary_PreExistingFile_Deploy_DoesNotSuppressTamper()
+    {
+        Directory.CreateDirectory(_dir);
+        var path = Path.Combine(_dir, RansomwareCanary.FileName(_dir));
+        File.WriteAllText(path, "existing canary");
+        var deployed = RansomwareCanary.Deploy(_dir);
+        Assert.Equal(path, deployed);
+        Assert.False(RansomwareCanary.IsSelfWrite(path, DateTimeOffset.UtcNow));
+    }
+
     private static PeAnalysis MakePe(double maxEntropy, bool wx, bool epOutside,
         string? imphash, int suspicious, bool signed) => new(
         IsPe: true, Imphash: imphash, HasAuthenticode: signed, MaxSectionEntropy: maxEntropy,
