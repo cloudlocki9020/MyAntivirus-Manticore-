@@ -172,6 +172,12 @@ public sealed class SignatureUpdateService : IDisposable
             if (!VerifySignature(key, signedPayload, manifest.SignatureBase64))
                 return new UpdateResult(false, "Manifest signature invalid; update rejected.");
 
+            var currentVersion = string.IsNullOrWhiteSpace(engine.Database.Version)
+                ? CurrentVersion : engine.Database.Version;
+            if (CompareVersions(manifest.Version, currentVersion) is < 0)
+                return new UpdateResult(false,
+                    $"Update rejected: offered version {manifest.Version} is older than installed {currentVersion} (downgrade/replay protection).");
+
             var db = SignatureDatabase.Parse(Encoding.UTF8.GetString(dbBytes));
             if (db.Entries.Count == 0)
                 return new UpdateResult(false, "Signature pack has no entries; update rejected.");
@@ -279,6 +285,22 @@ public sealed class SignatureUpdateService : IDisposable
         {
             return false;
         }
+    }
+
+    private static int? CompareVersions(string offered, string current)
+    {
+        if (string.IsNullOrWhiteSpace(offered) || string.IsNullOrWhiteSpace(current)) return null;
+        var left = offered.Trim().TrimStart('v', 'V').Split('.');
+        var right = current.Trim().TrimStart('v', 'V').Split('.');
+        var length = Math.Max(left.Length, right.Length);
+        for (var i = 0; i < length; i++)
+        {
+            var a = i < left.Length ? left[i] : "0";
+            var b = i < right.Length ? right[i] : "0";
+            if (!int.TryParse(a, out var na) || !int.TryParse(b, out var nb)) return null;
+            if (na != nb) return na.CompareTo(nb);
+        }
+        return 0;
     }
 
     private static bool IsHex(string? value, int length) =>

@@ -23,6 +23,9 @@ public sealed class ManticoreEngine
         _db = db;
     }
 
+    /// <summary>Enable deep static + sandbox analysis for executables (Full protection).</summary>
+    public bool DeepAnalysisEnabled { get; set; }
+
     public void ReplaceDatabase(SignatureDatabase db)
     {
         db.RebuildIndex();
@@ -314,6 +317,21 @@ public sealed class ManticoreEngine
                     DetectionType = DetectionType.Heuristic, Severity = deep.Severity,
                     Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
                     Evidence = $"deep score {deep.Score}",
+                    Details = Join(string.Join(" | ", deep.Findings))
+                };
+        }
+
+        // deep static + sandbox emulation for executables (Full protection)
+        if (DeepAnalysisEnabled && match is null && Detection.StaticDeepAnalyzer.Handles(label))
+        {
+            var deep = Detection.StaticDeepAnalyzer.Analyze(label, bytes, runSandbox: true);
+            if (deep.IsMalicious)
+                return new ThreatInfo
+                {
+                    FilePath = label, ThreatName = "Heuristic.PE.DeepAnalysis",
+                    DetectionType = DetectionType.Heuristic, Severity = deep.Severity,
+                    Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                    Evidence = $"deep score {deep.Score} ({deep.SandboxStopReason ?? "no sandbox"})",
                     Details = Join(string.Join(" | ", deep.Findings))
                 };
         }

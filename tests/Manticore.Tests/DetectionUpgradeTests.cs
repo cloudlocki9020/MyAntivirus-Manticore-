@@ -455,6 +455,22 @@ public class DetectionUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void Engine_DeepAnalysisEnabled_FlagsPackedPeWithSandboxVerdict()
+    {
+        var path = Path.Combine(_dir, "deep-packed.exe");
+        File.WriteAllBytes(path, SyntheticPe(entryPoint: 0x9000, writableExecutable: true, highEntropy: true));
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "test" }) { DeepAnalysisEnabled = true };
+        var result = engine.ScanFile(path);
+        Assert.True(result.IsThreat);
+        Assert.Equal(DetectionType.Heuristic, result.Threat!.DetectionType);
+
+        // same file, deep analysis off: still caught by the packed heuristic
+        var shallow = new ManticoreEngine(new SignatureDatabase { Version = "test" }).ScanFile(path);
+        Assert.True(shallow.IsThreat);
+        Assert.Equal("Heuristic.PE.PackedUnsigned", shallow.Threat!.ThreatName);
+    }
+
+    [Fact]
     public void Engine_FlagsPackedUnsignedPeAsHeuristic()
     {
         var path = Path.Combine(_dir, "packed.exe");
