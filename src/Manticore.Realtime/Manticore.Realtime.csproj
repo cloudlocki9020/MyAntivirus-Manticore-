@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Manticore.Realtime</RootNamespace>
-    <Version>2.11.0</Version>
+    <Version>2.12.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />

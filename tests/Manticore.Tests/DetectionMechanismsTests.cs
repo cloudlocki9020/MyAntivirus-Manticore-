@@ -204,6 +204,25 @@ public class DetectionMechanismsTests : IDisposable
     }
 
     [Fact]
+    public void Intel_LargeFile_MatchesIndicatorsBeyondAndAcrossChunkBoundary()
+    {
+        var idx = ThreatIntelIndex.FromJson(IntelJson);
+        // 6 MiB file: first indicator past the old 4 MiB silent-skip point,
+        // second straddling the 4 MiB chunk boundary so chunk overlap is proven.
+        var data = new byte[6 * 1024 * 1024];
+        var fill = Encoding.ASCII.GetBytes("filler text with no indicators. ");
+        for (var i = 0; i < data.Length; i += fill.Length) fill.CopyTo(data, i);
+        var ip = Encoding.ASCII.GetBytes("beacon 203.0.113.77 now");
+        ip.CopyTo(data, 4 * 1024 * 1024 + 4096);
+        Assert.NotNull(idx.Match(data, ""));
+
+        var domain = Encoding.ASCII.GetBytes("contact evil-c2-test.example today");
+        domain.CopyTo(data, 4 * 1024 * 1024 - domain.Length / 2);
+        Assert.NotNull(idx.Match(data, ""));
+        Assert.Null(idx.Match(new byte[6 * 1024 * 1024], ""));
+    }
+
+    [Fact]
     public void Engine_CleanFileNotFlaggedWithoutIntelMatch()
     {
         File.WriteAllText(Path.Combine(_dir, "threat-intel.json"), IntelJson);

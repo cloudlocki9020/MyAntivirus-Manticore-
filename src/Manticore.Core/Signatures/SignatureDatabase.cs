@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -36,6 +37,8 @@ public sealed class SignatureDatabase
     public const int MaxFileBytes = 64 * 1024 * 1024;
     public const int MaxPatternBytes = 4096;
     public const int MaxSourceBytes = 64 * 1024;
+    private const int MaxAnchorBytes = 32;
+    private const int MaxIndexedAnchors = 500_000;
 
     public string Version { get; set; } = "0";
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -49,6 +52,18 @@ public sealed class SignatureDatabase
     [JsonIgnore] public List<(YaraRule Rule, SignatureEntry Source)> Rules { get; private set; } = new();
     [JsonIgnore] public List<string> LoadWarnings { get; } = new();
     [JsonIgnore] public bool NeedsCaseFold { get; private set; }
+    [JsonIgnore] public int IndexedRuleCount { get; private set; }
+    [JsonIgnore] public int FallbackRuleCount { get; private set; }
+    [JsonIgnore] public int IndexedPatternCount { get; private set; }
+
+    [JsonIgnore] private MultiPatternIndex _patternIndex = new();
+    [JsonIgnore] private MultiPatternIndex _ruleCsIndex = new();
+    [JsonIgnore] private MultiPatternIndex _ruleNocaseIndex = new();
+    [JsonIgnore] private YaraPattern[] _slotPatterns = Array.Empty<YaraPattern>();
+    [JsonIgnore] private int[] _slotRule = Array.Empty<int>();
+    [JsonIgnore] private int[] _ruleSlotStart = Array.Empty<int>();
+    [JsonIgnore] private int[] _ruleSlotCount = Array.Empty<int>();
+    [JsonIgnore] private int _slotCount;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -116,6 +131,118 @@ public sealed class SignatureDatabase
             .OrderByDescending(r => SeverityRank(r.Source.Severity))
             .ThenByDescending(r => r.Source.Confidence)
             .ToList();
+        BuildIndexes();
+    }
+
+    private void BuildIndexes()
+    {
+        _patternIndex = new MultiPatternIndex();
+        _ruleCsIndex = new MultiPatternIndex();
+        _ruleNocaseIndex = new MultiPatternIndex();
+        for (var i = 0; i < Patterns.Count; i++)
+        {
+            var bytes = Patterns[i].Bytes;
+            var anchor = bytes.Length > MaxAnchorBytes ? bytes.AsSpan(0, MaxAnchorBytes) : bytes;
+            _patternIndex.Add(anchor, i);
+        }
+        _patternIndex.Build();
+        IndexedPatternCount = _patternIndex.PatternCount;
+
+        var slotPatterns = new List<YaraPattern>();
+        var slotRules = new List<int>();
+        _ruleSlotStart = new int[Rules.Count];
+        _ruleSlotCount = new int[Rules.Count];
+        Array.Fill(_ruleSlotStart, -1);
+        IndexedRuleCount = 0;
+        FallbackRuleCount = 0;
+        for (var ri = 0; ri < Rules.Count; ri++)
+        {
+            var rule = Rules[ri].Rule;
+            if (!rule.CanUseAnchorIndex || slotPatterns.Count > MaxIndexedAnchors - rule.Patterns.Count)
+            {
+                FallbackRuleCount++;
+                continue;
+            }
+            var start = slotPatterns.Count;
+            foreach (var pattern in rule.Patterns)
+            {
+                var anchor = pattern.Anchor!;
+                var indexed = anchor.Length > MaxAnchorBytes ? anchor.AsSpan(0, MaxAnchorBytes) : anchor;
+                var slot = slotPatterns.Count;
+                slotPatterns.Add(pattern);
+                slotRules.Add(ri);
+                if (pattern.NoCase) _ruleNocaseIndex.Add(indexed, slot);
+                else _ruleCsIndex.Add(indexed, slot);
+            }
+            _ruleSlotStart[ri] = start;
+            _ruleSlotCount[ri] = rule.Patterns.Count;
+            IndexedRuleCount++;
+        }
+        _ruleCsIndex.Build();
+        _ruleNocaseIndex.Build();
+        _slotPatterns = slotPatterns.ToArray();
+        _slotRule = slotRules.ToArray();
+        _slotCount = slotPatterns.Count;
+    }
+
+    /// <summary>تطبیق همه‌ی قواعد در یک عبور با ایندکس لنگر؛ بدون قطع خاموش و بدون اسکن مجدد فایل.</summary>
+    public (YaraRule Rule, SignatureEntry Source, string? Identifier)? MatchRules(
+        byte[] data, byte[] upper, CancellationToken ct = default)
+    {
+        if (Rules.Count == 0) return null;
+        var slotMatched = _slotCount > 0 ? ArrayPool<bool>.Shared.Rent(_slotCount) : null;
+        var ruleHit = ArrayPool<bool>.Shared.Rent(Rules.Count);
+        if (slotMatched is not null) Array.Clear(slotMatched, 0, _slotCount);
+        Array.Clear(ruleHit, 0, Rules.Count);
+        try
+        {
+            if (_slotCount > 0)
+            {
+                var matched = slotMatched!;
+                var hits = ruleHit;
+                var regexCache = new RegexWindowCache();
+                void OnHit(int slot, int anchorPosition)
+                {
+                    if (matched[slot]) return;
+                    var pattern = _slotPatterns[slot];
+                    if (!pattern.VerifyAnchorHit(data, upper, anchorPosition, regexCache)) return;
+                    matched[slot] = true;
+                    hits[_slotRule[slot]] = true;
+                }
+                _ruleCsIndex.Scan(data, false, OnHit, ct);
+                _ruleNocaseIndex.Scan(data, true, OnHit, ct);
+            }
+            for (var ri = 0; ri < Rules.Count; ri++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var (rule, source) = Rules[ri];
+                var start = _ruleSlotStart[ri];
+                if (start >= 0)
+                {
+                    if (!ruleHit[ri]) continue;
+                    var results = slotMatched!.AsSpan(start, _ruleSlotCount[ri]);
+                    if (!rule.MatchesWithPatternResults(data, results, out var identifier)) continue;
+                    return (rule, source, identifier);
+                }
+                if (!rule.Matches(data, upper, out var identifier2)) continue;
+                return (rule, source, identifier2);
+            }
+            return null;
+        }
+        finally
+        {
+            if (slotMatched is not null) ArrayPool<bool>.Shared.Return(slotMatched);
+            ArrayPool<bool>.Shared.Return(ruleHit);
+        }
+    }
+
+    /// <summary>تطبیق همه‌ی الگوهای ساده در یک عبور با ایندکس چندالگویی، بدون سقف تعداد.</summary>
+    public SignatureEntry? MatchPlainPatterns(byte[] data, CancellationToken ct = default)
+    {
+        if (Patterns.Count == 0) return null;
+        var best = int.MaxValue;
+        _patternIndex.Scan(data, false, (index, _) => { if (index < best) best = index; }, ct);
+        return best == int.MaxValue ? null : Patterns[best].Source;
     }
 
     private static int SeverityRank(string? severity) => severity?.Trim().ToLowerInvariant() switch

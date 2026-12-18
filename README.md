@@ -46,7 +46,7 @@ manticore scan <path> [--mode Quick|Full|Custom] [--action Quarantine|Delete|Log
 
 `data/signatures.json` holds entries with a text pattern, YARA-lite rule, SHA-256, MD5, imphash, fuzzy hash and/or `filesize` bounds. Rules support `ascii`/`nocase`/`wide` strings, hex patterns with `??` wildcards, regex patterns (`/re/i`, `s`, `nocase`, `wide`, `fullword`), `filesize`, `magic`, `pe.is_pe`, `pe.number_of_sections`, `$x at <offset>` and `$x in (<start>..<end>)`. Rules are evaluated highest severity and confidence first. The shipped database is signed in `data/manifest.json`; updates are verified against `data/keys/`.
 
-Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry, 64 MiB expansion budget, 100,000 pattern checks and 2 s rule budget per file.
+Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry, 64 MiB expansion budget. Rule and pattern matching use Aho-Corasick anchor indexes with no time/pattern cap; files above 64 MiB use on-the-fly case folding so nocase rules still match.
 
 ## Known limits
 

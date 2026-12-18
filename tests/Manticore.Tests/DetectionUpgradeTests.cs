@@ -351,6 +351,109 @@ public class DetectionUpgradeTests : IDisposable
         Assert.Contains(reasons, r => r.Contains("injection"));
     }
 
+    private static byte[] SyntheticPe64WithImports()
+    {
+        var data = new byte[0x600];
+        data[0] = (byte)'M'; data[1] = (byte)'Z';
+        BitConverter.GetBytes(0x80).CopyTo(data, 0x3C);
+        data[0x80] = (byte)'P'; data[0x81] = (byte)'E';
+        BitConverter.GetBytes((ushort)0x8664).CopyTo(data, 0x84);
+        BitConverter.GetBytes((ushort)1).CopyTo(data, 0x86);
+        BitConverter.GetBytes((ushort)0xF0).CopyTo(data, 0x94);
+        BitConverter.GetBytes((ushort)0x0022).CopyTo(data, 0x96);
+        var optional = 0x98;
+        BitConverter.GetBytes((ushort)0x20B).CopyTo(data, optional);
+        BitConverter.GetBytes(0x1000u).CopyTo(data, optional + 16);
+        BitConverter.GetBytes(16u).CopyTo(data, optional + 108);
+        BitConverter.GetBytes(0x1000u).CopyTo(data, optional + 112 + 8);
+        BitConverter.GetBytes(20u).CopyTo(data, optional + 112 + 12);
+        var section = optional + 0xF0;
+        Encoding.ASCII.GetBytes(".rdata").CopyTo(data, section);
+        BitConverter.GetBytes(0x400u).CopyTo(data, section + 8);
+        BitConverter.GetBytes(0x1000u).CopyTo(data, section + 12);
+        BitConverter.GetBytes(0x400u).CopyTo(data, section + 16);
+        BitConverter.GetBytes(0x200u).CopyTo(data, section + 20);
+        BitConverter.GetBytes(0x40000040u).CopyTo(data, section + 36);
+
+        BitConverter.GetBytes(0x1040u).CopyTo(data, 0x200);
+        BitConverter.GetBytes(0x1100u).CopyTo(data, 0x200 + 12);
+        BitConverter.GetBytes(0x1040u).CopyTo(data, 0x200 + 16);
+        Encoding.ASCII.GetBytes("KERNEL32.dll\0").CopyTo(data, 0x300);
+        ulong[] thunks = { 0x1120, 0x1140, 0x1160, 0x8000000000000005UL, 0 };
+        for (var i = 0; i < thunks.Length; i++)
+            BitConverter.GetBytes(thunks[i]).CopyTo(data, 0x240 + i * 8);
+        Encoding.ASCII.GetBytes("VirtualAllocEx\0").CopyTo(data, 0x322);
+        Encoding.ASCII.GetBytes("WriteProcessMemory\0").CopyTo(data, 0x342);
+        Encoding.ASCII.GetBytes("CreateRemoteThread\0").CopyTo(data, 0x362);
+        return data;
+    }
+
+    [Fact]
+    public void PeAnalyzer_Pe32Plus_Parses64BitThunkTableAndFlagsInjectionApis()
+    {
+        var analysis = PeAnalyzer.Analyze(SyntheticPe64WithImports());
+        Assert.True(analysis.IsPe);
+        var expected = new[]
+        {
+            "KERNEL32.VirtualAllocEx", "KERNEL32.WriteProcessMemory",
+            "KERNEL32.CreateRemoteThread", "KERNEL32.#5"
+        };
+        Assert.Equal(PeAnalyzer.Imphash(expected), analysis.Imphash);
+        Assert.Contains(analysis.SuspiciousImports, r => r.Contains("injection"));
+    }
+
+    [Fact]
+    public void Engine_LargeFileOver64MiB_MatchesNoCaseRulesWithoutSilentSkip()
+    {
+        static SignatureDatabase MakeDb(string name, string rule)
+        {
+            var built = new SignatureDatabase { Version = "test" };
+            built.Entries.Add(new SignatureEntry { Name = name, Rule = rule });
+            built.RebuildIndex();
+            return built;
+        }
+        var db = MakeDb("PS_LargeNoCase",
+            "rule PS_LargeNoCase { strings: $a = \"powershell\" nocase ascii fullword $b = \"frombase64string\" nocase ascii condition: all of them }");
+        var size = 65 * 1024 * 1024;
+        var path = Path.Combine(_dir, "large-nocase.bin");
+        var payload = Encoding.ASCII.GetBytes("PowerShell -enc AAA FromBase64String");
+        using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write))
+        {
+            fs.SetLength(size);
+            fs.Position = size - payload.Length - 1024;
+            fs.Write(payload);
+        }
+        Assert.Null(db.MatchRules(new byte[128 * 1024], Array.Empty<byte>()));
+        var data = File.ReadAllBytes(path);
+        Assert.NotNull(db.MatchRules(data, Array.Empty<byte>()));
+
+        var wideDb = MakeDb("Wide_NoCase",
+            "rule Wide_NoCase { strings: $w = \"calc.exe\" nocase wide fullword condition: all of them }");
+        Assert.NotNull(wideDb.MatchRules(Encoding.Unicode.GetBytes("run CALC.EXE now"), Array.Empty<byte>()));
+
+        var engine = new ManticoreEngine(db);
+        var result = engine.ScanFile(path);
+        Assert.True(result.IsThreat);
+        Assert.Equal(DetectionType.SignatureRule, result.Threat!.DetectionType);
+    }
+
+    [Fact]
+    public void Engine_FlagsKeyloggerImportSet_InPackedPe()
+    {
+        var path = Path.Combine(_dir, "kl.exe");
+        var pe = SyntheticPe(signed: true);
+        var payload = Encoding.ASCII.GetBytes("SetWindowsHookExW GetAsyncKeyState HttpSendRequest InternetOpen");
+        using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write))
+        {
+            fs.Write(pe);
+            fs.Write(payload);
+        }
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "test" });
+        var result = engine.ScanFile(path);
+        Assert.True(result.IsThreat, $"threats: {result.Threat?.ThreatName ?? "none"}");
+        Assert.Equal(DetectionType.Heuristic, result.Threat!.DetectionType);
+    }
+
     [Fact]
     public void Engine_FlagsPackedUnsignedPeAsHeuristic()
     {
@@ -639,6 +742,331 @@ public class ClassifierAndScriptTests : IDisposable
         Assert.True(rule.Matches(Encoding.ASCII.GetBytes("drop EVIL123.bin now"), out _));
         Assert.False(rule.Matches(Encoding.ASCII.GetBytes("evil12.bin"), out _));
         Assert.False(rule.Matches(Encoding.ASCII.GetBytes("myevil123.bin"), out _));
+    }
+
+    private static SignatureDatabase RuleDb(params (string Name, string Rule)[] rules)
+    {
+        var db = new SignatureDatabase { Version = "test" };
+        foreach (var (name, rule) in rules)
+            db.Entries.Add(new SignatureEntry { Name = name, Rule = rule });
+        db.RebuildIndex();
+        return db;
+    }
+
+    private static byte[] UpperAsciiBytes(byte[] data)
+    {
+        var result = new byte[data.Length];
+        for (var i = 0; i < data.Length; i++)
+        {
+            var b = data[i];
+            result[i] = b is >= (byte)'a' and <= (byte)'z' ? (byte)(b - 32) : b;
+        }
+        return result;
+    }
+
+    private static string? MatchName(SignatureDatabase db, byte[] data) =>
+        db.MatchRules(data, UpperAsciiBytes(data))?.Source.Name;
+
+    [Fact]
+    public void Rule_AnchorIndex_CoversConditionsAndAnchorsWithoutFalseMatches()
+    {
+        var db = RuleDb(
+            ("MultiAll", """
+                rule MultiAll {
+                  meta:
+                    family = "Test"
+                  strings:
+                    $a = "AAA1"
+                    $b = "BBB2"
+                  condition:
+                    all of them
+                }
+                """),
+            ("AnyTwo", """
+                rule AnyTwo {
+                  meta:
+                    family = "Test"
+                  strings:
+                    $a = "CCC3"
+                    $b = "DDD4"
+                  condition:
+                    any of them
+                }
+                """),
+            ("RegexAlt", """
+                rule RegexAlt {
+                  meta:
+                    family = "Test"
+                  strings:
+                    $a = /AB|CD/
+                  condition:
+                    all of them
+                }
+                """),
+            ("RegexHex", """
+                rule RegexHex {
+                  meta:
+                    family = "Test"
+                  strings:
+                    $a = /\x4D\x5A[\x90\xCC]\x00/
+                  condition:
+                    all of them
+                }
+                """),
+            ("HexWild", """
+                rule HexWild {
+                  meta:
+                    family = "Test"
+                  strings:
+                    $a = { ?? ?? 44 55 ?? 66 }
+                  condition:
+                    all of them
+                }
+                """),
+            ("NoCase", """
+                rule NoCase {
+                  meta:
+                    family = "Test"
+                  strings:
+                    $a = "HelloWide" nocase
+                  condition:
+                    all of them
+                }
+                """),
+            ("FullWord", """
+                rule FullWord {
+                  meta:
+                    family = "Test"
+                  strings:
+                    $a = "bad" fullword
+                  condition:
+                    all of them
+                }
+                """),
+            ("AtOffset", """
+                rule AtOffset {
+                  meta:
+                    family = "Test"
+                  strings:
+                    $a = "MAGIC"
+                  condition:
+                    $a at 2
+                }
+                """),
+            ("RegexNoCase", """
+                rule RegexNoCase {
+                  meta:
+                    family = "Test"
+                  strings:
+                    $a = /\x58\x59\x5A\x5A/i
+                  condition:
+                    all of them
+                }
+                """));
+        Assert.Equal(7, db.IndexedRuleCount);
+        Assert.Equal(2, db.FallbackRuleCount);
+        var altRule = YaraRule.Parse("""
+            rule Alt {
+              meta:
+                family = "Test"
+              strings:
+                $a = /AB|CD/
+              condition:
+                all of them
+            }
+            """);
+        Assert.Null(altRule.Patterns[0].Anchor);
+
+        Assert.Null(MatchName(db, Encoding.ASCII.GetBytes("AAA1")));
+        Assert.Equal("MultiAll", MatchName(db, Encoding.ASCII.GetBytes("AAA1 BBB2")));
+        Assert.Equal("AnyTwo", MatchName(db, Encoding.ASCII.GetBytes("DDD4")));
+        Assert.Equal("RegexAlt", MatchName(db, Encoding.ASCII.GetBytes("CD")));
+        Assert.Equal("RegexAlt", MatchName(db, Encoding.ASCII.GetBytes("AB")));
+        Assert.Equal("RegexHex", MatchName(db, new byte[] { 0x4D, 0x5A, 0x90, 0x00 }));
+        Assert.Null(MatchName(db, new byte[] { 0x4D, 0x5A, 0x91, 0x00 }));
+        Assert.Equal("HexWild", MatchName(db, new byte[] { 0x01, 0x02, 0x44, 0x55, 0x07, 0x66 }));
+        Assert.Null(MatchName(db, new byte[] { 0x01, 0x02, 0x44, 0x55, 0x07, 0x67 }));
+        Assert.Equal("NoCase", MatchName(db, Encoding.ASCII.GetBytes("hellowide")));
+        Assert.Null(MatchName(db, Encoding.ASCII.GetBytes("notbad")));
+        Assert.Equal("FullWord", MatchName(db, Encoding.ASCII.GetBytes("a bad day")));
+        Assert.Equal("AtOffset", MatchName(db, new byte[] { 0, 0, (byte)'M', (byte)'A', (byte)'G', (byte)'I', (byte)'C' }));
+        Assert.Null(MatchName(db, Encoding.ASCII.GetBytes("MAGIC")));
+        Assert.Equal("RegexNoCase", MatchName(db, Encoding.ASCII.GetBytes("xyzz")));
+    }
+
+    [Fact]
+    public void Rule_AnchorIndex_HandlesOverlapsNameFilterWideAndRegexQuantifiers()
+    {
+        var shared = YaraRule.Parse("""
+            rule Shared {
+              meta:
+                family = "Test"
+              strings:
+                $a = "ABCD"
+                $b = "BC"
+              condition:
+                all of them
+            }
+            """);
+        var sharedDb = RuleDb(("Shared", """
+            rule Shared {
+              meta:
+                family = "Test"
+              strings:
+                $a = "ABCD"
+                $b = "BC"
+              condition:
+                all of them
+            }
+            """));
+        Assert.True(shared.Matches(Encoding.ASCII.GetBytes("ABCD"), out _));
+        Assert.Equal("Shared", MatchName(sharedDb, Encoding.ASCII.GetBytes("ZABCDZ")));
+        Assert.Null(MatchName(sharedDb, Encoding.ASCII.GetBytes("ABD")));
+
+        var filterDb = RuleDb(("Filter", """
+            rule Filter {
+              meta:
+                family = "Test"
+              strings:
+                $a1 = "needle"
+                $a2 = "unused"
+                $b = "other"
+              condition:
+                any of ($a*)
+            }
+            """));
+        Assert.Equal("Filter", MatchName(filterDb, Encoding.ASCII.GetBytes("needle")));
+        Assert.Equal("Filter", MatchName(filterDb, Encoding.ASCII.GetBytes("unused")));
+        Assert.Null(MatchName(filterDb, Encoding.ASCII.GetBytes("other")));
+
+        var wideDb = RuleDb(("Wide", """
+            rule Wide {
+              meta:
+                family = "Test"
+              strings:
+                $a = "wide" nocase wide
+              condition:
+                all of them
+            }
+            """));
+        Assert.Equal("Wide", MatchName(wideDb, Encoding.Unicode.GetBytes("WIDE")));
+
+        var regexDb = RuleDb(
+            ("Quantifier", """
+                rule Quantifier {
+                  meta:
+                    family = "Test"
+                  strings:
+                    $a = /AB{2}C/
+                  condition:
+                    all of them
+                }
+                """),
+            ("Optional", """
+                rule Optional {
+                  meta:
+                    family = "Test"
+                  strings:
+                    $a = /A?BC/
+                  condition:
+                    all of them
+                }
+                """));
+        Assert.Equal("Quantifier", MatchName(regexDb, Encoding.ASCII.GetBytes("ABBC")));
+        Assert.Equal("Optional", MatchName(regexDb, Encoding.ASCII.GetBytes("ABC")));
+        Assert.Equal("Optional", MatchName(regexDb, Encoding.ASCII.GetBytes("BC")));
+        Assert.Null(MatchName(regexDb, Encoding.ASCII.GetBytes("AC")));
+    }
+
+    [Fact]
+    public void Engine_RuleAndPatternIndexes_DetectLastEntryAtClamAvScale_WithoutTruncation()
+    {
+        var rules = new List<SignatureEntry>(80_001);
+        for (var i = 0; i < 80_000; i++)
+            rules.Add(new SignatureEntry
+            {
+                Name = $"R{i}",
+                Rule = $"rule R{i} {{ meta: family = \"Test\" strings: $a = \"token_{i:D6}_xyz\" condition: all of them }}"
+            });
+        rules.Add(new SignatureEntry
+        {
+            Name = "TARGET_LAST",
+            Rule = "rule TARGET_LAST { meta: family = \"Test\" strings: $a = \"NEEDLE_AT_END_98765\" condition: all of them }"
+        });
+        var db = new SignatureDatabase { Version = "test" };
+        db.Entries.AddRange(rules);
+        var build = System.Diagnostics.Stopwatch.StartNew();
+        db.RebuildIndex();
+        build.Stop();
+        Assert.Equal(80_001, db.IndexedRuleCount);
+        Assert.Equal(0, db.FallbackRuleCount);
+
+        var data = new byte[5 * 1024 * 1024];
+        new Random(42).NextBytes(data);
+        "NEEDLE_AT_END_98765"u8.CopyTo(data.AsSpan(data.Length - 4096));
+        var scan = System.Diagnostics.Stopwatch.StartNew();
+        var match = db.MatchRules(data, Array.Empty<byte>());
+        scan.Stop();
+        Assert.NotNull(match);
+        Assert.Equal("TARGET_LAST", match.Value.Source.Name);
+        Assert.True(scan.ElapsedMilliseconds < 5000, $"rule scan took {scan.ElapsedMilliseconds} ms");
+        Assert.True(build.ElapsedMilliseconds < 30_000, $"index build took {build.ElapsedMilliseconds} ms");
+
+        var patterns = new List<SignatureEntry>(120_001);
+        for (var i = 0; i < 120_000; i++)
+            patterns.Add(new SignatureEntry { Name = $"P{i}", Pattern = $"PAT_{i:D6}_QQ" });
+        patterns.Add(new SignatureEntry { Name = "PATTERN_TARGET_LAST", Pattern = "PATTERN_NEEDLE_LAST" });
+        var pdb = new SignatureDatabase { Version = "test" };
+        pdb.Entries.AddRange(patterns);
+        pdb.RebuildIndex();
+        Assert.Equal(120_001, pdb.IndexedPatternCount);
+        var pdata = new byte[1024 * 1024];
+        new Random(43).NextBytes(pdata);
+        "PATTERN_NEEDLE_LAST"u8.CopyTo(pdata.AsSpan(pdata.Length - 2048));
+        var pscan = System.Diagnostics.Stopwatch.StartNew();
+        var pMatch = pdb.MatchPlainPatterns(pdata);
+        pscan.Stop();
+        Assert.NotNull(pMatch);
+        Assert.Equal("PATTERN_TARGET_LAST", pMatch!.Name);
+        Assert.True(pscan.ElapsedMilliseconds < 5000, $"pattern scan took {pscan.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public void RuleAndPatternIndex_RegexFullWordLineStartAndOverlapPriority()
+    {
+        var fullWordDb = RuleDb(("RegFull", """
+            rule RegFull {
+              meta:
+                family = "Test"
+              strings:
+                $a = /bad/ fullword
+              condition:
+                all of them
+            }
+            """));
+        Assert.Null(MatchName(fullWordDb, Encoding.ASCII.GetBytes("notbad")));
+        Assert.Equal("RegFull", MatchName(fullWordDb, Encoding.ASCII.GetBytes("a bad day")));
+
+        var lineDb = RuleDb(("LineStart", """
+            rule LineStart {
+              meta:
+                family = "Test"
+              strings:
+                $a = /^ABC/
+              condition:
+                all of them
+            }
+            """));
+        Assert.Equal("LineStart", MatchName(lineDb, Encoding.ASCII.GetBytes("ABC")));
+        Assert.Null(MatchName(lineDb, Encoding.ASCII.GetBytes("XABC")));
+
+        var pdb = new SignatureDatabase { Version = "test" };
+        pdb.Entries.Add(new SignatureEntry { Name = "P_SHORT", Pattern = "BCD" });
+        pdb.Entries.Add(new SignatureEntry { Name = "P_LONG", Pattern = "XYZW" });
+        pdb.RebuildIndex();
+        Assert.Equal("P_SHORT", pdb.MatchPlainPatterns(Encoding.ASCII.GetBytes("ZBCDEZ"))!.Name);
+        Assert.Equal("P_LONG", pdb.MatchPlainPatterns(Encoding.ASCII.GetBytes("XYZW"))!.Name);
+        Assert.Null(pdb.MatchPlainPatterns(Encoding.ASCII.GetBytes("XYZ")));
     }
 
     private static PeAnalysis MakePe(double maxEntropy, bool wx, bool epOutside,

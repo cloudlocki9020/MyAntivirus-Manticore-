@@ -75,9 +75,7 @@ public sealed class ManticoreEngine
         }
     }
 
-    private const int MaxPatternChecksPerFile = 100_000;
     private const int MaxCaseFoldBytes = 64 * 1024 * 1024;
-    private const int MaxRuleScanMilliseconds = 2000;
 
     /// <summary>
     /// اسکن با تأیید چندموتوره: اگر موتور محلی تشخیص قطعی نداده باشد، هش فایل از
@@ -160,34 +158,18 @@ public sealed class ManticoreEngine
         if (match is null && db.Rules.Count > 0)
         {
             var upper = db.NeedsCaseFold && bytes.Length <= MaxCaseFoldBytes ? ToUpperAscii(bytes) : Array.Empty<byte>();
-            var scanStarted = Stopwatch.GetTimestamp();
-            var checkedRules = 0;
-            foreach (var (rule, source) in db.Rules)
+            if (db.MatchRules(bytes, upper, ct) is { } ruleMatch)
             {
-                ct.ThrowIfCancellationRequested();
-                if ((++checkedRules & 15) == 0
-                    && Stopwatch.GetElapsedTime(scanStarted).TotalMilliseconds > MaxRuleScanMilliseconds) break;
-                if (!rule.Matches(bytes, upper, out var identifier)) continue;
-                match = source;
+                match = ruleMatch.Source;
                 kind = DetectionType.SignatureRule;
-                evidence = $"{rule.Name} ({identifier})";
-                break;
+                evidence = $"{ruleMatch.Rule.Name} ({ruleMatch.Identifier})";
             }
         }
 
-        if (match is null)
+        if (match is null && db.Patterns.Count > 0)
         {
-            var checks = 0;
-            foreach (var (pattern, source) in db.Patterns)
-            {
-                ct.ThrowIfCancellationRequested();
-                if (++checks > MaxPatternChecksPerFile) break;
-                if (pattern.Length > bytes.Length) continue;
-                if (bytes.AsSpan().IndexOf(pattern) < 0) continue;
-                match = source;
-                kind = DetectionType.SignaturePattern;
-                break;
-            }
+            match = db.MatchPlainPatterns(bytes, ct);
+            if (match is not null) kind = DetectionType.SignaturePattern;
         }
 
         if (match is null && db.FuzzyEntries.Count > 0 && bytes.Length <= FuzzyHash.MaxAnalyzedBytes)
@@ -269,6 +251,17 @@ public sealed class ManticoreEngine
                     string.Join(" | ", verdict.Findings))
             };
 
+        // keylogger / infostealer static import view (hook + exfiltration API sets)
+        if (analysis.IsPe && PeKeylogger.Heuristic(bytes) is { Severity: var klSev, Evidence: var klEv })
+            return new ThreatInfo
+            {
+                FilePath = label, ThreatName = "Heuristic.PE.KeyloggerTooling",
+                DetectionType = DetectionType.Heuristic, Severity = klSev,
+                Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                Evidence = klEv,
+                Details = Join("Keyboard-hook/raw-input imports paired with network exfiltration APIs:", klEv)
+            };
+
         // AMSI-style layered script inspection for text payloads
         if (match is null && Detection.ScriptDeobfuscator.LooksLikeScript(bytes))
         {
@@ -327,7 +320,7 @@ public sealed class ManticoreEngine
 
         // threat-intelligence matches from the automatically updated feeds
         var intel = Volatile.Read(ref _intel);
-        if (intel.HasAny && bytes.Length <= 4 * 1024 * 1024 && intel.Match(bytes, sha) is { } hit)
+        if (intel.HasAny && intel.Match(bytes, sha) is { } hit)
             return new ThreatInfo
             {
                 FilePath = label, ThreatName = "ThreatIntel.KnownIndicator",

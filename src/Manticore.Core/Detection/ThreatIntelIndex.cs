@@ -146,9 +146,21 @@ public sealed class ThreatIntelIndex
         if (Count == 0 || bytes.Length == 0) return null;
         if (!string.IsNullOrEmpty(sha256) && _hashes.TryGetValue(sha256, out var byHash)) return byHash;
 
-        var text = ExtractText(bytes, Math.Min(bytes.Length, MaxScanBytes));
-        if (text.Length == 0) return null;
+        // Scan the whole file in bounded, overlapping chunks so large binaries
+        // keep full indicator coverage instead of a silent 4 MiB skip.
+        var chunkSize = MaxScanBytes;
+        var overlap = 1024; // > the 512-byte max indicator length
+        for (var start = 0; start < bytes.Length; start += chunkSize - overlap)
+        {
+            var text = ExtractText(bytes, start, Math.Min(bytes.Length - start, chunkSize));
+            if (text.Length == 0) continue;
+            if (ScanText(text) is { } hit) return hit;
+        }
+        return null;
+    }
 
+    private ThreatIntelHit? ScanText(string text)
+    {
         if (_urls.Count > 0)
         {
             var hits = 0;
@@ -183,13 +195,13 @@ public sealed class ThreatIntelIndex
         return null;
     }
 
-    private static string ExtractText(byte[] bytes, int max)
+    private static string ExtractText(byte[] bytes, int start, int count)
     {
         // ASCII/UTF-8 plus UTF-16LE printable runs (macro/script strings)
-        var sb = new StringBuilder(Math.Min(max, 1024 * 1024) + 64);
-        var end = Math.Min(bytes.Length, max);
+        var sb = new StringBuilder(Math.Min(count, 1024 * 1024) + 64);
+        var end = start + count;
         var run = new StringBuilder();
-        for (var i = 0; i < end; i++)
+        for (var i = start; i < end; i++)
         {
             var b = bytes[i];
             if (b >= 0x20 && b <= 0x7E) run.Append((char)b);

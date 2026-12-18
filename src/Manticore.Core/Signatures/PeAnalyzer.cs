@@ -88,7 +88,8 @@ public static class PeAnalyzer
         }
 
         var entryInside = sections.Count == 0 || sections.Any(s =>
-            entryPoint >= s.VirtualAddress && entryPoint < s.VirtualAddress + Math.Max(s.VirtualSize, s.RawSize));
+            entryPoint >= s.VirtualAddress
+            && entryPoint < (ulong)s.VirtualAddress + Math.Max((ulong)s.VirtualSize, s.RawSize));
 
         var writableExecutable = sections.Any(s =>
             (s.Characteristics & 0x20000000) != 0 && (s.Characteristics & 0x80000000) != 0);
@@ -103,7 +104,7 @@ public static class PeAnalyzer
         }
 
         var imports = importRva == 0 ? new List<string>()
-            : ReadImports(data, sections, importRva);
+            : ReadImports(data, sections, importRva, magic == 0x20B);
         var imphash = imports.Count == 0 ? null : Imphash(imports);
         var suspicious = ClassifyImports(imports);
 
@@ -146,11 +147,12 @@ public static class PeAnalyzer
 
     private static List<string> ReadImports(ReadOnlySpan<byte> data,
         List<(uint VirtualAddress, uint VirtualSize, uint RawPointer, uint RawSize, uint Characteristics)> sections,
-        uint importRva)
+        uint importRva, bool pe32Plus)
     {
         var result = new List<string>();
         var offset = RvaToOffset(sections, importRva);
         if (offset < 0) return result;
+        var entrySize = pe32Plus ? 8 : 4;
         for (var descriptor = 0; descriptor < MaxImportDescriptors; descriptor++)
         {
             var at = offset + descriptor * 20;
@@ -162,20 +164,29 @@ public static class PeAnalyzer
             if (nameOffset < 0) continue;
             var library = ReadAsciiZ(data, nameOffset);
             if (string.IsNullOrEmpty(library)) continue;
+            var libraryBase = library;
+            foreach (var suffix in new[] { ".dll", ".sys", ".ocx" })
+                if (libraryBase.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    libraryBase = libraryBase[..^suffix.Length];
+                    break;
+                }
             if (thunkRva == 0) continue;
             var thunkOffset = RvaToOffset(sections, thunkRva);
             if (thunkOffset < 0) continue;
             for (var i = 0; i < MaxImports && result.Count < MaxImports; i++)
             {
-                var entry = thunkOffset + i * 4;
-                if (entry + 4 > data.Length) break;
-                var value = ReadUInt32(data, entry);
+                var entry = thunkOffset + i * entrySize;
+                if (entry < 0 || entry + entrySize > data.Length) break;
+                var value = pe32Plus ? ReadUInt64(data, entry) : ReadUInt32(data, entry);
                 if (value == 0) break;
-                if ((value & 0x80000000) != 0) { result.Add($"{library}.#{value & 0xFFFF}"); continue; }
-                var functionOffset = RvaToOffset(sections, value);
+                var ordinalFlag = pe32Plus ? 0x8000000000000000UL : 0x80000000UL;
+                if ((value & ordinalFlag) != 0) { result.Add($"{libraryBase}.#{value & 0xFFFF}"); continue; }
+                if (value > int.MaxValue) break;
+                var functionOffset = RvaToOffset(sections, (uint)value);
                 if (functionOffset < 0) break;
                 var function = ReadAsciiZ(data, functionOffset + 2);
-                if (!string.IsNullOrEmpty(function)) result.Add($"{library}.{function}");
+                if (!string.IsNullOrEmpty(function)) result.Add($"{libraryBase}.{function}");
                 if (result.Count >= MaxImports) break;
             }
         }
@@ -188,11 +199,12 @@ public static class PeAnalyzer
     {
         foreach (var s in sections)
         {
-            var size = Math.Max(s.VirtualSize, s.RawSize);
-            if (rva < s.VirtualAddress || rva >= s.VirtualAddress + size) continue;
+            var size = Math.Max((ulong)s.VirtualSize, s.RawSize);
+            if (rva < s.VirtualAddress || rva >= (ulong)s.VirtualAddress + size) continue;
             var delta = rva - s.VirtualAddress;
             if (delta >= s.RawSize) return -1;
-            return checked((int)(s.RawPointer + delta));
+            var raw = (ulong)s.RawPointer + delta;
+            return raw <= int.MaxValue ? (int)raw : -1;
         }
         return -1;
     }
@@ -231,6 +243,11 @@ public static class PeAnalyzer
     private static uint ReadUInt32(ReadOnlySpan<byte> data, int offset) =>
         offset >= 0 && offset + 4 <= data.Length
             ? (uint)(data[offset] | data[offset + 1] << 8 | data[offset + 2] << 16 | data[offset + 3] << 24)
+            : 0;
+
+    private static ulong ReadUInt64(ReadOnlySpan<byte> data, int offset) =>
+        offset >= 0 && offset + 8 <= data.Length
+            ? (ulong)ReadUInt32(data, offset) | (ulong)ReadUInt32(data, offset + 4) << 32
             : 0;
 
     private static int ReadInt32(ReadOnlySpan<byte> data, int offset) => unchecked((int)ReadUInt32(data, offset));
