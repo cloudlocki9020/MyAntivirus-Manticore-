@@ -82,33 +82,33 @@ public static class DocumentAnalyzer
     private static DocumentVerdict? AnalyzePdf(byte[] bytes)
     {
         if (!LooksLikePdf(bytes)) return null;
-        var text = Encoding.Latin1.GetString(bytes);
+        var text = PdfSearchableText(bytes);
         var findings = new List<string>();
         var score = 0;
 
-        var hasJs = text.Contains("/JavaScript", StringComparison.Ordinal) || text.Contains("/JS", StringComparison.Ordinal);
+        var hasJs = HasPdfToken(text, "/JavaScript") || HasPdfToken(text, "/JS");
         if (hasJs)
         {
             score += 30;
             findings.Add("PDF contains JavaScript code.");
         }
-        if (text.Contains("/OpenAction", StringComparison.Ordinal) || text.Contains("/AA", StringComparison.Ordinal))
+        if (HasPdfToken(text, "/OpenAction") || HasPdfToken(text, "/AA"))
         {
             score += 20;
             findings.Add("PDF declares an automatic action executed when opened.");
         }
-        if (text.Contains("/Launch", StringComparison.Ordinal))
+        if (HasPdfToken(text, "/Launch"))
         {
             score += 35;
             findings.Add("PDF declares a Launch action that runs a local command.");
         }
-        if (text.Contains("/EmbeddedFile", StringComparison.Ordinal))
+        if (HasPdfToken(text, "/EmbeddedFile"))
         {
             score += 25;
             findings.Add("PDF carries an embedded file attachment.");
         }
-        if (text.Contains("/RichMedia", StringComparison.Ordinal) || text.Contains("/Flash", StringComparison.Ordinal)
-            || text.Contains("/XFA", StringComparison.Ordinal))
+        if (HasPdfToken(text, "/RichMedia") || HasPdfToken(text, "/Flash")
+            || HasPdfToken(text, "/XFA"))
         {
             score += 15;
             findings.Add("PDF contains RichMedia/Flash/XFA active content.");
@@ -178,6 +178,80 @@ public static class DocumentAnalyzer
         }
         if (score == 0) return null;
         return Verdict(score, "Exploit.RTF.EmbeddedObject", findings);
+    }
+
+    private static string PdfSearchableText(byte[] bytes)
+    {
+        var text = Encoding.Latin1.GetString(bytes);
+        if (!text.Contains("stream", StringComparison.Ordinal)) return text;
+        var sb = new StringBuilder(text.Length);
+        sb.Append(text);
+        const int maxStreams = 128, maxPerStream = 4 * 1024 * 1024, maxTotal = 16 * 1024 * 1024;
+        var streams = 0;
+        var total = 0;
+        var pos = 0;
+        while (streams < maxStreams && total < maxTotal)
+        {
+            var s = text.IndexOf("stream", pos, StringComparison.Ordinal);
+            if (s < 0) break;
+            if (s >= 3 && string.CompareOrdinal(text, s - 3, "end", 0, 3) == 0) { pos = s + 6; continue; }
+            pos = s + 6;
+            var dictStart = Math.Max(0, s - 512);
+            var dict = text[dictStart..s];
+            if (!dict.Contains("/FlateDecode", StringComparison.Ordinal)) continue;
+            var dataStart = s + 6;
+            if (dataStart < bytes.Length && bytes[dataStart] == '\r') dataStart++;
+            if (dataStart < bytes.Length && bytes[dataStart] == '\n') dataStart++;
+            var dataEnd = text.IndexOf("endstream", dataStart, StringComparison.Ordinal);
+            if (dataEnd <= dataStart) continue;
+            streams++;
+            var decoded = TryInflateStream(bytes, dataStart, dataEnd - dataStart,
+                Math.Min(maxPerStream, maxTotal - total));
+            if (decoded is null || decoded.Length == 0) continue;
+            sb.Append('\n').Append(Encoding.Latin1.GetString(decoded));
+            total += decoded.Length;
+        }
+        return sb.ToString();
+    }
+
+    private static byte[]? TryInflateStream(byte[] bytes, int offset, int count, int limit)
+    {
+        if (count <= 0 || limit <= 0) return null;
+        foreach (var zlib in new[] { true, false })
+        {
+            try
+            {
+                using var input = new MemoryStream(bytes, offset, count, writable: false);
+                using Stream decoder = zlib
+                    ? new ZLibStream(input, CompressionMode.Decompress)
+                    : new DeflateStream(input, CompressionMode.Decompress);
+                using var collected = new MemoryStream();
+                var buffer = new byte[16 * 1024];
+                while (collected.Length < limit)
+                {
+                    var read = decoder.Read(buffer, 0, Math.Min(buffer.Length, (int)(limit - collected.Length)));
+                    if (read <= 0) break;
+                    collected.Write(buffer, 0, read);
+                }
+                return collected.ToArray();
+            }
+            catch (InvalidDataException) { }
+        }
+        return null;
+    }
+
+    private static bool HasPdfToken(string text, string token)
+    {
+        var idx = 0;
+        while ((idx = text.IndexOf(token, idx, StringComparison.Ordinal)) >= 0)
+        {
+            var end = idx + token.Length;
+            var prevOk = idx == 0 || !(char.IsLetterOrDigit(text[idx - 1]) || text[idx - 1] == '_');
+            var nextOk = end >= text.Length || !(char.IsLetterOrDigit(text[end]) || text[end] == '_');
+            if (prevOk && nextOk) return true;
+            idx = end;
+        }
+        return false;
     }
 
     private static bool HasLongHexRun(string text, int minLength)

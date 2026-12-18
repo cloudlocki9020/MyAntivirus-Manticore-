@@ -196,23 +196,35 @@ public static class MemoryAnalyzer
     internal static bool DetectApiHook(byte[] dump, out string evidence)
     {
         evidence = string.Empty;
+        ReadOnlySpan<byte> dumpSpan = dump;
         ReadOnlySpan<byte> movJmpPtr = stackalloc byte[] { 0xFF, 0x25 };          // jmp [addr]
         ReadOnlySpan<byte> pushRet = stackalloc byte[] { 0x68, 0x00, 0x00, 0x00, 0x00, 0xC3 }; // push imm32; ret
-        var i = dump.AsSpan().IndexOf(movJmpPtr.ToArray());
-        if (i > 0x1000 && i < dump.Length - 6)
+        var from = 0;
+        while (from < dump.Length - 6)
         {
-            // A jmp [imm32] right after a typical prologue (push ebp; mov ebp,esp)
-            if (dump[i - 3] == 0x55 && dump[i - 2] == 0x8B && dump[i - 1] == 0xEC)
+            var rel = dumpSpan[from..].IndexOf(movJmpPtr);
+            if (rel < 0) break;
+            var i = from + rel;
+            if (i > 0x1000 && i + 6 <= dump.Length
+                && dump[i - 3] == 0x55 && dump[i - 2] == 0x8B && dump[i - 1] == 0xEC)
             {
                 evidence = $"Inline trampoline (jmp [imm32]) over function prologue at offset 0x{i:X}.";
                 return true;
             }
+            from = i + 1;
         }
-        var j = dump.AsSpan().IndexOf(pushRet.ToArray());
-        if (j > 0x1000 && j < dump.Length - 6)
+        from = 0;
+        while (from < dump.Length - 6)
         {
-            evidence = $"Stack trampoline (push imm32; ret) at offset 0x{j:X}.";
-            return true;
+            var rel = dumpSpan[from..].IndexOf(pushRet);
+            if (rel < 0) break;
+            var j = from + rel;
+            if (j > 0x1000 && j + 6 <= dump.Length)
+            {
+                evidence = $"Stack trampoline (push imm32; ret) at offset 0x{j:X}.";
+                return true;
+            }
+            from = j + 1;
         }
         return false;
     }
@@ -225,14 +237,13 @@ public static class MemoryAnalyzer
     internal static bool DetectNullPageMapping(byte[] dump)
     {
         var limit = Math.Min(0x10000, dump.Length);
+        var count = 0;
         for (var i = 0; i < limit; i++)
             if (dump[i] != 0 && !(dump[i] == 0xCC && i < 0x1000))
             {
                 // a couple of stray bytes are fine; a page of them is not
-                var count = 0;
-                for (var k = i; k < limit && count < 32; k++)
-                    if (dump[k] != 0) count++;
-                return count >= 32;
+                count++;
+                if (count >= 32) return true;
             }
         return false;
     }
@@ -246,18 +257,28 @@ public static class MemoryAnalyzer
     {
         evidence = string.Empty;
         if (dump.Length < 0x1000) return false;
-        var farPointers = 0;
+        // A pointer table is a run of consecutive pointer-sized values, not
+        // scattered bytes that happen to fall in the user address range.
+        var run = 0;
+        const int requiredRun = 32;
         for (var i = 0; i + 4 <= dump.Length; i += 4)
         {
             var v = BinaryPrimitives.ReadUInt32LittleEndian(dump.AsSpan(i, 4));
-            if (v == 0) continue;
             // anything within +/- 64 MiB of the module base is "normal"
             var delta = Math.Abs((long)v - baseAddress);
-            if (delta > 0x04000000 && v > 0x10000 && v < 0x80000000) farPointers++;
-            if (farPointers >= 256)
+            var far = v > 0x10000 && v < 0x80000000 && delta > 0x04000000;
+            if (far)
             {
-                evidence = $"At least {farPointers} pointers far outside the module base 0x{baseAddress:X} (offset 0x{i:X} last).";
-                return true;
+                run++;
+                if (run >= requiredRun)
+                {
+                    evidence = $"Run of at least {run} consecutive pointers far outside the module base 0x{baseAddress:X} (last at offset 0x{i:X}).";
+                    return true;
+                }
+            }
+            else
+            {
+                run = 0;
             }
         }
         return false;
@@ -289,17 +310,22 @@ public static class MemoryAnalyzer
     internal static bool DetectInjectedPe(byte[] dump)
     {
         ReadOnlySpan<byte> mz = stackalloc byte[] { 0x4D, 0x5A, 0x90, 0x00 };
-        var idx = dump.AsSpan().IndexOf(mz.ToArray());
-        while (idx >= 0 && idx + 0x40 < dump.Length)
+        ReadOnlySpan<byte> span = dump;
+        var pos = 0;
+        while (pos <= dump.Length - 0x40)
         {
-            var peOff = (int)BinaryPrimitives.ReadUInt32LittleEndian(dump.AsSpan(idx + 0x3C, 4));
-            if (peOff > 0 && peOff + 4 < dump.Length - idx)
+            var rel = span[pos..].IndexOf(mz);
+            if (rel < 0) return false;
+            var idx = pos + rel;
+            if (idx + 0x40 >= dump.Length) return false;
+            var peOff = (int)BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(idx + 0x3C, 4));
+            if (peOff > 0 && peOff <= dump.Length - idx - 4)
             {
                 var p = idx + peOff;
-                if (dump[p] == 'P' && dump[p + 1] == 'E' && dump[p + 2] == 0 && dump[p + 3] == 0)
+                if (span[p] == 'P' && span[p + 1] == 'E' && span[p + 2] == 0 && span[p + 3] == 0)
                     return true;
             }
-            idx = dump.AsSpan()[(idx + 1)..].ToArray().AsSpan().IndexOf(mz.ToArray());
+            pos = idx + 1;
         }
         return false;
     }

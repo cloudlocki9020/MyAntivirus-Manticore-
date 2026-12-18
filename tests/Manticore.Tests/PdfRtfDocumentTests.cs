@@ -29,6 +29,36 @@ public class PdfRtfDocumentTests
     }
 
     [Fact]
+    public void Pdf_CompressedStreamWithJavaScript_IsDetected()
+    {
+        var inner = Encoding.Latin1.GetBytes(
+            "2 0 obj <</Type /Catalog /OpenAction 3 0 R>> endobj 3 0 obj <</S /JavaScript /JS (eval\\(unescape\\('%41'\\)\\); app.alert\\(1\\); app.launchURL\\('http://evil'\\);)>> endobj");
+        using var compressed = new MemoryStream();
+        using (var z = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            z.Write(inner);
+        var body = compressed.ToArray();
+        var pdf = new List<byte>();
+        pdf.AddRange(Encoding.Latin1.GetBytes(
+            $"%PDF-1.5\n1 0 obj <</Filter /FlateDecode /Length {body.Length}>>\nstream\n"));
+        pdf.AddRange(body);
+        pdf.AddRange(Encoding.Latin1.GetBytes("\nendstream\nendobj\n%%EOF"));
+        var verdict = DocumentAnalyzer.Analyze("invoice.pdf", pdf.ToArray());
+        Assert.NotNull(verdict);
+        Assert.True(verdict!.IsMalicious);
+        Assert.Contains(verdict.Findings, f => f.Contains("JavaScript"));
+        Assert.Contains(verdict.Findings, f => f.Contains("automatic action"));
+    }
+
+    [Fact]
+    public void Pdf_SubstringLookalikeTokens_DoNotTriggerFalsePositive()
+    {
+        var pdf = Encoding.Latin1.GetBytes(
+            "%PDF-1.4\n1 0 obj <</Type /Catalog /Pages 2 0 R /Note (/AAB and /OpenActionX and /LaunchX)>> endobj\n" +
+            "2 0 obj <</Type /Pages /Kids [] /Count 0>> endobj\n%%EOF");
+        Assert.Null(DocumentAnalyzer.Analyze("notes.pdf", pdf));
+    }
+
+    [Fact]
     public void Pdf_RenamedExtension_StillAnalyzedByMagic()
     {
         var pdf = Encoding.Latin1.GetBytes(

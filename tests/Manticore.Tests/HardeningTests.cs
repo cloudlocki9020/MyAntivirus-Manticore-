@@ -171,6 +171,41 @@ public class HardeningTests : IDisposable
     }
 
     [Fact]
+    public async Task Update_RejectsOlderVersion_WhenInstalledHasFeedSuffix()
+    {
+        var (manifest, publicKey, dbBytes) = SignedManifest("2.0.0", 1);
+        var handler = new StubHandler
+        {
+            Respond = request => request.RequestUri!.AbsolutePath.EndsWith("manifest.json", StringComparison.Ordinal)
+                ? Json(JsonSerializer.Serialize(manifest))
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(dbBytes) }
+        };
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("3.0.0+feeds")));
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => publicKey);
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+        Assert.False(result.Success);
+        Assert.Contains("older", result.Message);
+        Assert.Equal("3.0.0+feeds", engine.Database.Version);
+    }
+
+    [Fact]
+    public async Task Update_AcceptsNewerVersionOverInstalledFeedSuffix()
+    {
+        var (manifest, publicKey, dbBytes) = SignedManifest("3.1.0", 1);
+        var handler = new StubHandler
+        {
+            Respond = request => request.RequestUri!.AbsolutePath.EndsWith("manifest.json", StringComparison.Ordinal)
+                ? Json(JsonSerializer.Serialize(manifest))
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(dbBytes) }
+        };
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("3.0.0+feeds")));
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => publicKey);
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal("3.1.0", engine.Database.Version);
+    }
+
+    [Fact]
     public async Task Update_AcceptsNewerVersionOverMultiDigitInstalled()
     {
         var (manifest, publicKey, dbBytes) = SignedManifest("2.10.0", 1);

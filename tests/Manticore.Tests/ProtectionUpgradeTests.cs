@@ -166,6 +166,47 @@ public class ProtectionUpgradeTests : IDisposable
         Assert.Contains(report.Anomalies, a => a.Kind == MemoryAnomalyKind.AbnormalPointer);
     }
 
+    [Fact]
+    public void MemoryAnalyzer_RandomNonZeroDump_DoesNotRaiseAbnormalPointer()
+    {
+        var dump = new byte[0x30000];
+        uint state = 0x12345678;
+        for (var i = 0x10000; i + 4 <= dump.Length; i += 4)
+        {
+            state = state * 1664525u + 1013904223u;
+            dump[i] = (byte)state;
+            dump[i + 1] = (byte)(state >> 8);
+            dump[i + 2] = (byte)(state >> 16);
+            dump[i + 3] = (byte)(state >> 24);
+        }
+        var report = MemoryAnalyzer.Analyze(dump, "random", baseAddress: 0x00400000);
+        Assert.DoesNotContain(report.Anomalies, a => a.Kind == MemoryAnomalyKind.AbnormalPointer);
+    }
+
+    [Fact]
+    public void MemoryAnalyzer_DetectsApiHookAfterDecoyTrampoline()
+    {
+        var dump = new byte[0x8000];
+        // decoy jmp [imm32] not preceded by a prologue at 0x2000
+        dump[0x2000] = 0xFF; dump[0x2001] = 0x25;
+        // real inline hook over a push ebp; mov ebp,esp prologue at 0x4000
+        dump[0x4000] = 0x55; dump[0x4001] = 0x8B; dump[0x4002] = 0xEC;
+        dump[0x4003] = 0xFF; dump[0x4004] = 0x25;
+        var report = MemoryAnalyzer.Analyze(dump, "hooked");
+        Assert.Contains(report.Anomalies, a => a.Kind == MemoryAnomalyKind.ApiHook);
+    }
+
+    [Fact]
+    public void MemoryAnalyzer_DetectsShellcodeAfterLeadingStrayByte()
+    {
+        var dump = new byte[0x8000];
+        dump[5] = 0x41; // early stray non-zero byte in the null page
+        for (var i = 0x2000; i < 0x2100; i++) dump[i] = 0x90;
+        dump[0x2000] = 0xFC; dump[0x2001] = 0xE8; dump[0x2002] = 0x89;
+        var report = MemoryAnalyzer.Analyze(dump, "nullpage");
+        Assert.Contains(report.Anomalies, a => a.Kind == MemoryAnomalyKind.NullPageMapping || a.Kind == MemoryAnomalyKind.SuspiciousAllocation);
+    }
+
     // ---- static deep analyzer (.bat / .exe) --------------------------------
 
     [Fact]

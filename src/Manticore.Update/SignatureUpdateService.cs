@@ -293,8 +293,8 @@ public sealed class SignatureUpdateService : IDisposable
     private static int? CompareVersions(string offered, string current)
     {
         if (string.IsNullOrWhiteSpace(offered) || string.IsNullOrWhiteSpace(current)) return null;
-        var left = offered.Trim().TrimStart('v', 'V').Split('.');
-        var right = current.Trim().TrimStart('v', 'V').Split('.');
+        var left = NumericVersionCore(offered).Split('.');
+        var right = NumericVersionCore(current).Split('.');
         var length = Math.Max(left.Length, right.Length);
         for (var i = 0; i < length; i++)
         {
@@ -304,6 +304,13 @@ public sealed class SignatureUpdateService : IDisposable
             if (na != nb) return na.CompareTo(nb);
         }
         return 0;
+    }
+
+    private static string NumericVersionCore(string version)
+    {
+        var trimmed = version.Trim().TrimStart('v', 'V');
+        var cut = trimmed.IndexOfAny(new[] { '+', '-' });
+        return cut >= 0 ? trimmed[..cut] : trimmed;
     }
 
     private static bool IsHex(string? value, int length) =>

@@ -217,9 +217,9 @@ public static class ScriptDeobfuscator
     private static string UnescapeHex(string text)
     {
         var sb = new StringBuilder(text.Length);
-        for (var i = 0; i < text.Length - 3;)
+        for (var i = 0; i < text.Length;)
         {
-            if (text[i] == '\\' && text[i + 1] == 'x'
+            if (text[i] == '\\' && i + 3 < text.Length && text[i + 1] == 'x'
                 && Uri.IsHexDigit(text[i + 2]) && Uri.IsHexDigit(text[i + 3]))
             {
                 sb.Append((char)Convert.ToInt32(text.Substring(i + 2, 2), 16));
@@ -229,7 +229,6 @@ public static class ScriptDeobfuscator
             sb.Append(text[i]);
             i++;
         }
-        sb.Append(text[^Math.Min(text.Length, 3)..]);
         return sb.ToString();
     }
 

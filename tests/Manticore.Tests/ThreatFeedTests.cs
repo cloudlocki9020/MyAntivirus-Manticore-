@@ -624,4 +624,28 @@ public class ThreatFeedTests : IDisposable
         Assert.DoesNotContain(network, n => n.Value == "marketplace.example");
         Assert.All(network, n => Assert.Equal("RansomWatch", n.Source));
     }
+
+    [Fact]
+    public void ThreatFeedSources_AllUrlsPassPolicy_WithUniqueIds()
+    {
+        var policy = new UpdatePolicy();
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var cappedFormats = new HashSet<ThreatFeedFormat>
+        {
+            ThreatFeedFormat.ClamAvCvd, ThreatFeedFormat.YaraTarGz, ThreatFeedFormat.EsetIocTarGz,
+            ThreatFeedFormat.SophosIocTarGz, ThreatFeedFormat.BitdefenderIocTarGz, ThreatFeedFormat.GenDigitalIocTarGz,
+            ThreatFeedFormat.WithSecureIocTarGz, ThreatFeedFormat.Unit42IocTarGz, ThreatFeedFormat.MandiantIocTarGz,
+            ThreatFeedFormat.OtxPulsesJson, ThreatFeedFormat.MitreAttackStixJson, ThreatFeedFormat.ExploitDbCsv,
+            ThreatFeedFormat.NucleiCvesJson, ThreatFeedFormat.ChaitinXrayPocTarGz, ThreatFeedFormat.RansomwatchGroupsJson
+        };
+        foreach (var source in ThreatFeedSources.All)
+        {
+            Assert.True(ids.Add(source.Id), $"duplicate feed id: {source.Id}");
+            Assert.False(string.IsNullOrWhiteSpace(source.Name));
+            if (cappedFormats.Contains(source.Format))
+                Assert.True(source.MaxEntries > 0, $"invalid MaxEntries for {source.Id}");
+            policy.Validate(new Uri(source.Url));
+        }
+        Assert.True(ThreatFeedSources.All.Count >= 40);
+    }
 }

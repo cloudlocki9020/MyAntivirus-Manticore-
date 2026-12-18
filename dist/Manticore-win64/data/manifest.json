@@ -1,9 +1,9 @@
 {
-  "version": "2.14.0",
+  "version": "2.15.0",
   "published_at": "2026-12-18T00:00:00Z",
-  "database_sha256": "0d65535626d3744f9185bc2035c3748b01650a619177cc4338f6002971649e79",
-  "signature": "MEUCIEYVZfdABess65oahUbM+M8Ae4+YOEUyfDA7SoF6hCO8AiEAkJDBzr92WgW591+vkr4iSWk4xW3k5oJgdewe6/ITChg=",
-  "signing_key_id": "manticore-master-2026q4v3",
+  "database_sha256": "22d2386169fe879e6542791fec35c1106287bc9b630324c31e47012b4ecb6d0f",
+  "signature": "MEUCIQDlKI0gf8Jk5BSvHVz7K6rRcfOwTVEXFS9L/8ai4trFBQIgcIWqE5IlT10LBIN3z9j+UjfTS6mYzRBN+6WzFBLNMAU=",
+  "signing_key_id": "manticore-master-2026q4v2",
   "manifest_version": 2,
   "entry_count": 381
 }

