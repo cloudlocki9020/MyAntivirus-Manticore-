@@ -206,8 +206,9 @@ public class DetectionUpgradeTests : IDisposable
             rule Bad {
               strings:
                 $a = "x"
+                $b = "y"
               condition:
-                $a
+                $a at $b
             }
             """));
     }
@@ -221,7 +222,7 @@ public class DetectionUpgradeTests : IDisposable
               "Entries": [
                 { "Name": "good", "Sha256": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
                   "Rule": "rule G { strings: $a = \"evil\" condition: any of them }" },
-                { "Name": "bad", "Rule": "rule B { strings: $a = \"x\" condition: $a }" }
+                { "Name": "bad", "Rule": "rule B { strings: $a = \"x\" $b = \"y\" condition: $a at $b }" }
               ]
             }
             """;
@@ -400,6 +401,30 @@ public class DetectionUpgradeTests : IDisposable
         };
         Assert.Equal(PeAnalyzer.Imphash(expected), analysis.Imphash);
         Assert.Contains(analysis.SuspiciousImports, r => r.Contains("injection"));
+    }
+
+    [Fact]
+    public void Rule_PeImportsConditionChecksImportTable()
+    {
+        var match = YaraRule.Parse("""
+            rule ImportRule {
+              strings:
+                $a = "MZ"
+              condition:
+                all of them and pe.imports("kernel32.dll", "CreateRemoteThread")
+            }
+            """);
+        var miss = YaraRule.Parse("""
+            rule ImportMiss {
+              strings:
+                $a = "MZ"
+              condition:
+                all of them and pe.imports("kernel32.dll", "NotAnImport")
+            }
+            """);
+        var pe = SyntheticPe64WithImports();
+        Assert.True(match.Matches(pe, out _));
+        Assert.False(miss.Matches(pe, out _));
     }
 
     [Fact]
@@ -1083,6 +1108,58 @@ public class ClassifierAndScriptTests : IDisposable
         Assert.Equal("P_SHORT", pdb.MatchPlainPatterns(Encoding.ASCII.GetBytes("ZBCDEZ"))!.Name);
         Assert.Equal("P_LONG", pdb.MatchPlainPatterns(Encoding.ASCII.GetBytes("XYZW"))!.Name);
         Assert.Null(pdb.MatchPlainPatterns(Encoding.ASCII.GetBytes("XYZ")));
+    }
+
+    [Fact]
+    public void Rule_MatchesXorEncodedStrings()
+    {
+        var single = YaraRule.Parse("""
+            rule XorSingle {
+              strings:
+                $a = "HelloWorld" xor(0x05)
+              condition:
+                all of them
+            }
+            """);
+        var plain = Encoding.ASCII.GetBytes("HelloWorld");
+        var encoded = plain.Select(b => (byte)(b ^ 0x05)).ToArray();
+        Assert.True(single.Matches(encoded, out _));
+        Assert.False(single.Matches(plain, out _));
+
+        var ranged = YaraRule.Parse("""
+            rule XorRange {
+              strings:
+                $a = "HelloWorld" xor(1-10)
+              condition:
+                all of them
+            }
+            """);
+        Assert.True(ranged.Matches(encoded, out _));
+        Assert.Throws<FormatException>(() => YaraRule.Parse("""
+            rule BadXor {
+              strings:
+                $a = "abc" xor(20-10)
+              condition:
+                all of them
+            }
+            """));
+    }
+
+    [Fact]
+    public void Rule_NamedCountOfFilterRequiresRequestedMatches()
+    {
+        var rule = YaraRule.Parse("""
+            rule NamedCount {
+              strings:
+                $a1 = "ALPHA"
+                $a2 = "BRAVO"
+                $b = "CHARLIE"
+              condition:
+                2 of ($a*)
+            }
+            """);
+        Assert.False(rule.Matches(Encoding.ASCII.GetBytes("ALPHA CHARLIE"), out _));
+        Assert.True(rule.Matches(Encoding.ASCII.GetBytes("ALPHA BRAVO CHARLIE"), out _));
     }
 
     private static PeAnalysis MakePe(double maxEntropy, bool wx, bool epOutside,

@@ -47,11 +47,11 @@ public sealed class QuarantineManager
         var info = new FileInfo(threat.FilePath);
         if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Refusing to quarantine a reparse point.");
-        var sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(threat.FilePath))).ToLowerInvariant();
+        var plain = File.ReadAllBytes(threat.FilePath);
+        var sha = Convert.ToHexString(SHA256.HashData(plain)).ToLowerInvariant();
 
         var id = Guid.NewGuid().ToString("N")[..12];
         var encryptedFile = Path.Combine(_root, id + ".aqz");
-        var plain = File.ReadAllBytes(threat.FilePath);
         var payload = ProtectPayload(_key, plain);
         File.WriteAllBytes(encryptedFile, payload);
         try

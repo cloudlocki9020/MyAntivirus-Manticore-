@@ -39,6 +39,7 @@ public sealed class UpdatePolicy
         "raw.githubusercontent.com",
         "api.github.com",
         "codeload.github.com",
+        "gitlab.com",
         "database.clamav.net",
         "preview-check.vercel.run",
         "bazaar.abuse.ch",
@@ -54,7 +55,9 @@ public sealed class UpdatePolicy
         "lists.blocklist.de",
         "cinsscore.com",
         "cdn.jsdelivr.net",
-        "cdn.statically.io"
+        "cdn.statically.io",
+        "www.talosintelligence.com",
+        "otx.alienvault.com"
     };
 
     public int MaxDatabaseSize { get; init; } = MaxDatabaseBytes;

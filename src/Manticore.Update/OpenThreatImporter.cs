@@ -828,6 +828,576 @@ public static class OpenThreatImporter
         return (entries, network);
     }
 
+    /// <summary>WithSecure (F-Secure) iocs: campaign CSV indicator tables and YARA rules.</summary>
+    public static (List<SignatureEntry> Entries, List<NetworkIndicator> Network) WithSecureIocTarGz(
+        byte[] archive, int maxEntries, List<string> warnings)
+    {
+        RequireGzip(archive, "WithSecure IoC");
+        if (maxEntries <= 0) maxEntries = 15_000;
+        const string vendor = "WithSecure (F-Secure)";
+        var entries = new List<SignatureEntry>();
+        var network = new List<NetworkIndicator>();
+        var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenRules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenNetwork = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = 0;
+        using var compressed = new MemoryStream(archive, writable: false);
+        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
+        using var reader = new TarReader(gzip);
+        while (entries.Count + network.Count < maxEntries)
+        {
+            TarEntry? entry;
+            try { entry = reader.GetNextEntry(copyData: false); }
+            catch (EndOfStreamException) { break; }
+            if (entry is null) break;
+            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+                continue;
+            var name = entry.Name;
+            var fileName = Path.GetFileName(name);
+            var lower = fileName.ToLowerInvariant();
+            var isYara = lower.EndsWith(".yar") || lower.EndsWith(".yara");
+            var isCsv = lower.EndsWith(".csv");
+            if (!isYara && !isCsv)
+            {
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            if (entry.Length > MaxIocFileBytes)
+            {
+                warnings.Add($"WithSecure: skipped oversized {fileName}");
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            var text = ReadTextBounded(entry.DataStream, MaxIocFileBytes).TrimStart('\uFEFF');
+            files++;
+            var family = FamilyFromPath(name);
+            if (isYara)
+            {
+                AddYaraRules(text, "withsecure", vendor, Math.Min(maxEntries, 2_000), entries, seenRules, warnings);
+                continue;
+            }
+            List<string[]> rows;
+            try { rows = ThreatFeedImporter.ParseCsv(text); }
+            catch (FormatException) { warnings.Add($"WithSecure: skipped malformed {fileName}"); continue; }
+            if (rows.Count == 0) continue;
+            var header = rows[0];
+            int typeIdx = -1, dataIdx = -1;
+            for (var i = 0; i < header.Length; i++)
+            {
+                var h = header[i].Trim().ToLowerInvariant();
+                if (typeIdx < 0 && h.Contains("type")) typeIdx = i;
+                if (dataIdx < 0 && (h is "data" or "value" or "ioc" or "address"
+                                    || h.Contains("indicator") && !h.Contains("type"))) dataIdx = i;
+            }
+            var start = 0;
+            if (typeIdx < 0 || dataIdx < 0)
+            {
+                typeIdx = 0;
+                dataIdx = Math.Min(1, header.Length - 1);
+                var looksLikeHeader = header.Length >= 2
+                    && header[0].Any(char.IsLetter) && !header[0].Any(char.IsDigit)
+                    && !header[1].Contains('.') && !header[1].Contains(':');
+                if (looksLikeHeader) start = 1;
+            }
+            else
+            {
+                start = 1;
+            }
+            for (var r = start; r < rows.Count && entries.Count + network.Count < maxEntries; r++)
+            {
+                var row = rows[r];
+                if (row.Length <= Math.Max(typeIdx, dataIdx)) continue;
+                var type = row[typeIdx].Trim().ToLowerInvariant();
+                var data = row[dataIdx].Trim();
+                if (data.Length == 0) continue;
+                if (type is "md5" or "sha1" or "sha256" or "sha-1" or "sha-256" or "hash" or "filehash" or "file hash")
+                {
+                    TryAddHash(entries, seenHashes, data, family, vendor,
+                        $"WithSecure {family} IOC hash", "High", 88);
+                    continue;
+                }
+                var kind = type switch
+                {
+                    "domain" or "hostname" or "fqdn" or "domain name" => "domain",
+                    "ip" or "ipv4" or "ipv6" or "ip address" => "ip",
+                    "url" or "uri" => "url",
+                    "cidr" or "subnet" or "network" => "cidr",
+                    _ => null
+                };
+                if (kind is null) continue;
+                var indicator = IndicatorOf(data, kind, family, vendor);
+                if (indicator is not null && seenNetwork.Add(indicator.Value + "|" + indicator.Kind))
+                    network.Add(indicator);
+            }
+        }
+        if (files == 0 || entries.Count + network.Count == 0)
+            throw new FormatException("WithSecure: no supported indicators in archive");
+        return (entries, network);
+    }
+
+    /// <summary>Palo Alto Unit 42 timely-threat-intel text reports: defanged domains, IPs, URLs and hashes.</summary>
+    public static (List<SignatureEntry> Entries, List<NetworkIndicator> Network) Unit42IocTarGz(
+        byte[] archive, int maxEntries, List<string> warnings)
+    {
+        RequireGzip(archive, "Unit 42 IoC");
+        if (maxEntries <= 0) maxEntries = 15_000;
+        const string source = "Palo Alto Unit 42";
+        var entries = new List<SignatureEntry>();
+        var network = new List<NetworkIndicator>();
+        var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenNetwork = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = 0;
+        var hashRegex = new Regex(@"\b(?:[a-fA-F0-9]{64}|[a-fA-F0-9]{32})\b", RegexOptions.Compiled);
+        using var compressed = new MemoryStream(archive, writable: false);
+        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
+        using var reader = new TarReader(gzip);
+        while (entries.Count + network.Count < maxEntries)
+        {
+            TarEntry? entry;
+            try { entry = reader.GetNextEntry(copyData: false); }
+            catch (EndOfStreamException) { break; }
+            if (entry is null) break;
+            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+                continue;
+            var name = entry.Name;
+            var fileName = Path.GetFileName(name);
+            var lower = fileName.ToLowerInvariant();
+            if (lower.StartsWith("readme") || lower.StartsWith("license"))
+            {
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            var ext = Path.GetExtension(lower);
+            if (ext is not (".txt" or ".md" or ".csv" or ".ioc"))
+            {
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            if (entry.Length > MaxIocFileBytes)
+            {
+                warnings.Add($"Unit 42: skipped oversized {fileName}");
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            var text = ReadTextBounded(entry.DataStream, MaxIocFileBytes);
+            files++;
+            var family = FamilyFromFileName(name);
+            foreach (Match match in hashRegex.Matches(text))
+            {
+                if (entries.Count + network.Count >= maxEntries) break;
+                TryAddHash(entries, seenHashes, match.Value, family, source,
+                    $"Unit 42 {family} IOC hash", "High", 88);
+            }
+            foreach (var rawToken in Regex.Split(text, @"[\s<>""'`|]+"))
+            {
+                if (entries.Count + network.Count >= maxEntries) break;
+                var token = rawToken.Trim().TrimStart('(', '[', '{', '"', '\'', '`', '*')
+                    .TrimEnd(',', ';', ')', ']', '}', '>', '"', '\'', '`', '*', '.');
+                if (token.Length < 4) continue;
+                var hasDefang = token.Contains("[.]", StringComparison.Ordinal)
+                                || token.Contains("(.)", StringComparison.Ordinal)
+                                || token.Contains("{.}", StringComparison.Ordinal)
+                                || token.Contains("[dot]", StringComparison.OrdinalIgnoreCase)
+                                || token.Contains("[:]", StringComparison.Ordinal)
+                                || token.Contains("[://]", StringComparison.Ordinal)
+                                || token.StartsWith("hxxp", StringComparison.OrdinalIgnoreCase);
+                if (!hasDefang) continue;
+                var indicator = IndicatorOf(token, null, family, source);
+                if (indicator is not null && seenNetwork.Add(indicator.Value + "|" + indicator.Kind))
+                    network.Add(indicator);
+            }
+        }
+        if (files == 0 || entries.Count + network.Count == 0)
+            throw new FormatException("Unit 42: no supported indicators in archive");
+        return (entries, network);
+    }
+
+    /// <summary>Mandiant red_team_tool_countermeasures: hash table (CSV) and YARA rules archive.</summary>
+    public static (List<SignatureEntry> Entries, List<NetworkIndicator> Network) MandiantIocTarGz(
+        byte[] archive, int maxEntries, List<string> warnings)
+    {
+        RequireGzip(archive, "Mandiant IoC");
+        if (maxEntries <= 0) maxEntries = 15_000;
+        const string vendor = "Mandiant";
+        var entries = new List<SignatureEntry>();
+        var network = new List<NetworkIndicator>();
+        var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenRules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = 0;
+        using var compressed = new MemoryStream(archive, writable: false);
+        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
+        using var reader = new TarReader(gzip);
+        while (entries.Count < maxEntries)
+        {
+            TarEntry? entry;
+            try { entry = reader.GetNextEntry(copyData: false); }
+            catch (EndOfStreamException) { break; }
+            if (entry is null) break;
+            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+                continue;
+            var name = entry.Name;
+            var fileName = Path.GetFileName(name);
+            var lower = fileName.ToLowerInvariant();
+            var isYara = lower.EndsWith(".yar") || lower.EndsWith(".yara");
+            var isCsv = lower.EndsWith(".csv");
+            if (!isYara && !isCsv)
+            {
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            if (entry.Length > MaxIocFileBytes)
+            {
+                warnings.Add($"Mandiant: skipped oversized {fileName}");
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            var text = ReadTextBounded(entry.DataStream, MaxIocFileBytes).TrimStart('\uFEFF');
+            files++;
+            if (isYara)
+            {
+                AddYaraRules(text, "mandiant", vendor, Math.Min(maxEntries, 2_000), entries, seenRules, warnings);
+                continue;
+            }
+            List<string[]> rows;
+            try { rows = ThreatFeedImporter.ParseCsv(text); }
+            catch (FormatException) { warnings.Add($"Mandiant: skipped malformed {fileName}"); continue; }
+            if (rows.Count < 2) continue;
+            var header = BuildHeader(rows[0]);
+            var family = lower == "all-hashes.csv" ? "Red Team Tool" : FamilyFromFileName(name);
+            for (var r = 1; r < rows.Count && entries.Count < maxEntries; r++)
+            {
+                var row = rows[r];
+                foreach (var column in new[] { "md5", "sha256" })
+                {
+                    if (entries.Count >= maxEntries) break;
+                    if (!header.TryGetValue(column, out var idx) || idx >= row.Length) continue;
+                    TryAddHash(entries, seenHashes, row[idx], family, vendor,
+                        $"Mandiant {family} tool hash", "High", 92);
+                }
+            }
+        }
+        if (files == 0 || entries.Count == 0)
+            throw new FormatException("Mandiant: no supported indicators in archive");
+        return (entries, network);
+    }
+
+    /// <summary>AlienVault OTX subscribed pulses JSON (requires MANTICORE_OTX_API_KEY).</summary>
+    public static (List<SignatureEntry> Entries, List<NetworkIndicator> Network) OtxPulsesJson(
+        string json, int maxEntries, List<string> warnings)
+    {
+        if (string.IsNullOrWhiteSpace(json)) throw new FormatException("OTX: empty response");
+        if (maxEntries <= 0) maxEntries = 15_000;
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 }); }
+        catch (JsonException ex) { throw new FormatException($"OTX: invalid JSON: {ex.Message}"); }
+        using (doc)
+        {
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("results", out var results)
+                || results.ValueKind != JsonValueKind.Array)
+                throw new FormatException("OTX: expected results array");
+            const string source = "AlienVault OTX";
+            var entries = new List<SignatureEntry>();
+            var network = new List<NetworkIndicator>();
+            var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenNetwork = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var pulses = 0;
+            foreach (var pulse in results.EnumerateArray())
+            {
+                if (entries.Count + network.Count >= maxEntries) break;
+                if (pulse.ValueKind != JsonValueKind.Object) continue;
+                pulses++;
+                var pulseName = GetJsonString(pulse, "name") ?? GetJsonString(pulse, "title") ?? "OTX Pulse";
+                var family = NormalizeFamily(pulseName);
+                if (!pulse.TryGetProperty("indicators", out var indicators)
+                    || indicators.ValueKind != JsonValueKind.Array) continue;
+                foreach (var ind in indicators.EnumerateArray())
+                {
+                    if (entries.Count + network.Count >= maxEntries) break;
+                    if (ind.ValueKind != JsonValueKind.Object) continue;
+                    var type = (GetJsonString(ind, "type") ?? "").Trim().ToLowerInvariant();
+                    var value = (GetJsonString(ind, "indicator") ?? "").Trim();
+                    if (value.Length == 0) continue;
+                    if (type is "filehash-md5" or "filehash-sha1" or "filehash-sha256" or "filehash"
+                        or "md5" or "sha1" or "sha256")
+                    {
+                        TryAddHash(entries, seenHashes, value, family, source,
+                            $"AlienVault OTX pulse: {family}", "High", 85);
+                        continue;
+                    }
+                    var kind = type switch
+                    {
+                        "ipv4" or "ipv6" or "ip" => "ip",
+                        "cidr" => "cidr",
+                        "domain" or "hostname" => "domain",
+                        "url" or "uri" => "url",
+                        _ => null
+                    };
+                    if (kind is null) continue;
+                    var indicator = IndicatorOf(value, kind, family, source);
+                    if (indicator is not null && seenNetwork.Add(indicator.Value + "|" + indicator.Kind))
+                        network.Add(indicator);
+                }
+            }
+            if (pulses == 0 || entries.Count + network.Count == 0)
+                throw new FormatException("OTX: no usable pulses in response");
+            return (entries, network);
+        }
+    }
+
+    public static List<KnownExploitedVulnerability> MitreAttackStix(string json, int maxEntries, List<string> warnings)
+    {
+        if (string.IsNullOrWhiteSpace(json)) throw new FormatException("MITRE ATT&CK: empty response");
+        if (maxEntries <= 0) maxEntries = 5_000;
+        using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
+        if (doc.RootElement.ValueKind != JsonValueKind.Object
+            || !doc.RootElement.TryGetProperty("objects", out var objects)
+            || objects.ValueKind != JsonValueKind.Array)
+            throw new FormatException("MITRE ATT&CK: expected STIX objects array");
+        var byCve = new Dictionary<string, KnownExploitedVulnerability>(StringComparer.OrdinalIgnoreCase);
+        var scanned = 0;
+        foreach (var obj in objects.EnumerateArray())
+        {
+            if (byCve.Count >= maxEntries || scanned++ > 50_000) break;
+            if (obj.ValueKind != JsonValueKind.Object) continue;
+            var type = Str(obj, "type") ?? "";
+            if (type is not ("attack-pattern" or "malware" or "tool" or "intrusion-set" or "campaign")) continue;
+            var name = Clip(Or(Str(obj, "name"), "MITRE ATT&CK"));
+            var description = Str(obj, "description") ?? "";
+            var text = new StringBuilder(name);
+            text.Append(' ').Append(description.Length > 8_000 ? description[..8_000] : description);
+            if (obj.TryGetProperty("external_references", out var refs) && refs.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var reference in refs.EnumerateArray())
+                {
+                    if (reference.ValueKind != JsonValueKind.Object) continue;
+                    var ext = Str(reference, "external_id");
+                    var url = Str(reference, "url");
+                    if (ext is not null) text.Append(' ').Append(ext);
+                    if (url is not null) text.Append(' ').Append(url);
+                }
+            }
+            DateTime.TryParse(Str(obj, "created") ?? Str(obj, "modified"), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var created);
+            var ransom = description.Contains("ransom", StringComparison.OrdinalIgnoreCase);
+            foreach (Match match in CvePattern.Matches(text.ToString()))
+            {
+                if (byCve.Count >= maxEntries) break;
+                var cve = match.Value.ToUpperInvariant();
+                if (byCve.ContainsKey(cve)) continue;
+                byCve[cve] = new KnownExploitedVulnerability(cve, "MITRE ATT&CK", Clip(type), name, created,
+                    ransom, "MITRE ATT&CK", "High", "", "", 0);
+            }
+        }
+        if (byCve.Count == 0) warnings.Add("MITRE ATT&CK: no CVE references in feed");
+        return byCve.Values.ToList();
+    }
+
+    public static List<KnownExploitedVulnerability> ExploitDbCsv(string csv, int maxEntries, List<string> warnings)
+    {
+        if (string.IsNullOrWhiteSpace(csv)) throw new FormatException("Exploit-DB: empty response");
+        if (maxEntries <= 0) maxEntries = 60_000;
+        List<string[]> rows;
+        try { rows = ThreatFeedImporter.ParseCsv(csv); }
+        catch (FormatException ex) { throw new FormatException($"Exploit-DB: invalid CSV: {ex.Message}"); }
+        if (rows.Count < 2) throw new FormatException("Exploit-DB: no rows");
+        var header = rows[0];
+        int descIdx = -1, codesIdx = -1, dateIdx = -1, platformIdx = -1, typeIdx = -1, tagsIdx = -1;
+        for (var i = 0; i < header.Length; i++)
+        {
+            switch (header[i].Trim().ToLowerInvariant())
+            {
+                case "description": descIdx = i; break;
+                case "codes": codesIdx = i; break;
+                case "date_published":
+                case "date_added": if (dateIdx < 0) dateIdx = i; break;
+                case "platform": platformIdx = i; break;
+                case "type": typeIdx = i; break;
+                case "tags": tagsIdx = i; break;
+            }
+        }
+        if (descIdx < 0 || codesIdx < 0) throw new FormatException("Exploit-DB: missing required columns");
+        static string Cell(string[] row, int index) =>
+            index >= 0 && index < row.Length ? row[index].Trim() : "";
+        var byCve = new Dictionary<string, KnownExploitedVulnerability>(StringComparer.OrdinalIgnoreCase);
+        for (var r = 1; r < rows.Count && byCve.Count < maxEntries; r++)
+        {
+            var row = rows[r];
+            var codes = Cell(row, codesIdx);
+            var description = Cell(row, descIdx);
+            var matches = CvePattern.Matches(codes + " " + description);
+            if (matches.Count == 0) continue;
+            var platform = Cell(row, platformIdx);
+            var type = Cell(row, typeIdx);
+            var tags = Cell(row, tagsIdx);
+            var title = Clip(Or(description, "Exploit-DB entry"));
+            DateTime.TryParse(Cell(row, dateIdx), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var added);
+            var ransom = (tags + " " + description).Contains("ransomware", StringComparison.OrdinalIgnoreCase);
+            foreach (Match match in matches)
+            {
+                if (byCve.Count >= maxEntries) break;
+                var cve = match.Value.ToUpperInvariant();
+                if (byCve.ContainsKey(cve)) continue;
+                byCve[cve] = new KnownExploitedVulnerability(cve, Clip(Or(platform, "Exploit-DB")),
+                    Clip(Or(type, "exploit")), title, added, ransom, "Exploit-DB", "High", "", "", 0);
+            }
+        }
+        if (byCve.Count == 0) warnings.Add("Exploit-DB: no CVE-tagged exploits found");
+        return byCve.Values.ToList();
+    }
+
+    public static List<KnownExploitedVulnerability> NucleiCvesJson(string jsonl, int maxEntries, List<string> warnings)
+    {
+        if (string.IsNullOrWhiteSpace(jsonl)) throw new FormatException("Nuclei CVEs: empty response");
+        if (maxEntries <= 0) maxEntries = 10_000;
+        var byCve = new Dictionary<string, KnownExploitedVulnerability>(StringComparer.OrdinalIgnoreCase);
+        var invalid = 0;
+        using var reader = new StringReader(jsonl);
+        string? line;
+        while ((line = reader.ReadLine()) is not null && byCve.Count < maxEntries)
+        {
+            line = line.Trim();
+            if (line.Length == 0) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) { invalid++; continue; }
+                var id = Str(root, "ID") ?? Str(root, "id");
+                if (string.IsNullOrWhiteSpace(id) || !CvePattern.IsMatch(id)) { invalid++; continue; }
+                var name = id;
+                var severity = "";
+                var cwe = "";
+                double score = 0;
+                if (root.TryGetProperty("Info", out var info) && info.ValueKind == JsonValueKind.Object)
+                {
+                    name = Or(Str(info, "Name"), id);
+                    severity = Str(info, "Severity") ?? "";
+                    if (info.TryGetProperty("Classification", out var cls) && cls.ValueKind == JsonValueKind.Object)
+                    {
+                        if (cls.TryGetProperty("CWEID", out var cweEl))
+                        {
+                            if (cweEl.ValueKind == JsonValueKind.String) cwe = cweEl.GetString() ?? "";
+                            else if (cweEl.ValueKind == JsonValueKind.Array)
+                                foreach (var c in cweEl.EnumerateArray())
+                                    if (c.ValueKind == JsonValueKind.String) { cwe = c.GetString() ?? ""; break; }
+                        }
+                        if (cls.TryGetProperty("CVSSScore", out var scoreEl))
+                        {
+                            if (scoreEl.ValueKind == JsonValueKind.Number) scoreEl.TryGetDouble(out score);
+                            else if (scoreEl.ValueKind == JsonValueKind.String
+                                     && double.TryParse(scoreEl.GetString(), System.Globalization.NumberStyles.Float,
+                                         System.Globalization.CultureInfo.InvariantCulture, out var parsed)) score = parsed;
+                        }
+                    }
+                }
+                var cve = id.ToUpperInvariant();
+                if (byCve.ContainsKey(cve)) continue;
+                byCve[cve] = new KnownExploitedVulnerability(cve, "ProjectDiscovery", Clip(name), Clip(Or(name, cve)),
+                    new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc), false, "Nuclei Templates",
+                    Clip(severity), Clip(cwe), "", score);
+            }
+            catch (JsonException) { invalid++; }
+        }
+        if (invalid > 0) warnings.Add($"Nuclei: skipped {invalid} malformed entries");
+        return byCve.Values.ToList();
+    }
+
+    public static List<KnownExploitedVulnerability> ChaitinXrayPocTarGz(byte[] archive, int maxEntries, List<string> warnings)
+    {
+        RequireGzip(archive, "Chaitin xray POC");
+        if (maxEntries <= 0) maxEntries = 500;
+        var nameRegex = new Regex(@"(?m)^\s*name\s*:\s*([^\r\n#]+)", RegexOptions.Compiled);
+        var byCve = new Dictionary<string, KnownExploitedVulnerability>(StringComparer.OrdinalIgnoreCase);
+        var files = 0;
+        using var compressed = new MemoryStream(archive, writable: false);
+        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
+        using var reader = new TarReader(gzip);
+        while (byCve.Count < maxEntries)
+        {
+            TarEntry? entry;
+            try { entry = reader.GetNextEntry(copyData: false); }
+            catch (EndOfStreamException) { break; }
+            if (entry is null) break;
+            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+                continue;
+            var name = entry.Name;
+            var fileName = Path.GetFileName(name);
+            var lower = fileName.ToLowerInvariant();
+            if (!(name.Contains("/pocs/", StringComparison.OrdinalIgnoreCase)
+                  || name.StartsWith("pocs/", StringComparison.OrdinalIgnoreCase))
+                || !(lower.EndsWith(".yml") || lower.EndsWith(".yaml")))
+            {
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            if (entry.Length > 512 * 1024)
+            {
+                warnings.Add($"Chaitin xray: skipped oversized {fileName}");
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            var text = ReadTextBounded(entry.DataStream, 512 * 1024);
+            files++;
+            var match = nameRegex.Match(text);
+            var title = match.Success ? match.Groups[1].Value.Trim().Trim('"', '\'') : Path.GetFileNameWithoutExtension(fileName);
+            var matches = CvePattern.Matches(fileName + " " + title);
+            if (matches.Count == 0) matches = CvePattern.Matches(title + " " + text);
+            foreach (Match cveMatch in matches)
+            {
+                if (byCve.Count >= maxEntries) break;
+                var cve = cveMatch.Value.ToUpperInvariant();
+                if (byCve.ContainsKey(cve)) continue;
+                byCve[cve] = new KnownExploitedVulnerability(cve, "Chaitin xray", Clip(Or(title, "xray POC")),
+                    Clip(Or(title, cve)), new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc), false,
+                    "Chaitin xray POC", "High", "", "", 0);
+            }
+        }
+        if (files == 0) throw new FormatException("Chaitin xray: no POC templates in archive");
+        return byCve.Values.ToList();
+    }
+
+    public static List<NetworkIndicator> RansomwatchGroupsJson(string json, int maxEntries, List<string> warnings)
+    {
+        if (string.IsNullOrWhiteSpace(json)) throw new FormatException("RansomWatch: empty response");
+        if (maxEntries <= 0) maxEntries = 5_000;
+        using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16 });
+        if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            throw new FormatException("RansomWatch: expected groups array");
+        var network = new List<NetworkIndicator>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in doc.RootElement.EnumerateArray())
+        {
+            if (network.Count >= maxEntries) break;
+            if (group.ValueKind != JsonValueKind.Object) continue;
+            var name = Clip(Or(Str(group, "name"), "unknown"));
+            var meta = Str(group, "meta") ?? "";
+            if (meta.Contains("not a ransomware group", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!group.TryGetProperty("locations", out var locations) || locations.ValueKind != JsonValueKind.Array)
+                continue;
+            foreach (var location in locations.EnumerateArray())
+            {
+                if (network.Count >= maxEntries) break;
+                if (location.ValueKind != JsonValueKind.Object) continue;
+                var fqdn = (Str(location, "fqdn") ?? "").Trim().TrimEnd('.');
+                if (fqdn.Length == 0) continue;
+                if (fqdn.Contains("://", StringComparison.Ordinal)
+                    && Uri.TryCreate(fqdn, UriKind.Absolute, out var uri)) fqdn = uri.Host;
+                fqdn = StripPort(fqdn).ToLowerInvariant();
+                if (!IsHostLike(fqdn) || !seen.Add(fqdn)) continue;
+                network.Add(new NetworkIndicator(fqdn, "domain", "ransomware leak site", name, "RansomWatch"));
+            }
+        }
+        if (network.Count == 0) warnings.Add("RansomWatch: no leak-site hosts in feed");
+        return network;
+    }
+
+    private static string? GetJsonString(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.String
+            ? element.GetString()
+            : null;
+
     private static void RequireGzip(byte[] archive, string label)
     {
         if (archive is null) throw new ArgumentNullException(nameof(archive));
@@ -992,7 +1562,7 @@ public static class OpenThreatImporter
 
     private static string NormalizeFamily(string value)
     {
-        var stem = Regex.Replace(value, @"^\d{4}(?:[\s_\-]\d{1,2})?[\s_\-]+", "");
+        var stem = Regex.Replace(value, @"^\d{4}(?:[\s_\-]\d{1,2}){0,2}[\s_\-]+", "");
         stem = stem.Replace('_', ' ').Replace('-', ' ').Trim();
         return stem.Length == 0 ? "unknown" : Clip(stem);
     }

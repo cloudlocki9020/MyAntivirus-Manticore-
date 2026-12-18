@@ -515,4 +515,113 @@ public class ThreatFeedTests : IDisposable
             Assert.True(source.MaxEntries > 0);
         }
     }
+
+    [Fact]
+    public void ThreatFeedSources_IncludeExploitAndDarkWebIntelFeeds_AndPassPolicy()
+    {
+        var wanted = new[]
+        {
+            "mitre-attack-stix", "exploitdb", "nuclei-cves", "chaitin-xray-pocs", "ransomwatch-groups"
+        };
+        var ids = ThreatFeedSources.All.Select(s => s.Id).ToHashSet();
+        var policy = new UpdatePolicy();
+        foreach (var id in wanted)
+        {
+            var source = ThreatFeedSources.All.Single(s => s.Id == id);
+            Assert.True(source.MaxEntries > 0);
+            policy.Validate(new Uri(source.Url));
+        }
+        Assert.Contains("gitlab.com", policy.AllowedHosts);
+    }
+
+    [Fact]
+    public void MitreAttackStix_ExtractsCvesFromTechniques()
+    {
+        const string json = """
+            {"type":"bundle","objects":[
+              {"type":"attack-pattern","name":"Exploit Public-Facing Application",
+               "description":"CVE-2021-44228 is abused by ransomware operators",
+               "created":"2021-01-01T00:00:00.000Z",
+               "external_references":[{"source_name":"cve","external_id":"CVE-2021-44228"}]}
+            ]}
+            """;
+        var warnings = new List<string>();
+
+        var vulns = OpenThreatImporter.MitreAttackStix(json, 100, warnings);
+
+        Assert.Single(vulns);
+        Assert.Equal("CVE-2021-44228", vulns[0].Cve);
+        Assert.Equal("MITRE ATT&CK", vulns[0].Source);
+        Assert.True(vulns[0].RansomwareUse);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void ExploitDbCsv_ImportsCveTaggedExploits()
+    {
+        const string csv =
+            "\"id\",\"file\",\"description\",\"date_published\",\"author\",\"type\",\"platform\",\"date_added\",\"date_updated\",\"verified\",\"codes\",\"tags\",\"alias\",\"screenshot_url\",\"application_url\",\"source_url\"\n" +
+            "1,\"exploits/webapps/1234.py\",\"Test App RCE\",\"2019-05-01\",\"a\",\"webapps\",\"php\",\"2019-05-02\",\"2019-05-02\",\"1\",\"CVE-2019-12345;OSVDB-1\",\"\",\"\",\"\",\"\",\"\"\n";
+
+        var vulns = OpenThreatImporter.ExploitDbCsv(csv, 100, new List<string>());
+
+        Assert.Single(vulns);
+        Assert.Equal("CVE-2019-12345", vulns[0].Cve);
+        Assert.Equal("Test App RCE", vulns[0].Name);
+        Assert.Equal("Exploit-DB", vulns[0].Source);
+    }
+
+    [Fact]
+    public void NucleiCvesJson_ParsesJsonLinesAndSkipsMalformed()
+    {
+        const string jsonl =
+            "{\"ID\":\"CVE-2023-1111\",\"Info\":{\"Name\":\"Example RCE\",\"Severity\":\"high\",\"Classification\":{\"CWEID\":[\"CWE-78\"],\"CVSSScore\":9.8}}}\n" +
+            "not-json\n" +
+            "{\"ID\":\"not-a-cve\",\"Info\":{\"Name\":\"ignored\"}}\n";
+
+        var warnings = new List<string>();
+        var vulns = OpenThreatImporter.NucleiCvesJson(jsonl, 100, warnings);
+
+        Assert.Single(vulns);
+        Assert.Equal("CVE-2023-1111", vulns[0].Cve);
+        Assert.Equal("high", vulns[0].Severity);
+        Assert.Equal("CWE-78", vulns[0].Cwe);
+        Assert.Equal(9.8, vulns[0].CvssScore);
+        Assert.NotEmpty(warnings);
+    }
+
+    [Fact]
+    public void ChaitinXrayPocTarGz_ExtractsCvesFromPocTemplates()
+    {
+        var archive = TarGz(("xray-master/pocs/poc-yaml-test-cve-2022-2222.yml",
+            "name: poc-yaml-test-cve-2022-2222\nrules:\n  r0:\n    request:\n      path: /\n"));
+
+        var vulns = OpenThreatImporter.ChaitinXrayPocTarGz(archive, 100, new List<string>());
+
+        Assert.Single(vulns);
+        Assert.Equal("CVE-2022-2222", vulns[0].Cve);
+        Assert.Equal("Chaitin xray", vulns[0].Vendor);
+    }
+
+    [Fact]
+    public void RansomwatchGroupsJson_ImportsLeakSiteHosts_AndSkipsMarketplace()
+    {
+        const string json = """
+            [
+              {"name":"lockbit","meta":"ransomware","locations":[
+                 {"fqdn":"lockbitapt2d73krlbewgv27tquljgxr33xbwwsp6rkyqey44v5pyad.onion"},
+                 {"fqdn":"lockbit.example"}]},
+              {"name":"marketo","meta":"marketplace - not a ransomware group","locations":[
+                 {"fqdn":"marketplace.example"}]}
+            ]
+            """;
+
+        var network = OpenThreatImporter.RansomwatchGroupsJson(json, 100, new List<string>());
+
+        Assert.Equal(2, network.Count);
+        Assert.Contains(network, n => n.Value.EndsWith(".onion") && n.Kind == "domain" && n.Family == "lockbit");
+        Assert.Contains(network, n => n.Value == "lockbit.example");
+        Assert.DoesNotContain(network, n => n.Value == "marketplace.example");
+        Assert.All(network, n => Assert.Equal("RansomWatch", n.Source));
+    }
 }

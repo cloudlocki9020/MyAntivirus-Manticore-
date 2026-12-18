@@ -19,6 +19,8 @@ public sealed class SignatureEntry
     public string? Imphash { get; set; }
     /// <summary>sketch فازی برای تشخیص واریانت‌های تغییر‌یافته.</summary>
     public string? FuzzyHash { get; set; }
+    /// <summary>هش فازی ssdeep برای تطبیق واریانت‌های نزدیک.</summary>
+    public string? SsdeepHash { get; set; }
     /// <summary>قاعده‌ی YARA-سازگار (زیرمجموعه‌ی امن).</summary>
     public string? Rule { get; set; }
     public string? Family { get; set; }
@@ -49,6 +51,7 @@ public sealed class SignatureDatabase
     [JsonIgnore] public Dictionary<string, SignatureEntry> ImphashMap { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
     [JsonIgnore] public List<(byte[] Bytes, SignatureEntry Source)> Patterns { get; private set; } = new();
     [JsonIgnore] public List<(string Sketch, SignatureEntry Source)> FuzzyEntries { get; private set; } = new();
+    [JsonIgnore] public List<(string Signature, SignatureEntry Source)> SsdeepEntries { get; private set; } = new();
     [JsonIgnore] public List<(YaraRule Rule, SignatureEntry Source)> Rules { get; private set; } = new();
     [JsonIgnore] public List<string> LoadWarnings { get; } = new();
     [JsonIgnore] public bool NeedsCaseFold { get; private set; }
@@ -83,6 +86,7 @@ public sealed class SignatureDatabase
         ImphashMap = new(StringComparer.OrdinalIgnoreCase);
         Patterns = new();
         FuzzyEntries = new();
+        SsdeepEntries = new();
         Rules = new();
         LoadWarnings.Clear();
         NeedsCaseFold = false;
@@ -111,6 +115,9 @@ public sealed class SignatureDatabase
 
             if (FuzzyHash.IsValidSketch(e.FuzzyHash)) FuzzyEntries.Add((e.FuzzyHash!, e));
             else if (!string.IsNullOrWhiteSpace(e.FuzzyHash)) LoadWarnings.Add($"{e.Name}: invalid fuzzy hash");
+
+            if (Ssdeep.IsValidSignature(e.SsdeepHash)) SsdeepEntries.Add((e.SsdeepHash!, e));
+            else if (!string.IsNullOrWhiteSpace(e.SsdeepHash)) LoadWarnings.Add($"{e.Name}: invalid ssdeep hash");
 
             if (!string.IsNullOrWhiteSpace(e.Rule))
             {

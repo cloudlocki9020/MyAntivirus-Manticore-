@@ -21,11 +21,21 @@ public enum ThreatFeedFormat
     EsetIocTarGz,
     SophosIocTarGz,
     BitdefenderIocTarGz,
-    GenDigitalIocTarGz
+    GenDigitalIocTarGz,
+    WithSecureIocTarGz,
+    Unit42IocTarGz,
+    MandiantIocTarGz,
+    OtxPulsesJson,
+    MitreAttackStixJson,
+    ExploitDbCsv,
+    NucleiCvesJson,
+    ChaitinXrayPocTarGz,
+    RansomwatchGroupsJson
 }
 
 public sealed record ThreatFeedSource(
-    string Id, string Name, string Url, ThreatFeedFormat Format, bool RequiresAuthKey = false, int MaxEntries = 0);
+    string Id, string Name, string Url, ThreatFeedFormat Format, bool RequiresAuthKey = false, int MaxEntries = 0,
+    string? AuthEnvVar = null, string? AuthHeader = null);
 
 public static class ThreatFeedSources
 {
@@ -95,8 +105,31 @@ public static class ThreatFeedSources
             "https://codeload.github.com/sophoslabs/IoCs/tar.gz/refs/heads/master", ThreatFeedFormat.SophosIocTarGz, false, 15_000),
         new ThreatFeedSource("bitdefender-malware-ioc", "Bitdefender Malware IoCs",
             "https://codeload.github.com/bitdefender/malware-ioc/tar.gz/refs/heads/master", ThreatFeedFormat.BitdefenderIocTarGz, false, 15_000),
-        new ThreatFeedSource("gen-digital-ioc", "Avast/AVG (Gen Digital) IoCs",
-            "https://codeload.github.com/gendigitalinc/ioc/tar.gz/refs/heads/master", ThreatFeedFormat.GenDigitalIocTarGz, false, 15_000)
+        new ThreatFeedSource("gen-digital-ioc", "Gen Digital (Avast/AVG/Avira) IoCs",
+            "https://codeload.github.com/gendigitalinc/ioc/tar.gz/refs/heads/master", ThreatFeedFormat.GenDigitalIocTarGz, false, 15_000),
+        new ThreatFeedSource("withsecure-iocs", "WithSecure (F-Secure) IoCs",
+            "https://codeload.github.com/WithSecureLabs/iocs/tar.gz/refs/heads/master", ThreatFeedFormat.WithSecureIocTarGz, false, 15_000),
+        new ThreatFeedSource("nortonlifelock-indicators", "NortonLifeLock Indicators",
+            "https://raw.githubusercontent.com/nortonlifelock/indicators/master/mercenary.amanda.txt", ThreatFeedFormat.HostList, false, 15_000),
+        new ThreatFeedSource("unit42-timely-threat-intel", "Palo Alto Unit 42 Timely Threat Intel",
+            "https://codeload.github.com/PaloAltoNetworks/Unit42-timely-threat-intel/tar.gz/refs/heads/main", ThreatFeedFormat.Unit42IocTarGz, false, 15_000),
+        new ThreatFeedSource("mandiant-red-team-tools", "Mandiant Red Team Tool Countermeasures",
+            "https://codeload.github.com/mandiant/red_team_tool_countermeasures/tar.gz/refs/heads/master", ThreatFeedFormat.MandiantIocTarGz, false, 15_000),
+        new ThreatFeedSource("cisco-talos-ip-blacklist", "Cisco Talos IP Blacklist",
+            "https://www.talosintelligence.com/documents/ip-blacklist", ThreatFeedFormat.HostList, false, 15_000),
+        new ThreatFeedSource("otx-pulses", "AlienVault OTX Subscribed Pulses",
+            "https://otx.alienvault.com/api/v1/pulses/subscribed?limit=100", ThreatFeedFormat.OtxPulsesJson, true, 15_000,
+            "MANTICORE_OTX_API_KEY", "X-OTX-API-KEY"),
+        new ThreatFeedSource("mitre-attack-stix", "MITRE ATT&CK Enterprise STIX",
+            "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack.json", ThreatFeedFormat.MitreAttackStixJson, false, 5_000),
+        new ThreatFeedSource("exploitdb", "Exploit Database (Exploit-DB)",
+            "https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv", ThreatFeedFormat.ExploitDbCsv, false, 60_000),
+        new ThreatFeedSource("nuclei-cves", "ProjectDiscovery Nuclei CVE templates",
+            "https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/cves.json", ThreatFeedFormat.NucleiCvesJson, false, 10_000),
+        new ThreatFeedSource("chaitin-xray-pocs", "Chaitin xray POC/CVE templates (CN)",
+            "https://codeload.github.com/chaitin/xray/tar.gz/refs/heads/master", ThreatFeedFormat.ChaitinXrayPocTarGz, false, 500),
+        new ThreatFeedSource("ransomwatch-groups", "RansomWatch ransomware leak sites (dark web)",
+            "https://raw.githubusercontent.com/joshhighet/ransomwatch/main/groups.json", ThreatFeedFormat.RansomwatchGroupsJson, false, 5_000)
     };
 }
 
@@ -214,6 +247,38 @@ public sealed class ThreatFeedUpdater : IDisposable
                     case ThreatFeedFormat.GenDigitalIocTarGz:
                         (entries, network) = OpenThreatImporter.GenDigitalIocTarGz(payload, source.MaxEntries, warnings);
                         break;
+                    case ThreatFeedFormat.WithSecureIocTarGz:
+                        (entries, network) = OpenThreatImporter.WithSecureIocTarGz(payload, source.MaxEntries, warnings);
+                        break;
+                    case ThreatFeedFormat.Unit42IocTarGz:
+                        (entries, network) = OpenThreatImporter.Unit42IocTarGz(payload, source.MaxEntries, warnings);
+                        break;
+                    case ThreatFeedFormat.MandiantIocTarGz:
+                        (entries, network) = OpenThreatImporter.MandiantIocTarGz(payload, source.MaxEntries, warnings);
+                        break;
+                    case ThreatFeedFormat.OtxPulsesJson:
+                        (entries, network) = OpenThreatImporter.OtxPulsesJson(Encoding.UTF8.GetString(payload), source.MaxEntries, warnings);
+                        break;
+                    case ThreatFeedFormat.MitreAttackStixJson:
+                        entries = new List<SignatureEntry>();
+                        kev.AddRange(OpenThreatImporter.MitreAttackStix(Encoding.UTF8.GetString(payload), source.MaxEntries, warnings));
+                        break;
+                    case ThreatFeedFormat.ExploitDbCsv:
+                        entries = new List<SignatureEntry>();
+                        kev.AddRange(OpenThreatImporter.ExploitDbCsv(Encoding.UTF8.GetString(payload), source.MaxEntries, warnings));
+                        break;
+                    case ThreatFeedFormat.NucleiCvesJson:
+                        entries = new List<SignatureEntry>();
+                        kev.AddRange(OpenThreatImporter.NucleiCvesJson(Encoding.UTF8.GetString(payload), source.MaxEntries, warnings));
+                        break;
+                    case ThreatFeedFormat.ChaitinXrayPocTarGz:
+                        entries = new List<SignatureEntry>();
+                        kev.AddRange(OpenThreatImporter.ChaitinXrayPocTarGz(payload, source.MaxEntries, warnings));
+                        break;
+                    case ThreatFeedFormat.RansomwatchGroupsJson:
+                        entries = new List<SignatureEntry>();
+                        network.AddRange(OpenThreatImporter.RansomwatchGroupsJson(Encoding.UTF8.GetString(payload), source.MaxEntries, warnings));
+                        break;
                     case ThreatFeedFormat.GitHubAdvisoriesJson:
                         entries = new List<SignatureEntry>();
                         kev.AddRange(OpenThreatImporter.GitHubAdvisories(Encoding.UTF8.GetString(payload)));
@@ -263,8 +328,10 @@ public sealed class ThreatFeedUpdater : IDisposable
                                            or JsonException or FormatException or InvalidDataException
                                            or ArgumentException or NotSupportedException)
             {
-                var hint = source.RequiresAuthKey && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv))
-                    ? $" (set {ThreatFeedSources.AbuseChAuthKeyEnv} for authenticated abuse.ch feeds)"
+                var requiredEnv = source.AuthEnvVar ?? (source.RequiresAuthKey ? ThreatFeedSources.AbuseChAuthKeyEnv : null);
+                var hint = source.RequiresAuthKey && requiredEnv is not null
+                           && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(requiredEnv))
+                    ? $" (set {requiredEnv} for this authenticated feed)"
                     : "";
                 outcomes.Add(new FeedSourceOutcome(source.Id, source.Name, false, 0, 0, 0, ex.Message + hint));
             }
@@ -455,14 +522,15 @@ public sealed class ThreatFeedUpdater : IDisposable
 
     private async Task<byte[]> FetchAsync(Uri target, ThreatFeedSource source, CancellationToken ct)
     {
-        var authKey = Environment.GetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv);
+        var authEnv = source.AuthEnvVar ?? (source.RequiresAuthKey ? ThreatFeedSources.AbuseChAuthKeyEnv : null);
+        var authKey = authEnv is null ? null : Environment.GetEnvironmentVariable(authEnv);
         for (var hop = 0; ; hop++)
         {
             _policy.Validate(target);
             using var request = new HttpRequestMessage(HttpMethod.Get, target);
             request.Headers.TryAddWithoutValidation("User-Agent", "ClamAV/1.4.0 (Manticore-FeedUpdater/2.7)");
             if (source.RequiresAuthKey && !string.IsNullOrWhiteSpace(authKey))
-                request.Headers.TryAddWithoutValidation("Auth-Key", authKey.Trim());
+                request.Headers.TryAddWithoutValidation(source.AuthHeader ?? "Auth-Key", authKey.Trim());
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308)
             {

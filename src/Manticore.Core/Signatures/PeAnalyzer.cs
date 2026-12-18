@@ -16,6 +16,8 @@ public sealed record PeAnalysis(
 {
     public static readonly PeAnalysis NotPe =
         new(false, null, false, 0, false, false, Array.Empty<string>(), 0);
+
+    public IReadOnlyList<string> Imports { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>
@@ -109,7 +111,10 @@ public static class PeAnalyzer
         var suspicious = ClassifyImports(imports);
 
         return new PeAnalysis(true, imphash, hasAuthenticode, Math.Round(maxEntropy, 3),
-            !entryInside, writableExecutable, suspicious, sections.Count);
+            !entryInside, writableExecutable, suspicious, sections.Count)
+        {
+            Imports = imports
+        };
     }
 
     public static IReadOnlyList<string> ClassifyImports(IEnumerable<string> importList)

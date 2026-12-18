@@ -23,13 +23,14 @@ internal static class Program
             switch (args[0].ToLowerInvariant())
             {
                 case "scan": return CmdScan(args[1..]);
-                case "monitor": return CmdMonitor();
+                case "monitor": return await CmdMonitorAsync();
                 case "protection": return CmdProtection(args[1..]);
                 case "usb": return CmdUsbScan(args[1..]);
                 case "quarantine": return CmdQuarantine(args[1..]);
                 case "update": return await CmdUpdateAsync(args[1..]);
                 case "firewall": return CmdFirewall(args[1..]);
                 case "threat": return CmdThreat(args[1..]);
+                case "selftest": return CmdSelfTest();
                 case "version": return 0;
                 case "diagnose-startup": return DiagnoseStartupCommand.Run(args[1..]);
                 default: Help(); return 1;
@@ -45,7 +46,7 @@ internal static class Program
     private static void Banner()
     {
         Console.WriteLine("┌──────────────────────────────────────────────┐");
-        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.13.0   │");
+        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.14.0   │");
         Console.WriteLine("└──────────────────────────────────────────────┘");
     }
 
@@ -58,6 +59,7 @@ internal static class Program
         Console.WriteLine("  manticore update [auto|<source-folder-or-url>]");
         Console.WriteLine("  manticore firewall status | on | off | secure | block <exe> | unblock <exe>");
         Console.WriteLine("  manticore threat posture | harden");
+        Console.WriteLine("  manticore selftest");
         Console.WriteLine("  manticore diagnose-startup [startup-log-path]");
     }
 
@@ -142,6 +144,15 @@ internal static class Program
         foreach (var err in report.Errors.Take(5)) Console.WriteLine($"[skip] {err}");
 
         var seconds = ((report.FinishedAt ?? DateTime.UtcNow) - report.StartedAt).TotalSeconds;
+        if (report.ThreatsFound > 0)
+        {
+            Console.WriteLine("\nfamily breakdown:");
+            foreach (var family in report.Families())
+            {
+                var imphashNote = family.Imphashes.Count > 0 ? $"  imphash: {string.Join(", ", family.Imphashes)}" : string.Empty;
+                Console.WriteLine($"  {family.Family,-40} x{family.Count,-3} max:{family.MaxSeverity}{imphashNote}");
+            }
+        }
         Console.WriteLine(report.ThreatsFound > 0
             ? $"\nresult: {report.ThreatsFound} THREAT(S) FOUND — {report.FilesScanned} files scanned in {seconds:F1}s"
             : $"result: no threats found — {report.FilesScanned} files scanned, {report.FilesSkipped} skipped in {seconds:F1}s");
@@ -256,13 +267,15 @@ internal static class Program
         return totalThreats > 0 ? 2 : 0;
     }
 
-    private static int CmdMonitor()
+    private static async Task<int> CmdMonitorAsync()
     {
         var (engine, quarantine) = CreateEngine();
         var threats = new ThreatManager();
         var executor = new ThreatResponseExecutor(engine, quarantine);
         executor.Completed += outcome => Console.WriteLine($"[{ (outcome.Executed ? "ok" : "warn") }] response {outcome.Action} {outcome.Target}: {outcome.Detail}");
         threats.ResponseRequested += req => executor.Handle(req);
+        using var refreshCts = new CancellationTokenSource();
+        var refresher = SignatureRefresherAsync(engine, refreshCts.Token);
         using var monitor = new NetworkConnectionBehaviorMonitor(threats);
         monitor.Error += msg => Console.Error.WriteLine($"[monitor] {msg}");
         monitor.Start();
@@ -275,7 +288,55 @@ internal static class Program
         var reset = new ManualResetEvent(false);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; reset.Set(); };
         reset.WaitOne();
+        refreshCts.Cancel();
+        try { await refresher.ConfigureAwait(false); } catch { }
         return 0;
+    }
+
+    /// <summary>
+    /// تازه‌سازی دوره‌ای امضاها در حالت مانیتور: بلافاصله یک بار، سپس هر ۶ ساعت
+    /// (هم‌تراز با زمان‌بند به‌روزرسانی خودکار برنامه گرافیکی) روی همان موتور زنده.
+    /// </summary>
+    private static async Task SignatureRefresherAsync(ManticoreEngine engine, CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromHours(6));
+        try
+        {
+            do
+            {
+                try
+                {
+                    using var svc = new AutomaticUpdateService(ResolveWritableDataDir());
+                    var res = await svc.UpdateAsync(SignatureUpdateSources.Primary, engine, allowFallback: true, ct).ConfigureAwait(false);
+                    if (res.Success) Console.WriteLine($"[i] signature refresh: {res.Message}");
+                    else Console.Error.WriteLine($"[monitor] signature refresh failed: {res.Message}");
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) { Console.Error.WriteLine($"[monitor] signature refresh: {ex.Message}"); }
+            }
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private static string ResolveWritableDataDir()
+    {
+        var dataDir = FindDataDir();
+        if (IsWritable(dataDir)) return dataDir;
+        var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data");
+        Directory.CreateDirectory(local);
+        var localDb = Path.Combine(local, "signatures.json");
+        var currentDb = Path.Combine(dataDir, "signatures.json");
+        if (!File.Exists(localDb) && File.Exists(currentDb)) File.Copy(currentDb, localDb, overwrite: true);
+        var keysSource = Path.Combine(dataDir, "keys");
+        if (Directory.Exists(keysSource))
+        {
+            var keysTarget = Path.Combine(local, "keys");
+            Directory.CreateDirectory(keysTarget);
+            foreach (var keyFile in Directory.GetFiles(keysSource))
+                File.Copy(keyFile, Path.Combine(keysTarget, Path.GetFileName(keyFile)), overwrite: true);
+        }
+        return local;
     }
 
     private static int CmdThreat(string[] args)
@@ -329,25 +390,8 @@ internal static class Program
         var source = requested.Equals("auto", StringComparison.OrdinalIgnoreCase)
             ? SignatureUpdateSources.Primary
             : requested;
-        var dataDir = FindDataDir();
+        var dataDir = ResolveWritableDataDir();
         var engine = ManticoreEngine.LoadDefault(dataDir);
-        if (!IsWritable(dataDir))
-        {
-            var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data");
-            Directory.CreateDirectory(local);
-            var localDb = Path.Combine(local, "signatures.json");
-            var currentDb = Path.Combine(dataDir, "signatures.json");
-            if (!File.Exists(localDb) && File.Exists(currentDb)) File.Copy(currentDb, localDb, overwrite: true);
-            var keysSource = Path.Combine(dataDir, "keys");
-            if (Directory.Exists(keysSource))
-            {
-                var keysTarget = Path.Combine(local, "keys");
-                Directory.CreateDirectory(keysTarget);
-                foreach (var keyFile in Directory.GetFiles(keysSource))
-                    File.Copy(keyFile, Path.Combine(keysTarget, Path.GetFileName(keyFile)), overwrite: true);
-            }
-            dataDir = local;
-        }
         using var svc = new AutomaticUpdateService(dataDir);
         var res = await svc.UpdateAsync(source, engine,
             allowFallback: requested.Equals("auto", StringComparison.OrdinalIgnoreCase) || source == SignatureUpdateSources.Primary);
@@ -366,6 +410,25 @@ internal static class Program
         }
         Console.WriteLine(res.Success ? $"[ok] {res.Message} ({res.TotalSignatures} signatures, v{res.Version})" : $"[fail] {res.Message}");
         return res.Success ? 0 : 1;
+    }
+
+    private static int CmdSelfTest()
+    {
+        var (engine, _) = CreateEngine();
+        var workDir = Path.Combine(Path.GetTempPath(), "manticore-selftest-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Console.WriteLine("running periodic penetration self-test (EICAR, clean file, heuristic script)…");
+            var report = Manticore.Core.Detection.PenetrationSelfTest.Run(engine, workDir);
+            foreach (var check in report.Checks)
+                Console.WriteLine($"  [{(check.Passed ? "ok" : "FAIL")}] {check.Name}: {check.Detail}");
+            Console.WriteLine(report.AllPassed ? "[ok] all self-test checks passed" : "[fail] self-test detected a gap");
+            return report.AllPassed ? 0 : 1;
+        }
+        finally
+        {
+            try { Directory.Delete(workDir, true); } catch (IOException) { }
+        }
     }
 
     private static int CmdFirewall(string[] args)

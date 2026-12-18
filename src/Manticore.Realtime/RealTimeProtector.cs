@@ -196,19 +196,23 @@ public sealed class RealTimeProtector : IDisposable
 
                     if (!File.Exists(path)) continue;
                     Interlocked.Increment(ref _filesChecked);
-                    var result = _engine.ScanFile(path, _cts.Token);
+                    var result = await ScanWithRetryAsync(path).ConfigureAwait(false);
                     RaiseFileChecked(path);
-                    if (result.IsThreat && result.Threat is { } threat
-                        && (threat.DetectionType != DetectionType.Heuristic
-                            || threat.Severity >= ThreatSeverity.High))
+                    if (result.IsThreat && result.Threat is { } threat)
                     {
-                        try { _quarantine.Quarantine(threat); }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                        // قرنطینه فقط برای تشخیص‌های قطعی و هیوریستیک شدت بالا؛
+                        // تهدیدهای کم‌شدت هم باید حداقل گزارش شوند، نه بی‌صدا حذف شوند.
+                        if (threat.DetectionType != DetectionType.Heuristic
+                            || threat.Severity >= ThreatSeverity.High)
                         {
-                            RaiseError($"Quarantine failed for {path}: {ex.Message}");
-                            continue;
+                            try { _quarantine.Quarantine(threat); }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                            {
+                                RaiseError($"Quarantine failed for {path}: {ex.Message}");
+                                continue;
+                            }
+                            Interlocked.Increment(ref _threatsBlocked);
                         }
-                        Interlocked.Increment(ref _threatsBlocked);
                         ReportFileThreat(threat.FilePath, threat.ThreatName, threat.Severity, threat.Details);
                         RaiseThreat(threat);
                     }
@@ -220,6 +224,22 @@ public sealed class RealTimeProtector : IDisposable
         }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
+    }
+
+    /// <summary>
+    /// فایلی که هنوز در حال کپی/نوشتن است (قفل یا ناقص) را رها نمی‌کنیم؛
+    /// با تاخیر محدود دوباره تلاش می‌کنیم تا اسکن‌نشدن به معنای «پاک» تمام نشود.
+    /// </summary>
+    private async Task<FileScanResult> ScanWithRetryAsync(string path)
+    {
+        var attempts = 0;
+        while (true)
+        {
+            var result = _engine.ScanFile(path, _cts.Token);
+            if (result.Status == FileScanStatus.Completed || ++attempts >= 5) return result;
+            await Task.Delay(400, _cts.Token).ConfigureAwait(false);
+            if (!File.Exists(path)) return result;
+        }
     }
 
     private void RecordFileBehavior(string path, BehavioralEventType type)

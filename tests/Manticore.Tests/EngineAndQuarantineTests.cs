@@ -49,6 +49,23 @@ public class EngineAndQuarantineTests : IDisposable
     }
 
     [Fact]
+    public void EicarInsideZip_WithRenamedExtension_IsStillDetected()
+    {
+        // آتش‌گیری با پسوند بدون .zip — بازکردن آرشیو باید با جادوبایت PK باشد نه پسوند
+        var zipPath = Path.Combine(_dir, "invoice.dat");
+        using (var zip = new System.IO.Compression.ZipArchive(File.Create(zipPath), System.IO.Compression.ZipArchiveMode.Create))
+        {
+            var entry = zip.CreateEntry("inner/eicar.com");
+            using var outStream = entry.Open();
+            outStream.Write(System.Text.Encoding.ASCII.GetBytes(Eicar));
+        }
+        var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
+        var result = engine.ScanFile(zipPath);
+        Assert.True(result.IsThreat, "zip content must be scanned by magic bytes, not file extension");
+        Assert.Contains("::", result.Threat!.FilePath);
+    }
+
+    [Fact]
     public void ZipBomb_BudgetExceeded_ReportsSkippedNotClean()
     {
         // یک zip با محتوای بسیار بزرگ مجازی

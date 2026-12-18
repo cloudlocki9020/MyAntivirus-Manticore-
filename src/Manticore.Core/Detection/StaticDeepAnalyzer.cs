@@ -45,6 +45,61 @@ public static class StaticDeepAnalyzer
             || Array.IndexOf(ScriptExtensions, ext) >= 0;
     }
 
+    /// <summary>ارسال محتوایی: فایل‌های تغییرنام‌یافته هم با تشخیص PE/اسکریپت از روی محتوا پوشش داده می‌شوند.</summary>
+    public static bool HandlesContent(string path, byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        if (Handles(path)) return true;
+        if (bytes.Length >= 2 && bytes[0] == (byte)'M' && bytes[1] == (byte)'Z') return true;
+        return LooksLikeScriptContent(bytes);
+    }
+
+    public static bool LooksLikeScriptContent(byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        var text = DecodeScriptText(bytes);
+        return text is not null && (LooksLikeScript(text) || LooksLikeBatchScript(text));
+    }
+
+    private static readonly string[] BatchMarkers =
+    {
+        "@echo off", "vssadmin delete shadows", "wbadmin delete catalog", "bcdedit /set",
+        "certutil -urlcache", "certutil -split", "bitsadmin /transfer", "schtasks /create",
+        "sc create", "reg add", "net user", "net localgroup", "netsh advfirewall",
+        "powershell -e", "powershell -enc", "frombase64string", "del /f /s /q", "rd /s /q",
+        "cipher /w",
+    };
+
+    private static bool LooksLikeBatchScript(string text) =>
+        BatchMarkers.Any(m => text.Contains(m, StringComparison.OrdinalIgnoreCase));
+
+    private static string? DecodeScriptText(byte[] bytes)
+    {
+        if (bytes.Length < 8) return null;
+        var slice = bytes.AsSpan(0, Math.Min(bytes.Length, 4 * 1024 * 1024));
+        if (slice.Length >= 2 && slice[0] == 0xFF && slice[1] == 0xFE)
+        {
+            var decoded = Encoding.Unicode.GetString(slice[2..]);
+            return IsMostlyPrintable(decoded) ? decoded : null;
+        }
+        var printable = 0;
+        var sample = slice[..Math.Min(slice.Length, 4096)];
+        foreach (var b in sample)
+            if (b is 0x09 or 0x0A or 0x0D or >= 0x20 and <= 0x7E or >= 0xC0) printable++;
+        if (printable < sample.Length * 0.85) return null;
+        return Encoding.UTF8.GetString(slice);
+    }
+
+    private static bool IsMostlyPrintable(string text)
+    {
+        if (text.Length == 0) return false;
+        var sample = text[..Math.Min(text.Length, 2048)];
+        var printable = 0;
+        foreach (var ch in sample)
+            if (ch is '\t' or '\n' or '\r' || ch >= 0x20) printable++;
+        return printable >= sample.Length * 0.85;
+    }
+
     public static StaticDeepAnalysis Analyze(string path, byte[] bytes, bool runSandbox = true)
     {
         ArgumentNullException.ThrowIfNull(bytes);
@@ -53,8 +108,10 @@ public static class StaticDeepAnalyzer
         var score = 0;
 
         var ext = Path.GetExtension(path).ToLowerInvariant();
-        var isExecutable = Array.IndexOf(ExecutableExtensions, ext) >= 0;
-        var isScript = Array.IndexOf(ScriptExtensions, ext) >= 0;
+        var isExecutable = Array.IndexOf(ExecutableExtensions, ext) >= 0
+            || (bytes.Length >= 2 && bytes[0] == (byte)'M' && bytes[1] == (byte)'Z');
+        var isScript = Array.IndexOf(ScriptExtensions, ext) >= 0
+            || LooksLikeScriptContent(bytes);
 
         // --- 1. script / deobfuscation layer ---------------------------------
         var text = TryDecodeText(bytes);

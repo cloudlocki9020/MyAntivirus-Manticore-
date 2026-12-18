@@ -164,7 +164,6 @@ public static class ScriptDeobfuscator
             if (char.IsWhiteSpace(c) || c is '\'' or '"' or ';') continue;
             if (c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '+' or '/' or '=' or '-') sb.Append(c);
             else if (sb.Length >= MinBase64Length) break;
-            else if (sb.Length > 0 && c is not '+' or not '/') { }
         }
         return sb.Length >= MinBase64Length && IsMostlyBase64(sb) ? Encoding.ASCII.GetBytes(sb.ToString()) : null;
     }

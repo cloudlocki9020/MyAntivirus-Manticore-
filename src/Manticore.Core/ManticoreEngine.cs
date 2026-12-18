@@ -191,6 +191,31 @@ public sealed class ManticoreEngine
                 }
         }
 
+        if (match is null && db.SsdeepEntries.Count > 0 && bytes.Length <= Ssdeep.MaxAnalyzedBytes)
+        {
+            var ssdeep = Ssdeep.Compute(bytes);
+            if (ssdeep.Length > 0)
+            {
+                var bestScore = -1;
+                SignatureEntry? bestSource = null;
+                foreach (var (stored, source) in db.SsdeepEntries)
+                {
+                    var score = Ssdeep.Compare(ssdeep, stored);
+                    if (score < 0) continue;
+                    var similarity = score / 100.0;
+                    var threshold = Math.Clamp(source.FuzzyThreshold, 0.5, 1.0);
+                    if (similarity < threshold) continue;
+                    if (score > bestScore) { bestScore = score; bestSource = source; }
+                }
+                if (bestSource is not null)
+                {
+                    match = bestSource;
+                    kind = DetectionType.SignatureFuzzy;
+                    evidence = $"ssdeep similarity {bestScore / 100.0:P0}";
+                }
+            }
+        }
+
         if (match is not null)
             return new ThreatInfo
             {
@@ -205,6 +230,19 @@ public sealed class ManticoreEngine
                     ? Join(match.Description, match.Family, evidence)
                     : Join($"Inside archive: {label}", match.Description, evidence)
             };
+
+        // UPX-packed PE: unpack statically and scan the hidden payload with the same pipeline
+        if (analysis.IsPe && depth < 3 && UpxUnpacker.TryUnpack(bytes) is { } unpacked)
+        {
+            var inner = Detect(unpacked.Payload, outer, label + "::UPX", db, depth + 1, ref budget, ref entries, ct);
+            if (inner is not null)
+                return inner with
+                {
+                    Details = Join(
+                        $"Inside UPX-packed payload ({unpacked.Method}, {unpacked.Format}, {unpacked.Payload.Length} bytes):",
+                        inner.Details)
+                };
+        }
 
         // classic packer/loader pattern keeps its established name and severity;
         // the weighted classifier below covers everything else it flags
@@ -305,9 +343,33 @@ public sealed class ManticoreEngine
                 Details = Join(string.Join(" | ", document.Findings))
             };
 
+        // known-exploited-CVE payload artefacts (KEV-style catalog)
+        if (Detection.CveExploitScanner.Analyze(bytes) is { } cveHit)
+            return new ThreatInfo
+            {
+                FilePath = label, ThreatName = $"Exploit.{cveHit.Cve}",
+                DetectionType = DetectionType.Heuristic, Severity = cveHit.Severity,
+                Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                Evidence = cveHit.Evidence, Source = "manticore-cve",
+                Details = Join($"{cveHit.Cve} — {cveHit.Name}", cveHit.Description)
+            };
+
+        // phishing links/pages/shortcuts not covered by any feed yet
+        var phishing = Detection.PhishingDetector.Analyze(label, bytes);
+        if (phishing.IsPhishing)
+            return new ThreatInfo
+            {
+                FilePath = label, ThreatName = "Phishing.Heuristic",
+                DetectionType = DetectionType.Heuristic, Severity = ThreatSeverity.High,
+                Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                Evidence = $"phishing score {phishing.Score}",
+                Details = Join(string.Join(" | ", phishing.Reasons))
+            };
+
         // batch/cmd/script semantics (plain-ASCII droppers the deobfuscator does not decode)
         var labelExt = Path.GetExtension(label).ToLowerInvariant();
-        if (labelExt is ".bat" or ".cmd" or ".ps1" or ".vbs" or ".vbe" or ".js" or ".jse" or ".wsf" or ".hta")
+        if (labelExt is ".bat" or ".cmd" or ".ps1" or ".vbs" or ".vbe" or ".js" or ".jse" or ".wsf" or ".hta"
+            || Detection.StaticDeepAnalyzer.LooksLikeScriptContent(bytes))
         {
             var deep = Detection.StaticDeepAnalyzer.Analyze(label, bytes, runSandbox: false);
             if (deep.IsMalicious)
@@ -322,7 +384,7 @@ public sealed class ManticoreEngine
         }
 
         // deep static + sandbox emulation for executables (Full protection)
-        if (DeepAnalysisEnabled && match is null && Detection.StaticDeepAnalyzer.Handles(label))
+        if (DeepAnalysisEnabled && match is null && Detection.StaticDeepAnalyzer.HandlesContent(label, bytes))
         {
             var deep = Detection.StaticDeepAnalyzer.Analyze(label, bytes, runSandbox: true);
             if (deep.IsMalicious)
@@ -350,21 +412,86 @@ public sealed class ManticoreEngine
                     $"threat={hit.Threat}", $"family={hit.Family}", $"source={hit.Source}")
             };
 
-        if (!label.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return null;
-        if (depth >= 3) throw new InvalidDataException("Nested archive depth limit reached.");
-        using var input = new MemoryStream(bytes, false);
-        using var archive = new ZipArchive(input, ZipArchiveMode.Read);
-        foreach (var entry in archive.Entries)
+        if (HasZipMagic(bytes))
         {
-            ct.ThrowIfCancellationRequested();
-            if (string.IsNullOrEmpty(entry.Name)) continue;
-            if (--entries < 0 || entry.Length > 32 * 1024 * 1024 || entry.Length > budget)
-                throw new InvalidDataException("Archive entry or expanded-size budget exceeded.");
-            using var content = entry.Open();
+            if (depth >= 3) throw new InvalidDataException("Nested archive depth limit reached.");
+            ZipArchive archive;
+            try
+            {
+                archive = new ZipArchive(new MemoryStream(bytes, false), ZipArchiveMode.Read);
+            }
+            catch (InvalidDataException)
+            {
+                // جادوبایت PK دارد ولی آرشیو معتبر نیست؛ تهدید قطعی هم پیدا نشده — ادامه با بقیه بررسی‌ها
+                return null;
+            }
+            using (archive)
+            foreach (var entry in archive.Entries)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (string.IsNullOrEmpty(entry.Name)) continue;
+                if (--entries < 0 || entry.Length > 32 * 1024 * 1024 || entry.Length > budget)
+                    throw new InvalidDataException("Archive entry or expanded-size budget exceeded.");
+                using var content = entry.Open();
+                using var output = new MemoryStream();
+                var buffer = new byte[8192];
+                int read;
+                while ((read = content.Read(buffer)) != 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (output.Length + read > 32 * 1024 * 1024 || read > budget)
+                        throw new InvalidDataException("Archive expansion budget exceeded.");
+                    budget -= read;
+                    output.Write(buffer, 0, read);
+                }
+                var detection = Detect(output.ToArray(), outer, label + "::" + entry.FullName,
+                    db, depth + 1, ref budget, ref entries, ct);
+                if (detection is not null) return detection;
+            }
+            return null;
+        }
+
+        if (HasTarMagic(bytes))
+        {
+            if (depth >= 3) throw new InvalidDataException("Nested archive depth limit reached.");
+            using var tarStream = new MemoryStream(bytes, false);
+            using var reader = new System.Formats.Tar.TarReader(tarStream);
+            while (reader.GetNextEntry() is { } entry)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (string.IsNullOrEmpty(entry.Name) || entry.DataStream is null) continue;
+                if (entry.EntryType is not (System.Formats.Tar.TarEntryType.RegularFile
+                    or System.Formats.Tar.TarEntryType.V7RegularFile
+                    or System.Formats.Tar.TarEntryType.ContiguousFile)) continue;
+                if (--entries < 0 || entry.Length > 32 * 1024 * 1024 || entry.Length > budget)
+                    throw new InvalidDataException("Archive entry or expanded-size budget exceeded.");
+                using var output = new MemoryStream();
+                var buffer = new byte[8192];
+                int read;
+                while ((read = entry.DataStream.Read(buffer)) != 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (output.Length + read > 32 * 1024 * 1024 || read > budget)
+                        throw new InvalidDataException("Archive expansion budget exceeded.");
+                    budget -= read;
+                    output.Write(buffer, 0, read);
+                }
+                var detection = Detect(output.ToArray(), outer, label + "::" + entry.Name,
+                    db, depth + 1, ref budget, ref entries, ct);
+                if (detection is not null) return detection;
+            }
+            return null;
+        }
+
+        if (HasGzipMagic(bytes))
+        {
+            if (depth >= 3) throw new InvalidDataException("Nested archive depth limit reached.");
+            using var gzipInput = new MemoryStream(bytes, false);
+            using var gzip = new GZipStream(gzipInput, CompressionMode.Decompress);
             using var output = new MemoryStream();
             var buffer = new byte[8192];
             int read;
-            while ((read = content.Read(buffer)) != 0)
+            while ((read = gzip.Read(buffer, 0, buffer.Length)) != 0)
             {
                 ct.ThrowIfCancellationRequested();
                 if (output.Length + read > 32 * 1024 * 1024 || read > budget)
@@ -372,11 +499,40 @@ public sealed class ManticoreEngine
                 budget -= read;
                 output.Write(buffer, 0, read);
             }
-            var detection = Detect(output.ToArray(), outer, label + "::" + entry.FullName,
-                db, depth + 1, ref budget, ref entries, ct);
-            if (detection is not null) return detection;
+            return Detect(output.ToArray(), outer, label + "::gunzip", db, depth + 1, ref budget, ref entries, ct);
         }
         return null;
+    }
+
+    private static bool HasZipMagic(byte[] bytes)
+    {
+        if (bytes.Length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4B) return false;
+        return (bytes[2], bytes[3]) is (0x03, 0x04) or (0x05, 0x06) or (0x07, 0x08);
+    }
+
+    private static bool HasGzipMagic(byte[] bytes) =>
+        bytes.Length >= 4 && bytes[0] == 0x1F && bytes[1] == 0x8B && bytes[2] == 0x08;
+
+    private static bool HasTarMagic(byte[] bytes)
+    {
+        if (bytes.Length < 512) return false;
+        if (bytes[257] != (byte)'u' || bytes[258] != (byte)'s' || bytes[259] != (byte)'t'
+            || bytes[260] != (byte)'a' || bytes[261] != (byte)'r') return false;
+        var stored = 0;
+        var digits = 0;
+        for (var i = 148; i < 156; i++)
+        {
+            var b = bytes[i];
+            if (b is (byte)' ' or 0) { if (digits > 0) break; else continue; }
+            if (b is < (byte)'0' or > (byte)'7') return false;
+            stored = (stored << 3) | (b - (byte)'0');
+            digits++;
+        }
+        if (digits == 0) return false;
+        var sum = 0;
+        for (var i = 0; i < 512; i++)
+            sum += i is >= 148 and < 156 ? 32 : bytes[i];
+        return sum == stored;
     }
 
     public async Task<ScanReport> ScanAsync(string path, ScanMode mode = ScanMode.Custom,
@@ -414,8 +570,7 @@ public sealed class ManticoreEngine
                     report.ThreatsFound++;
                 }
             }
-            if (result.Threat is { } detected && action == ThreatAction.Quarantine
-                && detected.DetectionType != DetectionType.Heuristic)
+            if (result.Threat is { } detected && action == ThreatAction.Quarantine)
             {
                 try { quarantine!.Quarantine(detected); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)

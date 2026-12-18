@@ -38,6 +38,16 @@ public sealed record FileScanResult
     public long FileSize { get; init; }
 }
 
+public sealed record FamilyGroup
+{
+    /// <summary>نام خانواده: دو جزء اول نام تهدید.</summary>
+    public required string Family { get; init; }
+    public int Count { get; init; }
+    /// <summary>imphashهای هم‌خانواده — پیوند تشخیص فازی/هیوریستیک با ایمپورت یکسان.</summary>
+    public IReadOnlyList<string> Imphashes { get; init; } = Array.Empty<string>();
+    public ThreatSeverity MaxSeverity { get; init; }
+}
+
 public sealed class ScanReport
 {
     public ScanMode Mode { get; set; }
@@ -50,4 +60,34 @@ public sealed class ScanReport
     public List<ThreatInfo> Threats { get; } = new();
     public List<string> Errors { get; } = new();
     public string? Error { get; set; }
+
+    /// <summary>خانواده‌بندی تشخیص‌ها با ادغام imphash برای دید هم‌خانواده‌ها در گزارش.</summary>
+    public IReadOnlyList<FamilyGroup> Families()
+    {
+        if (Threats.Count == 0) return Array.Empty<FamilyGroup>();
+        return Threats
+            .GroupBy(t => FamilyOf(t.ThreatName), StringComparer.OrdinalIgnoreCase)
+            .Select(g => (FamilyGroup)new FamilyGroup
+            {
+                Family = g.Key,
+                Count = g.Count(),
+                Imphashes = g.Select(t => ImphashOf(t.Evidence))
+                    .Where(h => h is not null)
+                    .Cast<string>()
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+                MaxSeverity = g.Max(t => t.Severity)
+            })
+            .OrderByDescending(f => f.Count)
+            .ThenBy(f => f.Family, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string FamilyOf(string threatName) =>
+        string.Join('.', threatName.Split('.', StringSplitOptions.RemoveEmptyEntries).Take(2));
+
+    private static string? ImphashOf(string evidence) =>
+        evidence.StartsWith("imphash ", StringComparison.OrdinalIgnoreCase)
+            ? evidence["imphash ".Length..].Trim()
+            : null;
 }

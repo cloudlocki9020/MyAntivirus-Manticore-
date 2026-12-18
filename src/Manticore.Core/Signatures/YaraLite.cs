@@ -30,10 +30,16 @@ public sealed class YaraPattern
     public bool NoCase { get; init; }
     public bool Wide { get; init; }
     public bool FullWord { get; init; }
+    public bool Xor { get; init; }
+    public byte XorMin { get; init; } = 1;
+    public byte XorMax { get; init; } = 255;
     /// <summary>Literal byte substring that must occur whenever the pattern matches; used by the multi-pattern prefilter.</summary>
     public byte[]? Anchor { get; init; }
     /// <summary>Offset of <see cref="Anchor"/> inside the pattern (non-zero for hex patterns).</summary>
     public int AnchorOffset { get; init; }
+    /// <summary>پیمایهٔ ascii wide: علاوه بر نسخهٔ ASCII، این نسخهٔ UTF-16LE هم باید جست‌وجو شود.</summary>
+    public byte[]? AltBytes { get; init; }
+    public bool AsciiAndWide => AltBytes is not null;
     internal Regex? AnchoredExpression { get; init; }
 
     internal bool VerifyAnchorHit(ReadOnlySpan<byte> data, ReadOnlySpan<byte> upper, int anchorPosition, RegexWindowCache cache)
@@ -105,6 +111,10 @@ public sealed class YaraRule
     private bool _requirePe;
     private (string Op, int Value)? _sectionCountCheck;
     private Dictionary<string, PatternConstraint>? _constraints;
+    private (string Library, string Function)[]? _requiredImports;
+    private string[]? _exactRequired;
+    private string[]? _excluded;
+    private bool _hasOfRequirement;
 
     private readonly struct PatternConstraint
     {
@@ -114,9 +124,11 @@ public sealed class YaraRule
         public int End { get; init; }
     }
 
-    public bool NeedsCaseFold => Patterns.Any(p => p.Kind == YaraPatternKind.Text && p.NoCase);
+    public bool NeedsCaseFold => Patterns.Any(p => p.Kind == YaraPatternKind.Text && p.NoCase && !p.Xor);
     public bool HasPatternConstraints => _constraints is { Count: > 0 };
-    public bool CanUseAnchorIndex => !HasPatternConstraints && Patterns.All(p => p.Anchor is { Length: >= 2 });
+    public bool CanUseAnchorIndex => !HasPatternConstraints
+                                     && _excluded is not { Length: > 0 }
+                                     && Patterns.All(p => p.Anchor is { Length: >= 2 } && !p.AsciiAndWide);
 
     public static YaraRule Parse(string source)
     {
@@ -155,6 +167,9 @@ public sealed class YaraRule
         Dictionary<string, PatternConstraint>? constraints = null;
         List<string>? constrainedIds = null;
         var hasOfClause = false;
+        List<(string Library, string Function)>? requiredImports = null;
+        List<string>? exactRequired = null;
+        List<string>? excluded = null;
 
         var normalized = System.Text.RegularExpressions.Regex.Replace(
             body, @"(?im)^[ \t]*(meta|strings|condition)[ \t]*:[ \t]*$", "\n$1\n");
@@ -222,6 +237,19 @@ public sealed class YaraRule
             if (clause.Equals("all of them", StringComparison.Ordinal)) { required = int.MaxValue; hasOfClause = true; continue; }
             if (TryParseCountOfThem(clause, out var count)) { required = count; hasOfClause = true; continue; }
             if (TryParseNamedAny(clause, out var names)) { required = 1; nameFilter = names; hasOfClause = true; continue; }
+            if (TryParseNamedCount(clause, out var namedCount, out var namedNames))
+            {
+                required = namedCount;
+                nameFilter = namedNames;
+                hasOfClause = true;
+                continue;
+            }
+            if (TryParsePeImport(clause, out var importLibrary, out var importFunction))
+            {
+                requiredImports ??= new List<(string, string)>();
+                requiredImports.Add((importLibrary, importFunction));
+                continue;
+            }
             if (TryParseSize(clause, out var isUpperBound, out var size))
             {
                 if (isUpperBound) maxSize = size == 0 ? -1 : size - 1;
@@ -247,17 +275,28 @@ public sealed class YaraRule
                 if (!constrainedIds.Contains(constraintId)) constrainedIds.Add(constraintId);
                 continue;
             }
+            // تک‌شناسه (مثل "$img") یا وایلدکارد آن (مثل "$a*"): همهٔ فهرست‌شده‌ها باید تطبیق کنند
+            if (clause.StartsWith('$') && clause.Length > 1
+                && clause.Skip(1).All(c => char.IsLetterOrDigit(c) || c is '_' or '@' or '*'))
+            {
+                exactRequired ??= new List<string>();
+                if (!exactRequired.Contains(clause)) exactRequired.Add(clause);
+                continue;
+            }
             throw new FormatException($"unsupported condition clause: {clause}");
         }
 
-        if (constraints is not null && !hasOfClause)
+        if (constraints is not null && !hasOfClause && exactRequired is not { Count: > 0 })
         {
             required = constrainedIds!.Count;
             nameFilter = constrainedIds.ToArray();
         }
 
         if (strings.Count == 0) throw new FormatException("rule has no patterns");
-        if (required <= 0) throw new FormatException("condition selects nothing");
+        var hasOfRequirement = hasOfClause || required > 0;
+        if (!hasOfRequirement && exactRequired is not { Count: > 0 })
+            throw new FormatException("condition selects nothing");
+        if (required < 0) required = 0;
         if (required == int.MaxValue) required = strings.Count;
         if (required > strings.Count) required = strings.Count;
 
@@ -278,7 +317,11 @@ public sealed class YaraRule
             _magicSet = magicSet,
             _requirePe = requirePe,
             _sectionCountCheck = sectionCheck,
-            _constraints = constraints
+            _constraints = constraints,
+            _requiredImports = requiredImports?.ToArray(),
+            _exactRequired = exactRequired?.ToArray(),
+            _excluded = excluded?.ToArray(),
+            _hasOfRequirement = hasOfRequirement
         };
     }
 
@@ -304,19 +347,27 @@ public sealed class YaraRule
         if (!RuleLevelChecksPass(data)) return false;
 
         var matched = 0;
+        var matchedIds = new List<string>();
         foreach (var pattern in Patterns)
         {
-            if (_nameFilter is not null && !_nameFilter.Any(f => IdentifierMatches(pattern.Identifier, f)))
-                continue;
             var hit = _constraints is not null && _constraints.TryGetValue(pattern.Identifier, out var constraint)
                 ? MatchesConstraint(data, upper, pattern, constraint)
                 : FindPattern(data, upper, pattern);
             if (!hit) continue;
-            matched++;
-            matchedIdentifier ??= pattern.Identifier;
-            if (matched >= _required) return true;
+            if (_excluded is not null && _excluded.Any(f => IdentifierMatches(pattern.Identifier, f)))
+                return false;
+            matchedIds.Add(pattern.Identifier);
+            if (_nameFilter is null || _nameFilter.Any(f => IdentifierMatches(pattern.Identifier, f)))
+            {
+                matched++;
+                matchedIdentifier ??= pattern.Identifier;
+            }
         }
-        return false;
+        if (_exactRequired is not null
+            && !_exactRequired.All(f => matchedIds.Any(id => IdentifierMatches(id, f))))
+            return false;
+        if (_hasOfRequirement && matched < _required) return false;
+        return matched > 0 || _exactRequired is { Length: > 0 };
     }
 
     /// <summary>ارزیابی شرط قاعده با استفاده از نتیجه‌ی تطبیق هر الگو از ایندکس لنگر، بدون اسکن مجدد فایل.</summary>
@@ -328,17 +379,25 @@ public sealed class YaraRule
         if (!RuleLevelChecksPass(data)) return false;
 
         var matched = 0;
+        var matchedIds = new List<string>();
         for (var i = 0; i < Patterns.Count; i++)
         {
-            var pattern = Patterns[i];
-            if (_nameFilter is not null && !_nameFilter.Any(f => IdentifierMatches(pattern.Identifier, f)))
-                continue;
             if (!patternMatches[i]) continue;
-            matched++;
-            matchedIdentifier ??= pattern.Identifier;
-            if (matched >= _required) return true;
+            var pattern = Patterns[i];
+            if (_excluded is not null && _excluded.Any(f => IdentifierMatches(pattern.Identifier, f)))
+                return false;
+            matchedIds.Add(pattern.Identifier);
+            if (_nameFilter is null || _nameFilter.Any(f => IdentifierMatches(pattern.Identifier, f)))
+            {
+                matched++;
+                matchedIdentifier ??= pattern.Identifier;
+            }
         }
-        return false;
+        if (_exactRequired is not null
+            && !_exactRequired.All(f => matchedIds.Any(id => IdentifierMatches(id, f))))
+            return false;
+        if (_hasOfRequirement && matched < _required) return false;
+        return matched > 0 || _exactRequired is { Length: > 0 };
     }
 
     private bool RuleLevelChecksPass(ReadOnlySpan<byte> data)
@@ -349,6 +408,30 @@ public sealed class YaraRule
         if (_sectionCountCheck is { } sectionCheck
             && !CompareInt(PeSectionCount(data), sectionCheck.Op, sectionCheck.Value))
             return false;
+        if (_requiredImports is { Length: > 0 })
+        {
+            var pe = PeAnalyzer.Analyze(data);
+            if (!pe.IsPe) return false;
+            foreach (var (library, function) in _requiredImports)
+            {
+                var expectedLibrary = library.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                    ? library[..^4]
+                    : library;
+                var found = false;
+                foreach (var import in pe.Imports)
+                {
+                    var dot = import.IndexOf('.');
+                    if (dot <= 0) continue;
+                    if (!import[..dot].Equals(expectedLibrary, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (function == "*" || import[(dot + 1)..].Equals(function, StringComparison.OrdinalIgnoreCase))
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) return false;
+            }
+        }
         if (_magicSet)
         {
             if (_magicWidth == 2)
@@ -499,6 +582,27 @@ public sealed class YaraRule
         if (pattern.Bytes.Length == 0 || pattern.Bytes.Length > data.Length) return false;
         if (pattern.Kind == YaraPatternKind.Hex)
             return FindHex(data, pattern);
+        if (pattern.Xor)
+            return FindXor(data, pattern);
+        if (pattern.AsciiAndWide)
+        {
+            var asciiVariant = new YaraPattern
+            {
+                Identifier = pattern.Identifier, Kind = pattern.Kind, Bytes = pattern.Bytes,
+                NoCase = pattern.NoCase, Wide = pattern.Wide, FullWord = pattern.FullWord,
+                Xor = pattern.Xor, XorMin = pattern.XorMin, XorMax = pattern.XorMax,
+                Anchor = pattern.Anchor, AnchorOffset = pattern.AnchorOffset
+            };
+            if (FindPattern(data, upper, asciiVariant)) return true;
+            var wideVariant = new YaraPattern
+            {
+                Identifier = pattern.Identifier, Kind = pattern.Kind, Bytes = pattern.AltBytes!,
+                NoCase = pattern.NoCase, Wide = true, FullWord = pattern.FullWord,
+                Xor = pattern.Xor, XorMin = pattern.XorMin, XorMax = pattern.XorMax,
+                Anchor = pattern.Anchor, AnchorOffset = pattern.AnchorOffset
+            };
+            return FindPattern(data, upper, wideVariant);
+        }
 
         var foldedSearch = pattern.NoCase && upper.IsEmpty;
         if (pattern.Wide)
@@ -620,7 +724,10 @@ public sealed class YaraRule
         if (value.StartsWith('/')) return ParseRegex(id, value);
         var noCase = false;
         var wide = false;
+        var ascii = false;
         var fullWord = false;
+        var xor = false;
+        byte xorMin = 1, xorMax = 255;
         var endQuote = FindQuoteEnd(value);
         if (endQuote < 0) throw new FormatException("unterminated string");
         var literal = Unescape(value[1..endQuote]);
@@ -630,20 +737,58 @@ public sealed class YaraRule
             {
                 case "nocase": noCase = true; break;
                 case "wide": wide = true; break;
-                case "ascii": break;
+                case "ascii": ascii = true; break;
                 case "fullword": fullWord = true; break;
-                default: throw new FormatException($"unsupported string modifier: {modifier}");
+                case "xor":
+                    xor = true;
+                    xorMin = 1;
+                    xorMax = 255;
+                    break;
+                default:
+                    if (modifier.StartsWith("xor(", StringComparison.Ordinal) && modifier.EndsWith(')'))
+                    {
+                        var inner = modifier[4..^1].Trim();
+                        var dash = inner.IndexOf('-');
+                        if (dash >= 0)
+                        {
+                            if (!TryParseXorByte(inner[..dash], out xorMin)
+                                || !TryParseXorByte(inner[(dash + 1)..], out xorMax)
+                                || xorMin > xorMax)
+                                throw new FormatException($"invalid xor range: {modifier}");
+                        }
+                        else
+                        {
+                            if (!TryParseXorByte(inner, out xorMin)) throw new FormatException($"invalid xor key: {modifier}");
+                            xorMax = xorMin;
+                        }
+                        xor = true;
+                    }
+                    else throw new FormatException($"unsupported string modifier: {modifier}");
+                    break;
             }
         }
 
         var normalized = noCase ? UpperAscii(literal) : literal;
-        var bytes = wide ? WideBytes(normalized) : Encoding.Latin1.GetBytes(normalized);
+        // YARA semantics: "ascii wide" searches BOTH encodings; "wide" alone searches UTF-16LE only.
+        byte[] bytes;
+        byte[]? alt = null;
+        if (wide && ascii)
+        {
+            bytes = Encoding.Latin1.GetBytes(normalized);
+            alt = WideBytes(normalized);
+        }
+        else
+        {
+            bytes = wide ? WideBytes(normalized) : Encoding.Latin1.GetBytes(normalized);
+        }
         if (bytes.Length == 0 || bytes.Length > 4096) throw new FormatException("string pattern out of bounds");
+        if (alt is { Length: 0 or > 4096 }) throw new FormatException("string pattern out of bounds");
         return new YaraPattern
         {
-            Identifier = id, Kind = YaraPatternKind.Text, Bytes = bytes,
+            Identifier = id, Kind = YaraPatternKind.Text, Bytes = bytes, AltBytes = alt,
             NoCase = noCase, Wide = wide, FullWord = fullWord,
-            Anchor = bytes, AnchorOffset = 0
+            Xor = xor, XorMin = xorMin, XorMax = xorMax,
+            Anchor = xor ? null : bytes, AnchorOffset = 0
         };
     }
 
@@ -909,6 +1054,41 @@ public sealed class YaraRule
         return bytes;
     }
 
+    private static bool FindXor(ReadOnlySpan<byte> data, YaraPattern pattern)
+    {
+        var bytes = pattern.Bytes;
+        var minKey = pattern.XorMin == 0 ? 0 : pattern.XorMin;
+        var maxKey = pattern.XorMax;
+        if (maxKey < minKey || bytes.Length > data.Length) return false;
+        var limit = data.Length - bytes.Length;
+        for (var start = 0; start <= limit; start++)
+        {
+            var key = (byte)(data[start] ^ bytes[0]);
+            if (key < minKey || key > maxKey) continue;
+            var hit = true;
+            for (var j = 1; j < bytes.Length; j++)
+            {
+                var decoded = (byte)(data[start + j] ^ key);
+                if (pattern.NoCase)
+                {
+                    if (FoldAscii(decoded) != FoldAscii(bytes[j])) { hit = false; break; }
+                }
+                else if (decoded != bytes[j]) { hit = false; break; }
+            }
+            if (!hit) continue;
+            if (pattern.FullWord)
+            {
+                if (pattern.Wide)
+                {
+                    if (!HasWideWordBoundary(data, start, bytes.Length)) continue;
+                }
+                else if (!HasAsciiWordBoundary(data, start, bytes.Length)) continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
     private static bool FindHex(ReadOnlySpan<byte> data, YaraPattern pattern)
     {
         var bytes = pattern.Bytes;
@@ -1083,6 +1263,73 @@ public sealed class YaraRule
             .Where(n => n.Length > 0)
             .ToArray();
         return names.Length > 0;
+    }
+
+    private static bool TryParseXorByte(string text, out byte value)
+    {
+        value = 0;
+        text = text.Trim();
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            return byte.TryParse(text[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
+        return byte.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+    }
+
+    private static bool TryParseNamedCount(string clause, out int count, out string[] names)
+    {
+        count = 0;
+        names = Array.Empty<string>();
+        var marker = clause.IndexOf(" of (", StringComparison.Ordinal);
+        if (marker <= 0 || !clause.EndsWith(')')) return false;
+        if (!int.TryParse(clause[..marker].Trim(), out count) || count <= 0) return false;
+        var inner = clause[(marker + " of (".Length)..^1];
+        names = inner.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(n => n.TrimStart('$').TrimEnd('*'))
+            .Where(n => n.Length > 0)
+            .ToArray();
+        return names.Length > 0;
+    }
+
+    private static bool TryParsePeImport(string clause, out string library, out string function)
+    {
+        library = "";
+        function = "*";
+        const string prefix = "pe.imports(";
+        if (!clause.StartsWith(prefix, StringComparison.Ordinal) || !clause.EndsWith(')')) return false;
+        var inner = clause[prefix.Length..^1].Trim();
+        if (inner.Length < 2 || inner[0] != '"') return false;
+        var close = FindQuoteEnd(inner);
+        if (close < 0) return false;
+        library = inner[1..close].Trim();
+        if (library.Length == 0) return false;
+        var rest = inner[(close + 1)..].Trim();
+        if (rest.Length == 0) return true;
+        if (!rest.StartsWith(',')) return false;
+        rest = rest[1..].Trim();
+        if (rest.Length < 2 || rest[0] != '"') return false;
+        var close2 = FindQuoteEnd(rest);
+        if (close2 < 0) return false;
+        function = rest[1..close2].Trim();
+        return function.Length > 0;
+    }
+
+    private static bool IsPatternReference(string clause, out string reference, out bool negated)
+    {
+        reference = "";
+        negated = false;
+        var value = clause.Trim();
+        if (value.StartsWith("not ", StringComparison.OrdinalIgnoreCase))
+        {
+            negated = true;
+            value = value[4..].TrimStart();
+        }
+        if (value.Length < 2 || value[0] != '$') return false;
+        for (var i = 1; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (!(char.IsLetterOrDigit(c) || c is '_' or '*')) return false;
+        }
+        reference = value;
+        return true;
     }
 
     private static bool TryParseSize(string clause, out bool isUpperBound, out long size)

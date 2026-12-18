@@ -23,7 +23,7 @@ public static class DocumentAnalyzer
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".docm", ".xlsm", ".pptm", ".doc", ".xls", ".ppt", ".dotm", ".xltm",
-        ".lnk", ".hta", ".reg", ".url", ".scf", ".wsf", ".wsh",
+        ".lnk", ".hta", ".reg", ".url", ".scf", ".wsf", ".wsh", ".pdf", ".rtf",
     };
 
     private static readonly string[] MacroAutoExec =
@@ -49,8 +49,12 @@ public static class DocumentAnalyzer
     public static DocumentVerdict? Analyze(string label, byte[] bytes)
     {
         var ext = Path.GetExtension(label).ToLowerInvariant();
-        if (!Extensions.Contains(ext)) return null;
         if (bytes.Length == 0 || bytes.Length > 32 * 1024 * 1024) return null;
+        var isPdf = LooksLikePdf(bytes);
+        var isRtf = LooksLikeRtf(bytes);
+        if (!Extensions.Contains(ext) && !isPdf && !isRtf) return null;
+        if (isPdf) return AnalyzePdf(bytes);
+        if (isRtf) return AnalyzeRtf(bytes);
 
         return ext switch
         {
@@ -58,8 +62,136 @@ public static class DocumentAnalyzer
             ".reg" => AnalyzeReg(bytes),
             ".url" or ".scf" => AnalyzeUrl(bytes),
             ".hta" or ".wsf" or ".wsh" => AnalyzeHta(bytes),
+            ".pdf" => AnalyzePdf(bytes),
+            ".rtf" => AnalyzeRtf(bytes),
             _ => AnalyzeOffice(bytes, ext),
         };
+    }
+
+    private static bool LooksLikePdf(byte[] bytes)
+    {
+        if (bytes.Length < 5) return false;
+        for (var i = 0; i < Math.Min(bytes.Length - 4, 1024); i++)
+            if (bytes[i] == '%' && bytes[i + 1] == 'P' && bytes[i + 2] == 'D' && bytes[i + 3] == 'F' && bytes[i + 4] == '-') return true;
+        return false;
+    }
+
+    private static bool LooksLikeRtf(byte[] bytes) =>
+        bytes.Length >= 5 && bytes[0] == '{' && bytes[1] == '\\' && bytes[2] == 'r' && bytes[3] == 't' && bytes[4] == 'f';
+
+    private static DocumentVerdict? AnalyzePdf(byte[] bytes)
+    {
+        if (!LooksLikePdf(bytes)) return null;
+        var text = Encoding.Latin1.GetString(bytes);
+        var findings = new List<string>();
+        var score = 0;
+
+        var hasJs = text.Contains("/JavaScript", StringComparison.Ordinal) || text.Contains("/JS", StringComparison.Ordinal);
+        if (hasJs)
+        {
+            score += 30;
+            findings.Add("PDF contains JavaScript code.");
+        }
+        if (text.Contains("/OpenAction", StringComparison.Ordinal) || text.Contains("/AA", StringComparison.Ordinal))
+        {
+            score += 20;
+            findings.Add("PDF declares an automatic action executed when opened.");
+        }
+        if (text.Contains("/Launch", StringComparison.Ordinal))
+        {
+            score += 35;
+            findings.Add("PDF declares a Launch action that runs a local command.");
+        }
+        if (text.Contains("/EmbeddedFile", StringComparison.Ordinal))
+        {
+            score += 25;
+            findings.Add("PDF carries an embedded file attachment.");
+        }
+        if (text.Contains("/RichMedia", StringComparison.Ordinal) || text.Contains("/Flash", StringComparison.Ordinal)
+            || text.Contains("/XFA", StringComparison.Ordinal))
+        {
+            score += 15;
+            findings.Add("PDF contains RichMedia/Flash/XFA active content.");
+        }
+        if (hasJs && (text.Contains("fromCharCode", StringComparison.OrdinalIgnoreCase)
+                      || text.Contains("unescape(", StringComparison.OrdinalIgnoreCase)
+                      || text.Contains("eval(", StringComparison.OrdinalIgnoreCase)
+                      || text.Contains("atob(", StringComparison.OrdinalIgnoreCase)))
+        {
+            score += 15;
+            findings.Add("PDF JavaScript uses decoder/eval obfuscation.");
+        }
+        if (HasLongHexRun(text, 512))
+        {
+            score += 15;
+            findings.Add("PDF contains a large hex-encoded payload blob.");
+        }
+        if (score == 0) return null;
+        return Verdict(score, "Exploit.PDF.ActiveContent", findings);
+    }
+
+    private static DocumentVerdict? AnalyzeRtf(byte[] bytes)
+    {
+        if (!LooksLikeRtf(bytes)) return null;
+        var text = Encoding.Latin1.GetString(bytes);
+        var lower = text.ToLowerInvariant();
+        var findings = new List<string>();
+        var score = 0;
+
+        var objData = lower.Contains("\\objdata");
+        if (objData && (lower.Contains("d0cf11e0") || lower.Contains("01050000")))
+        {
+            score += 35;
+            findings.Add("RTF embeds an inline OLE object (\\objdata).");
+        }
+        else if (objData)
+        {
+            score += 20;
+            findings.Add("RTF contains an \\objdata block.");
+        }
+        if (lower.Contains("\\objupdate") || lower.Contains("\\objautlink") || lower.Contains("\\objclass"))
+        {
+            score += 15;
+            findings.Add("RTF uses object-update/class directives typical of exploit documents.");
+        }
+        if (lower.Contains("\\ddeauto") || lower.Contains("\\dde "))
+        {
+            score += 30;
+            findings.Add("RTF uses DDE to invoke a local command.");
+        }
+        if (lower.Contains("cmd.exe") || lower.Contains("powershell") || lower.Contains("mshta")
+            || lower.Contains("rundll32") || lower.Contains("wscript") || lower.Contains("cscript"))
+        {
+            score += 20;
+            findings.Add("RTF references a script/command interpreter.");
+        }
+        if (lower.Contains("\\field") && (lower.Contains("includepicture") || lower.Contains("includetext"))
+            && lower.Contains("http"))
+        {
+            score += 25;
+            findings.Add("RTF field fetches remote content.");
+        }
+        if (objData && HasLongHexRun(text, 2048))
+        {
+            score += 15;
+            findings.Add("RTF object data contains a large hex payload.");
+        }
+        if (score == 0) return null;
+        return Verdict(score, "Exploit.RTF.EmbeddedObject", findings);
+    }
+
+    private static bool HasLongHexRun(string text, int minLength)
+    {
+        var run = 0;
+        foreach (var ch in text)
+        {
+            if (ch is (>= '0' and <= '9') or (>= 'a' and <= 'f') or (>= 'A' and <= 'F'))
+            {
+                if (++run >= minLength) return true;
+            }
+            else run = 0;
+        }
+        return false;
     }
 
     private static DocumentVerdict AnalyzeOffice(byte[] bytes, string ext)
@@ -134,7 +266,7 @@ public static class DocumentAnalyzer
         return points;
     }
 
-    private static DocumentVerdict AnalyzeLnk(byte[] bytes)
+    private static DocumentVerdict? AnalyzeLnk(byte[] bytes)
     {
         if (bytes.Length < 0x4C || bytes[0] != 0x4C || bytes[1] != 0x00 || bytes[2] != 0x00 || bytes[3] != 0x00)
             return null;
@@ -201,7 +333,7 @@ public static class DocumentAnalyzer
         return Verdict(score, "Trojan.Shortcut.UrlPayload", findings);
     }
 
-    private static DocumentVerdict AnalyzeHta(byte[] bytes)
+    private static DocumentVerdict? AnalyzeHta(byte[] bytes)
     {
         var text = Encoding.UTF8.GetString(bytes);
         var findings = new List<string>();
