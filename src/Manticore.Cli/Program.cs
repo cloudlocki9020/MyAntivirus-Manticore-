@@ -418,10 +418,13 @@ internal static class Program
         var workDir = Path.Combine(Path.GetTempPath(), "manticore-selftest-" + Guid.NewGuid().ToString("N"));
         try
         {
-            Console.WriteLine("running periodic penetration self-test (EICAR, clean file, heuristic script)…");
+            Console.WriteLine("running periodic penetration self-test (EICAR, clean file, script, PDF, exploit, phishing)…");
             var report = Manticore.Core.Detection.PenetrationSelfTest.Run(engine, workDir);
             foreach (var check in report.Checks)
                 Console.WriteLine($"  [{(check.Passed ? "ok" : "FAIL")}] {check.Name}: {check.Detail}");
+            Console.WriteLine("ATT&CK coverage matrix:");
+            foreach (var entry in Manticore.Core.Detection.PenetrationSelfTest.AttackCoverage())
+                Console.WriteLine($"  {entry.TechniqueId} {entry.Technique} ← {entry.CheckName} ({entry.Layer})");
             Console.WriteLine(report.AllPassed ? "[ok] all self-test checks passed" : "[fail] self-test detected a gap");
             return report.AllPassed ? 0 : 1;
         }

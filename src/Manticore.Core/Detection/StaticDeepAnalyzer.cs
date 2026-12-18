@@ -161,6 +161,21 @@ public static class StaticDeepAnalyzer
                     findings.Add("Entry point lies outside any declared section (tampered header).");
                     score += 20;
                 }
+                if (pe.PackerSectionNames.Count > 0)
+                {
+                    findings.Add($"Known packer section name(s): {string.Join(", ", pe.PackerSectionNames)}.");
+                    score += 20;
+                }
+                if (pe.HasTlsCallbacks)
+                {
+                    findings.Add("TLS callback registered before entry point (loader/anti-debug technique).");
+                    score += 15;
+                }
+                if (pe.OverlaySize > 4096)
+                {
+                    findings.Add($"Appended overlay data after last section ({pe.OverlaySize} bytes).");
+                    score += 10;
+                }
             }
         }
 

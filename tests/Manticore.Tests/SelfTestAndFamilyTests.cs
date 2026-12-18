@@ -17,11 +17,30 @@ public class SelfTestAndFamilyTests : IDisposable
         var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
         var report = Manticore.Core.Detection.PenetrationSelfTest.Run(engine, _dir);
         Assert.True(report.AllPassed, string.Join("; ", report.Checks.Select(c => $"{c.Name}: {c.Detail}")));
-        Assert.Equal(3, report.Checks.Count);
+        Assert.Equal(6, report.Checks.Count);
     }
 
     [Fact]
-    public void Families_GroupsThreatsAndMergesImphashEvidence()
+    public void PenetrationSelfTest_AttackCoverageMatrixMapsEveryCheckAndTechnique()
+    {
+        var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
+        var report = Manticore.Core.Detection.PenetrationSelfTest.Run(engine, _dir);
+        var coverage = Manticore.Core.Detection.PenetrationSelfTest.AttackCoverage();
+        var checkNames = report.Checks.Select(c => c.Name).ToHashSet();
+        Assert.NotEmpty(coverage);
+        Assert.All(coverage, entry =>
+        {
+            Assert.Matches(@"^T\d{4}(\.\d{3})?$", entry.TechniqueId);
+            Assert.Contains(entry.CheckName, checkNames);
+            Assert.False(string.IsNullOrWhiteSpace(entry.Layer));
+        });
+        Assert.Contains(coverage, c => c.TechniqueId == "T1059.003" && c.CheckName == "heuristic-script");
+        Assert.Contains(coverage, c => c.TechniqueId == "T1190" && c.CheckName == "exploit-artifact");
+        Assert.Contains(coverage, c => c.TechniqueId == "T1566" && c.CheckName == "phishing-page");
+    }
+
+    [Fact]
+    public void Families_GroupsThreatsAndMergesImphashAndFuzzyEvidence()
     {
         var report = new ScanReport();
         report.Threats.Add(new ThreatInfo
@@ -32,7 +51,7 @@ public class SelfTestAndFamilyTests : IDisposable
         report.Threats.Add(new ThreatInfo
         {
             FilePath = "/b", ThreatName = "Trojan.Ransom.Gootkit", DetectionType = DetectionType.SignatureFuzzy,
-            Evidence = "imphash 0a1b2c3d4e5f60718a9bacbdcedfe012"
+            Evidence = "imphash 0a1b2c3d4e5f60718a9bacbdcedfe012 | fuzzy similarity 92%"
         });
         report.Threats.Add(new ThreatInfo
         {
@@ -47,9 +66,12 @@ public class SelfTestAndFamilyTests : IDisposable
         Assert.Equal(ThreatSeverity.High, trojan.MaxSeverity);
         var imphash = Assert.Single(trojan.Imphashes);
         Assert.Equal("0a1b2c3d4e5f60718a9bacbdcedfe012", imphash);
+        var fuzzy = Assert.Single(trojan.FuzzyMatches);
+        Assert.Equal("fuzzy similarity 92%", fuzzy);
         var exploit = Assert.Single(families, f => f.Family == "Exploit.PDF");
         Assert.Equal(ThreatSeverity.Critical, exploit.MaxSeverity);
         Assert.Empty(exploit.Imphashes);
+        Assert.Empty(exploit.FuzzyMatches);
     }
 
     [Fact]

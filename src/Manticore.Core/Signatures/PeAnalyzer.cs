@@ -18,6 +18,9 @@ public sealed record PeAnalysis(
         new(false, null, false, 0, false, false, Array.Empty<string>(), 0);
 
     public IReadOnlyList<string> Imports { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<string> PackerSectionNames { get; init; } = Array.Empty<string>();
+    public bool HasTlsCallbacks { get; init; }
+    public int OverlaySize { get; init; }
 }
 
 /// <summary>
@@ -49,6 +52,14 @@ public static class PeAnalyzer
         "FindFirstFileW", "MoveFileExW", "DeleteVolumeMountPointW"
     };
 
+    private static readonly HashSet<string> PackerSectionNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "UPX0", "UPX1", "UPX2", ".aspack", ".adata", "ASPack", ".themida", ".winlice",
+        ".vmp0", ".vmp1", ".enigma1", ".enigma2", ".pec", ".packed", ".RLPack",
+        ".petite", ".MPRESS1", ".MPRESS2", ".nsp0", ".nsp1", ".boom", ".CCG",
+        ".perplex", ".shrink", ".yP"
+    };
+
     public static PeAnalysis Analyze(ReadOnlySpan<byte> data)
     {
         if (data.Length < 0x40 || data[0] != (byte)'M' || data[1] != (byte)'Z') return PeAnalysis.NotPe;
@@ -78,11 +89,17 @@ public static class PeAnalyzer
 
         var entryPoint = ReadUInt32(data, optional + 16);
         var sections = new List<(uint VirtualAddress, uint VirtualSize, uint RawPointer, uint RawSize, uint Characteristics)>();
+        var packerSections = new List<string>();
         var sectionsStart = optional + optionalSize;
         for (var i = 0; i < sectionCount; i++)
         {
             var at = sectionsStart + i * 40;
             if (at + 40 > data.Length) break;
+            var rawName = data.Slice(at, 8);
+            var nul = rawName.IndexOf((byte)0);
+            if (nul >= 0) rawName = rawName[..nul];
+            var sectionName = Encoding.ASCII.GetString(rawName).Trim();
+            if (sectionName.Length > 0 && PackerSectionNames.Contains(sectionName)) packerSections.Add(sectionName);
             sections.Add((
                 ReadUInt32(data, at + 12), ReadUInt32(data, at + 8),
                 ReadUInt32(data, at + 20), ReadUInt32(data, at + 16),
@@ -105,6 +122,38 @@ public static class PeAnalyzer
             maxEntropy = Math.Max(maxEntropy, ShannonEntropy(data.Slice((int)s.RawPointer, size)));
         }
 
+        var maxRawEnd = sections.Count == 0 ? 0UL : sections.Max(s => (ulong)s.RawPointer + s.RawSize);
+        var overlaySize = maxRawEnd > 0 && (ulong)data.Length > maxRawEnd
+            ? (int)Math.Min((ulong)data.Length - maxRawEnd, int.MaxValue) : 0;
+
+        var hasTlsCallbacks = false;
+        if (directoryCount > 9 && directories + 10 * 8 <= data.Length)
+        {
+            var tlsRva = ReadUInt32(data, directories + 9 * 8);
+            var tlsSize = ReadUInt32(data, directories + 9 * 8 + 4);
+            var minimumTlsSize = magic == 0x20B ? 40u : 24u;
+            if (tlsRva != 0 && tlsSize >= minimumTlsSize)
+            {
+                var tlsOffset = RvaToOffset(sections, tlsRva);
+                if (tlsOffset >= 0 && tlsOffset + (int)minimumTlsSize <= data.Length)
+                {
+                    var callbackVa = ReadUInt64(data, tlsOffset + (magic == 0x20B ? 24 : 12));
+                    var imageBase = magic == 0x20B
+                        ? ReadUInt64(data, optional + 24)
+                        : ReadUInt32(data, optional + 28);
+                    if (callbackVa > imageBase && callbackVa - imageBase <= uint.MaxValue)
+                    {
+                        var callbackOffset = RvaToOffset(sections, (uint)(callbackVa - imageBase));
+                        var pointerSize = magic == 0x20B ? 8 : 4;
+                        if (callbackOffset >= 0 && callbackOffset + pointerSize <= data.Length)
+                            hasTlsCallbacks = (magic == 0x20B
+                                ? ReadUInt64(data, callbackOffset)
+                                : ReadUInt32(data, callbackOffset)) != 0;
+                    }
+                }
+            }
+        }
+
         var imports = importRva == 0 ? new List<string>()
             : ReadImports(data, sections, importRva, magic == 0x20B);
         var imphash = imports.Count == 0 ? null : Imphash(imports);
@@ -113,7 +162,10 @@ public static class PeAnalyzer
         return new PeAnalysis(true, imphash, hasAuthenticode, Math.Round(maxEntropy, 3),
             !entryInside, writableExecutable, suspicious, sections.Count)
         {
-            Imports = imports
+            Imports = imports,
+            PackerSectionNames = packerSections,
+            HasTlsCallbacks = hasTlsCallbacks,
+            OverlaySize = overlaySize
         };
     }
 

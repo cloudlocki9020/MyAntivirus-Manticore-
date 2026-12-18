@@ -48,6 +48,15 @@ public static class HeuristicClassifier
         if (!analysis.HasAuthenticode && importSets > 0)
             findings.Add(("unsigned binary with suspicious imports", 0.10));
 
+        if (analysis.PackerSectionNames.Count > 0)
+            findings.Add(($"known packer section name(s): {string.Join(", ", analysis.PackerSectionNames)}", 0.22));
+        if (analysis.HasTlsCallbacks)
+            findings.Add(("TLS callback runs before entry point (loader/anti-debug technique)", 0.25));
+        if (analysis.OverlaySize > 4096)
+            findings.Add(($"appended overlay data after last section ({analysis.OverlaySize} bytes)", 0.08));
+        if (analysis.SectionCount > 12)
+            findings.Add(($"abnormal section count ({analysis.SectionCount})", 0.10));
+
         var raw = findings.Sum(f => f.Weight);
         var score = 1 - Math.Exp(-1.6 * raw);   // logistic squash, saturates near 1
         return new Verdict(Math.Round(score, 3),

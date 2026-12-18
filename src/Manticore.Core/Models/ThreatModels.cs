@@ -45,6 +45,8 @@ public sealed record FamilyGroup
     public int Count { get; init; }
     /// <summary>imphashهای هم‌خانواده — پیوند تشخیص فازی/هیوریستیک با ایمپورت یکسان.</summary>
     public IReadOnlyList<string> Imphashes { get; init; } = Array.Empty<string>();
+    /// <summary>شواهد هش فازی (ssdeep/fuzzy) هم‌خانواده برای گزارش شباهت.</summary>
+    public IReadOnlyList<string> FuzzyMatches { get; init; } = Array.Empty<string>();
     public ThreatSeverity MaxSeverity { get; init; }
 }
 
@@ -76,6 +78,11 @@ public sealed class ScanReport
                     .Cast<string>()
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList(),
+                FuzzyMatches = g.Select(t => FuzzyOf(t.Evidence))
+                    .Where(h => h is not null)
+                    .Cast<string>()
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
                 MaxSeverity = g.Max(t => t.Severity)
             })
             .OrderByDescending(f => f.Count)
@@ -86,8 +93,22 @@ public sealed class ScanReport
     private static string FamilyOf(string threatName) =>
         string.Join('.', threatName.Split('.', StringSplitOptions.RemoveEmptyEntries).Take(2));
 
-    private static string? ImphashOf(string evidence) =>
-        evidence.StartsWith("imphash ", StringComparison.OrdinalIgnoreCase)
-            ? evidence["imphash ".Length..].Trim()
-            : null;
+    private static string? ImphashOf(string evidence)
+    {
+        if (!evidence.StartsWith("imphash ", StringComparison.OrdinalIgnoreCase)) return null;
+        var rest = evidence["imphash ".Length..].Trim();
+        var end = rest.IndexOfAny(new[] { ' ', '|' });
+        return end >= 0 ? rest[..end] : rest;
+    }
+
+    private static string? FuzzyOf(string evidence)
+    {
+        foreach (var part in evidence.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part.StartsWith("fuzzy similarity ", StringComparison.OrdinalIgnoreCase)
+                || part.StartsWith("ssdeep similarity ", StringComparison.OrdinalIgnoreCase))
+                return part;
+        }
+        return null;
+    }
 }
