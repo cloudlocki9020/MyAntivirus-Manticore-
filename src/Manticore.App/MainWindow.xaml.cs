@@ -16,6 +16,7 @@ using Manticore.Core.Settings;
 using Manticore.Core.Signatures;
 using Manticore.Firewall;
 using Manticore.Realtime;
+using Manticore.Realtime.Etw;
 using Manticore.Update;
 using IOPath = System.IO.Path;
 
@@ -32,6 +33,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _perfTimer = new() { Interval = TimeSpan.FromSeconds(2) };
 
     private RealTimeProtector? _realtime;
+    private AdvancedProtectionHost? _advancedProtection;
     private CancellationTokenSource? _scanCts;
     private bool _allowClose;
     private bool _trayHintShown;
@@ -198,6 +200,7 @@ public partial class MainWindow : Window
                 AddActivity("ok", Loc.T("محافظت لحظه‌ای روشن شد", "Real-time protection enabled"));
                 StartEdrLoop();
                 StartUsbWatcher();
+                StartAdvancedProtection();
             }
             catch (Exception ex)
             {
@@ -217,6 +220,7 @@ public partial class MainWindow : Window
             _realtime = null;
             StopEdrLoop();
             StopUsbWatcher();
+            StopAdvancedProtection();
             changed = true;
             AddActivity("warn", Loc.T("محافظت لحظه‌ای خاموش شد", "Real-time protection disabled"));
         }
@@ -282,6 +286,40 @@ public partial class MainWindow : Window
         _edrTimer?.Dispose();
         _edrTimer = null;
         _edr = null;
+    }
+
+    // ---- advanced protection layers (AMSI, ETW, minifilter, WFP, WinDivert, TLS) ----
+
+    private void StartAdvancedProtection()
+    {
+        if (_advancedProtection is not null) return;
+        try
+        {
+            var host = new AdvancedProtectionHost(
+                new ProtectionLevelGate(() => _settings.Level),
+                _settings,
+                note => OnUi(() => AddActivity("info", Loc.T(
+                    $"لایهٔ حفاظتی پیشرفته: {note}",
+                    $"Advanced protection layer: {note}"))));
+            host.EtwEventReceived += evt =>
+            {
+                if (evt.Kind == EtwEventKind.DnsQuery && evt.Details.Length > 0)
+                    OnUi(() => AddActivity("info", Loc.T($"DNS (ETW): {evt.Details}", $"DNS (ETW): {evt.Details}")));
+            };
+            host.Start();
+            _advancedProtection = host;
+        }
+        catch (Exception ex)
+        {
+            AddActivity("warn", Loc.T($"راه‌اندازی لایه‌های پیشرفته ناموفق بود: {ex.Message}",
+                $"Failed to start advanced protection layers: {ex.Message}"));
+        }
+    }
+
+    private void StopAdvancedProtection()
+    {
+        try { _advancedProtection?.Dispose(); } catch (Exception) { }
+        _advancedProtection = null;
     }
 
     private static bool EdrSelfDefenseIsSystemProcess(string name) =>
@@ -604,6 +642,7 @@ public partial class MainWindow : Window
         _processTimer?.Stop();
         _autoUpdateTimer?.Stop();
         StopThreatCenter();
+        StopAdvancedProtection();
         _realtime?.Dispose();
         _scanCts?.Cancel();
         base.OnClosed(e);

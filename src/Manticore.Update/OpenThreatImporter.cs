@@ -1,5 +1,6 @@
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -536,6 +537,464 @@ public static class OpenThreatImporter
             i++;
         }
         return -1;
+    }
+
+    public const int MaxIocFileBytes = 8 * 1024 * 1024;
+
+    /// <summary>ESET malware-ioc: campaign folders with samples.sha256/samples.md5 and root YARA rules.</summary>
+    public static (List<SignatureEntry> Entries, List<NetworkIndicator> Network) EsetIocTarGz(
+        byte[] archive, int maxEntries, List<string> warnings)
+    {
+        RequireGzip(archive, "ESET IoC");
+        if (maxEntries <= 0) maxEntries = 15_000;
+        var entries = new List<SignatureEntry>();
+        var network = new List<NetworkIndicator>();
+        var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenRules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ruleBudget = Math.Max(50, maxEntries / 10);
+        using var compressed = new MemoryStream(archive, writable: false);
+        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
+        using var reader = new TarReader(gzip);
+        while (entries.Count < maxEntries)
+        {
+            TarEntry? entry;
+            try { entry = reader.GetNextEntry(copyData: false); }
+            catch (EndOfStreamException) { break; }
+            if (entry is null) break;
+            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+                continue;
+            var name = entry.Name;
+            var fileName = Path.GetFileName(name).ToLowerInvariant();
+            var isHashFile = fileName is "samples.sha256" or "samples.md5" or "samples.sha";
+            var isYara = fileName.EndsWith(".yar", StringComparison.OrdinalIgnoreCase)
+                         || fileName.EndsWith(".yara", StringComparison.OrdinalIgnoreCase);
+            if (!isHashFile && !isYara)
+                continue;
+            if (entry.Length > MaxIocFileBytes)
+            {
+                warnings.Add($"ESET: skipped oversized {Path.GetFileName(name)}");
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            var text = ReadTextBounded(entry.DataStream, MaxIocFileBytes);
+            if (isHashFile)
+            {
+                var family = FamilyFromPath(name);
+                foreach (var rawLine in text.Split('\n'))
+                {
+                    if (entries.Count >= maxEntries) break;
+                    var line = rawLine.Trim();
+                    if (line.Length == 0 || line.StartsWith('#')) continue;
+                    TryAddHash(entries, seenHashes, line, family, "ESET",
+                        $"ESET malware-ioc {family} sample", "High", 90);
+                }
+            }
+            else if (seenRules.Count < ruleBudget)
+            {
+                AddYaraRules(text, "eset", "ESET", ruleBudget, entries, seenRules, warnings);
+            }
+        }
+        if (entries.Count == 0) warnings.Add("ESET: no supported indicators in archive");
+        return (entries, network);
+    }
+
+    /// <summary>SophosLabs IoCs: UTF-8 CSV files with columns Indicator_type,Data,Note.</summary>
+    public static (List<SignatureEntry> Entries, List<NetworkIndicator> Network) SophosIocTarGz(
+        byte[] archive, int maxEntries, List<string> warnings)
+    {
+        RequireGzip(archive, "Sophos IoC");
+        if (maxEntries <= 0) maxEntries = 15_000;
+        const string source = "SophosLabs IoCs";
+        var entries = new List<SignatureEntry>();
+        var network = new List<NetworkIndicator>();
+        var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var compressed = new MemoryStream(archive, writable: false);
+        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
+        using var reader = new TarReader(gzip);
+        while (entries.Count + network.Count < maxEntries)
+        {
+            TarEntry? entry;
+            try { entry = reader.GetNextEntry(copyData: false); }
+            catch (EndOfStreamException) { break; }
+            if (entry is null) break;
+            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+                continue;
+            var name = entry.Name;
+            if (!name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (entry.Length > MaxIocFileBytes)
+            {
+                warnings.Add($"Sophos: skipped oversized {Path.GetFileName(name)}");
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            var csv = ReadTextBounded(entry.DataStream, MaxIocFileBytes).TrimStart('\uFEFF');
+            List<string[]> rows;
+            try { rows = ThreatFeedImporter.ParseCsv(csv); }
+            catch (FormatException) { warnings.Add($"Sophos: skipped malformed {Path.GetFileName(name)}"); continue; }
+            if (rows.Count < 2) continue;
+            var header = BuildHeader(rows[0]);
+            if (!header.TryGetValue("indicator_type", out var typeIdx) ||
+                !header.TryGetValue("data", out var dataIdx))
+            {
+                warnings.Add($"Sophos: unrecognized CSV header in {Path.GetFileName(name)}");
+                continue;
+            }
+            var noteIdx = header.TryGetValue("note", out var n) ? n : -1;
+            var family = FamilyFromFileName(name);
+            foreach (var row in rows.Skip(1))
+            {
+                if (entries.Count + network.Count >= maxEntries) break;
+                if (typeIdx >= row.Length || dataIdx >= row.Length) continue;
+                var type = row[typeIdx].Trim().ToLowerInvariant();
+                var data = row[dataIdx].Trim().Trim(',');
+                if (data.Length == 0) continue;
+                var note = noteIdx >= 0 && noteIdx < row.Length ? row[noteIdx].Trim() : "";
+                switch (type)
+                {
+                    case "md5":
+                    case "sha1":
+                    case "sha256":
+                        TryAddHash(entries, seenHashes, data, family, "Sophos",
+                            $"SophosLabs {family} {Clip(note)}", "High", 90);
+                        break;
+                    case "domain":
+                    case "ip":
+                    case "url":
+                        var indicator = IndicatorOf(data, type, family, source);
+                        if (indicator is not null) network.Add(indicator);
+                        break;
+                }
+            }
+        }
+        if (entries.Count + network.Count == 0) warnings.Add("Sophos: no supported indicators in archive");
+        return (entries, network);
+    }
+
+    /// <summary>Bitdefender malware-ioc: CSV files with indicator_type,nature,hash_type,data,... rows.</summary>
+    public static (List<SignatureEntry> Entries, List<NetworkIndicator> Network) BitdefenderIocTarGz(
+        byte[] archive, int maxEntries, List<string> warnings)
+    {
+        RequireGzip(archive, "Bitdefender IoC");
+        if (maxEntries <= 0) maxEntries = 15_000;
+        const string source = "Bitdefender malware-ioc";
+        var entries = new List<SignatureEntry>();
+        var network = new List<NetworkIndicator>();
+        var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var compressed = new MemoryStream(archive, writable: false);
+        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
+        using var reader = new TarReader(gzip);
+        while (entries.Count + network.Count < maxEntries)
+        {
+            TarEntry? entry;
+            try { entry = reader.GetNextEntry(copyData: false); }
+            catch (EndOfStreamException) { break; }
+            if (entry is null) break;
+            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+                continue;
+            var name = entry.Name;
+            var fileName = Path.GetFileName(name).ToLowerInvariant();
+            var isHashFile = fileName is "samples.sha256" or "samples.md5" or "samples.sha";
+            if (!isHashFile && !fileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (entry.Length > MaxIocFileBytes)
+            {
+                warnings.Add($"Bitdefender: skipped oversized {Path.GetFileName(name)}");
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            if (isHashFile)
+            {
+                var hashText = ReadTextBounded(entry.DataStream, MaxIocFileBytes);
+                var hashFamily = FamilyFromPath(name);
+                foreach (var rawLine in hashText.Split('\n'))
+                {
+                    if (entries.Count + network.Count >= maxEntries) break;
+                    var line = rawLine.Trim();
+                    if (line.Length == 0 || line.StartsWith('#')) continue;
+                    TryAddHash(entries, seenHashes, line, hashFamily, "Bitdefender",
+                        $"Bitdefender malware-ioc {hashFamily} sample", "High", 90);
+                }
+                continue;
+            }
+            var csv = ReadTextBounded(entry.DataStream, MaxIocFileBytes).TrimStart('\uFEFF');
+            List<string[]> rows;
+            try { rows = ThreatFeedImporter.ParseCsv(csv); }
+            catch (FormatException) { warnings.Add($"Bitdefender: skipped malformed {Path.GetFileName(name)}"); continue; }
+            if (rows.Count < 2) continue;
+            var header = BuildHeader(rows[0]);
+            if (!header.TryGetValue("indicator_type", out var typeIdx) ||
+                !header.TryGetValue("data", out var dataIdx))
+            {
+                warnings.Add($"Bitdefender: unrecognized CSV header in {Path.GetFileName(name)}");
+                continue;
+            }
+            var natureIdx = header.TryGetValue("nature", out var n) ? n : -1;
+            var hashIdx = header.TryGetValue("hash_type", out var h) ? h : -1;
+            var descIdx = header.TryGetValue("description", out var d) ? d : -1;
+            var family = FamilyFromFileName(name);
+            foreach (var row in rows.Skip(1))
+            {
+                if (entries.Count + network.Count >= maxEntries) break;
+                if (typeIdx >= row.Length || dataIdx >= row.Length) continue;
+                if (natureIdx >= 0 && natureIdx < row.Length)
+                {
+                    var nature = row[natureIdx].Trim();
+                    if (nature.Length > 0 && !nature.Equals("malicious", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                }
+                var type = row[typeIdx].Trim().ToLowerInvariant();
+                var data = Defang(row[dataIdx]);
+                if (data.Length == 0) continue;
+                var desc = descIdx >= 0 && descIdx < row.Length ? row[descIdx].Trim() : "";
+                if (type == "file")
+                {
+                    var hashType = hashIdx >= 0 && hashIdx < row.Length ? row[hashIdx].Trim().ToLowerInvariant() : "";
+                    if (hashType is "md5" or "sha1" or "sha256" or "")
+                        TryAddHash(entries, seenHashes, data, family, "Bitdefender",
+                            $"Bitdefender {family} {Clip(desc)}", "High", 90);
+                }
+                else if (type is "domain" or "ip" or "url")
+                {
+                    var indicator = IndicatorOf(data, type, family, source);
+                    if (indicator is not null) network.Add(indicator);
+                }
+            }
+        }
+        if (entries.Count + network.Count == 0) warnings.Add("Bitdefender: no supported indicators in archive");
+        return (entries, network);
+    }
+
+    /// <summary>Gen Digital (Avast/AVG) ioc: samples.sha256/md5 and network.txt per campaign folder.</summary>
+    public static (List<SignatureEntry> Entries, List<NetworkIndicator> Network) GenDigitalIocTarGz(
+        byte[] archive, int maxEntries, List<string> warnings)
+    {
+        RequireGzip(archive, "Gen Digital IoC");
+        if (maxEntries <= 0) maxEntries = 15_000;
+        const string source = "Avast/AVG (Gen Digital) IoCs";
+        var entries = new List<SignatureEntry>();
+        var network = new List<NetworkIndicator>();
+        var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var compressed = new MemoryStream(archive, writable: false);
+        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
+        using var reader = new TarReader(gzip);
+        while (entries.Count + network.Count < maxEntries)
+        {
+            TarEntry? entry;
+            try { entry = reader.GetNextEntry(copyData: false); }
+            catch (EndOfStreamException) { break; }
+            if (entry is null) break;
+            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+                continue;
+            var name = entry.Name;
+            var fileName = Path.GetFileName(name).ToLowerInvariant();
+            var isHashFile = fileName is "samples.sha256" or "samples.md5" or "samples.sha";
+            var isNetwork = fileName == "network.txt";
+            if (!isHashFile && !isNetwork)
+                continue;
+            if (entry.Length > MaxIocFileBytes)
+            {
+                warnings.Add($"Gen Digital: skipped oversized {Path.GetFileName(name)}");
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            var text = ReadTextBounded(entry.DataStream, MaxIocFileBytes);
+            var family = FamilyFromPath(name);
+            if (isHashFile)
+            {
+                foreach (var rawLine in text.Split('\n'))
+                {
+                    if (entries.Count + network.Count >= maxEntries) break;
+                    var line = rawLine.Trim();
+                    if (line.Length == 0 || line.StartsWith('#')) continue;
+                    TryAddHash(entries, seenHashes, line, family, "Avast/AVG",
+                        $"Gen Digital {family} sample", "High", 90);
+                }
+            }
+            else
+            {
+                foreach (var rawLine in text.Split('\n'))
+                {
+                    if (entries.Count + network.Count >= maxEntries) break;
+                    var line = rawLine.Trim();
+                    if (line.Length == 0 || line.StartsWith('#')) continue;
+                    var token = line.Split(new[] { ' ', '\t', ',' }, StringSplitOptions.RemoveEmptyEntries)[0];
+                    var indicator = IndicatorOf(token, null, family, source);
+                    if (indicator is not null) network.Add(indicator);
+                }
+            }
+        }
+        if (entries.Count + network.Count == 0) warnings.Add("Gen Digital: no supported indicators in archive");
+        return (entries, network);
+    }
+
+    private static void RequireGzip(byte[] archive, string label)
+    {
+        if (archive is null) throw new ArgumentNullException(nameof(archive));
+        if (archive.Length < 2 || archive[0] != 0x1f || archive[1] != 0x8b)
+            throw new FormatException($"{label}: not a gzip stream");
+    }
+
+    private static Dictionary<string, int> BuildHeader(string[] header)
+    {
+        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < header.Length; i++)
+        {
+            var key = header[i].Trim().Trim('\uFEFF').ToLowerInvariant();
+            if (key.Length > 0 && !map.ContainsKey(key)) map[key] = i;
+        }
+        return map;
+    }
+
+    private static string Defang(string value)
+    {
+        var s = value.Trim();
+        s = s.Replace("[.]", ".").Replace("(.)", ".").Replace("{.}", ".")
+            .Replace("[dot]", ".", StringComparison.OrdinalIgnoreCase)
+            .Replace("[://]", "://").Replace("[:]", ":").Replace("[@]", "@");
+        if (s.StartsWith("hxxp", StringComparison.OrdinalIgnoreCase)) s = "http" + s[4..];
+        return s.Trim();
+    }
+
+    private static bool IsHostLike(string host)
+    {
+        if (host.Length < 4 || host.Length > 253 || !host.Contains('.')) return false;
+        foreach (var label in host.Split('.'))
+        {
+            if (label.Length == 0 || label.Length > 63) return false;
+            if (label[0] == '-' || label[^1] == '-') return false;
+            foreach (var c in label)
+                if (!(char.IsAsciiLetterOrDigit(c) || c == '-')) return false;
+        }
+        return true;
+    }
+
+    private static string StripPort(string value)
+    {
+        var v = value.Trim();
+        var colon = v.LastIndexOf(':');
+        if (colon > 0 && colon < v.Length - 1 && v[(colon + 1)..].All(char.IsDigit) && !v.Contains("::"))
+            return v[..colon];
+        return v;
+    }
+
+    private static NetworkIndicator? IndicatorOf(string raw, string? kindHint, string family, string source,
+        string threat = "malicious")
+    {
+        var value = Defang(raw);
+        if (value.Length == 0) return null;
+        var hint = kindHint?.ToLowerInvariant() ?? "";
+        var clippedFamily = Clip(Or(family, "unknown"));
+        if (hint is "ip" or "cidr")
+        {
+            var cleaned = value.Trim().Trim('/');
+            var slash = cleaned.IndexOf('/');
+            if (slash > 0)
+            {
+                var prefix = cleaned[..slash];
+                var suffix = cleaned[(slash + 1)..];
+                if (IPAddress.TryParse(prefix, out _) && suffix.Length > 0 && suffix.Length <= 3 && suffix.All(char.IsDigit))
+                    return new NetworkIndicator(cleaned.ToLowerInvariant(), "cidr", threat, clippedFamily, source);
+                return null;
+            }
+            var hostPart = StripPort(cleaned);
+            if (IPAddress.TryParse(hostPart, out _))
+                return new NetworkIndicator(hostPart.ToLowerInvariant(), "ip", threat, clippedFamily, source);
+            return null;
+        }
+        var host = Defang(value);
+        if (!host.Contains("://")) host = "http://" + host;
+        if (!Uri.TryCreate(host, UriKind.Absolute, out var uri)) return null;
+        var hostName = uri.Host.TrimEnd('.').ToLowerInvariant();
+        if (hostName.Length == 0) return null;
+        if (IPAddress.TryParse(hostName, out _))
+            return new NetworkIndicator(hostName, "ip", threat, clippedFamily, source);
+        if (!IsHostLike(hostName)) return null;
+        return new NetworkIndicator(hostName, "domain", threat, clippedFamily, source);
+    }
+
+    private static bool TryAddHash(List<SignatureEntry> entries, HashSet<string> seenHashes, string rawHash,
+        string family, string vendor, string description, string severity, int confidence)
+    {
+        var hash = rawHash.Trim().Trim('*');
+        var colon = hash.LastIndexOf(':');
+        if (colon >= 0) hash = hash[(colon + 1)..].Trim();
+        if (hash.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) hash = hash[2..];
+        hash = hash.ToLowerInvariant();
+        if (hash.Length is not (32 or 64) || !hash.All(Uri.IsHexDigit)) return false;
+        if (!seenHashes.Add(hash)) return false;
+        var entry = new SignatureEntry
+        {
+            Name = Clip($"{vendor}.{Or(family, "unknown")}.{hash[..12]}"),
+            Severity = severity,
+            Confidence = confidence,
+            Vendor = vendor,
+            Family = Clip(Or(family, "unknown")),
+            Description = Clip(description)
+        };
+        if (hash.Length == 32) entry.Md5 = hash;
+        else entry.Sha256 = hash;
+        entries.Add(entry);
+        return true;
+    }
+
+    private static void AddYaraRules(string text, string sourceId, string vendor, int maxRules,
+        List<SignatureEntry> entries, HashSet<string> seenRules, List<string> warnings)
+    {
+        foreach (var ruleSource in ExtractRuleSources(text))
+        {
+            if (seenRules.Count >= maxRules) break;
+            YaraRule parsed;
+            try { parsed = YaraRule.Parse(ruleSource); }
+            catch (FormatException) { continue; }
+            var entryName = Clip(sourceId + "." + parsed.Name);
+            if (!seenRules.Add(entryName)) continue;
+            var family = parsed.Family ?? parsed.Name;
+            var description = string.IsNullOrWhiteSpace(parsed.Description)
+                ? $"{sourceId} YARA rule: {parsed.Name}"
+                : Clip(parsed.Description);
+            var cve = FirstCve(parsed.Name + " " + family + " " + ruleSource);
+            var risk = (parsed.Name + " " + family + " " + description).ToLowerInvariant();
+            var severity = risk.Contains("ransomware") || risk.Contains("wiper") || risk.Contains("bootkit")
+                ? "Critical"
+                : risk.Contains("hacktool") || risk.Contains("exploit") || risk.Contains("cve")
+                    ? "High"
+                    : "Medium";
+            entries.Add(new SignatureEntry
+            {
+                Name = entryName,
+                Rule = ruleSource,
+                Severity = severity,
+                Description = description,
+                Family = Clip(family),
+                Vendor = vendor,
+                Cve = cve,
+                Confidence = 85
+            });
+        }
+    }
+
+    private static string FamilyFromPath(string path)
+    {
+        var normalized = path.Replace('\\', '/').Trim('/');
+        var slash = normalized.LastIndexOf('/');
+        if (slash <= 0) return "unknown";
+        var dir = normalized[..slash];
+        var last = dir[(dir.LastIndexOf('/') + 1)..];
+        return NormalizeFamily(last);
+    }
+
+    private static string FamilyFromFileName(string path)
+    {
+        var stem = Path.GetFileNameWithoutExtension(path.Replace('\\', '/'));
+        return NormalizeFamily(stem);
+    }
+
+    private static string NormalizeFamily(string value)
+    {
+        var stem = Regex.Replace(value, @"^\d{4}(?:[\s_\-]\d{1,2})?[\s_\-]+", "");
+        stem = stem.Replace('_', ' ').Replace('-', ' ').Trim();
+        return stem.Length == 0 ? "unknown" : Clip(stem);
     }
 
     private static string ReadTextBounded(Stream? stream, int maxBytes)

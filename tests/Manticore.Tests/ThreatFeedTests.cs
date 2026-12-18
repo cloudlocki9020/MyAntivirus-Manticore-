@@ -388,4 +388,131 @@ public class ThreatFeedTests : IDisposable
         Assert.Equal(2, merged.Count);
         Assert.Contains(merged.Entries, e => e.Name == "C");
     }
+
+    [Fact]
+    public void EsetIocTarGz_ImportsHashesAndYaraRules()
+    {
+        var archive = TarGz(
+            ("turla/samples.sha256", new string('a', 64) + "\n" + new string('a', 64) + "\n"),
+            ("turla/samples.sha1", new string('c', 40) + "\n"),
+            ("turla/samples.md5", new string('b', 32) + "\n"),
+            ("rules/turla.yar", """
+                rule TurlaMarker {
+                  meta:
+                    family = "Turla"
+                    description = "Turla test rule"
+                  strings:
+                    $a = "TurlaMarker"
+                  condition:
+                    all of them
+                }
+                """));
+
+        var (entries, network) = OpenThreatImporter.EsetIocTarGz(archive, 100, new List<string>());
+
+        Assert.Equal(3, entries.Count);
+        Assert.Contains(entries, e => e.Sha256 == new string('a', 64) && e.Vendor == "ESET");
+        Assert.Contains(entries, e => e.Md5 == new string('b', 32) && e.Vendor == "ESET");
+        var rule = Assert.Single(entries, e => e.Rule is not null);
+        Assert.Equal("ESET", rule.Vendor);
+        Assert.Equal("Turla", rule.Family);
+        Assert.Empty(network);
+    }
+
+    [Fact]
+    public void SophosIocTarGz_ParsesDefangedCsvIndicators()
+    {
+        var archive = TarGz(
+            ("2025 Lumma Stealer.csv",
+                "\uFEFFIndicator_type,Data,Note\n" +
+                "url,hxxps[://]evil[.]example/new[.]txt ,payload\n" +
+                "domain,snail-r1ced[.]cyou,c2\n" +
+                "ip,104.21.84[.]251,c2\n" +
+                "sha256,SHA256: " + new string('d', 64) + ",sample\n" +
+                "sha1,SHA1: " + new string('c', 40) + ",sample\n" +
+                "filename,AutoIt3.exe,skip\n" +
+                "Description,desc,https://example.com\n"));
+
+        var (entries, network) = OpenThreatImporter.SophosIocTarGz(archive, 100, new List<string>());
+
+        var entry = Assert.Single(entries);
+        Assert.Equal(new string('d', 64), entry.Sha256);
+        Assert.Equal("Lumma Stealer", entry.Family);
+        Assert.Equal("Sophos", entry.Vendor);
+        Assert.Equal(3, network.Count);
+        Assert.Contains(network, n => n.Kind == "domain" && n.Value == "evil.example" && n.Family == "Lumma Stealer");
+        Assert.Contains(network, n => n.Kind == "domain" && n.Value == "snail-r1ced.cyou");
+        Assert.Contains(network, n => n.Kind == "ip" && n.Value == "104.21.84.251");
+    }
+
+    [Fact]
+    public void BitdefenderIocTarGz_SkipsLegitimateRows_AndImportsIndicators()
+    {
+        var archive = TarGz(
+            ("2026_12-nemesiis.csv",
+                "indicator_type,nature,hash_type,data,additional_data,description\n" +
+                "file,malicious,sha256," + new string('e', 64) + ",C:\\Users\\Public\\kcinst32.dll,bad\n" +
+                "file,legitimate,sha256," + new string('f', 64) + ",C:\\Windows\\ok.dll,good\n" +
+                "ip,malicious,,203.0.113[.]5,,c2\n" +
+                "domain,malicious,,evil[.]example,,\n" +
+                "url,malicious,,hxxps[:]//mal[.]example/x.bin,,\n" +
+                "source,malicious,,report,,\n"),
+            ("campaign/samples.md5", new string('9', 32) + "\n"));
+
+        var (entries, network) = OpenThreatImporter.BitdefenderIocTarGz(archive, 100, new List<string>());
+
+        Assert.Equal(2, entries.Count);
+        Assert.Contains(entries, e => e.Sha256 == new string('e', 64) && e.Vendor == "Bitdefender");
+        Assert.Contains(entries, e => e.Md5 == new string('9', 32));
+        Assert.DoesNotContain(entries, e => e.Sha256 == new string('f', 64));
+        Assert.Equal(3, network.Count);
+        Assert.Contains(network, n => n.Kind == "ip" && n.Value == "203.0.113.5");
+        Assert.Contains(network, n => n.Kind == "domain" && n.Value == "evil.example");
+        Assert.Contains(network, n => n.Kind == "domain" && n.Value == "mal.example");
+    }
+
+    [Fact]
+    public void GenDigitalIocTarGz_ImportsHashesAndNetworkHosts()
+    {
+        var archive = TarGz(
+            ("Camp/samples.sha256", new string('1', 64) + "\n"),
+            ("Camp/network.txt", "assltextile.com/Su34M.jpg\nftp.akmokykla[.]lt\n# comment\n\n"));
+
+        var (entries, network) = OpenThreatImporter.GenDigitalIocTarGz(archive, 100, new List<string>());
+
+        var entry = Assert.Single(entries);
+        Assert.Equal(new string('1', 64), entry.Sha256);
+        Assert.Equal("Avast/AVG", entry.Vendor);
+        Assert.Equal(2, network.Count);
+        Assert.Contains(network, n => n.Kind == "domain" && n.Value == "assltextile.com");
+        Assert.Contains(network, n => n.Kind == "domain" && n.Value == "ftp.akmokykla.lt");
+    }
+
+    [Fact]
+    public void VendorIocImporters_RejectNonGzipArchives()
+    {
+        var bad = new byte[32];
+        var warnings = new List<string>();
+        Assert.Throws<FormatException>(() => OpenThreatImporter.EsetIocTarGz(bad, 10, warnings));
+        Assert.Throws<FormatException>(() => OpenThreatImporter.SophosIocTarGz(bad, 10, warnings));
+        Assert.Throws<FormatException>(() => OpenThreatImporter.BitdefenderIocTarGz(bad, 10, warnings));
+        Assert.Throws<FormatException>(() => OpenThreatImporter.GenDigitalIocTarGz(bad, 10, warnings));
+    }
+
+    [Fact]
+    public void ThreatFeedSources_IncludeVendorOpenIocFeeds()
+    {
+        var ids = ThreatFeedSources.All.Select(s => s.Id).ToHashSet();
+        Assert.Contains("eset-malware-ioc", ids);
+        Assert.Contains("sophoslabs-iocs", ids);
+        Assert.Contains("bitdefender-malware-ioc", ids);
+        Assert.Contains("gen-digital-ioc", ids);
+        Assert.Contains("intezer-yara", ids);
+        foreach (var source in ThreatFeedSources.All.Where(s => s.Id is "eset-malware-ioc" or "sophoslabs-iocs"
+                     or "bitdefender-malware-ioc" or "gen-digital-ioc" or "intezer-yara"))
+        {
+            Assert.StartsWith("https://codeload.github.com/", source.Url);
+            Assert.True(source.MaxEntries > 0);
+        }
+    }
 }

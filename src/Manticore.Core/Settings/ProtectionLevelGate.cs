@@ -41,6 +41,24 @@ public sealed class ProtectionLevelGate
     /// <summary>TCP/IP stack hardening and packet filtering enforcement (full mode).</summary>
     public bool NetworkHardening => Level >= ProtectionLevel.Full;
 
+    /// <summary>AMSI content scanning for scripts and macros (all levels).</summary>
+    public bool AmsiScanning => true;
+
+    /// <summary>ETW kernel process/network/DNS telemetry (silent mode and up).</summary>
+    public bool EtwMonitoring => Level >= ProtectionLevel.Silent;
+
+    /// <summary>Kernel minifilter file-event enforcement (full mode).</summary>
+    public bool KernelMinifilter => Level >= ProtectionLevel.Full;
+
+    /// <summary>Windows Filtering Platform rule enforcement (full mode).</summary>
+    public bool WfpFirewall => Level >= ProtectionLevel.Full;
+
+    /// <summary>WinDivert inline packet capture and dropping (full mode).</summary>
+    public bool WinDivertCapture => Level >= ProtectionLevel.Full;
+
+    /// <summary>TLS interception and decrypted HTTP payload inspection (full mode).</summary>
+    public bool TlsInspection => Level >= ProtectionLevel.Full;
+
     /// <summary>
     /// Whether a finding with this severity should trigger automatic containment.
     /// Normal mode contains only Critical threats; Silent contains High+;

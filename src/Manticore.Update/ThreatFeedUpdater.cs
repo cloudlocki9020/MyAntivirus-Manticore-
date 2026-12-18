@@ -17,7 +17,11 @@ public enum ThreatFeedFormat
     CidrList,
     ClamAvCvd,
     YaraTarGz,
-    GitHubAdvisoriesJson
+    GitHubAdvisoriesJson,
+    EsetIocTarGz,
+    SophosIocTarGz,
+    BitdefenderIocTarGz,
+    GenDigitalIocTarGz
 }
 
 public sealed record ThreatFeedSource(
@@ -82,7 +86,17 @@ public static class ThreatFeedSources
         new ThreatFeedSource("stevenblack-hosts", "StevenBlack unified hosts",
             "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts", ThreatFeedFormat.HostList),
         new ThreatFeedSource("anti-malware-hosts", "DandelionSprout anti-malware hosts",
-            "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Alternate%20versions%20Anti-Malware%20List/AntiMalwareHosts.txt", ThreatFeedFormat.HostList)
+            "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Alternate%20versions%20Anti-Malware%20List/AntiMalwareHosts.txt", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("intezer-yara", "Intezer YARA rules (official)",
+            "https://codeload.github.com/intezer/yara-rules/tar.gz/refs/heads/master", ThreatFeedFormat.YaraTarGz, false, 150),
+        new ThreatFeedSource("eset-malware-ioc", "ESET Malware IoCs",
+            "https://codeload.github.com/eset/malware-ioc/tar.gz/refs/heads/master", ThreatFeedFormat.EsetIocTarGz, false, 15_000),
+        new ThreatFeedSource("sophoslabs-iocs", "SophosLabs IoCs",
+            "https://codeload.github.com/sophoslabs/IoCs/tar.gz/refs/heads/master", ThreatFeedFormat.SophosIocTarGz, false, 15_000),
+        new ThreatFeedSource("bitdefender-malware-ioc", "Bitdefender Malware IoCs",
+            "https://codeload.github.com/bitdefender/malware-ioc/tar.gz/refs/heads/master", ThreatFeedFormat.BitdefenderIocTarGz, false, 15_000),
+        new ThreatFeedSource("gen-digital-ioc", "Avast/AVG (Gen Digital) IoCs",
+            "https://codeload.github.com/gendigitalinc/ioc/tar.gz/refs/heads/master", ThreatFeedFormat.GenDigitalIocTarGz, false, 15_000)
     };
 }
 
@@ -187,6 +201,18 @@ public sealed class ThreatFeedUpdater : IDisposable
                         break;
                     case ThreatFeedFormat.YaraTarGz:
                         entries = OpenThreatImporter.YaraTarGz(payload, source.Id, source.MaxEntries, warnings);
+                        break;
+                    case ThreatFeedFormat.EsetIocTarGz:
+                        (entries, network) = OpenThreatImporter.EsetIocTarGz(payload, source.MaxEntries, warnings);
+                        break;
+                    case ThreatFeedFormat.SophosIocTarGz:
+                        (entries, network) = OpenThreatImporter.SophosIocTarGz(payload, source.MaxEntries, warnings);
+                        break;
+                    case ThreatFeedFormat.BitdefenderIocTarGz:
+                        (entries, network) = OpenThreatImporter.BitdefenderIocTarGz(payload, source.MaxEntries, warnings);
+                        break;
+                    case ThreatFeedFormat.GenDigitalIocTarGz:
+                        (entries, network) = OpenThreatImporter.GenDigitalIocTarGz(payload, source.MaxEntries, warnings);
                         break;
                     case ThreatFeedFormat.GitHubAdvisoriesJson:
                         entries = new List<SignatureEntry>();

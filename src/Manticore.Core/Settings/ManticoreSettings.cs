@@ -42,6 +42,12 @@ public sealed class ManticoreSettings
     public bool MemoryAnalysisEnabled { get; set; } = true;
     public bool EdrAutoResponseEnabled { get; set; } = true;
     public bool StaticDeepScanEnabled { get; set; } = true;
+    public bool EtwMonitoringEnabled { get; set; } = true;
+    public bool AmsiScanningEnabled { get; set; } = true;
+    public bool KernelMinifilterEnabled { get; set; } = true;
+    public bool WfpFirewallEnabled { get; set; } = true;
+    public bool WinDivertCaptureEnabled { get; set; } = true;
+    public bool TlsInspectionEnabled { get; set; } = true;
 
     public ProtectionLevel Level
     {

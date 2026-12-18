@@ -1,0 +1,36 @@
+; Manticore kernel minifilter INF (Windows 10/11 x64)
+[Version]
+Signature   = "$Windows NT$"
+Class       = "ActivityMonitor"
+ClassGuid   = {6b565150-7b4a-4f0e-9b0f-5d2b6c4b9a11}
+Provider    = %ProviderName%
+CatalogFile = ManticoreMinifilter.cat
+DriverVer   = 12/18/2026,2.13.0.0
+
+[DestinationDirs]
+DefaultDestDir = 12
+ManticoreMinifilter.Service = 12
+
+[DefaultInstall]
+CopyFiles = @ManticoreMinifilter.sys
+
+[SourceDisksFiles]
+ManticoreMinifilter.sys = 1
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[DefaultInstall.Services]
+AddService = ManticoreMinifilter,%SPSVCINST_ASSOCSERVICE%,ManticoreMinifilter.Service
+
+[ManticoreMinifilter.Service]
+DisplayName    = %ServiceName%
+ServiceType    = 2
+StartType      = 0
+ErrorControl   = 1
+ServiceBinary  = %12%\ManticoreMinifilter.sys
+
+[Strings]
+ProviderName = "Manticore Security"
+DiskName     = "Manticore Minifilter Installation"
+ServiceName  = "Manticore Minifilter"
