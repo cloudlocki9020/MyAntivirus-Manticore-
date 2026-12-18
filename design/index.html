@@ -103,6 +103,12 @@
   .bar > i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
   .side-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--dim); font-size: 11px; padding: 0 2px; }
   .admin-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent); font-size: 10.5px; font-weight: 600; }
+  .side-status { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius); background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent); font-size: 12px; font-weight: 600; line-height: 1.3; }
+  .side-status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); flex: none; }
+  .side-status.warn { border-color: var(--amber-line); background: var(--amber-soft); color: var(--amber); }
+  .side-status.warn .dot { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
+  .side-status.bad { border-color: var(--red-line); background: var(--red-soft); color: var(--red); }
+  .side-status.bad .dot { background: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
 
   main { min-width: 0; padding: 26px 32px 48px; max-width: 1360px; width: 100%; }
 
@@ -478,6 +484,10 @@
     </div>
 
     <div class="side-foot">
+      <div class="side-status" id="sideStatus" role="status">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="sideStatusText" data-i18n="hero.protected">Your system is protected</span>
+      </div>
       <div class="side-meta">
         <span class="admin-chip" data-i18n="badge.admin">Administrator</span>
         <span class="version">v2.6.0</span>
@@ -1465,7 +1475,7 @@
   var FA = {
     'brand.sub': 'امنیت ویندوز',
     'nav.protection': 'محافظت', 'nav.overview': 'نمای کلی', 'nav.scans': 'اسکن‌ها', 'nav.firewall': 'فایروال', 'nav.quarantine': 'قرنطینه',
-    'nav.system': 'سیستم', 'nav.updates': 'به‌روزرسانی', 'nav.settings': 'تنظیمات',
+    'nav.system': 'سیستم', 'nav.updates': 'به‌روزرسانی‌ها', 'nav.settings': 'تنظیمات',
     'badge.admin': 'مدیر سیستم',
     'lang.switch': 'English',
     'db.title': 'پایگاه امضاها', 'db.sigs': 'امضاها', 'db.updated': 'به‌روزرسانی', 'db.updatedValue': 'همین حالا',
@@ -1473,7 +1483,7 @@
     'page.scans': 'اسکن‌ها', 'page.scansSub': 'اجرای اسکن هوشمند یا کامل و مرور تاریخچه',
     'page.firewall': 'فایروال', 'page.firewallSub': 'پروفایل‌ها، قوانین هر برنامه و پایش زنده پردازش‌ها',
     'page.quarantine': 'قرنطینه', 'page.quarantineSub': 'تهدیدهای جداشده که می‌توانید بازیابی یا حذف کنید',
-    'page.updates': 'به‌روزرسانی', 'page.updatesSub': 'به‌روزرسانی امضاشده پایگاه بدافزار',
+    'page.updates': 'به‌روزرسانی‌ها', 'page.updatesSub': 'به‌روزرسانی امضاشده پایگاه بدافزار',
     'page.settings': 'تنظیمات', 'page.settingsSub': 'راه‌اندازی، اسکن خودکار، اعلان‌ها و موارد مستثنی',
     'status.protected': 'محافظت‌شده', 'status.attention': 'نیازمند توجه', 'status.atRisk': 'در خطر',
     'hero.eyebrow': 'مانتیکور · امنیت ویندوز',
@@ -2125,6 +2135,11 @@
     if (!s.realtimeOn && !s.firewallOn) heroTitle.textContent = t('hero.off');
     else if (score < 85) heroTitle.textContent = t('hero.attention');
     else heroTitle.textContent = t('hero.protected');
+    var sideStatus = qs('#sideStatus');
+    qs('#sideStatusText').textContent = heroTitle.textContent;
+    sideStatus.classList.remove('warn', 'bad');
+    if (!s.realtimeOn && !s.firewallOn) sideStatus.classList.add('bad');
+    else if (score < 85) sideStatus.classList.add('warn');
     qs('#heroItemRealtime').classList.toggle('off', !s.realtimeOn);
     qs('#heroItemFirewall').classList.toggle('off', !s.firewallOn);
     qs('#heroItemSigs').classList.toggle('off', !(Number(sig.count) > 0));
