@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Manticore.Core;
 using Manticore.Core.Signatures;
 
@@ -13,11 +14,14 @@ public enum ThreatFeedFormat
     CisaKevJson,
     HostList,
     UrlList,
-    CidrList
+    CidrList,
+    ClamAvCvd,
+    YaraTarGz,
+    GitHubAdvisoriesJson
 }
 
 public sealed record ThreatFeedSource(
-    string Id, string Name, string Url, ThreatFeedFormat Format, bool RequiresAuthKey = false);
+    string Id, string Name, string Url, ThreatFeedFormat Format, bool RequiresAuthKey = false, int MaxEntries = 0);
 
 public static class ThreatFeedSources
 {
@@ -33,6 +37,18 @@ public static class ThreatFeedSources
             "https://urlhaus.abuse.ch/downloads/csv_recent/", ThreatFeedFormat.AbuseChCsv, true),
         new ThreatFeedSource("cisa-kev", "CISA Known Exploited Vulnerabilities",
             "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", ThreatFeedFormat.CisaKevJson),
+        new ThreatFeedSource("cisa-kev-github", "CISA KEV (GitHub mirror)",
+            "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json", ThreatFeedFormat.CisaKevJson),
+        new ThreatFeedSource("github-advisories", "GitHub Security Advisories",
+            "https://api.github.com/advisories?per_page=100&sort=published&direction=desc", ThreatFeedFormat.GitHubAdvisoriesJson),
+        new ThreatFeedSource("clamav-daily", "ClamAV daily signature database",
+            "https://database.clamav.net/daily.cvd", ThreatFeedFormat.ClamAvCvd, false, 80_000),
+        new ThreatFeedSource("elastic-yara", "Elastic protections YARA rules",
+            "https://codeload.github.com/elastic/protections-artifacts/tar.gz/refs/heads/main", ThreatFeedFormat.YaraTarGz, false, 300),
+        new ThreatFeedSource("yara-rules", "YARA-Rules community pack",
+            "https://codeload.github.com/Yara-Rules/rules/tar.gz/refs/heads/master", ThreatFeedFormat.YaraTarGz, false, 150),
+        new ThreatFeedSource("neo23x0-yara", "Neo23x0 signature-base YARA rules",
+            "https://codeload.github.com/Neo23x0/signature-base/tar.gz/refs/heads/master", ThreatFeedFormat.YaraTarGz, false, 150),
         new ThreatFeedSource("openphish", "OpenPhish",
             "https://openphish.com/feed.txt", ThreatFeedFormat.UrlList),
         new ThreatFeedSource("phishing-army", "Phishing Army",
@@ -99,7 +115,8 @@ public sealed class ThreatFeedUpdater : IDisposable
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,
-        WriteIndented = true,
+        WriteIndented = false,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         MaxDepth = 32
     };
 
@@ -157,7 +174,7 @@ public sealed class ThreatFeedUpdater : IDisposable
                 Uri.TryCreate(source.Url, UriKind.Absolute, out var uri);
                 if (uri is null) throw new InvalidDataException("feed URL is invalid");
                 _policy.Validate(uri);
-                var text = Encoding.UTF8.GetString(await FetchAsync(uri, source, ct).ConfigureAwait(false));
+                var payload = await FetchAsync(uri, source, ct).ConfigureAwait(false);
 
                 List<SignatureEntry> entries;
                 List<NetworkIndicator> network = new();
@@ -165,24 +182,34 @@ public sealed class ThreatFeedUpdater : IDisposable
 
                 switch (source.Format)
                 {
+                    case ThreatFeedFormat.ClamAvCvd:
+                        entries = OpenThreatImporter.ClamAvCvd(payload, source.MaxEntries, warnings);
+                        break;
+                    case ThreatFeedFormat.YaraTarGz:
+                        entries = OpenThreatImporter.YaraTarGz(payload, source.Id, source.MaxEntries, warnings);
+                        break;
+                    case ThreatFeedFormat.GitHubAdvisoriesJson:
+                        entries = new List<SignatureEntry>();
+                        kev.AddRange(OpenThreatImporter.GitHubAdvisories(Encoding.UTF8.GetString(payload)));
+                        break;
                     case ThreatFeedFormat.AbuseChCsv:
-                        entries = ParseAbuseCh(source, text, network, warnings);
+                        entries = ParseAbuseCh(source, Encoding.UTF8.GetString(payload), network, warnings);
                         break;
                     case ThreatFeedFormat.CisaKevJson:
                         entries = new List<SignatureEntry>();
-                        kev.AddRange(ThreatFeedImporter.CisaKev(text));
+                        kev.AddRange(ThreatFeedImporter.CisaKev(Encoding.UTF8.GetString(payload)));
                         break;
                     case ThreatFeedFormat.UrlList:
                         entries = new List<SignatureEntry>();
-                        network.AddRange(ParseUrlList(text, source.Name));
+                        network.AddRange(ParseUrlList(Encoding.UTF8.GetString(payload), source.Name));
                         break;
                     case ThreatFeedFormat.HostList:
                         entries = new List<SignatureEntry>();
-                        network.AddRange(ParseHostList(text, source.Name));
+                        network.AddRange(ParseHostList(Encoding.UTF8.GetString(payload), source.Name));
                         break;
                     case ThreatFeedFormat.CidrList:
                         entries = new List<SignatureEntry>();
-                        network.AddRange(ParseCidrList(text, source.Name));
+                        network.AddRange(ParseCidrList(Encoding.UTF8.GetString(payload), source.Name));
                         break;
                     default:
                         throw new FormatException("unsupported feed format");
@@ -200,7 +227,7 @@ public sealed class ThreatFeedUpdater : IDisposable
                 fetchedNetwork.AddRange(network);
                 fetchedVulnerabilities.AddRange(kev);
                 outcomes.Add(new FeedSourceOutcome(source.Id, source.Name, true, entries.Count,
-                    network.Count, kev.Count, $"imported {entries.Count} signatures, {network.Count} indicators, {kev.Count} KEV entries"));
+                    network.Count, kev.Count, $"imported {entries.Count} signatures, {network.Count} indicators, {kev.Count} vulnerability entries"));
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -384,7 +411,8 @@ public sealed class ThreatFeedUpdater : IDisposable
     }
 
     private static bool IsSinkholeIp(IPAddress ip) =>
-        IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any);
+        IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any)
+        || ip.Equals(IPAddress.IPv6Loopback);
 
     private static bool IsValidHost(string host)
     {
@@ -406,7 +434,7 @@ public sealed class ThreatFeedUpdater : IDisposable
         {
             _policy.Validate(target);
             using var request = new HttpRequestMessage(HttpMethod.Get, target);
-            request.Headers.TryAddWithoutValidation("User-Agent", "Manticore-FeedUpdater/2.3");
+            request.Headers.TryAddWithoutValidation("User-Agent", "ClamAV/1.4.0 (Manticore-FeedUpdater/2.7)");
             if (source.RequiresAuthKey && !string.IsNullOrWhiteSpace(authKey))
                 request.Headers.TryAddWithoutValidation("Auth-Key", authKey.Trim());
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
@@ -517,12 +545,24 @@ public sealed class ThreatFeedUpdater : IDisposable
     private static List<KnownExploitedVulnerability> MergeVulnerabilities(
         IEnumerable<KnownExploitedVulnerability> existing, IEnumerable<KnownExploitedVulnerability> fetched)
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var byCve = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var result = new List<KnownExploitedVulnerability>();
         foreach (var item in existing.Concat(fetched))
         {
-            if (!seen.Add(item.Cve)) continue;
-            result.Add(item);
+            var cve = item.Cve?.Trim();
+            if (string.IsNullOrEmpty(cve)) continue;
+            if (!byCve.TryGetValue(cve, out var index))
+            {
+                byCve[cve] = result.Count;
+                result.Add(item);
+                continue;
+            }
+            var current = result[index];
+            var currentScore = (current.Severity.Length > 0 ? 1 : 0) + (current.Cwe.Length > 0 ? 1 : 0)
+                               + (current.AttackVector.Length > 0 ? 1 : 0) + (current.RansomwareUse ? 1 : 0);
+            var nextScore = (item.Severity.Length > 0 ? 1 : 0) + (item.Cwe.Length > 0 ? 1 : 0)
+                            + (item.AttackVector.Length > 0 ? 1 : 0) + (item.RansomwareUse ? 1 : 0);
+            if (nextScore > currentScore) result[index] = item;
         }
         return result;
     }

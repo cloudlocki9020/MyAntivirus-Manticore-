@@ -9,7 +9,7 @@ namespace Manticore.Core;
 
 public sealed class ManticoreEngine
 {
-    public const int MaxFileBytes = 64 * 1024 * 1024;
+    public const int MaxFileBytes = 128 * 1024 * 1024;
     private SignatureDatabase _db;
     private Detection.ThreatIntelIndex _intel = Detection.ThreatIntelIndex.Empty;
     public event Action<long, long>? Progress;
@@ -50,7 +50,7 @@ public sealed class ManticoreEngine
                 throw new InvalidDataException("Symbolic links and reparse points are not scanned.");
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (stream.Length > MaxFileBytes)
-                throw new InvalidDataException("File exceeds the 64 MiB scan limit; not verified clean.");
+                throw new InvalidDataException("File exceeds the 128 MiB scan limit; not verified clean.");
             var bytes = new byte[(int)stream.Length];
             stream.ReadExactly(bytes);
             ct.ThrowIfCancellationRequested();
@@ -75,8 +75,9 @@ public sealed class ManticoreEngine
         }
     }
 
-    private const int MaxPatternChecksPerFile = 20_000;
-    private const int MaxCaseFoldBytes = 16 * 1024 * 1024;
+    private const int MaxPatternChecksPerFile = 100_000;
+    private const int MaxCaseFoldBytes = 64 * 1024 * 1024;
+    private const int MaxRuleScanMilliseconds = 2000;
 
     /// <summary>
     /// اسکن با تأیید چندموتوره: اگر موتور محلی تشخیص قطعی نداده باشد، هش فایل از
@@ -159,9 +160,13 @@ public sealed class ManticoreEngine
         if (match is null && db.Rules.Count > 0)
         {
             var upper = db.NeedsCaseFold && bytes.Length <= MaxCaseFoldBytes ? ToUpperAscii(bytes) : Array.Empty<byte>();
+            var scanStarted = Stopwatch.GetTimestamp();
+            var checkedRules = 0;
             foreach (var (rule, source) in db.Rules)
             {
                 ct.ThrowIfCancellationRequested();
+                if ((++checkedRules & 15) == 0
+                    && Stopwatch.GetElapsedTime(scanStarted).TotalMilliseconds > MaxRuleScanMilliseconds) break;
                 if (!rule.Matches(bytes, upper, out var identifier)) continue;
                 match = source;
                 kind = DetectionType.SignatureRule;
@@ -335,14 +340,14 @@ public sealed class ManticoreEngine
             };
 
         if (!label.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return null;
-        if (depth >= 2) throw new InvalidDataException("Nested archive depth limit reached.");
+        if (depth >= 3) throw new InvalidDataException("Nested archive depth limit reached.");
         using var input = new MemoryStream(bytes, false);
         using var archive = new ZipArchive(input, ZipArchiveMode.Read);
         foreach (var entry in archive.Entries)
         {
             ct.ThrowIfCancellationRequested();
             if (string.IsNullOrEmpty(entry.Name)) continue;
-            if (--entries < 0 || entry.Length > 16 * 1024 * 1024 || entry.Length > budget)
+            if (--entries < 0 || entry.Length > 32 * 1024 * 1024 || entry.Length > budget)
                 throw new InvalidDataException("Archive entry or expanded-size budget exceeded.");
             using var content = entry.Open();
             using var output = new MemoryStream();
@@ -351,7 +356,7 @@ public sealed class ManticoreEngine
             while ((read = content.Read(buffer)) != 0)
             {
                 ct.ThrowIfCancellationRequested();
-                if (output.Length + read > 16 * 1024 * 1024 || read > budget)
+                if (output.Length + read > 32 * 1024 * 1024 || read > budget)
                     throw new InvalidDataException("Archive expansion budget exceeded.");
                 budget -= read;
                 output.Write(buffer, 0, read);

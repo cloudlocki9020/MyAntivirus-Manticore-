@@ -8,7 +8,8 @@ public sealed record NetworkIndicator(string Value, string Kind, string Threat, 
 /// <summary>آسیب‌پذیری شناخته‌شده و در حال بهره‌برداری (CISA KEV).</summary>
 public sealed record KnownExploitedVulnerability(
     string Cve, string Vendor, string Product, string Name, DateTime DateAdded,
-    bool RansomwareUse, string Source = "CISA KEV");
+    bool RansomwareUse, string Source = "CISA KEV",
+    string Severity = "", string Cwe = "", string AttackVector = "", double CvssScore = 0);
 
 public sealed record ThreatFeedSnapshot(
     SignatureDatabase Database,

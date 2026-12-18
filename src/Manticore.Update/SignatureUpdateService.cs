@@ -38,6 +38,8 @@ public sealed class UpdatePolicy
         "objects.githubusercontent.com",
         "raw.githubusercontent.com",
         "api.github.com",
+        "codeload.github.com",
+        "database.clamav.net",
         "preview-check.vercel.run",
         "bazaar.abuse.ch",
         "threatfox.abuse.ch",

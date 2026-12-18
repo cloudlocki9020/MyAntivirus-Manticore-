@@ -1,6 +1,6 @@
 {
-  "Version": "2.3.0",
-  "UpdatedAt": "2026-12-17T00:00:00Z",
+  "Version": "2.11.0",
+  "UpdatedAt": "2026-12-18T00:00:00Z",
   "Entries": [
     {
       "Name": "Script.PowerShell.EncodedDownload",
@@ -441,7 +441,8 @@
       "Confidence": 90,
       "Vendor": "manticore-rules",
       "Family": "Log4Shell",
-      "Description": "CVE-2021-44228 Log4Shell JNDI lookup payload."
+      "Description": "CVE-2021-44228 Log4Shell JNDI lookup payload.",
+      "Cve": "CVE-2021-44228"
     },
     {
       "Name": "Exploit.ProxyLogon.Webshell",
@@ -450,7 +451,8 @@
       "Confidence": 75,
       "Vendor": "manticore-rules",
       "Family": "ProxyLogon",
-      "Description": "CVE-2021-26855 Exchange ProxyLogon webshell (server variables plus dynamic eval)."
+      "Description": "CVE-2021-26855 Exchange ProxyLogon webshell (server variables plus dynamic eval).",
+      "Cve": "CVE-2021-26855"
     },
     {
       "Name": "Exploit.EternalBlue",
@@ -459,7 +461,8 @@
       "Confidence": 70,
       "Vendor": "manticore-rules",
       "Family": "EternalBlue",
-      "Description": "MS17-010 EternalBlue exploit and DoublePulsar backdoor tooling."
+      "Description": "MS17-010 EternalBlue exploit and DoublePulsar backdoor tooling.",
+      "Cve": "CVE-2017-0144"
     },
     {
       "Name": "Script.HTA.Dropper",
@@ -1449,7 +1452,8 @@
       "Confidence": 90,
       "Vendor": "manticore-rules",
       "Family": "ProxyShell",
-      "Description": "Exchange ProxyShell exploit request chain."
+      "Description": "Exchange ProxyShell exploit request chain.",
+      "Cve": "CVE-2021-34473"
     },
     {
       "Name": "Exploit.PrintNightmare",
@@ -1458,7 +1462,8 @@
       "Confidence": 88,
       "Vendor": "manticore-rules",
       "Family": "PrintNightmare",
-      "Description": "Windows PrintNightmare exploitation indicators."
+      "Description": "Windows PrintNightmare exploitation indicators.",
+      "Cve": "CVE-2021-34527"
     },
     {
       "Name": "Exploit.Spring4Shell",
@@ -1467,7 +1472,8 @@
       "Confidence": 88,
       "Vendor": "manticore-rules",
       "Family": "Spring4Shell",
-      "Description": "Spring4Shell class-loader exploit payload."
+      "Description": "Spring4Shell class-loader exploit payload.",
+      "Cve": "CVE-2022-22965"
     },
     {
       "Name": "Exploit.Shellshock",
@@ -1476,7 +1482,8 @@
       "Confidence": 90,
       "Vendor": "manticore-rules",
       "Family": "Shellshock",
-      "Description": "Bash Shellshock environment function payload."
+      "Description": "Bash Shellshock environment function payload.",
+      "Cve": "CVE-2014-6271"
     },
     {
       "Name": "Exploit.Heartbleed",
@@ -1485,7 +1492,8 @@
       "Confidence": 75,
       "Vendor": "manticore-rules",
       "Family": "Heartbleed",
-      "Description": "Heartbleed TLS heartbeat exploitation indicators."
+      "Description": "Heartbleed TLS heartbeat exploitation indicators.",
+      "Cve": "CVE-2014-0160"
     },
     {
       "Name": "Exploit.Zerologon",
@@ -1494,7 +1502,8 @@
       "Confidence": 88,
       "Vendor": "manticore-rules",
       "Family": "Zerologon",
-      "Description": "Zerologon Netlogon privilege escalation indicators."
+      "Description": "Zerologon Netlogon privilege escalation indicators.",
+      "Cve": "CVE-2020-1472"
     },
     {
       "Name": "Exploit.Follina",
@@ -1503,7 +1512,8 @@
       "Confidence": 88,
       "Vendor": "manticore-rules",
       "Family": "Follina",
-      "Description": "Follina MSDT remote code execution URI."
+      "Description": "Follina MSDT remote code execution URI.",
+      "Cve": "CVE-2022-30190"
     },
     {
       "Name": "Exploit.BlueKeep",
@@ -1512,7 +1522,8 @@
       "Confidence": 85,
       "Vendor": "manticore-rules",
       "Family": "BlueKeep",
-      "Description": "BlueKeep RDP pre-auth RCE indicators."
+      "Description": "BlueKeep RDP pre-auth RCE indicators.",
+      "Cve": "CVE-2019-0708"
     },
     {
       "Name": "Exploit.Struts2.OGNL",
@@ -1521,7 +1532,8 @@
       "Confidence": 85,
       "Vendor": "manticore-rules",
       "Family": "Struts2",
-      "Description": "Apache Struts OGNL injection payload."
+      "Description": "Apache Struts OGNL injection payload.",
+      "Cve": "CVE-2017-5638"
     },
     {
       "Name": "Exploit.SQLInjection.Automated",
@@ -1765,6 +1777,149 @@
       "Vendor": "manticore-rules",
       "Family": "AntiAnalysis",
       "Description": "Anti-debugging API combination."
+    },
+    {
+      "Name": "Exploit.NextJS.MiddlewareBypass",
+      "Rule": "rule NextJS_MiddlewareBypass { meta: family = \"NextJS\" strings: $a = \"x-middleware-subrequest\" nocase ascii $b = \"middleware:middleware:middleware:middleware:middleware\" ascii condition: all of them and filesize < 1MB }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "NextJS",
+      "Description": "CVE-2025-29927 Next.js middleware authorization bypass request header.",
+      "Cve": "CVE-2025-29927"
+    },
+    {
+      "Name": "Exploit.SharePoint.ToolShell",
+      "Rule": "rule SharePoint_ToolShell { meta: family = \"SharePoint\" strings: $a = \"spinstall0.aspx\" nocase ascii $b = \"ToolPane.aspx?DisplayMode=Edit\" nocase ascii condition: any of them and filesize < 1MB }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "SharePoint",
+      "Description": "CVE-2025-53770 SharePoint ToolShell webshell and exploit artifacts.",
+      "Cve": "CVE-2025-53770"
+    },
+    {
+      "Name": "Exploit.MOVEit.LEMURLOOT",
+      "Rule": "rule MOVEit_LEMURLOOT { meta: family = \"MOVEit\" strings: $a = \"X-siLock-Comment\" ascii $b = \"X-siLock-Step1\" ascii $c = \"X-siLock-Step2\" ascii condition: any of them and filesize < 1MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "MOVEit",
+      "Description": "CVE-2023-34362 MOVEit Transfer LEMURLOOT webshell markers.",
+      "Cve": "CVE-2023-34362"
+    },
+    {
+      "Name": "Exploit.Confluence.OGNL",
+      "Rule": "rule Confluence_OGNL { meta: family = \"Confluence\" strings: $a = \"@org.apache.commons.io.IOUtils\" ascii $b = \"%{(#a=\" ascii $c = \"ognl.OgnlContext\" ascii condition: any of them and filesize < 1MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Confluence",
+      "Description": "CVE-2022-26134 Confluence OGNL injection payload.",
+      "Cve": "CVE-2022-26134"
+    },
+    {
+      "Name": "Exploit.Confluence.SetupRestore",
+      "Rule": "rule Confluence_SetupRestore { meta: family = \"Confluence\" strings: $a = \"json/setup-restore\" nocase ascii $b = \"X-Atlassian-Token\" nocase ascii condition: all of them and filesize < 1MB }",
+      "Severity": "High",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Confluence",
+      "Description": "CVE-2023-22518 Confluence setup-restore authorization bypass.",
+      "Cve": "CVE-2023-22518"
+    },
+    {
+      "Name": "Behavior.Ransomware.BcdEditRecovery",
+      "Rule": "rule Ransom_BcdEdit { meta: family = \"RansomwareBehavior\" strings: $a = \"bcdedit /set {default} recoveryenabled no\" nocase ascii $b = \"bcdedit /set recoveryenabled no\" nocase ascii $c = \"bootstatuspolicy ignoreallfailures\" nocase ascii condition: any of them and filesize < 1MB }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "RansomwareBehavior",
+      "Description": "Ransomware disabling Windows recovery through bcdedit."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.EventLogClear",
+      "Rule": "rule EventLog_Clear { meta: family = \"DefenseEvasion\" strings: $a = \"wevtutil cl\" nocase ascii $b = \"Clear-EventLog\" nocase ascii $c = \"Remove-EventLog\" nocase ascii $d = \"wevtutil.exe clear-log\" nocase ascii condition: any of them and filesize < 1MB }",
+      "Severity": "High",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "DefenseEvasion",
+      "Description": "Event log clearing to destroy forensic evidence."
+    },
+    {
+      "Name": "Behavior.Credential.LsassComsvcs",
+      "Rule": "rule Lsass_Comsvcs { meta: family = \"CredentialDump\" strings: $a = \"comsvcs.dll\" nocase ascii $b = \"MiniDump\" ascii condition: all of them and filesize < 2MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "CredentialDump",
+      "Description": "LSASS memory dump via comsvcs.dll MiniDump."
+    },
+    {
+      "Name": "Script.PowerShell.WebClientCradle",
+      "Rule": "rule PS_WebClient_Cradle { meta: family = \"PowerShellDownloader\" strings: $a = \"Net.WebClient\" nocase ascii $b = \"DownloadString\" nocase ascii $c = \"Invoke-Expression\" nocase ascii condition: 2 of them and filesize < 512KB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "PowerShellDownloader",
+      "Description": "PowerShell .NET WebClient download cradle."
+    },
+    {
+      "Name": "EICAR-Test-File",
+      "Sha256": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+      "Md5": "44d88612fea8a8f36de82e1278abb02f",
+      "pattern": "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*",
+      "Rule": "rule EICAR_Test_File { meta: family = \"TestFile\" strings: $a = \"X5O!P%@AP[4\\\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*\" ascii condition: all of them }",
+      "Severity": "Low",
+      "Confidence": 100,
+      "Vendor": "manticore-rules",
+      "Family": "TestFile",
+      "Description": "Standard EICAR antivirus test file (hash, pattern and rule)."
+    },
+    {
+      "Name": "Ransomware.WannaCry.WideMarkers",
+      "Rule": "rule WannaCry_Wide_Markers { meta: family = \"Ransomware\" strings: $a = { 57 00 61 00 6E 00 61 00 43 00 72 00 79 00 70 00 74 00 30 00 72 00 } $b = { 40 00 57 00 61 00 6E 00 61 00 44 00 65 00 63 00 72 00 79 00 70 00 74 00 6F 00 72 00 40 00 } condition: any of them and filesize < 16MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "Ransomware",
+      "Description": "WannaCry UTF-16LE markers for binaries that store strings wide."
+    },
+    {
+      "Name": "Behavior.Ransomware.ShadowCopyDeletion.Wide",
+      "Rule": "rule ShadowCopy_Deletion_Wide { meta: family = \"Behavior\" strings: $a = { 76 00 73 00 73 00 61 00 64 00 6D 00 69 00 6E 00 20 00 64 00 65 00 6C 00 65 00 74 00 65 00 20 00 73 00 68 00 61 00 64 00 6F 00 77 00 73 00 } $b = { 77 00 62 00 61 00 64 00 6D 00 69 00 6E 00 20 00 64 00 65 00 6C 00 65 00 74 00 65 00 20 00 63 00 61 00 74 00 61 00 6C 00 6F 00 67 00 } condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Behavior",
+      "Description": "UTF-16LE shadow copy deletion commands embedded in binaries."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.BcdeditRecovery.Wide",
+      "Rule": "rule Bcdedit_Recovery_Wide { meta: family = \"Behavior\" strings: $a = { 62 00 63 00 64 00 65 00 64 00 69 00 74 00 20 00 2F 00 73 00 65 00 74 00 } $b = { 72 00 65 00 63 00 6F 00 76 00 65 00 72 00 79 00 65 00 6E 00 61 00 62 00 6C 00 65 00 64 00 20 00 6E 00 6F 00 } condition: all of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Behavior",
+      "Description": "UTF-16LE bcdedit recovery-disable sequence used by ransomware."
+    },
+    {
+      "Name": "Behavior.Credential.Mimikatz.Wide",
+      "Rule": "rule Mimikatz_Wide { meta: family = \"Behavior\" strings: $a = { 73 00 65 00 6B 00 75 00 72 00 6C 00 73 00 61 00 3A 00 3A 00 6C 00 6F 00 67 00 6F 00 6E 00 70 00 61 00 73 00 73 00 77 00 6F 00 72 00 64 00 73 00 } $b = { 6C 00 73 00 61 00 64 00 75 00 6D 00 70 00 3A 00 3A 00 73 00 61 00 6D 00 } condition: any of them and filesize < 16MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "Behavior",
+      "Description": "UTF-16LE Mimikatz credential dump commands."
+    },
+    {
+      "Name": "Script.PowerShell.EncodedCommand.Wide",
+      "Rule": "rule PowerShell_Encoded_Wide { meta: family = \"PowerShellDownloader\" strings: $a = { 70 00 6F 00 77 00 65 00 72 00 73 00 68 00 65 00 6C 00 6C 00 ?? ?? 2D 00 65 00 6E 00 63 00 } $b = { 70 00 6F 00 77 00 65 00 72 00 73 00 68 00 65 00 6C 00 6C 00 2E 00 65 00 78 00 65 00 20 00 2D 00 65 00 6E 00 63 00 } $c = { 2D 00 65 00 6E 00 63 00 6F 00 64 00 65 00 64 00 63 00 6F 00 6D 00 6D 00 61 00 6E 00 64 00 } condition: any of them and filesize < 5MB }",
+      "Severity": "High",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "PowerShellDownloader",
+      "Description": "UTF-16LE encoded PowerShell command markers (hex with wildcard)."
     }
   ]
 }

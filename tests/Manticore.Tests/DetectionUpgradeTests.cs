@@ -71,6 +71,135 @@ public class DetectionUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void Rule_AllowsBracesAndEscapedQuotesInsideString()
+    {
+        var rule = YaraRule.Parse("""
+            rule Confluence_OGNL {
+              strings:
+                $a = "@org.apache.commons.io.IOUtils" ascii
+                $b = "%{(#a=" ascii
+              condition:
+                any of them and filesize < 1MB
+            }
+            """);
+        Assert.True(rule.Matches(Encoding.ASCII.GetBytes("x %{(#a= y"), out _));
+    }
+
+    [Fact]
+    public void Rule_FullWord_RequiresWordBoundaries()
+    {
+        var ascii = YaraRule.Parse("""
+            rule FullWordAscii {
+              strings:
+                $a = "cat" fullword ascii
+              condition:
+                any of them
+            }
+            """);
+        Assert.True(ascii.Matches(Encoding.ASCII.GetBytes("a cat sat"), out _));
+        Assert.False(ascii.Matches(Encoding.ASCII.GetBytes("concatenate"), out _));
+        Assert.False(ascii.Matches(Encoding.ASCII.GetBytes("cat_x"), out _));
+
+        var wide = YaraRule.Parse("""
+            rule FullWordWide {
+              strings:
+                $a = "cat" fullword wide
+              condition:
+                any of them
+            }
+            """);
+        Assert.True(wide.Matches(Encoding.Unicode.GetBytes("cat"), out _));
+        Assert.False(wide.Matches(Encoding.Unicode.GetBytes("concat"), out _));
+    }
+
+    [Fact]
+    public void Rule_BlockCommentsWithBraces_AreIgnored()
+    {
+        var rule = YaraRule.Parse("""
+            /* header { comment } with rule words and condition: noise */
+            rule Commented {
+              strings:
+                $a = "Marker" ascii // trailing { brace }
+              condition:
+                any of them
+            }
+            """);
+        Assert.True(rule.Matches(Encoding.ASCII.GetBytes("Marker"), out _));
+        Assert.False(rule.Matches(Encoding.ASCII.GetBytes("Other"), out _));
+    }
+
+    [Fact]
+    public void Rule_FilesizeBounds_AreStrict()
+    {
+        var less = YaraRule.Parse("""
+            rule LessThanFour {
+              strings:
+                $a = "A" ascii
+              condition:
+                any of them and filesize < 4
+            }
+            """);
+        Assert.True(less.Matches(Encoding.ASCII.GetBytes("AAA"), out _));
+        Assert.False(less.Matches(Encoding.ASCII.GetBytes("AAAA"), out _));
+
+        var greater = YaraRule.Parse("""
+            rule GreaterThanFour {
+              strings:
+                $a = "A" ascii
+              condition:
+                any of them and filesize > 4
+            }
+            """);
+        Assert.False(greater.Matches(Encoding.ASCII.GetBytes("AAAA"), out _));
+        Assert.True(greater.Matches(Encoding.ASCII.GetBytes("AAAAA"), out _));
+    }
+
+    [Fact]
+    public void Rule_EscapedBytes_MatchRawBinary()
+    {
+        var rule = YaraRule.Parse("""
+            rule BinaryEscape {
+              strings:
+                $a = "\x90\x00\xCC" ascii
+              condition:
+                any of them
+            }
+            """);
+        Assert.True(rule.Matches(new byte[] { 0x90, 0x00, 0xCC }, out _));
+        Assert.False(rule.Matches(new byte[] { 0x90, 0x00, 0xCD }, out _));
+    }
+
+    [Fact]
+    public void Rule_RejectsOverflowingMagicAndSizeValues()
+    {
+        Assert.Throws<FormatException>(() => YaraRule.Parse("""
+            rule BadMagic {
+              strings:
+                $a = "x"
+              condition:
+                any of them and uint32(0) == 0x100000000
+            }
+            """));
+        Assert.Throws<FormatException>(() => YaraRule.Parse("""
+            rule BadSize {
+              strings:
+                $a = "x"
+              condition:
+                any of them and filesize < 9000000000000000MB
+            }
+            """));
+        var hugeOffset = YaraRule.Parse("""
+            rule HugeOffset {
+              strings:
+                $a = "AAAA"
+              condition:
+                any of them and uint16(2147483647) == 0x4141
+            }
+            """);
+        Assert.False(hugeOffset.Matches(Encoding.ASCII.GetBytes("AAAA"), out _));
+    }
+
+    [Fact]
     public void Rule_RejectsUnsupportedCondition()
     {
         Assert.Throws<FormatException>(() => YaraRule.Parse("""
@@ -453,6 +582,63 @@ public class ClassifierAndScriptTests : IDisposable
         var deployed = RansomwareCanary.Deploy(_dir);
         Assert.Equal(path, deployed);
         Assert.False(RansomwareCanary.IsSelfWrite(path, DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public void Rule_MatchesPeModule_AndAtOffset_AndInRange()
+    {
+        var rule = YaraRule.Parse("""
+            rule PeOffsetRange {
+              meta:
+                family = "Test"
+              strings:
+                $a = "MAGIC" ascii
+                $b = "SECOND" ascii
+              condition:
+                pe.is_pe and pe.number_of_sections >= 2 and $a at 32 and $b in (32..96)
+            }
+            """);
+
+        var pe = new byte[0x140];
+        pe[0] = (byte)'M'; pe[1] = (byte)'Z';
+        BitConverter.GetBytes(0x100).CopyTo(pe, 0x3C);
+        pe[0x100] = (byte)'P'; pe[0x101] = (byte)'E';
+        pe[0x106] = 3;
+        "MAGIC"u8.CopyTo(pe.AsSpan(0x20));
+        "SECOND"u8.CopyTo(pe.AsSpan(0x40));
+        Assert.True(rule.Matches(pe, out _));
+
+        var wrongSectionCount = (byte[])pe.Clone();
+        wrongSectionCount[0x106] = 1;
+        Assert.False(rule.Matches(wrongSectionCount, out _));
+
+        var outOfRange = (byte[])pe.Clone();
+        Array.Clear(outOfRange, 0x40, 6);
+        "SECOND"u8.CopyTo(outOfRange.AsSpan(0x110));
+        Assert.False(rule.Matches(outOfRange, out _));
+
+        var notPe = (byte[])pe.Clone();
+        notPe[0x100] = 0;
+        Assert.False(rule.Matches(notPe, out _));
+    }
+
+    [Fact]
+    public void Rule_MatchesRegex_WithFlags_AndFullWord()
+    {
+        var rule = YaraRule.Parse("""
+            rule RegexRule {
+              meta:
+                family = "Test"
+              strings:
+                $a = /evil[0-9]{3}\.bin/i fullword
+              condition:
+                all of them
+            }
+            """);
+
+        Assert.True(rule.Matches(Encoding.ASCII.GetBytes("drop EVIL123.bin now"), out _));
+        Assert.False(rule.Matches(Encoding.ASCII.GetBytes("evil12.bin"), out _));
+        Assert.False(rule.Matches(Encoding.ASCII.GetBytes("myevil123.bin"), out _));
     }
 
     private static PeAnalysis MakePe(double maxEntropy, bool wx, bool epOutside,

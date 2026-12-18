@@ -53,7 +53,8 @@ public sealed class SignatureDatabase
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,
-        WriteIndented = true,
+        WriteIndented = false,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         MaxDepth = 32
     };
 
@@ -110,7 +111,21 @@ public sealed class SignatureDatabase
                 }
             }
         }
+
+        Rules = Rules
+            .OrderByDescending(r => SeverityRank(r.Source.Severity))
+            .ThenByDescending(r => r.Source.Confidence)
+            .ToList();
     }
+
+    private static int SeverityRank(string? severity) => severity?.Trim().ToLowerInvariant() switch
+    {
+        "critical" => 4,
+        "high" => 3,
+        "medium" => 2,
+        "low" => 1,
+        _ => 0
+    };
 
     public static SignatureDatabase LoadFromFile(string path) => LoadFromFile(path, MaxFileBytes);
 
@@ -147,13 +162,17 @@ public sealed class SignatureDatabase
     public SignatureDatabase Merge(IEnumerable<SignatureEntry> incoming, string version, int maxEntries = MaxEntries)
     {
         var merged = new SignatureDatabase { Version = version, UpdatedAt = DateTime.UtcNow, Entries = new List<SignatureEntry>(Entries) };
-        var seenHashes = new HashSet<string>(Entries.Where(e => IsHex(e.Sha256, 64)).Select(e => e.Sha256!), StringComparer.OrdinalIgnoreCase);
+        var seenSha = new HashSet<string>(
+            Entries.Where(e => IsHex(e.Sha256, 64)).Select(e => e.Sha256!.Trim()), StringComparer.OrdinalIgnoreCase);
+        var seenMd5 = new HashSet<string>(
+            Entries.Where(e => IsHex(e.Md5, 32)).Select(e => e.Md5!.Trim()), StringComparer.OrdinalIgnoreCase);
         var seenNames = new HashSet<string>(Entries.Select(e => e.Name), StringComparer.OrdinalIgnoreCase);
         foreach (var entry in incoming)
         {
             if (merged.Entries.Count >= maxEntries) break;
-            if (!string.IsNullOrWhiteSpace(entry.Sha256) && !seenHashes.Add(entry.Sha256)) continue;
-            if (!seenNames.Add(entry.Name)) continue;
+            if (string.IsNullOrWhiteSpace(entry.Name) || !seenNames.Add(entry.Name)) continue;
+            if (IsHex(entry.Sha256, 64) && !seenSha.Add(entry.Sha256!.Trim())) continue;
+            if (IsHex(entry.Md5, 32) && !seenMd5.Add(entry.Md5!.Trim())) continue;
             merged.Entries.Add(entry);
         }
         merged.RebuildIndex();
