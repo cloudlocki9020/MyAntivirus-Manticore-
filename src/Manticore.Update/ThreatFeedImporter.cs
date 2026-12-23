@@ -151,6 +151,17 @@ public static class ThreatFeedImporter
                     Description = Clip($"ThreatFox IOC {threat} ({family}) confidence={score}")
                 });
             }
+            else if (type is "sha1_hash" or "sha1")
+            {
+                if (!IsHex(value, 40)) continue;
+                entries.Add(new SignatureEntry
+                {
+                    Name = Clip($"abuse.ch.ThreatFox.{family}.{value![..12]}"),
+                    Sha1 = value!.ToLowerInvariant(), Severity = "High",
+                    Confidence = Math.Clamp(score, 50, 100), Vendor = "abuse.ch", Family = family,
+                    Description = Clip($"ThreatFox IOC {threat} ({family}) confidence={score}")
+                });
+            }
             else if (!string.IsNullOrWhiteSpace(value))
             {
                 network?.Add(new NetworkIndicator(value!, type, threat, family, "ThreatFox"));

@@ -194,7 +194,17 @@ public sealed class ManticoreEngine
         var kind = DetectionType.SignatureHash;
         string evidence = string.Empty;
 
-        if (!db.Sha256Map.TryGetValue(sha, out match)) db.Md5Map.TryGetValue(md5, out match);
+        // ترتیب: sha256 → sha1 → md5. هش‌های ۴۰ رقمی فقط وقتی محاسبه می‌شوند که
+        // پایگاه واقعاً مدخل sha1 داشته باشد تا هزینه‌ی اضافه به هر اسکن تحمیل نشود.
+        if (!db.Sha256Map.TryGetValue(sha, out match))
+        {
+            if (db.Sha1Map.Count > 0)
+            {
+                var sha1 = Convert.ToHexString(SHA1.HashData(bytes)).ToLowerInvariant();
+                if (db.Sha1Map.TryGetValue(sha1, out match)) evidence = $"sha1 {sha1}";
+            }
+            if (match is null) db.Md5Map.TryGetValue(md5, out match);
+        }
 
         var analysis = match is null ? PeAnalyzer.Analyze(bytes) : PeAnalysis.NotPe;
         if (match is null && analysis.Imphash is { } imphash && db.ImphashMap.TryGetValue(imphash, out var byImphash))

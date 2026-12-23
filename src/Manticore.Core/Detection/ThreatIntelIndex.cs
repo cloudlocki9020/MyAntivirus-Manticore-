@@ -141,6 +141,22 @@ public sealed class ThreatIntelIndex
         return null;
     }
 
+    /// <summary>
+    /// فهرست دامنه‌های مسدود (فقط کلیدهای دامنه‌ای) برای دادن به فایروال/پراکسی
+    /// TLS؛ سقف تعداد دارد تا سیاست فیلتر بسته‌ها بی‌مرز نشود.
+    /// </summary>
+    public IReadOnlyList<string> BlockedDomainsSample(int max = 50_000)
+    {
+        if (_domains.Count == 0 || max <= 0) return Array.Empty<string>();
+        var result = new List<string>(Math.Min(max, _domains.Count));
+        foreach (var domain in _domains.Keys)
+        {
+            if (result.Count >= max) break;
+            result.Add(domain);
+        }
+        return result;
+    }
+
     public ThreatIntelHit? Match(byte[] bytes, string sha256)
     {
         if (Count == 0 || bytes.Length == 0) return null;

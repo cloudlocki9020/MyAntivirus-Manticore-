@@ -59,6 +59,29 @@ public sealed class FirewallPolicy
     public IReadOnlyList<string> BlockedDomains => _blockedDomains.ToList();
     public IReadOnlyList<FirewallRule> Rules => _rules.ToList();
 
+    /// <summary>
+    /// افزودن دسته‌ای دامنه‌های مسدود (مثلاً از خوراک‌های تهدید) با سقف و
+    /// اعتبارسنجی؛ دامنه‌های نامعتبر نادیده گرفته می‌شوند و تعداد افزوده‌شده
+    /// برگردانده می‌شود.
+    /// </summary>
+    public int AddBlockedDomains(IEnumerable<string>? domains, int max = 50_000)
+    {
+        if (domains is null || max <= 0) return 0;
+        var existing = new HashSet<string>(_blockedDomains, StringComparer.Ordinal);
+        var added = 0;
+        foreach (var raw in domains)
+        {
+            if (added >= max) break;
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            var normalized = raw.Trim().TrimStart('.').TrimEnd('.').ToLowerInvariant();
+            if (normalized.Length is 0 or > 253 || !DomainPattern.IsMatch(normalized)) continue;
+            if (!existing.Add(normalized)) continue;
+            _blockedDomains.Add(normalized);
+            added++;
+        }
+        return added;
+    }
+
     public FirewallPolicy AddBlockedAddress(string cidr)
     {
         if (!Cidr.TryParse(cidr, out var parsed, out var error) || parsed is null)

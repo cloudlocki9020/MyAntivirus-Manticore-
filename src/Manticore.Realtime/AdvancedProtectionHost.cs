@@ -45,17 +45,43 @@ public sealed class AdvancedProtectionHost : IDisposable
     private TlsInspectionProxy? _tlsProxy;
     private bool _running;
     private bool _disposed;
+    private string[] _intelDomains = Array.Empty<string>();
+    private readonly object _intelLock = new();
+    private readonly List<Action<IReadOnlyCollection<string>>> _domainSinks = new();
 
     public AdvancedProtectionHost(
         ProtectionLevelGate gate,
         ManticoreSettings settings,
         Action<string>? log = null,
-        IReadOnlyList<WfpRule>? initialWfpRules = null)
+        IReadOnlyList<WfpRule>? initialWfpRules = null,
+        IReadOnlyList<string>? intelBlockedDomains = null)
     {
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _log = log;
         _initialWfpRules = initialWfpRules;
+        _intelDomains = (intelBlockedDomains ?? Array.Empty<string>()).ToArray();
+    }
+
+    /// <summary>
+    /// دامنه‌هایی که خوراک‌های تهدید به‌عنوان مخرب/فیشینگ معرفی کرده‌اند. اگر
+    /// داده شوند، فیلتر بسته‌ها و پراکسی TLS همان لحظه این‌ها را مسدود می‌کنند
+    /// (به‌جای فهرست خالی که هیچ دامنه‌ای را نمی‌بست). بعد از Start هم می‌توان
+    /// این‌ها را عوض کرد؛ لایه‌های فعال همان لحظه به‌روز می‌شوند.
+    /// </summary>
+    public IReadOnlyList<string> IntelBlockedDomains
+    {
+        get { lock (_intelLock) return _intelDomains; }
+        set
+        {
+            string[] copy;
+            lock (_intelLock)
+            {
+                _intelDomains = (value ?? Array.Empty<string>()).ToArray();
+                copy = _intelDomains;
+            }
+            PushDomains(copy);
+        }
     }
 
     public event Action<EtwEvent>? EtwEventReceived;
@@ -135,9 +161,11 @@ public sealed class AdvancedProtectionHost : IDisposable
             {
                 try
                 {
+                    var packetFilter = BuildPacketFilter();
                     var sensor = new WinDivertSensor(
                         WinDivertFilterBuilder.BuildTlsInspectFilter(),
-                        new StatefulPacketFilter());
+                        packetFilter);
+                    RegisterDomainSink(domains => packetFilter.Policy.AddBlockedDomains(domains));
                     sensor.Error += Note;
                     if (sensor.Start(out var divertError))
                     {
@@ -159,10 +187,17 @@ public sealed class AdvancedProtectionHost : IDisposable
             {
                 try
                 {
+                    var tlsDomains = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(
+                        StringComparer.OrdinalIgnoreCase);
+                    foreach (var d in BuildBlockedDomains()) tlsDomains[d] = 0;
                     var proxy = new TlsInspectionProxy(new TlsInspectorOptions
                     {
-                        BlockedDomains = new StatefulPacketFilter().Policy.BlockedDomains,
+                        BlockedDomains = tlsDomains.Keys.ToList(),
                         ListenPort = 0
+                    });
+                    RegisterDomainSink(domains =>
+                    {
+                        foreach (var d in domains) tlsDomains[d] = 0;
                     });
                     proxy.Inspected += record =>
                     {
@@ -185,6 +220,72 @@ public sealed class AdvancedProtectionHost : IDisposable
             _running = true;
             return BuildStatus();
         }
+    }
+
+    /// <summary>
+    /// فهرست دامنه‌های مسدود مشترک: دامنه‌های خوراک تهدید + سیاست پیش‌فرض
+    /// فیلتر بسته‌ها. این فهرست هم به WinDivert (فیلتر بسته‌ها) و هم به پراکسی
+    /// TLS داده می‌شود تا تشخیص و مسدودسازی دامنه واقعاً کار کند.
+    /// </summary>
+    private IReadOnlyCollection<string> BuildBlockedDomains()
+    {
+        var policy = new FirewallPolicy();
+        policy.AddBlockedDomains(IntelBlockedDomains);
+        return policy.BlockedDomains;
+    }
+
+    private StatefulPacketFilter BuildPacketFilter()
+    {
+        var policy = new FirewallPolicy();
+        policy.AddBlockedDomains(IntelBlockedDomains);
+        return new StatefulPacketFilter(policy);
+    }
+
+    private void RegisterDomainSink(Action<IReadOnlyCollection<string>> sink)
+    {
+        IReadOnlyList<string> current;
+        lock (_intelLock)
+        {
+            _domainSinks.Add(sink);
+            current = _intelDomains;
+        }
+        if (current.Count > 0) sink(current);
+    }
+
+    private void PushDomains(IReadOnlyCollection<string> domains)
+    {
+        Action<IReadOnlyCollection<string>>[] sinks;
+        lock (_intelLock) sinks = _domainSinks.ToArray();
+        foreach (var sink in sinks)
+        {
+            try { sink(domains); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// تجزیه‌ی امن متن فرمان فرآیند (ETW Kernel-Process) برای استخراج نام فایل
+    /// اجرایی از خط فرمان: مسیرهای نقل‌قول‌دار و آرگومان‌ها. خروجی فقط نام
+    /// فایل است (بدون مسیر) و هرگز به‌عنوان مسیر اجرا استفاده نمی‌شود.
+    /// </summary>
+    public static string? ExtractImageNameFromCommandLine(string? commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine)) return null;
+        var text = commandLine.Trim();
+        string candidate;
+        if (text.StartsWith('"'))
+        {
+            var end = text.IndexOf('"', 1);
+            candidate = end > 1 ? text[1..end] : text.Trim('"');
+        }
+        else
+        {
+            var space = text.IndexOf(' ');
+            candidate = space > 0 ? text[..space] : text;
+        }
+        candidate = candidate.Trim().Trim('"');
+        if (candidate.Length == 0) return null;
+        var slash = candidate.LastIndexOfAny(new[] { '\\', '/' });
+        return slash >= 0 ? candidate[(slash + 1)..] : candidate;
     }
 
     private void MinifilterLoop(MinifilterClient client, CancellationToken token)

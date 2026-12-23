@@ -316,7 +316,8 @@ public partial class MainWindow : Window
                 _settings,
                 note => OnUi(() => AddActivity("info", Loc.T(
                     $"لایهٔ حفاظتی پیشرفته: {note}",
-                    $"Advanced protection layer: {note}"))));
+                    $"Advanced protection layer: {note}"))),
+                intelBlockedDomains: LoadIntelBlockedDomains());
             host.EtwEventReceived += evt =>
             {
                 if (evt.Kind == EtwEventKind.DnsQuery && evt.Details.Length > 0)
@@ -330,6 +331,28 @@ public partial class MainWindow : Window
             AddActivity("warn", Loc.T($"راه‌اندازی لایه‌های پیشرفته ناموفق بود: {ex.Message}",
                 $"Failed to start advanced protection layers: {ex.Message}"));
         }
+    }
+
+    /// <summary>
+    /// دامنه‌های مخرب/فیشینگ از خوراک‌های تهدید (threat-intel.json) تا فیلتر
+    /// بسته‌ها و پراکسی TLS همان‌ها را از لحظه‌ی راه‌اندازی مسدود کنند.
+    /// </summary>
+    private IReadOnlyList<string> LoadIntelBlockedDomains()
+    {
+        var domains = new List<string>();
+        try
+        {
+            var intel = Manticore.Core.Detection.ThreatIntelIndex.Load(_dataDir);
+            if (!intel.HasAny) return domains;
+            // فقط دامنه‌های واقعی (نه هش یا IP)؛ سقف ۵۰ هزار دامنه برای فیلتر.
+            var candidates = new List<string>();
+            foreach (var line in intel.BlockedDomainsSample(50_000)) candidates.Add(line);
+            domains = candidates;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+        }
+        return domains;
     }
 
     private void StopAdvancedProtection()
@@ -1418,6 +1441,9 @@ public partial class MainWindow : Window
                     _updateReceivedToday = result.AddedSignatures;
                 _lastUpdateAppliedUtc = DateTime.UtcNow;
                 _dataDir = targetDir;
+                // فهرست دامنه‌های مسدود لایه‌های شبکه از همان خوراک تازه به‌روز می‌شود.
+                if (_advancedProtection is not null)
+                    _advancedProtection.IntelBlockedDomains = LoadIntelBlockedDomains();
                 UpdateDbStatus();
                 RefreshUpdateInfo();
                 RefreshDashboard();

@@ -158,6 +158,17 @@ public sealed class EtwSession : IDisposable
     private bool OpenConsumer(out string error)
     {
         error = string.Empty;
+        // ساختار EVENT_TRACE_LOGFILEW باید دقیقاً با etw.h هم‌اندازه باشد وگرنه
+        // OpenTraceW فیلدها را در آفست‌های اشتباه می‌خواند. اندازه‌ی درست روی x64
+        // 456 بایت است (LogFileName 0، LoggerName 8، CurrentTime 16،
+        // ProcessTraceMode 28، CurrentEvent 32، LogfileHeader 128،
+        // BufferCallback 408، EventRecordCallback 432، Context 448).
+        var logFileSize = Marshal.SizeOf<EventTraceLogfile>();
+        if (logFileSize != 456)
+        {
+            error = $"Internal error: EVENT_TRACE_LOGFILEW layout is {logFileSize} bytes, expected 456.";
+            return false;
+        }
         // نام لاگر باید تا پایان ProcessTrace در حافظهٔ غیرمدیریت‌شده زنده بماند؛
         // آزاد کردنش بلافاصله بعد از OpenTraceW باعث می‌شد OpenTraceW/ProcessTrace
         // با خطای مبهم (Win32 error 0) شکست بخورد.

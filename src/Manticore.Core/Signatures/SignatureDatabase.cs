@@ -10,6 +10,8 @@ public sealed class SignatureEntry
 {
     public required string Name { get; set; }
     public string? Sha256 { get; set; }
+    /// <summary>هش SHA-1 (۴۰ رقم هگز) برای IOCهای قدیمی‌تر و فیدهای بالغ.</summary>
+    public string? Sha1 { get; set; }
     public string? Md5 { get; set; }
     [JsonPropertyName("pattern")] public string? Pattern { get; set; }
     public string Severity { get; set; } = "High";
@@ -47,6 +49,7 @@ public sealed class SignatureDatabase
     public List<SignatureEntry> Entries { get; set; } = new();
 
     [JsonIgnore] public Dictionary<string, SignatureEntry> Sha256Map { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
+    [JsonIgnore] public Dictionary<string, SignatureEntry> Sha1Map { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
     [JsonIgnore] public Dictionary<string, SignatureEntry> Md5Map { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
     [JsonIgnore] public Dictionary<string, SignatureEntry> ImphashMap { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
     [JsonIgnore] public List<(byte[] Bytes, SignatureEntry Source)> Patterns { get; private set; } = new();
@@ -77,11 +80,13 @@ public sealed class SignatureDatabase
     };
 
     public int Count => Entries.Count;
+    [JsonIgnore] public int Sha1Count => Sha1Map.Count;
 
     /// <summary>ساخت ایندکس‌های جست‌وجوی سریع با اعتبارسنجی هر ورودی.</summary>
     public void RebuildIndex()
     {
         Sha256Map = new(StringComparer.OrdinalIgnoreCase);
+        Sha1Map = new(StringComparer.OrdinalIgnoreCase);
         Md5Map = new(StringComparer.OrdinalIgnoreCase);
         ImphashMap = new(StringComparer.OrdinalIgnoreCase);
         Patterns = new();
@@ -99,6 +104,9 @@ public sealed class SignatureDatabase
             if (string.IsNullOrWhiteSpace(e.Name)) continue;
             if (IsHex(e.Sha256, 64)) Sha256Map[e.Sha256!.Trim()] = e;
             else if (!string.IsNullOrWhiteSpace(e.Sha256)) LoadWarnings.Add($"{e.Name}: invalid sha256");
+
+            if (IsHex(e.Sha1, 40)) Sha1Map[e.Sha1!.Trim()] = e;
+            else if (!string.IsNullOrWhiteSpace(e.Sha1)) LoadWarnings.Add($"{e.Name}: invalid sha1");
 
             if (IsHex(e.Md5, 32)) Md5Map[e.Md5!.Trim()] = e;
             else if (!string.IsNullOrWhiteSpace(e.Md5)) LoadWarnings.Add($"{e.Name}: invalid md5");

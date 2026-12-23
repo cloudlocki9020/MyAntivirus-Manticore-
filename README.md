@@ -59,7 +59,7 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 - Some proprietary vendors (Kaspersky, QuickHeal, BullGuard) publish no public signature/IOC feed; vendor feeds with explicit public repositories (ESET, SophosLabs, Bitdefender, Gen Digital, WithSecure, NortonLifeLock, Unit 42, Mandiant, Intezer) are configured.
 - Document inspection decodes FlateDecode PDF streams; encrypted PDFs and other stream filters are not decrypted.
 
-Documentation: `docs/Manticore-Technical-Assessment-2.17.0-FA.pdf` (current) and `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
+Documentation: `docs/Manticore-Technical-Assessment-2.18.0-FA.pdf` (current) and `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
 
 ## Live probe of the Windows layers
 
@@ -106,6 +106,15 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 ```
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
+
+## 2.18.0 — kernel/network layers, SHA-1 IOC support, feed-driven blocking
+
+- **ETW layout guard.** `EtwSession` now asserts the native `EVENT_TRACE_LOGFILEW` size (456 bytes on x64) before calling `OpenTraceW`; a wrong struct layout used to make the ETW layer fail silently. New `EtwLayoutTests` pin the byte offsets of `EVENT_DESCRIPTOR`, `EVENT_HEADER`, `EVENT_TRACE_LOGFILEW` and `EVENT_RECORD`.
+- **SHA-1 signatures.** `SignatureEntry.Sha1` is indexed (`Sha1Map`, `Sha1Count`) and consulted in `ManticoreEngine.Detect` after SHA-256 and before MD5 (computed only when the database has SHA-1 entries, so scans pay nothing when it does not). `ThreatFeedImporter.ThreatFox` now imports `sha1_hash` IOCs.
+- **Feed-driven network blocking.** `FirewallPolicy.AddBlockedDomains` bulk-loads validated domains (cap 50 000) and `AdvancedProtectionHost` now feeds the threat-intel domains into both the WinDivert packet filter and the TLS inspection proxy — previously both were built with an empty policy, so no domain was ever blocked. `IntelBlockedDomains` can be updated at runtime and the running layers pick it up; `MainWindow` loads it from `threat-intel.json` on start and after every successful update.
+- **ETW command-line helper.** `AdvancedProtectionHost.ExtractImageNameFromCommandLine` safely extracts the image name from a quoted or bare command line (used for Kernel-Process events).
+- **Tests.** Suite grows to 304 tests (new `EtwLayoutTests`, `Sha1SignatureTests`, `BlockedDomainFeedTests`).
+- **Version.** All projects, the CLI banner, the installer script and the About window report 2.18.0.
 
 ## 2.17.0 — process radar, UI and engine polish
 
