@@ -33,7 +33,10 @@ public partial class MainWindow
         if (_threatCenterWired) return;
         _threatCenterWired = true;
 
-        _threatExecutor = new ThreatResponseExecutor(_engine, _quarantine);
+        // پاسخ خودکار فقط وقتی فعال است که کاربر EdrAutoResponseEnabled را روشن کرده باشد؛
+        // در غیر این صورت فقط اعلان/ثبت رخداد انجام می‌شود.
+        _threatExecutor = new ThreatResponseExecutor(_engine, _quarantine,
+            allowProcessTermination: _settings.EdrAutoResponseEnabled);
         _threatExecutor.Completed += OnThreatResponseCompleted;
         _threatManager.ResponseRequested += req => _threatExecutor?.Handle(req);
 

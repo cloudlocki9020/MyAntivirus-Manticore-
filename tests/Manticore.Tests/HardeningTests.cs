@@ -64,6 +64,33 @@ public class HardeningTests : IDisposable
         Content = new StringContent(body, Encoding.UTF8, "application/json")
     };
 
+
+    [Fact]
+    public async Task SignedManifest_WithOwnKey_IsAcceptedByUpdater()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "manticore-resign-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var (manifest, publicKey, dbBytes) = SignedManifest("1.2.3", 1);
+            Directory.CreateDirectory(Path.Combine(dir, "keys"));
+            File.WriteAllText(Path.Combine(dir, "keys", manifest.SigningKeyId + ".pub"),
+                Convert.ToBase64String(publicKey));
+            File.WriteAllBytes(Path.Combine(dir, "signatures.json"), dbBytes);
+            File.WriteAllText(Path.Combine(dir, "manifest.json"),
+                System.Text.Json.JsonSerializer.Serialize(manifest));
+            var handler = new StubHandler();
+            var service = new SignatureUpdateService(dir, new HttpClient(handler));
+            var engine = new ManticoreEngine(new SignatureDatabase { Version = "0.0.1" });
+            var result = await service.UpdateAsync(dir, engine);
+            Assert.True(result.Success, result.Message);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
     // ---------- SSRF ----------
 
     [Theory]

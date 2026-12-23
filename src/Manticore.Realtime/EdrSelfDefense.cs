@@ -27,6 +27,7 @@ public sealed record EdrDetection(
 public sealed class EdrSelfDefense
 {
     private readonly ThreatResponseExecutor? _responder;
+    private readonly Func<bool> _autoResponseEnabled;
     private readonly ProtectionLevelGate _gate;
     private readonly object _gateLock = new();
     private readonly List<EdrDetection> _audit = new();
@@ -36,10 +37,12 @@ public sealed class EdrSelfDefense
     /// <summary>Raised after the self-response ran for a detection.</summary>
     public event Action<EdrDetection, IReadOnlyList<ResponseOutcome>>? Responded;
 
-    public EdrSelfDefense(ProtectionLevelGate gate, ThreatResponseExecutor? responder = null)
+    public EdrSelfDefense(ProtectionLevelGate gate, ThreatResponseExecutor? responder = null,
+        Func<bool>? autoResponseEnabled = null)
     {
         _gate = gate;
         _responder = responder;
+        _autoResponseEnabled = autoResponseEnabled ?? (() => true);
     }
 
     public IReadOnlyList<EdrDetection> Audit { get { lock (_gateLock) return _audit.ToList(); } }
@@ -53,6 +56,8 @@ public sealed class EdrSelfDefense
 
         if (detection.Severity < ThreatSeverity.High) return Array.Empty<ResponseOutcome>();
         if (!_gate.EdrAutoResponse) return Array.Empty<ResponseOutcome>();
+        // کاربر می‌تواند پاسخ خودکار EDR را در تنظیمات خاموش کند؛ سطح حفاظت به‌تنهایی کافی نیست.
+        if (!_autoResponseEnabled()) return Array.Empty<ResponseOutcome>();
         if (_responder is null) return Array.Empty<ResponseOutcome>();
 
         var outcomes = new List<ResponseOutcome>();

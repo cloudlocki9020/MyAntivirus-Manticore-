@@ -28,11 +28,13 @@ internal static class Program
                 case "usb": return CmdUsbScan(args[1..]);
                 case "quarantine": return CmdQuarantine(args[1..]);
                 case "update": return await CmdUpdateAsync(args[1..]);
+                case "sign-manifest": return CmdSignManifest(args[1..]);
                 case "firewall": return CmdFirewall(args[1..]);
                 case "threat": return CmdThreat(args[1..]);
                 case "selftest": return CmdSelfTest();
                 case "version": return 0;
                 case "diagnose-startup": return DiagnoseStartupCommand.Run(args[1..]);
+                case "layers": return await LayersCommand.RunAsync(args[1..]);
                 default: Help(); return 1;
             }
         }
@@ -46,7 +48,7 @@ internal static class Program
     private static void Banner()
     {
         Console.WriteLine("┌──────────────────────────────────────────────┐");
-        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.15.0   │");
+        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.17.0   │");
         Console.WriteLine("└──────────────────────────────────────────────┘");
     }
 
@@ -57,6 +59,8 @@ internal static class Program
         Console.WriteLine("  manticore monitor");
         Console.WriteLine("  manticore quarantine list | restore <id> | delete <id>");
         Console.WriteLine("  manticore update [auto|<source-folder-or-url>]");
+        Console.WriteLine("  manticore sign-manifest <private-key.pem> <key-id> [data-dir]");
+        Console.WriteLine("  manticore layers [all|amsi|etw|wfp|minifilter|rawsocket|windivert]");
         Console.WriteLine("  manticore firewall status | on | off | secure | block <exe> | unblock <exe>");
         Console.WriteLine("  manticore threat posture | harden");
         Console.WriteLine("  manticore selftest");
@@ -102,6 +106,20 @@ internal static class Program
     private static (ManticoreEngine, QuarantineManager) CreateEngine()
     {
         var engine = ManticoreEngine.LoadDefault(FindDataDir());
+        // مسیرهای مستثنی‌شده‌ی کاربر در CLI هم اعمال می‌شوند تا اسکن خط فرمان با
+        // تنظیمات برنامه‌ی گرافیکی یکسان رفتار کند (همان فایل settings.json).
+        try
+        {
+            var localSettings = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Manticore", "settings.json");
+            if (File.Exists(localSettings))
+                engine.Exclusions = SettingsStore.Load(localSettings).Exclusions;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // تنظیمات ناخوانا نباید اجرای CLI را متوقف کند.
+        }
         var quarantine = new QuarantineManager();
         Console.WriteLine($"[i] signatures loaded: {engine.SignatureCount} (db v{engine.Database.Version})");
         return (engine, quarantine);
@@ -271,7 +289,7 @@ internal static class Program
     {
         var (engine, quarantine) = CreateEngine();
         var threats = new ThreatManager();
-        var executor = new ThreatResponseExecutor(engine, quarantine);
+        var executor = new ThreatResponseExecutor(engine, quarantine, allowProcessTermination: false);
         executor.Completed += outcome => Console.WriteLine($"[{ (outcome.Executed ? "ok" : "warn") }] response {outcome.Action} {outcome.Target}: {outcome.Detail}");
         threats.ResponseRequested += req => executor.Handle(req);
         using var refreshCts = new CancellationTokenSource();
@@ -381,6 +399,70 @@ internal static class Program
         if (args[0] == "delete" && args.Length > 1) { q.Delete(args[1]); Console.WriteLine($"[ok] deleted {args[1]}"); return 0; }
         Console.Error.WriteLine("usage: manticore quarantine list|restore <id>|delete <id>");
         return 1;
+    }
+
+    /// <summary>
+    /// امضای دوباره‌ی manifest.json با کلید خصوصی ECDSA P-256 کاربر، بعد از
+    /// هر تغییری در signatures.json. کلید خصوصی هیچ‌وقت از این ماشین بیرون نمی‌رود.
+    /// </summary>
+    private static int CmdSignManifest(string[] args)
+    {
+        if (args.Length < 2)
+        {
+            Console.Error.WriteLine("usage: manticore sign-manifest <private-key.pem> <key-id> [data-dir]");
+            Console.Error.WriteLine("  مثال: manticore sign-manifest mykey.pem manticore-master-2026q4v2 data");
+            return 1;
+        }
+        var keyPath = args[0];
+        var keyId = args[1];
+        var dataDir = args.Length > 2 ? args[2] : FindDataDir();
+        var dbPath = Path.Combine(dataDir, "signatures.json");
+        var manifestPath = Path.Combine(dataDir, "manifest.json");
+        if (!File.Exists(keyPath)) { Console.Error.WriteLine($"[error] private key not found: {keyPath}"); return 1; }
+        if (!File.Exists(dbPath)) { Console.Error.WriteLine($"[error] database not found: {dbPath}"); return 1; }
+        try
+        {
+            var dbBytes = File.ReadAllBytes(dbPath);
+            var db = Manticore.Core.Signatures.SignatureDatabase.LoadFromFile(dbPath);
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(dbBytes)).ToLowerInvariant();
+            var manifest = new SignatureManifest
+            {
+                Version = db.Version,
+                PublishedAt = db.UpdatedAt.ToUniversalTime(),
+                DatabaseSha256 = hash,
+                SigningKeyId = keyId,
+                ManifestVersion = 2,
+                EntryCount = db.Entries.Count
+            };
+            var payload = SignatureUpdateService.CanonicalPayload(manifest);
+            using var ecdsa = System.Security.Cryptography.ECDsa.Create();
+            ecdsa.ImportFromPem(File.ReadAllText(keyPath));
+            manifest.SignatureBase64 = Convert.ToBase64String(ecdsa.SignData(
+                payload, System.Security.Cryptography.HashAlgorithmName.SHA256));
+
+            var json = System.Text.Json.JsonSerializer.Serialize(manifest, new System.Text.Json.JsonSerializerOptions
+            {
+                WriteIndented = true,
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            });
+            File.WriteAllText(manifestPath, json);
+
+            // کلید عمومی را کنار بقیه‌ی کلیدها می‌نویسیم تا تأیید امضا در همان پوشه کار کند.
+            var keysDir = Path.Combine(dataDir, "keys");
+            Directory.CreateDirectory(keysDir);
+            File.WriteAllText(Path.Combine(keysDir, keyId + ".pub"),
+                Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo()));
+
+            Console.WriteLine($"[ok] manifest.json signed for v{manifest.Version} ({manifest.EntryCount} entries, key {keyId})");
+            Console.WriteLine($"     sha256={hash}");
+            Console.WriteLine($"     public key: {Path.Combine(keysDir, keyId + ".pub")}");
+            return 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or ArgumentException)
+        {
+            Console.Error.WriteLine($"[error] sign-manifest failed: {ex.Message}");
+            return 1;
+        }
     }
 
     private static async Task<int> CmdUpdateAsync(string[] args)

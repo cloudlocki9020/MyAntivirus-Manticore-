@@ -11,6 +11,7 @@ public enum RealtimeState { Stopped, Running }
 
 public sealed class RealTimeProtector : IDisposable
 {
+    private readonly Func<string, bool>? _isExcluded;
     private readonly ManticoreEngine _engine;
     private readonly QuarantineManager _quarantine;
     private readonly ThreatManager? _threatManager;
@@ -36,12 +37,14 @@ public sealed class RealTimeProtector : IDisposable
     public event Action<string>? Error;
 
     public RealTimeProtector(ManticoreEngine engine, QuarantineManager? quarantine = null,
-        ThreatManager? threatManager = null, RansomwareBehaviorGuard? behaviorGuard = null)
+        ThreatManager? threatManager = null, RansomwareBehaviorGuard? behaviorGuard = null,
+        Func<string, bool>? isExcluded = null)
     {
         _engine = engine;
         _quarantine = quarantine ?? new QuarantineManager();
         _threatManager = threatManager;
         BehaviorGuard = behaviorGuard ?? new RansomwareBehaviorGuard();
+        _isExcluded = isExcluded;
         _worker = Task.Factory.StartNew(ProcessLoop, _cts.Token,
             TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
     }
@@ -155,6 +158,7 @@ public sealed class RealTimeProtector : IDisposable
         {
             if (_queue.IsAddingCompleted) return;
             if (RansomwareCanary.IsCanaryPath(path)) { _queue.TryAdd(path); return; }
+            if (_isExcluded is not null && _isExcluded(path)) return;
             var ext = Path.GetExtension(path);
             if (ext is ".tmp" or ".log" or ".manticore" or ".aqz") return;
             _queue.TryAdd(path);

@@ -1,8 +1,13 @@
 namespace Manticore.Core.Signatures;
 
-/// <summary>Aho-Corasick byte-pattern index used to prefilter signatures in one pass over a file.</summary>
-internal sealed class MultiPatternIndex
+/// <summary>
+/// Aho-Corasick byte-pattern index used to prefilter signatures in one pass over a file.
+/// Children of every node are stored in a flat 256-slot table once the index is built, so
+/// lookups during a scan are O(1) instead of a linear walk of a linked edge list.
+/// </summary>
+public sealed class MultiPatternIndex
 {
+    // During construction edges are a linked list (sparse, few edges per node).
     private readonly List<int> _head = new() { -1 };
     private readonly List<byte> _edgeChar = new();
     private readonly List<int> _edgeTo = new();
@@ -13,8 +18,13 @@ internal sealed class MultiPatternIndex
     private readonly List<int> _outNext = new();
     private List<int> _fail = new();
     private List<int> _outLink = new();
+
+    // Built lookup tables: _goto[node * 256 + byte] = child node or -1.
+    private int[]? _goto;
     private int[]? _rootNext;
     private bool _built;
+    private bool _denseRefused;
+    private const int MaxDenseNodes = 1_000_000; // ~1 GB worst case; far above the shipped DB
 
     public int PatternCount { get; private set; }
 
@@ -25,7 +35,7 @@ internal sealed class MultiPatternIndex
         var node = 0;
         foreach (var b in pattern)
         {
-            var child = FindChild(node, b);
+            var child = FindChildSparse(node, b);
             if (child < 0)
             {
                 child = _head.Count;
@@ -49,6 +59,10 @@ internal sealed class MultiPatternIndex
     {
         if (_built) return;
         var nodes = _head.Count;
+        // یک ردیف ۲۵۶تایی برای هر گره ساخته می‌شود؛ اگر تعداد گره‌ها از سقف منطقی
+        // (بیش از حد حافظه‌ی قابل‌قبول) بگذرد، ایندکس ساخته نمی‌شود و فراخواننده باید
+        // به جست‌وجوی خطی برگردد تا حافظه بی‌مرز مصرف نشود.
+        if (nodes > MaxDenseNodes) { _denseRefused = true; _built = true; return; }
         _fail = new List<int>(nodes);
         _outLink = new List<int>(nodes);
         for (var i = 0; i < nodes; i++)
@@ -56,13 +70,23 @@ internal sealed class MultiPatternIndex
             _fail.Add(0);
             _outLink.Add(-1);
         }
+
+        // Dense child table: one 256-entry row per node, filled from the sparse edge list.
+        _goto = new int[nodes * 256];
+        Array.Fill(_goto, -1);
+        for (var u = 0; u < nodes; u++)
+        {
+            for (var e = _head[u]; e >= 0; e = _edgeNext[e])
+                _goto[u * 256 + _edgeChar[e]] = _edgeTo[e];
+        }
+
         _rootNext = new int[256];
-        Array.Fill(_rootNext, -1);
+        Array.Copy(_goto, 0, _rootNext, 0, 256);
+
         var queue = new Queue<int>();
         for (var e = _head[0]; e >= 0; e = _edgeNext[e])
         {
             var child = _edgeTo[e];
-            _rootNext[_edgeChar[e]] = child;
             _outLink[child] = _outHead[0] >= 0 ? 0 : -1;
             queue.Enqueue(child);
         }
@@ -74,11 +98,11 @@ internal sealed class MultiPatternIndex
                 var c = _edgeChar[e];
                 var v = _edgeTo[e];
                 var f = _fail[u];
-                var target = f == 0 ? _rootNext[c] : FindChild(f, c);
+                var target = f == 0 ? _rootNext[c] : _goto[f * 256 + c];
                 while (target < 0 && f != 0)
                 {
                     f = _fail[f];
-                    target = f == 0 ? _rootNext[c] : FindChild(f, c);
+                    target = f == 0 ? _rootNext[c] : _goto[f * 256 + c];
                 }
                 _fail[v] = target >= 0 && target != v ? target : 0;
                 _outLink[v] = _outHead[_fail[v]] >= 0 ? _fail[v] : _outLink[_fail[v]];
@@ -92,18 +116,20 @@ internal sealed class MultiPatternIndex
     {
         if (!_built) Build();
         if (PatternCount == 0 || data.IsEmpty) return;
+        if (_denseRefused) { ScanSparse(data, foldUpper, onMatch, ct); return; }
         var rootNext = _rootNext!;
+        var go = _goto!;
         var state = 0;
         for (var i = 0; i < data.Length; i++)
         {
             if (ct.CanBeCanceled && (i & 0xFFFF) == 0xFFFF) ct.ThrowIfCancellationRequested();
             var c = data[i];
             if (foldUpper && c is >= (byte)'a' and <= (byte)'z') c -= 32;
-            var next = state == 0 ? rootNext[c] : FindChild(state, c);
+            var next = state == 0 ? rootNext[c] : go[state * 256 + c];
             while (next < 0 && state != 0)
             {
                 state = _fail[state];
-                next = state == 0 ? rootNext[c] : FindChild(state, c);
+                next = state == 0 ? rootNext[c] : go[state * 256 + c];
             }
             state = next >= 0 ? next : 0;
             var outNode = _outHead[state] >= 0 ? state : _outLink[state];
@@ -116,9 +142,43 @@ internal sealed class MultiPatternIndex
         }
     }
 
-    private int FindChild(int node, byte value)
+    /// <summary>Fallback used only when the dense table was refused for size: same automaton,
+    /// child lookup through the sparse edge list.</summary>
+    private void ScanSparse(ReadOnlySpan<byte> data, bool foldUpper, Action<int, int> onMatch, CancellationToken ct)
     {
-        if (node == 0 && _rootNext is not null) return _rootNext[value];
+        var state = 0;
+        for (var i = 0; i < data.Length; i++)
+        {
+            if (ct.CanBeCanceled && (i & 0xFFFF) == 0xFFFF) ct.ThrowIfCancellationRequested();
+            var c = data[i];
+            if (foldUpper && c is >= (byte)'a' and <= (byte)'z') c -= 32;
+            var next = state == 0 ? RootChild(c) : FindChildSparse(state, c);
+            while (next < 0 && state != 0)
+            {
+                state = _fail[state];
+                next = state == 0 ? RootChild(c) : FindChildSparse(state, c);
+            }
+            state = next >= 0 ? next : 0;
+            var outNode = _outHead[state] >= 0 ? state : _outLink[state];
+            while (outNode >= 0)
+            {
+                for (var o = _outHead[outNode]; o >= 0; o = _outNext[o])
+                    onMatch(_outValue[o], i - _outLength[o] + 1);
+                outNode = _outLink[outNode];
+            }
+        }
+    }
+
+    private int RootChild(byte value)
+    {
+        if (_rootNext is not null) return _rootNext[value];
+        for (var e = _head[0]; e >= 0; e = _edgeNext[e])
+            if (_edgeChar[e] == value) return _edgeTo[e];
+        return -1;
+    }
+
+    private int FindChildSparse(int node, byte value)
+    {
         for (var e = _head[node]; e >= 0; e = _edgeNext[e])
             if (_edgeChar[e] == value) return _edgeTo[e];
         return -1;

@@ -35,19 +35,22 @@ public sealed class ManticoreSettings
 {
     public bool StartWithWindows { get; set; } = true;
     public bool MinimizeToTray { get; set; } = true;
-    public string ProtectionMode { get; set; } = "full";
+    /// <summary>سطح پیش‌فرض «normal» است تا اولین اجرا هیچ پروسه/فایلی را بدون درخواست کاربر حذف نکند.</summary>
+    public string ProtectionMode { get; set; } = "normal";
     public bool UsbScanEnabled { get; set; } = true;
     public bool UsbScanAutoQuarantine { get; set; } = true;
     public bool SandboxAnalysisEnabled { get; set; } = true;
     public bool MemoryAnalysisEnabled { get; set; } = true;
-    public bool EdrAutoResponseEnabled { get; set; } = true;
+    /// <summary>پاسخ خودکار EDR (کشتن پروسه) به‌صورت پیش‌فرض خاموش است؛ کاربر باید آگاهانه روشن کند.</summary>
+    public bool EdrAutoResponseEnabled { get; set; } = false;
     public bool StaticDeepScanEnabled { get; set; } = true;
     public bool EtwMonitoringEnabled { get; set; } = true;
     public bool AmsiScanningEnabled { get; set; } = true;
     public bool KernelMinifilterEnabled { get; set; } = true;
     public bool WfpFirewallEnabled { get; set; } = true;
     public bool WinDivertCaptureEnabled { get; set; } = true;
-    public bool TlsInspectionEnabled { get; set; } = true;
+    /// <summary>رمزگشایی TLS (MITM با CA محلی) opt-in است و پیش‌فرض خاموش می‌ماند.</summary>
+    public bool TlsInspectionEnabled { get; set; } = false;
 
     public ProtectionLevel Level
     {
@@ -62,6 +65,27 @@ public sealed class ManticoreSettings
     public bool ThreatNotifications { get; set; } = true;
     public bool UpdateNotifications { get; set; } = true;
     public List<string> Exclusions { get; set; } = new();
+
+    /// <summary>آیا مسیر داده‌شده با یکی از مسیرهای مستثنی مطابقت دارد؟</summary>
+    public bool IsExcluded(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || Exclusions.Count == 0) return false;
+        path = path.Trim();
+        string full;
+        try { full = Path.GetFullPath(path); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        foreach (var raw in Exclusions)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string excluded;
+            try { excluded = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw)); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { continue; }
+            if (string.Equals(full, excluded, StringComparison.OrdinalIgnoreCase)) return true;
+            if (full.StartsWith(excluded + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
+            if (full.StartsWith(excluded + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
 
     public ManticoreSettings Normalize()
     {

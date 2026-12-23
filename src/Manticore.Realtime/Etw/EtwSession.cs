@@ -25,6 +25,8 @@ public sealed class EtwSession : IDisposable
     private ulong _traceHandle;
     private ulong _consumerHandle;
     private IntPtr _propertiesBuffer;
+    private IntPtr _loggerNameBuffer;
+    private int _lastStartError;
     private Task? _pump;
     private CancellationTokenSource? _cts;
     private volatile bool _running;
@@ -58,7 +60,7 @@ public sealed class EtwSession : IDisposable
             {
                 if (!StartTrace())
                 {
-                    error = "Failed to start ETW session: " + Marshal.GetLastWin32Error();
+                    error = "Failed to start ETW session: " + _lastStartError;
                     return false;
                 }
                 if (!EnableProviders(out error))
@@ -115,6 +117,7 @@ public sealed class EtwSession : IDisposable
         Marshal.WriteInt16(_propertiesBuffer + (int)size + _sessionName.Length * sizeof(char), 0);
 
         var status = StartTraceW(out _traceHandle, _sessionName, _propertiesBuffer);
+        _lastStartError = status;
         if (status == ErrorAlreadyExists)
         {
             ControlTraceW(0, _sessionName, _propertiesBuffer, EventTraceControlStop);
@@ -122,6 +125,7 @@ public sealed class EtwSession : IDisposable
             Marshal.Copy(_sessionName.ToCharArray(), 0, _propertiesBuffer + (int)size, _sessionName.Length);
             Marshal.WriteInt16(_propertiesBuffer + (int)size + _sessionName.Length * sizeof(char), 0);
             status = StartTraceW(out _traceHandle, _sessionName, _propertiesBuffer);
+            _lastStartError = status;
         }
         return status == 0;
     }
@@ -154,9 +158,13 @@ public sealed class EtwSession : IDisposable
     private bool OpenConsumer(out string error)
     {
         error = string.Empty;
+        // نام لاگر باید تا پایان ProcessTrace در حافظهٔ غیرمدیریت‌شده زنده بماند؛
+        // آزاد کردنش بلافاصله بعد از OpenTraceW باعث می‌شد OpenTraceW/ProcessTrace
+        // با خطای مبهم (Win32 error 0) شکست بخورد.
+        _loggerNameBuffer = Marshal.StringToHGlobalUni(_sessionName);
         var logFile = new EventTraceLogfile
         {
-            LoggerName = Marshal.StringToHGlobalUni(_sessionName),
+            LoggerName = _loggerNameBuffer,
             ProcessTraceMode = ProcessTraceModeRealTime | ProcessTraceModeEventRecord,
             EventRecordCallback = Marshal.GetFunctionPointerForDelegate(_callback)
         };
@@ -239,6 +247,12 @@ public sealed class EtwSession : IDisposable
         {
             try { CloseTrace(_consumerHandle); } catch (Exception) { }
             _consumerHandle = 0;
+        }
+        // بعد از CloseTrace دیگر کسی به نام لاگر اشاره نمی‌کند.
+        if (_loggerNameBuffer != IntPtr.Zero)
+        {
+            try { Marshal.FreeHGlobal(_loggerNameBuffer); } catch (Exception) { }
+            _loggerNameBuffer = IntPtr.Zero;
         }
         if (_traceHandle != 0)
         {

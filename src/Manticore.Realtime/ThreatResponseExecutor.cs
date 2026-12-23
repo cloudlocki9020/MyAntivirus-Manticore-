@@ -128,6 +128,11 @@ public sealed class ThreatResponseExecutor
                 return new ResponseOutcome(request.Action, request.Target, false, $"Refused to terminate protected process {name}.");
             if (!MatchesTargetProcess(name, request.Target))
                 return new ResponseOutcome(request.Action, request.Target, false, $"PID {request.ProcessId} is {name}, not {request.Target}.");
+            // مقایسه‌ی نام به‌تنهایی کافی نیست: دو پروسه می‌توانند نام یکسان داشته باشند.
+            // اگر مسیر واقعی پروسه با نام هدف هم‌خوان نباشد، کشتن آن می‌تواند پروسه‌ی بی‌گناه را از بین ببرد.
+            if (!MatchesProcessPath(process, name))
+                return new ResponseOutcome(request.Action, request.Target, false,
+                    $"PID {request.ProcessId} runs from a different image than {request.Target}.");
             process.Kill(entireProcessTree: true);
             process.WaitForExit(2000);
             return new ResponseOutcome(request.Action, request.Target, true, $"Terminated {name} (pid {request.ProcessId}).");
@@ -136,6 +141,27 @@ public sealed class ThreatResponseExecutor
         {
             return new ResponseOutcome(request.Action, request.Target, false, ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Checks that the executable of a running process really is the image named by the
+    /// detection, so a same-named innocent process is never terminated. When the path
+    /// cannot be read (e.g. protected process or access denied) the check fails closed.
+    /// </summary>
+    private static bool MatchesProcessPath(Process process, string expectedName)
+    {
+        string? path;
+        try { path = process.MainModule?.FileName; }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
+                                       or NotSupportedException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        string fileName;
+        try { fileName = Path.GetFileNameWithoutExtension(path); }
+        catch (ArgumentException) { return false; }
+        return string.Equals(fileName, expectedName, StringComparison.OrdinalIgnoreCase);
     }
 
     private ResponseOutcome BlockAddress(ThreatResponseRequest request)

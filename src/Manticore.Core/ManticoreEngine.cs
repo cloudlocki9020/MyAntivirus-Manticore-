@@ -26,6 +26,41 @@ public sealed class ManticoreEngine
     /// <summary>Enable deep static + sandbox analysis for executables (Full protection).</summary>
     public bool DeepAnalysisEnabled { get; set; }
 
+    /// <summary>
+    /// مسیرهای مستثنی (پوشه یا فایل). در اسکن فایلی و اسکن درختی اعمال می‌شود
+    /// تا کاربر بتواند یک پوشه را از اسکن و قرنطینه کنار بگذارد.
+    /// </summary>
+    public IReadOnlyList<string> Exclusions
+    {
+        get => _exclusions;
+        set => Volatile.Write(ref _exclusions, value is null ? Array.Empty<string>() : value.ToArray());
+    }
+    private string[] _exclusions = Array.Empty<string>();
+
+    /// <summary>آیا این مسیر (یا زیرمسیرهایش) مستثنی است؟</summary>
+    public bool IsExcluded(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        // نرمال‌سازی مسیر ورودی تا «c:\Windows\» و «C:/Windows» یکسان دیده شوند.
+        path = path.Trim();
+        var exclusions = Volatile.Read(ref _exclusions);
+        if (exclusions.Length == 0) return false;
+        string full;
+        try { full = Path.GetFullPath(path); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        foreach (var raw in exclusions)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string excluded;
+            try { excluded = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw)); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { continue; }
+            if (string.Equals(full, excluded, StringComparison.OrdinalIgnoreCase)) return true;
+            if (full.StartsWith(excluded + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
+            if (full.StartsWith(excluded + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
     public void ReplaceDatabase(SignatureDatabase db)
     {
         db.RebuildIndex();
@@ -49,9 +84,20 @@ public sealed class ManticoreEngine
         try
         {
             path = Path.GetFullPath(path);
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("Symbolic links and reparse points are not scanned.");
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            // مسیرهای مستثنی «بررسی‌نشده» هستند، نه تهدید و نه پاک.
+            if (IsExcluded(path))
+                return new FileScanResult
+                {
+                    FilePath = path, Status = FileScanStatus.Skipped,
+                    Error = "Path is excluded from scanning by user settings.",
+                    ScanDurationMs = clock.ElapsedMilliseconds
+                };
+            // یک فایل آرشیو (zip/tar/gz) که از طریق لینک باز شده باید بررسی شود؛ فقط
+            // پیمایش درختی روی reparse point را رد می‌کند (CollectFiles) تا حلقه ایجاد نشود.
+            if (!File.Exists(path))
+                throw new InvalidDataException("Path is not a regular file.");
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                bufferSize: 1 << 16, FileOptions.SequentialScan);
             if (stream.Length > MaxFileBytes)
                 throw new InvalidDataException("File exceeds the 128 MiB scan limit; not verified clean.");
             var bytes = new byte[(int)stream.Length];
@@ -439,7 +485,7 @@ public sealed class ManticoreEngine
                 while ((read = content.Read(buffer)) != 0)
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (output.Length + read > 32 * 1024 * 1024 || read > budget)
+                    if (output.Length + read > 32 * 1024 * 1024 || output.Length + read > budget)
                         throw new InvalidDataException("Archive expansion budget exceeded.");
                     budget -= read;
                     output.Write(buffer, 0, read);
@@ -471,7 +517,7 @@ public sealed class ManticoreEngine
                 while ((read = entry.DataStream.Read(buffer)) != 0)
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (output.Length + read > 32 * 1024 * 1024 || read > budget)
+                    if (output.Length + read > 32 * 1024 * 1024 || output.Length + read > budget)
                         throw new InvalidDataException("Archive expansion budget exceeded.");
                     budget -= read;
                     output.Write(buffer, 0, read);
@@ -494,7 +540,7 @@ public sealed class ManticoreEngine
             while ((read = gzip.Read(buffer, 0, buffer.Length)) != 0)
             {
                 ct.ThrowIfCancellationRequested();
-                if (output.Length + read > 32 * 1024 * 1024 || read > budget)
+                if (output.Length + read > 32 * 1024 * 1024 || output.Length + read > budget)
                     throw new InvalidDataException("Archive expansion budget exceeded.");
                 budget -= read;
                 output.Write(buffer, 0, read);
@@ -544,7 +590,7 @@ public sealed class ManticoreEngine
         path = Path.GetFullPath(path);
         if (!File.Exists(path) && !Directory.Exists(path)) throw new FileNotFoundException("Scan path not found.", path);
         var report = new ScanReport { Mode = mode };
-        var files = await Task.Run(() => CollectFiles(path, mode, quarantine?.RootPath, ct), ct);
+        var files = await Task.Run(() => CollectFiles(path, mode, quarantine?.RootPath, IsExcluded, ct), ct);
         long done = 0;
         await Parallel.ForEachAsync(files, new ParallelOptions
         {
@@ -600,9 +646,10 @@ public sealed class ManticoreEngine
         return upper;
     }
 
-    private static List<string> CollectFiles(string path, ScanMode mode, string? excludedRoot, CancellationToken ct)
+    private static List<string> CollectFiles(string path, ScanMode mode, string? excludedRoot,
+        Func<string, bool>? isExcluded, CancellationToken ct)
     {
-        if (File.Exists(path)) return [path];
+        if (File.Exists(path)) return isExcluded is not null && isExcluded(path) ? new List<string>() : [path];
         var roots = mode == ScanMode.Quick ? QuickRoots(path) : FullRoots(path);
         var options = new EnumerationOptions
         {
@@ -634,6 +681,7 @@ public sealed class ManticoreEngine
                 if (excluded is not null && (string.Equals(normalizedDir, excluded, pathComparison)
                     || normalizedDir.StartsWith(excluded + Path.DirectorySeparatorChar, pathComparison)))
                     continue;
+                if (isExcluded is not null && isExcluded(normalizedDir)) continue;
                 if (!visited.Add(normalizedDir)) continue;
                 try
                 {
@@ -641,6 +689,7 @@ public sealed class ManticoreEngine
                     {
                         ct.ThrowIfCancellationRequested();
                         if (files.Count >= 1_000_000) throw new IOException("File enumeration limit reached.");
+                        if (isExcluded is not null && isExcluded(file)) continue;
                         if (seen.Add(file)) files.Add(file);
                     }
                 }

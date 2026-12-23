@@ -598,7 +598,7 @@ public class ProtectionUpgradeTests : IDisposable
         Assert.True(defaults.KernelMinifilterEnabled);
         Assert.True(defaults.WfpFirewallEnabled);
         Assert.True(defaults.WinDivertCaptureEnabled);
-        Assert.True(defaults.TlsInspectionEnabled);
+        Assert.False(defaults.TlsInspectionEnabled); // 2.16.0: TLS interception is opt-in
 
         var normal = new ProtectionLevelGate(() => ProtectionLevel.Normal);
         Assert.True(normal.AmsiScanning);

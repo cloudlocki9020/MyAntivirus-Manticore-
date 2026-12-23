@@ -3,6 +3,17 @@ using System.Text;
 
 namespace Manticore.Realtime.Amsi;
 
+/// <summary>
+/// نتیجهٔ خام تلاش برای صحبت با amsi.dll. برای عیب‌یابی «چرا AMSI بومی کار
+/// نمی‌کند» استفاده می‌شود (مثلاً وقتی amsi.dll بارگذاری می‌شود ولی
+/// AmsiInitialize خطا برمی‌گرداند).
+/// </summary>
+public sealed record AmsiNativeProbe(
+    bool Available,
+    bool Initialized,
+    int InitializeHResult,
+    string Detail);
+
 public sealed record AmsiScanResult(
     bool IsMalicious,
     string Source,
@@ -34,6 +45,32 @@ public sealed class AmsiScanner : IDisposable
     }
 
     public static bool IsNativeAvailable => OperatingSystem.IsWindows();
+
+    /// <summary>
+    /// امتحان کامل amsi.dll: بارگذاری کتابخانه، ساخت context و برگرداندن کد
+    /// خطای دقیق (HResult) تا معلوم شود AMSI نصب/فعال است یا نه.
+    /// </summary>
+    public static AmsiNativeProbe ProbeNative()
+    {
+        if (!OperatingSystem.IsWindows())
+            return new AmsiNativeProbe(false, false, 0, "AMSI is only available on Windows.");
+        try
+        {
+            var hr = AmsiInitialize("Manticore", out var context);
+            if (hr != S_OK || context == IntPtr.Zero)
+            {
+                var code = hr == S_OK ? 0 : hr;
+                return new AmsiNativeProbe(true, false, code,
+                    $"AmsiInitialize failed: 0x{code:X8} ({Marshal.GetExceptionForHR(code)?.Message ?? "unknown"})");
+            }
+            AmsiUninitialize(context);
+            return new AmsiNativeProbe(true, true, 0, "AmsiInitialize succeeded.");
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            return new AmsiNativeProbe(false, false, 0, "amsi.dll is unavailable: " + ex.Message);
+        }
+    }
 
     public bool NativeInitialized
     {

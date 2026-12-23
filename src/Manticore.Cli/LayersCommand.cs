@@ -1,0 +1,299 @@
+using System.Runtime.InteropServices;
+using Manticore.Firewall;
+using Manticore.Firewall.Wfp;
+using Manticore.Realtime.Amsi;
+using Manticore.Realtime.Etw;
+using Manticore.Realtime.Kernel;
+
+namespace Manticore.Cli;
+
+/// <summary>
+/// تست زندهٔ لایه‌های ویندوزی: AMSI، ETW، WFP و مینی‌فیلتر.
+/// هر لایه جداگانه باز می‌شود، یک بار واقعاً فراخوانی می‌شود، نتیجه‌اش چاپ
+/// و بلافاصله بسته می‌شود تا هیچ اثر ماندگاری روی سیستم نماند.
+/// </summary>
+internal static class LayersCommand
+{
+    private static readonly string Eicar =
+        "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
+
+    public static async Task<int> RunAsync(string[] args)
+    {
+        var only = args.Length > 0 ? args[0].ToLowerInvariant() : "all";
+        var failures = 0;
+
+        Console.WriteLine($"[i] OS: {RuntimeInformation.OSDescription} ({RuntimeInformation.ProcessArchitecture})");
+        Console.WriteLine($"[i] admin: {(IsAdministrator() ? "yes" : "no")}");
+        Console.WriteLine();
+
+        if (only is "all" or "amsi") failures += await ProbeAmsiAsync();
+        if (only is "all" or "etw") failures += await ProbeEtwAsync();
+        if (only is "all" or "wfp") failures += ProbeWfp();
+        if (only is "all" or "minifilter") failures += ProbeMinifilter();
+        if (only is "all" or "rawsocket") failures += ProbeRawSockets();
+        if (only is "all" or "windivert") failures += ProbeWinDivert();
+
+        Console.WriteLine();
+        Console.WriteLine(failures == 0
+            ? "[ok] all requested layers responded as expected"
+            : $"[warn] {failures} layer(s) did not respond as expected on this machine");
+        return failures == 0 ? 0 : 2;
+    }
+
+    // ---------------- AMSI ----------------
+
+    private static async Task<int> ProbeAmsiAsync()
+    {
+        Console.WriteLine("== AMSI ==");
+        if (!AmsiScanner.IsNativeAvailable)
+        {
+            Console.WriteLine("  [skip] AMSI is Windows-only; heuristic classifier only");
+            using var fallback = new AmsiScanner("Manticore");
+            var heuristic = fallback.ScanString("powershell -enc SQBFAFgA");
+            Console.WriteLine($"  [info] heuristic: malicious={heuristic.IsMalicious} source={heuristic.Source}");
+            return 0;
+        }
+
+        using var scanner = new AmsiScanner("Manticore");
+        var clean = scanner.ScanString("Write-Host 'hello world'", "manticore-clean");
+        var malicious = scanner.ScanString(Eicar, "manticore-eicar");
+        var bypass = scanner.ScanString("amsiInitFailed = $true", "manticore-bypass");
+
+        var probe = AmsiScanner.ProbeNative();
+        Console.WriteLine($"  [i] amsi.dll: available={probe.Available} initialized={probe.Initialized} hr=0x{probe.InitializeHResult:X8} — {probe.Detail}");
+        Console.WriteLine($"  [i] native context: {(scanner.NativeInitialized ? "initialized" : "NOT initialized")}");
+        Console.WriteLine($"  [i] clean      : detected={clean.IsMalicious} code={clean.ResultCode} source={clean.Source}");
+        Console.WriteLine($"  [i] eicar      : detected={malicious.IsMalicious} code={malicious.ResultCode} source={malicious.Source}");
+        Console.WriteLine($"  [i] amsi-bypass: detected={bypass.IsMalicious} code={bypass.ResultCode} source={bypass.Source}");
+
+        var heuristicOk = !clean.IsMalicious && malicious.IsMalicious && bypass.IsMalicious;
+        if (!scanner.NativeInitialized)
+        {
+            // amsi.dll روی این سیستم هست ولی context ساخته نشد: معمولاً یعنی
+            // هیچ provider ثالثی نصب نیست یا AMSI غیرفعال/بلاک شده است. مسیر
+            // fallback (طبقه‌بند مدیریت‌شده) باید سالم باشد.
+            Console.WriteLine($"  [info] AMSI native provider not initialized (0x{probe.InitializeHResult:X8}); using managed fallback");
+            Console.WriteLine(heuristicOk
+                ? "  [ok] AMSI fallback: clean content passes, EICAR and bypass strings flagged"
+                : "  [fail] AMSI fallback: unexpected classification result");
+            await Task.CompletedTask;
+            return heuristicOk ? 0 : 1;
+        }
+
+        var ok = heuristicOk;
+        Console.WriteLine(ok
+            ? "  [ok] AMSI: amsi.dll initialized, clean content passes, EICAR and bypass strings flagged"
+            : "  [fail] AMSI: unexpected classification result (see lines above)");
+        await Task.CompletedTask;
+        return ok ? 0 : 1;
+    }
+
+    // ---------------- ETW ----------------
+
+    private static async Task<int> ProbeEtwAsync()
+    {
+        Console.WriteLine("== ETW ==");
+        if (!EtwSession.IsSupported)
+        {
+            Console.WriteLine("  [skip] ETW real-time sessions are Windows-only");
+            return 0;
+        }
+
+        var sessionName = "Manticore-Etw-Probe-" + Guid.NewGuid().ToString("N")[..8];
+        using var session = new EtwSession(sessionName);
+        var events = new List<EtwEvent>();
+        session.EventReceived += evt =>
+        {
+            lock (events)
+            {
+                if (events.Count < 200) events.Add(evt);
+            }
+        };
+
+        if (!session.Start(out var error))
+        {
+            Console.WriteLine($"  [fail] ETW start: {error}");
+            if (!IsAdministrator())
+                Console.WriteLine("  [hint] ETW real-time sessions usually require an elevated (administrator) console");
+            return 1;
+        }
+
+        try
+        {
+            // یک فرآیند واقعی و یک رزولوشن DNS می‌سازیم تا جریان رویدادها را ببینیم.
+            try
+            {
+                using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = "/c exit 0",
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                });
+                child?.WaitForExit(3000);
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                Console.WriteLine($"  [i] could not spawn a child process for the probe: {ex.Message}");
+            }
+
+            try { await System.Net.Dns.GetHostEntryAsync("localhost").WaitAsync(TimeSpan.FromSeconds(3)); }
+            catch (Exception ex) when (ex is System.Net.Sockets.SocketException or TimeoutException or ArgumentException) { }
+
+            await Task.Delay(1200);
+
+            List<EtwEvent> snapshot;
+            lock (events) snapshot = events.ToList();
+            Console.WriteLine($"  [i] session: {sessionName} running={session.IsRunning}");
+            Console.WriteLine($"  [i] events received: {snapshot.Count}");
+            foreach (var kind in snapshot.GroupBy(e => e.Kind).OrderByDescending(g => g.Count()).Take(6))
+                Console.WriteLine($"      {kind.Key}: {kind.Count()}");
+            foreach (var sample in snapshot.Where(e => e.Kind is EtwEventKind.ProcessCreate or EtwEventKind.DnsQuery).Take(3))
+                Console.WriteLine($"      sample {sample.Kind}: pid={sample.ProcessId} {sample.ProcessName} {sample.Details}");
+
+            var ok = session.IsRunning && snapshot.Count > 0;
+            Console.WriteLine(ok
+                ? "  [ok] ETW: real-time session delivered events"
+                : "  [fail] ETW: session started but no events arrived (check that the providers are enabled)");
+            return ok ? 0 : 1;
+        }
+        finally
+        {
+            try { session.Dispose(); } catch (Exception) { }
+        }
+    }
+
+    // ---------------- WFP ----------------
+
+    private static int ProbeWfp()
+    {
+        Console.WriteLine("== WFP ==");
+        if (!WfpFirewall.IsSupported)
+        {
+            Console.WriteLine("  [skip] Windows Filtering Platform is Windows-only");
+            return 0;
+        }
+
+        using var firewall = new WfpFirewall();
+        if (!firewall.TryOpen(out var openError))
+        {
+            Console.WriteLine($"  [fail] WFP open: {openError}");
+            if (!IsAdministrator())
+                Console.WriteLine("  [hint] opening the WFP engine and installing rules requires an elevated (administrator) console");
+            return 1;
+        }
+
+        // یک قاعدهٔ خیلی باریک: فقط 203.0.113.7 (TEST-NET-3) روی خروجی مسدود شود.
+        // بلافاصله بعد از بررسی، همهٔ قواعد این سابلایه پاک می‌شوند.
+        var rules = new[] { WfpRuleBuilder.BlockRemoteAddress("203.0.113.7", outbound: true) };
+        var installed = firewall.TryInstallRules(rules, out var ruleError);
+        if (!installed)
+        {
+            Console.WriteLine($"  [fail] WFP rule install: {ruleError}");
+            Console.WriteLine($"  [i] engine open: {firewall.IsOpen}");
+            return 1;
+        }
+
+        var removed = firewall.TryRemoveSublayer(out var removeError);
+        Console.WriteLine($"  [i] engine open: {firewall.IsOpen}");
+        Console.WriteLine("  [i] test rule: block outbound 203.0.113.7 (TEST-NET-3)");
+        Console.WriteLine($"  [i] install: ok, remove: {(removed ? "ok" : "FAILED: " + removeError)}");
+        Console.WriteLine(removed
+            ? "  [ok] WFP: engine opened, sublayer rule installed and removed cleanly"
+            : "  [warn] WFP: rule installed but cleanup failed — run again as administrator");
+        return removed ? 0 : 1;
+    }
+
+    // ---------------- minifilter ----------------
+
+    private static int ProbeMinifilter()
+    {
+        Console.WriteLine("== Minifilter ==");
+        if (!MinifilterClient.IsSupported)
+        {
+            Console.WriteLine("  [skip] kernel minifilter port is Windows-only");
+            return 0;
+        }
+
+        using var client = new MinifilterClient();
+        if (client.TryConnect(out var error))
+        {
+            Console.WriteLine("  [ok] minifilter: communication port connected (driver is installed and running)");
+            return 0;
+        }
+
+        Console.WriteLine($"  [info] minifilter not available: {error}");
+        Console.WriteLine("  [info] this is expected unless native/minifilter was built and installed with the WDK");
+        return 0;
+    }
+
+    // ---------------- raw-socket capture ----------------
+
+    private static int ProbeRawSockets()
+    {
+        Console.WriteLine("== Raw sockets (LivePacketSensor) ==");
+        if (!OperatingSystem.IsWindows())
+        {
+            Console.WriteLine("  [skip] raw-socket capture is Windows-only");
+            return 0;
+        }
+
+        using var sensor = new LivePacketSensor();
+        if (sensor.TryStart(out var error))
+        {
+            sensor.Stop();
+            Console.WriteLine($"  [ok] raw-socket sensor started on {sensor.LocalAddress} and stopped cleanly");
+            return 0;
+        }
+
+        Console.WriteLine($"  [info] raw-socket sensor not available: {error}");
+        if (!IsAdministrator())
+            Console.WriteLine("  [hint] binding a raw socket requires an elevated (administrator) console");
+        return 0;
+    }
+
+    // ---------------- WinDivert ----------------
+
+    private static int ProbeWinDivert()
+    {
+        Console.WriteLine("== WinDivert ==");
+        if (!OperatingSystem.IsWindows())
+        {
+            Console.WriteLine("  [skip] WinDivert is Windows-only");
+            return 0;
+        }
+
+        try
+        {
+            using var sensor = new Manticore.Firewall.WinDivert.WinDivertSensor(
+                Manticore.Firewall.WinDivert.WinDivertFilterBuilder.BuildTlsInspectFilter(),
+                new StatefulPacketFilter());
+            if (sensor.Start(out var error))
+            {
+                Console.WriteLine("  [ok] WinDivert: driver loaded and capture started");
+                return 0;
+            }
+            Console.WriteLine($"  [info] WinDivert not available: {error}");
+            return 0;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or NotSupportedException or ArgumentException)
+        {
+            Console.WriteLine($"  [info] WinDivert not available: {ex.Message}");
+            return 0;
+        }
+    }
+
+    private static bool IsAdministrator()
+    {
+        try
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var principal = new System.Security.Principal.WindowsPrincipal(identity);
+            return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch (Exception ex) when (ex is PlatformNotSupportedException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}

@@ -46,10 +46,30 @@ public sealed class VirusTotalEngine : IVendorEngine, IDisposable
     private readonly bool _ownsClient;
     private readonly ConcurrentDictionary<string, (DateTime Expires, VendorVerdict Verdict)> _cache = new();
     private readonly SemaphoreSlim _rate = new(1, 1);
+    /// <summary>پنجره‌ی لغزان درخواست‌ها: ویروس‌توتال برای کلید رایگان ۴ درخواست در دقیقه می‌دهد.</summary>
+    private readonly Queue<DateTime> _recentRequests = new();
+    private const int MaxRequestsPerMinute = 4;
     private readonly TimeSpan _minInterval;
     private DateTime _lastRequest = DateTime.MinValue;
 
     public string Name => "VirusTotal";
+
+    /// <summary>اگر در ۶۰ ثانیه‌ی اخیر به سقف درخواست رسیده باشیم، تا آزاد شدن پنجره صبر می‌کند.</summary>
+    private async Task RespectQuotaAsync(CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        while (_recentRequests.Count > 0 && (now - _recentRequests.Peek()).TotalSeconds >= 60)
+            _recentRequests.Dequeue();
+        if (_recentRequests.Count >= MaxRequestsPerMinute)
+        {
+            var wait = TimeSpan.FromSeconds(60) - (now - _recentRequests.Peek());
+            if (wait > TimeSpan.Zero) await Task.Delay(wait, ct).ConfigureAwait(false);
+            now = DateTime.UtcNow;
+            while (_recentRequests.Count > 0 && (now - _recentRequests.Peek()).TotalSeconds >= 60)
+                _recentRequests.Dequeue();
+        }
+        _recentRequests.Enqueue(now);
+    }
 
     public VirusTotalEngine(string? apiKey = null, HttpClient? client = null,
         string baseAddress = "https://www.virustotal.com", TimeSpan? minInterval = null)
@@ -96,6 +116,7 @@ public sealed class VirusTotalEngine : IVendorEngine, IDisposable
         await _rate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            await RespectQuotaAsync(ct).ConfigureAwait(false);
             var wait = _minInterval - (DateTime.UtcNow - _lastRequest);
             if (wait > TimeSpan.Zero) await Task.Delay(wait, ct).ConfigureAwait(false);
             _lastRequest = DateTime.UtcNow;

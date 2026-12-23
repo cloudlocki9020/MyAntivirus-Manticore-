@@ -64,6 +64,8 @@ public partial class MainWindow : Window
         DbProgressTrack.SizeChanged += (_, _) => UpdateDbProgress();
 
         _engine = LoadEngine(out _dataDir, out _dbNote);
+        _engine.Exclusions = LoadPersistedExclusions();
+        _settings.Exclusions = _engine.Exclusions.ToList();
         _quarantine = new QuarantineManager();
         _lastCpuSample = DateTime.UtcNow;
         try { _lastCpuTime = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime; } catch (Exception) { }
@@ -82,6 +84,15 @@ public partial class MainWindow : Window
                 $"Signature database loaded — v{_engine.Database.Version} with {Fa(_engine.SignatureCount)} {Loc.Plural(_engine.SignatureCount, "signature", "signatures")}"));
         else
             AddActivity("warn", Loc.T("پایگاه امضاها بارگذاری نشد؛ برنامه بدون امضا اجرا شد", "Signature database failed to load; running without signatures"));
+
+        // رادار فرآیندها هر فرآیند مشکوک جدیدی را که ببیند در «فعالیت‌های اخیر» ثبت می‌کند
+        // تا کاربر بدون نگاه‌کردن به داشبورد هم از آن باخبر شود.
+        if (PidRadar is not null)
+        {
+            PidRadar.SuspiciousObserved += (name, pid, reason) => OnUi(() => AddActivity("warn",
+                Loc.T($"فرآیند مشکوک: {name} (PID {pid}) — {reason}",
+                    $"Suspicious process: {name} (PID {pid}) — {reason}")));
+        }
 
         _perfTimer.Tick += (_, _) => UpdatePerf();
         _perfTimer.Start();
@@ -191,7 +202,8 @@ public partial class MainWindow : Window
             RealTimeProtector? protector = null;
             try
             {
-                protector = new RealTimeProtector(_engine, _quarantine, _threatManager);
+                protector = new RealTimeProtector(_engine, _quarantine, _threatManager, null,
+                    p => _engine.IsExcluded(p));
                 protector.ThreatDetected += OnThreatDetected;
                 protector.Error += OnRealtimeError;
                 protector.StartDefaultScope();
@@ -250,7 +262,11 @@ public partial class MainWindow : Window
     private void StartEdrLoop()
     {
         if (_edr is not null) return;
-        _edr = new EdrSelfDefense(new ProtectionLevelGate(() => _settings.Level), null);
+        // اجراکننده‌ی واقعی پاسخ: بدون آن، EDR فقط تشخیص ثبت می‌کرد و هیچ اقدامی انجام نمی‌شد.
+        var responder = new ThreatResponseExecutor(_engine, _quarantine,
+            allowProcessTermination: _settings.EdrAutoResponseEnabled);
+        _edr = new EdrSelfDefense(new ProtectionLevelGate(() => _settings.Level), responder,
+            () => _settings.EdrAutoResponseEnabled);
         _edr.DetectionObserved += d => OnUi(() => AddActivity("warn", Loc.T(
             $"EDR: {d.Name} روی {d.Target} ({d.Severity})",
             $"EDR: {d.Name} on {d.Target} ({d.Severity})")));
@@ -452,6 +468,15 @@ public partial class MainWindow : Window
             var summary = Loc.T(
                 $"{title} کامل شد — {Fa(report.FilesScanned)} فایل بررسی شد، {Fa(report.ThreatsFound)} تهدید، {Fa(report.FilesSkipped)} رد شد",
                 $"{title} complete — {Fa(report.FilesScanned)} {Loc.Plural(report.FilesScanned, "file", "files")} scanned, {Fa(report.ThreatsFound)} {Loc.Plural(report.ThreatsFound, "threat", "threats")}, {Fa(report.FilesSkipped)} skipped");
+            // فایل‌های ردشده «پاک» نیستند: کاربر باید صریحاً بداند چه چیزی بررسی نشده است.
+            if (report.FilesSkipped > 0)
+            {
+                summary += Loc.T(" · توجه: فایل‌های ردشده بررسی نشده‌اند", " · note: skipped files were not verified");
+                ScanStatus.ToolTip = string.Join(Environment.NewLine, report.Errors.Take(8));
+                AddActivity("warn", Loc.T(
+                    $"{Fa(report.FilesSkipped)} فایل بررسی نشد (بزرگ‌تر از ۱۲۸ مگابایت یا غیرقابل‌دسترس)",
+                    $"{Fa(report.FilesSkipped)} {Loc.Plural(report.FilesSkipped, "file was", "files were")} not scanned (over 128 MiB or unreadable)"));
+            }
             ScanStatus.Text = summary;
             if (ScanViewStatus is not null) ScanViewStatus.Text = summary;
             if (ScanProgressFill is not null && ScanProgressTrack is not null)
@@ -530,6 +555,8 @@ public partial class MainWindow : Window
         ViewUpdate.Visibility = tag == "update" ? Visibility.Visible : Visibility.Collapsed;
         ViewScans.Visibility = tag == "scans" ? Visibility.Visible : Visibility.Collapsed;
         ViewSettings.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
+        // رادار فقط وقتی داشبورد دیده می‌شود نمونه‌برداری می‌کند.
+        PidRadar?.SetSuspended(tag != "dashboard");
 
         switch (tag)
         {
@@ -925,6 +952,14 @@ public partial class MainWindow : Window
             var now = DateTime.UtcNow;
             var cpuTime = p.TotalProcessorTime;
             double elapsed = Math.Max(0.1, (now - _lastCpuSample).TotalSeconds);
+            // CPU کل سیستم: idle کل هسته‌ها منهای مصرف فعلی (بدون نیاز به PerformanceCounter).
+            double sysCpuPct = 0;
+            try
+            {
+                var sys = SystemDiagnostics.GetSystemCpuPercent();
+                if (sys >= 0) sysCpuPct = sys;
+            }
+            catch (Exception) { }
             double cpuPct = Math.Clamp((cpuTime - _lastCpuTime).TotalSeconds / elapsed / Math.Max(1, Environment.ProcessorCount) * 100.0, 0, 100);
             _lastCpuSample = now;
             _lastCpuTime = cpuTime;
@@ -944,6 +979,9 @@ public partial class MainWindow : Window
             catch (Exception) { }
 
             PerfCpuText.Text = $"{cpuPct:0.0}%";
+            if (SystemCpuText is not null)
+                SystemCpuText.Text = sysCpuPct >= 0 ? $"{sysCpuPct:0}%" : "—";
+            SetFill(PerfSysCpuTrack, PerfSysCpuFill, Math.Max(0, sysCpuPct));
             PerfRamText.Text = $"{ramMb:0} MB";
             PerfDiskText.Text = $"{diskPct:0}%";
             SetFill(PerfCpuTrack, PerfCpuFill, cpuPct);

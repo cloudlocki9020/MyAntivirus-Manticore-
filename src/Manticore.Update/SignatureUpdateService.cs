@@ -83,8 +83,17 @@ public sealed class UpdatePolicy
 
 public static class SignatureUpdateSources
 {
-    public const string Primary = "https://raw.githubusercontent.com/cloudlocki9020/MyAntivirus-Manticore-/main/data";
+    public static string Primary => Environment.GetEnvironmentVariable("MANTICORE_UPDATE_SOURCE") is { Length: > 0 } custom
+        ? custom.TrimEnd('/')
+        : DefaultPrimary;
 
+    public const string DefaultPrimary = "https://raw.githubusercontent.com/cloudlocki9020/MyAntivirus-Manticore-/main/data";
+
+    /// <summary>
+    /// میزبان‌های پشتیبان در صورت خرابی آینه‌ی اصلی. آدرس را می‌توان با متغیر محیطی
+    /// MANTICORE_UPDATE_SOURCE به یک میزبان خودِ کاربر/سازمان عوض کرد تا به مبدأ
+    /// یک شخص وابسته نباشد.
+    /// </summary>
     public static readonly IReadOnlyList<string> Fallbacks = new[]
     {
         "https://api.github.com/repos/cloudlocki9020/MyAntivirus-Manticore-/contents/data",

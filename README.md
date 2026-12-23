@@ -54,9 +54,83 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 - Real-time protection runs in user mode (`FileSystemWatcher`) plus AMSI/ETW/WFP/WinDivert/TLS components where the Windows host provides them; the kernel minifilter is source-only and must be built and signed with the WDK before deployment.
 - The Windows-only runtime layers (AMSI, ETW, WFP, WinDivert, TLS inspection, minifilter driver) are covered by unit tests on Linux but not live-tested against a running Windows host here.
 - No Authenticode signing of the produced EXE/MSI and no self-update of the application binary.
-- The shipped signature database has 381 entries (v2.15.0); detection coverage grows by importing the 43 configured public/vendor feeds, whose entries are merged into an unsigned `+feeds` database while signed base updates remain manifest-verified.
+- The shipped signature database has 381 entries (v2.15.0, signed manifest kept valid — re-sign `manifest.json` with the release key when the database changes); detection coverage grows by importing the 43 configured public/vendor feeds, whose entries are merged into an unsigned `+feeds` database while signed base updates remain manifest-verified.
 - The ML-style classifier is a deterministic weighted model over static PE features, and memory analysis is heuristic; neither is a trained corpus model or a live sandbox driver.
 - Some proprietary vendors (Kaspersky, QuickHeal, BullGuard) publish no public signature/IOC feed; vendor feeds with explicit public repositories (ESET, SophosLabs, Bitdefender, Gen Digital, WithSecure, NortonLifeLock, Unit 42, Mandiant, Intezer) are configured.
 - Document inspection decodes FlateDecode PDF streams; encrypted PDFs and other stream filters are not decrypted.
 
 Documentation: `docs/Manticore-Technical-Assessment-2.15.0-FA.pdf` and `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
+
+## Live probe of the Windows layers
+
+`manticore layers` opens each Windows-only layer once, exercises it and closes it again, printing what actually happened on the machine (no persistent change is left behind):
+
+```bash
+manticore layers            # all layers
+manticore layers amsi       # amsi.dll + managed classifier
+manticore layers etw        # real-time ETW session (needs an elevated console)
+manticore layers wfp        # WFP engine + a narrow TEST-NET-3 rule, then sublayer removal
+manticore layers minifilter # kernel minifilter port
+manticore layers rawsocket  # LivePacketSensor raw socket
+manticore layers windivert  # WinDivert capture driver
+```
+
+Reading the output:
+
+| Layer | `[ok]` | `[info]` / `[fail]` meaning |
+| --- | --- | --- |
+| AMSI | amsi.dll initialized, clean content passes, EICAR and `amsiInitFailed` flagged | `AmsiInitialize failed: 0x80070103` means amsi.dll loaded but no AMSI provider is registered (or AMSI is disabled); the managed fallback still flags EICAR and bypass strings |
+| ETW | real-time session delivered process/DNS events | `Failed to start ETW session: 5` (access denied) means the console is not elevated |
+| WFP | engine opened, test rule installed and sublayer removed | `FwpmEngineOpen0 failed: Win32 error 50` is the same elevation issue |
+| Minifilter | port `\ManticoreMinifilterPort` connected | expected unless `native/minifilter` was built with the WDK and installed |
+| Raw sockets | sensor started and stopped cleanly | requires an elevated console; binding a raw socket is denied otherwise |
+| WinDivert | driver loaded, capture started | `WinDivert.dll` must sit next to the executable |
+
+The probe lives in `src/Manticore.Cli/LayersCommand.cs`; the fail-soft behaviour it checks is covered by `tests/Manticore.Tests/WindowsLayerProbeTests.cs`.
+
+## Re-signing `manifest.json` (own signing key)
+
+The shipped database is signed with the release key (`manticore-master-2026q4v2`); its private key is not in the repository, so any change to `data/signatures.json` (new entries, bumped `Version`/`UpdatedAt`) invalidates the shipped manifest and `ShippedManifest_MatchesDatabaseAndVerifiesSignature` will fail. Use your own key instead:
+
+```bash
+# 1) one-off: generate an ECDSA P-256 key pair (keep the .pem private, never commit it)
+openssl ecparam -name prime256v1 -genkey -noout -out mykey.pem
+openssl ec -in mykey.pem -pubout -out mykey.pub
+
+# 2) after every change to data/signatures.json, re-sign the manifest:
+manticore sign-manifest mykey.pem my-key-id data
+
+# 3) the command writes data/manifest.json (version, published_at, sha256, entry_count
+#    taken from the database) and data/keys/my-key-id.pub next to the other keys.
+dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter RootkitSignatureTests
+```
+
+`sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
+
+## 2.17.0 — process radar, UI and engine polish
+
+- **Process radar scoring.** `PidRadarView` now reads each process's image path and parent PID (`NativeProcess.GetParentPid`, ntdll `NtQueryInformationProcess`, no WMI) and scores it with `ProcessSuspicion.Score`: user-writable paths (TEMP/AppData/Downloads/Desktop), system-name spoofing from a non-system path, high CPU with no readable image path, unknown parent with high CPU, and `.scr`/`.pif`/`.hta`/`.cpl`/`.js`/`.vbs` images. Suspicious processes are painted red/amber on the dial, get a ticker line with the reason, and are counted in a new **Suspicious** stat.
+- **Process monitor (Firewall page).** Rows now show CPU% (delta between refreshes, baseline dictionary trimmed to live PIDs), a suspicion badge with a tooltip reason, and sort suspicious-first then by memory; the status line reports how many are suspicious. Window grows from 30 to 40 rows.
+- **UI.** Added `EmptyStringToCollapsedConverter` (App.xaml `TextToVisibility`) so the suspicion badge only renders when there is a score; radar legend and an explanatory note on the score were added.
+- **Radar → activity feed.** `PidRadarView.SuspiciousObserved` now feeds the dashboard activity list, so a newly flagged process shows up in «فعالیت‌های اخیر» even when the user is not looking at the radar.
+- **Process monitor safety.** A re-entrancy guard skips a refresh tick while the previous one is still running, so a slow WMI-free process walk can never stack up on the UI thread.
+- **System CPU meter.** The dashboard performance card gained a system-wide CPU row, read from `GetSystemTimes` (`SystemDiagnostics`, no PerformanceCounter and no WMI), next to the existing app-only CPU bar.
+- **Radar sleeps off-screen.** `PidRadarView.SetSuspended` stops the 1 s process walk while another view is open (and on a non-dashboard view the timer just idles), so the radar costs no CPU when it is not visible.
+- **Engine.** `ScanFile` opens files with a 64 KiB buffer and `FileOptions.SequentialScan` for fewer read syscalls on large files.
+- **VirusTotal.** `VirusTotalEngine` now enforces a sliding 4-requests-per-minute window in addition to the 15 s interval, matching the free API quota instead of hammering it until HTTP 429.
+
+## 2.16.0 — security hardening
+
+This release is a hardening pass over the 2.15.0 code base. It changes defaults and enforcement, not the feature set:
+
+- **Safe defaults.** `ProtectionMode` now defaults to `normal`, `EdrAutoResponseEnabled` and `TlsInspectionEnabled` default to `false`. On a fresh install nothing is terminated or quarantined without a user decision, and TLS is not intercepted until the user opts in. Existing settings files keep whatever the user already saved.
+- **Exclusions are enforced.** Paths listed in Settings → Exclusions are applied in `ManticoreEngine` (file scan, directory scan and tree collection) and in `RealTimeProtector` (watcher queue). An excluded path is reported as `Skipped`, never as a threat and never as "clean".
+- **EDR actually responds.** `EdrSelfDefense` is now constructed with a real `ThreatResponseExecutor`, and its automatic response respects `EdrAutoResponseEnabled` in addition to the protection level.
+- **No wrong-process kills.** `ThreatResponseExecutor` verifies the image path of the process it is about to terminate, so a same-named innocent process is refused instead of killed (fail-closed when the path cannot be read).
+- **Archive budget fixed.** The 64 MiB expansion budget is now charged correctly for zip/tar/gzip entries (`output.Length + read > budget`).
+- **Faster rule/pattern matching.** `MultiPatternIndex` builds a dense 256-way transition table per node once, replacing the linear linked-list child walk with O(1) lookups during scans.
+- **Robust YARA-lite parsing.** The `rule` keyword is located as a real keyword (outside strings, at a word boundary) instead of the first substring match, so a `rule` word inside `meta` no longer breaks parsing.
+- **Skipped files are visible.** Scan summaries now state explicitly when files were skipped (over 128 MiB or unreadable) and log a warning instead of reporting a clean result.
+- **Configurable update origin.** `MANTICORE_UPDATE_SOURCE` overrides the default signature-update mirror for self-hosted deployments; manifest signature and anti-downgrade checks are unchanged.
+
+Tests: `tests/Manticore.Tests/HardeningUpgradeTests.cs` covers the safe defaults, exclusion enforcement, archive budget and YARA-lite header parsing.

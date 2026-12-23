@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Manticore.Core.Detection;
 using Manticore.Core.Models;
 using Manticore.Core.Settings;
 using IOPath = System.IO.Path;
@@ -32,6 +33,7 @@ public partial class MainWindow
         _settingsLoading = true;
         _settings = SettingsStore.Load(SettingsFile);
         _settingsLoading = false;
+        _engine.Exclusions = _settings.Exclusions;
         ApplyStartupRegistration(notify: false);
         RefreshSettingsUi();
         RefreshScansUi();
@@ -41,6 +43,17 @@ public partial class MainWindow
     }
 
     private void SaveSettings() => SettingsStore.Save(SettingsFile, _settings);
+
+    /// <summary>
+    /// استثناها باید پیش از InitializeSettingsAndMonitors() روی موتور اعمال شوند، چون
+    /// بارگذاری تنظیمات در Loaded() انجام می‌شود. اینجا همان فایل را می‌خوانیم تا
+    /// مسیرهای ذخیره‌شده از لحظه‌ی اول اسکن و پایش لحظه‌ای رعایت شوند.
+    /// </summary>
+    private List<string> LoadPersistedExclusions()
+    {
+        try { return SettingsStore.Load(SettingsFile).Exclusions; }
+        catch (Exception) { return new List<string>(); }
+    }
 
     private void ApplyStartupRegistration(bool notify)
     {
@@ -383,6 +396,7 @@ public partial class MainWindow
         if (!_settings.Exclusions.Contains(raw, StringComparer.OrdinalIgnoreCase))
         {
             _settings.Exclusions.Add(raw);
+            _engine.Exclusions = _settings.Exclusions;
             SaveSettings();
             RefreshSettingsUi();
             SettingsHintText.Text = Loc.T($"مسیر مستثنی اضافه شد: {raw}", $"Exclusion added: {raw}");
@@ -397,6 +411,7 @@ public partial class MainWindow
         if (string.IsNullOrWhiteSpace(path)) return;
         if (_settings.Exclusions.RemoveAll(x => string.Equals(x, path, StringComparison.OrdinalIgnoreCase)) > 0)
         {
+            _engine.Exclusions = _settings.Exclusions;
             SaveSettings();
             RefreshSettingsUi();
             SettingsHintText.Text = Loc.T($"مسیر از فهرست مستثنی‌ها حذف شد: {path}", $"Exclusion removed: {path}");
@@ -406,6 +421,7 @@ public partial class MainWindow
     private void BtnResetSettings_Click(object sender, RoutedEventArgs e)
     {
         _settings = new ManticoreSettings();
+        _engine.Exclusions = _settings.Exclusions;
         SaveSettings();
         ApplyStartupRegistration(notify: false);
         RefreshSettingsUi();
@@ -466,42 +482,88 @@ public partial class MainWindow
         if (_currentView == "firewall") RefreshProcessMonitor();
     }
 
+    private readonly Dictionary<int, (TimeSpan Cpu, DateTime At)> _procCpuBaseline = new();
+
+    private bool _processRefreshBusy;
+
     private void RefreshProcessMonitor()
     {
         if (ProcessList is null) return;
+        // اگر تیک قبلی هنوز تمام نشده، تیک جدید را رد کن تا پردازش‌ها روی هم نیفتند.
+        if (_processRefreshBusy) return;
+        _processRefreshBusy = true;
+        try { RefreshProcessMonitorCore(); }
+        finally { _processRefreshBusy = false; }
+    }
+
+    private void RefreshProcessMonitorCore()
+    {
         try
         {
+            var now = DateTime.UtcNow;
             var rows = new List<ProcessRow>();
+            var seen = new HashSet<int>();
             foreach (var p in Process.GetProcesses())
             {
                 try
                 {
                     var name = p.ProcessName;
                     if (string.IsNullOrWhiteSpace(name)) continue;
+                    seen.Add(p.Id);
                     long mem = 0;
                     try { mem = p.WorkingSet64; } catch (Exception) { }
+                    TimeSpan cpu = TimeSpan.Zero;
+                    try { cpu = p.TotalProcessorTime; } catch (Exception) { }
                     string path = "";
                     try { path = p.MainModule?.FileName ?? ""; } catch (Exception) { }
+                    double cpuPercent = 0;
+                    if (_procCpuBaseline.TryGetValue(p.Id, out var baseInfo))
+                    {
+                        var wall = (now - baseInfo.At).TotalSeconds;
+                        if (wall > 0.05)
+                            cpuPercent = Math.Max(0, (cpu - baseInfo.Cpu).TotalSeconds / wall * 100.0);
+                    }
+                    _procCpuBaseline[p.Id] = (cpu, now);
+
+                    var parentPid = NativeProcess.GetParentPid(p.Id);
+                    var (score, reason) = ProcessSuspicion.Score(name, path,
+                        TimeSpan.FromMilliseconds(cpuPercent * 10), parentPid);
                     rows.Add(new ProcessRow
                     {
                         Name = name,
                         MemoryBytes = mem,
                         PidText = "#" + p.Id.ToString(CultureInfo.InvariantCulture),
                         MemoryText = FormatMemory(mem),
+                        CpuText = cpuPercent <= 0.05 ? "—" : cpuPercent.ToString("0.0", CultureInfo.InvariantCulture) + "%",
                         Path = path,
                         PathText = string.IsNullOrEmpty(path) ? "—" : path,
+                        SuspicionScore = score,
+                        SuspicionReason = reason,
+                        SuspicionText = score <= 0 ? "" : Loc.T($"مشکوک ({score})", $"Suspicious ({score})"),
                     });
                 }
                 catch (Exception) { }
                 finally { try { p.Dispose(); } catch (Exception) { } }
             }
-            var top = rows.OrderByDescending(r => r.MemoryBytes).Take(30).ToList();
+            foreach (var pid in _procCpuBaseline.Keys.Where(k => !seen.Contains(k)).ToList())
+                _procCpuBaseline.Remove(pid);
+
+            // مشکوک‌ها اول، بعد بر اساس حافظه
+            var top = rows
+                .OrderByDescending(r => r.SuspicionScore)
+                .ThenByDescending(r => r.MemoryBytes)
+                .Take(40)
+                .ToList();
             ProcessList.ItemsSource = top;
             ProcessEmptyText.Visibility = top.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            var suspicious = top.Count(r => r.SuspicionScore > 0);
             ProcessMonitorStatus.Text = _processMonitorPaused
                 ? Loc.T("پایش فرآیندها متوقف شد.", "Process monitoring paused.")
-                : Loc.T($"پایش زنده فعال است — {Fa(top.Count)} فرآیند تحت نظر فایروال (به‌روزرسانی هر ۴ ثانیه).",
-                    $"Live monitoring active — {Fa(top.Count)} processes watched by the firewall (refreshes every 4 seconds).");
+                : suspicious > 0
+                    ? Loc.T($"{Fa(top.Count)} فرآیند تحت نظر — {Fa(suspicious)} مورد مشکوک (به‌روزرسانی هر ۴ ثانیه).",
+                        $"{top.Count} processes watched — {suspicious} suspicious (refreshes every 4 seconds).")
+                    : Loc.T($"پایش زنده فعال است — {Fa(top.Count)} فرآیند تحت نظر فایروال (به‌روزرسانی هر ۴ ثانیه).",
+                        $"Live monitoring active — {top.Count} processes watched by the firewall (refreshes every 4 seconds).");
         }
         catch (Exception ex)
         {
@@ -564,4 +626,14 @@ public sealed class ProcessRow
     public string MemoryText { get; set; } = "";
     public string Path { get; set; } = "";
     public string PathText { get; set; } = "";
+    /// <summary>مصرف CPU نسبت به نمونه‌ی قبلی (درصد از یک هسته).</summary>
+    public string CpuText { get; set; } = "—";
+    /// <summary>امتیاز مشکوک‌بودن ۰..۱۰۰ که با ProcessSuspicion محاسبه می‌شود.</summary>
+    public int SuspicionScore { get; set; }
+    /// <summary>رنگ نشان مشکوک: قرمز برای امتیاز بالا، کهربایی برای متوسط.</summary>
+    public Brush SuspicionBrush => SuspicionScore >= 70
+        ? new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71))
+        : new SolidColorBrush(Color.FromRgb(0xF5, 0xA6, 0x23));
+    public string SuspicionText { get; set; } = "";
+    public string SuspicionReason { get; set; } = "";
 }

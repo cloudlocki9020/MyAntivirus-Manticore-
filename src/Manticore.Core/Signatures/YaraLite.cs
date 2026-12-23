@@ -136,7 +136,10 @@ public sealed class YaraRule
         if (source.Length > MaxRuleLength) throw new FormatException("rule exceeds size limit");
         var text = StripComments(source);
 
-        var headerAt = text.IndexOf("rule", StringComparison.Ordinal);
+        // کلمه‌ی کلیدی rule باید در ابتدای یک کلمه باشد (نه داخل متن meta یا نام قاعده) و
+        // بعد از آن یک شناسه‌ی معتبر بیاید. جست‌وجوی ساده‌ی IndexOf می‌توانست «rule» را
+        // داخل یک رشته‌ی meta پیدا کند و پارس را از جای غلط شروع کند.
+        var headerAt = FindRuleKeyword(text);
         if (headerAt < 0) throw new FormatException("missing 'rule'");
 
         var nameStart = headerAt + 4;
@@ -1370,6 +1373,37 @@ public sealed class YaraRule
             : uint.TryParse(literal, NumberStyles.None, CultureInfo.InvariantCulture, out value);
         if (!parsed) throw new FormatException("invalid magic value");
         return true;
+    }
+
+    /// <summary>
+    /// Finds the "rule" keyword that starts a rule header: it must be at the start of the
+    /// text or preceded by a non-identifier character, followed by whitespace and a valid
+    /// identifier, and outside string literals.
+    /// </summary>
+    private static int FindRuleKeyword(string text)
+    {
+        var inString = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (inString)
+            {
+                if (c == '\\' && i + 1 < text.Length) { i++; continue; }
+                if (c == '"') inString = false;
+                continue;
+            }
+            if (c == '"') { inString = true; continue; }
+            if (c != 'r' || i + 3 >= text.Length) continue;
+            if (text[i + 1] != 'u' || text[i + 2] != 'l' || text[i + 3] != 'e') continue;
+            if (i > 0 && (char.IsLetterOrDigit(text[i - 1]) || text[i - 1] == '_')) continue;
+            var j = i + 4;
+            while (j < text.Length && char.IsWhiteSpace(text[j])) j++;
+            if (j == i + 4) continue;                      // "ruleFoo" is not the keyword
+            if (j >= text.Length) continue;
+            if (!(char.IsLetter(text[j]) || text[j] == '_')) continue;
+            return i;
+        }
+        return -1;
     }
 
     private static string StripComments(string source)

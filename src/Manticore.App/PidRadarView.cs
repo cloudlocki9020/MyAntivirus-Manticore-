@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using Manticore.Core.Detection;
 using Path = System.Windows.Shapes.Path;
 
 namespace Manticore.App;
@@ -19,7 +20,8 @@ namespace Manticore.App;
 /// </summary>
 public class PidRadarView : UserControl
 {
-    private sealed record ProcInfo(int Pid, string Name, int Threads, long Mem, TimeSpan Cpu);
+    private sealed record ProcInfo(int Pid, string Name, int Threads, long Mem, TimeSpan Cpu,
+        int ParentPid = 0, string Path = "");
 
     private const int BusyDeltaMs = 80; // ≈8% of one core between 1s ticks
     private const int MaxTickerLines = 7;
@@ -34,7 +36,9 @@ public class PidRadarView : UserControl
         Application.Current?.TryFindResource("UiFont") as FontFamily
         ?? new FontFamily(new Uri("pack://application:,,,/"), "./fonts/#Vazirmatn");
 
-    private readonly Canvas _radar = new() { Width = 180, Height = 180 };
+    private const double DialSize = 180;
+    private const double DialCenter = DialSize / 2;
+    private readonly Canvas _radar = new() { Width = DialSize, Height = DialSize };
     private readonly Dictionary<int, Ellipse> _dots = new();
     private readonly Dictionary<int, ProcInfo> _prev = new();
     private readonly StackPanel _ticker = new();
@@ -48,14 +52,22 @@ public class PidRadarView : UserControl
         Margin = new Thickness(2, 0, 0, 6),
         Foreground = new SolidColorBrush(BusyColor)
     };
-    private readonly List<(DateTime Time, string Name, int Pid, bool Spawned)> _tickerItems = new();
+    private readonly List<(DateTime Time, string Name, int Pid, bool Spawned, string? Note)> _tickerItems = new();
+    /// <summary>آخرین فرآیندهای مشکوک که رادار دیده (برای بخش «نقاط ضعف» UI).</summary>
+    private readonly List<(string Name, int Pid, int Score, string Reason)> _recentSuspicious = new();
     private TextBlock _lblActive = new();
     private TextBlock _lblSpawned = new();
     private TextBlock _lblExited = new();
+    private TextBlock _lblSuspicious = new();
     private string? _busiestName;
     private double _busiestPercent;
     private int _spawned;
     private int _exited;
+    private int _suspiciousCount;
+    private readonly HashSet<int> _warned = new();
+    /// <summary>هر بار فرآیند مشکوک جدیدی روی رادار علامت خورد.</summary>
+    public event Action<string, int, string>? SuspiciousObserved;
+    private readonly TextBlock _statSuspicious = StatValue(ExitColor);
     private bool _started;
 
     public PidRadarView()
@@ -65,15 +77,19 @@ public class PidRadarView : UserControl
         Loaded += (_, _) => { if (!_started) { _started = true; _ = RunAsync(); } };
     }
 
+    /// <summary>فرآیندهای مشکوکی که رادار تا حالا دیده (جدیدترین اول) — برای نمایش در داشبورد.</summary>
+    public IReadOnlyList<(string Name, int Pid, int Score, string Reason)> RecentSuspicious => _recentSuspicious;
+
     public void RefreshLanguage()
     {
         _lblActive.Text = Loc.T("فرآیند فعال", "Active processes");
         _lblSpawned.Text = Loc.T("فرآیند جدید", "New processes");
         _lblExited.Text = Loc.T("بسته‌شده", "Exited");
+        _lblSuspicious.Text = Loc.T("مشکوک", "Suspicious");
         UpdateBusiestText();
         _ticker.Children.Clear();
         foreach (var item in _tickerItems)
-            _ticker.Children.Add(TickerLine(item.Time, item.Name, item.Pid, item.Spawned));
+            _ticker.Children.Add(TickerLine(item.Time, item.Name, item.Pid, item.Spawned, item.Note));
     }
 
     private void UpdateBusiestText()
@@ -110,6 +126,7 @@ public class PidRadarView : UserControl
         stats.Children.Add(StatRow(_statActive, out _lblActive));
         stats.Children.Add(StatRow(_statSpawned, out _lblSpawned));
         stats.Children.Add(StatRow(_statExited, out _lblExited));
+        stats.Children.Add(StatRow(_statSuspicious, out _lblSuspicious));
         var statsHost = new Border
         {
             Child = stats,
@@ -216,8 +233,8 @@ public class PidRadarView : UserControl
 
     private void AddCentered(Ellipse el)
     {
-        Canvas.SetLeft(el, 90 - el.Width / 2);
-        Canvas.SetTop(el, 90 - el.Height / 2);
+        Canvas.SetLeft(el, DialCenter - el.Width / 2);
+        Canvas.SetTop(el, DialCenter - el.Height / 2);
         _radar.Children.Add(el);
     }
 
@@ -244,12 +261,22 @@ public class PidRadarView : UserControl
         return panel;
     }
 
+    private bool _suspended;
+
+    /// <summary>وقتی داشبورد پنهان است، رادار را متوقف/ادامه می‌دهد تا CPU هدر نرود.</summary>
+    public void SetSuspended(bool suspended) => _suspended = suspended;
+
     private async Task RunAsync()
     {
         while (!Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
         {
             try
             {
+                if (_suspended)
+                {
+                    await Task.Delay(1500);
+                    continue;
+                }
                 var snapshot = await Task.Run(TakeSnapshot);
                 if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) break;
                 Render(snapshot);
@@ -271,7 +298,8 @@ public class PidRadarView : UserControl
         {
             try
             {
-                list.Add(new ProcInfo(p.Id, p.ProcessName, p.Threads.Count, p.WorkingSet64, p.TotalProcessorTime));
+                list.Add(new ProcInfo(p.Id, p.ProcessName, p.Threads.Count, p.WorkingSet64, p.TotalProcessorTime,
+                    ParentPid(p), SafePath(p)));
             }
             catch
             {
@@ -283,6 +311,26 @@ public class PidRadarView : UserControl
             }
         }
         return list;
+    }
+
+    /// <summary>
+    /// مسیر ایمیج پروسه را برمی‌گرداند (اگر دسترسی باشد) تا بتوان فرآیندهای
+    /// اجراشده از پوشه‌های مشکوک را روی رادار علامت‌گذاری کرد.
+    /// </summary>
+    private static string SafePath(Process p)
+    {
+        try { return p.MainModule?.FileName ?? string.Empty; }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
+                                       or NotSupportedException or UnauthorizedAccessException)
+        {
+            return string.Empty;
+        }
+    }
+
+    private static int ParentPid(Process p)
+    {
+        try { return NativeProcess.GetParentPid(p.Id); }
+        catch (Exception) { return 0; }
     }
 
     private void Render(List<ProcInfo> snapshot)
@@ -331,16 +379,53 @@ public class PidRadarView : UserControl
                 dot.ToolTip = DotTooltip(s);
         }
 
-        _prev.Clear();
-        foreach (var s in unique) _prev[s.Pid] = s;
-
         _statActive.Text = Loc.Num(unique.Count);
         _statSpawned.Text = Loc.Num(_spawned);
         _statExited.Text = Loc.Num(_exited);
         _busiestName = busiest?.Name;
         _busiestPercent = busiestDelta.TotalMilliseconds / 1000.0;
         UpdateBusiestText();
+
+        // ---- امتیاز مشکوک‌بودن هر فرآیند روی رادار ----
+        // مسیر غیرمعمول (TEMP/AppData/Downloads)، فرآیند بدون امضا با مصرف CPU،
+        // یا فرآیندی که نامش شبیه فرآیندهای سیستمی است ولی از پوشه‌ی کاربر اجرا شده.
+        var suspicious = new List<(ProcInfo Proc, string Reason, int Score)>();
+        foreach (var s in unique)
+        {
+            if (!_dots.TryGetValue(s.Pid, out var dot)) continue;
+            var delta = _prev.TryGetValue(s.Pid, out var prev) ? s.Cpu - prev.Cpu : TimeSpan.Zero;
+            var (score, reason) = ProcessSuspicion.Score(s.Name, s.Path, delta, s.ParentPid);
+            if (score <= 0) continue;
+            dot.Fill = new SolidColorBrush(ThreatSeverityColor(score));
+            dot.ToolTip = DotTooltip(s) + "\n" + reason;
+            suspicious.Add((s, reason, score));
+        }
+        _suspiciousCount = suspicious.Count;
+        _statSuspicious.Text = Loc.Num(_suspiciousCount);
+        _statSuspicious.ToolTip = suspicious.Count == 0
+            ? Loc.T("هیچ فرآیند مشکوکی دیده نشد.", "No suspicious process seen.")
+            : string.Join("\n", suspicious.Take(5).Select(x => $"{x.Proc.Name} — {x.Reason}"));
+        _statSuspicious.Foreground = new SolidColorBrush(
+            _suspiciousCount > 0 ? ThreatSeverityColor(60) : DimColor);
+        foreach (var (proc, reason, score) in suspicious.Take(3))
+        {
+            if (_warned.Add(proc.Pid))
+            {
+                _recentSuspicious.Insert(0, (proc.Name, proc.Pid, score, reason));
+                try { SuspiciousObserved?.Invoke(proc.Name, proc.Pid, reason); } catch (Exception) { }
+                while (_recentSuspicious.Count > 20) _recentSuspicious.RemoveAt(_recentSuspicious.Count - 1);
+                AddTicker(proc.Name, proc.Pid, spawned: true, note: reason);
+            }
+        }
+
+        _prev.Clear();
+        foreach (var s in unique) _prev[s.Pid] = s;
     }
+
+    private static Color ThreatSeverityColor(int score) =>
+        score >= 70 ? Color.FromRgb(0xF8, 0x71, 0x71)
+        : score >= 45 ? Color.FromRgb(0xF5, 0xA6, 0x23)
+        : Color.FromRgb(0xA7, 0x8B, 0xFA);
 
     private static string DotTooltip(ProcInfo s)
     {
@@ -417,28 +502,36 @@ public class PidRadarView : UserControl
         return (90 + Math.Cos(angle) * radius, 90 + Math.Sin(angle) * radius);
     }
 
-    private void AddTicker(string name, int pid, bool spawned)
+    /// <summary>تعداد فرآیندهای فعلی روی رادار (برای تست و نمایش).</summary>
+    public int LiveProcessCount => _dots.Count;
+
+    private void AddTicker(string name, int pid, bool spawned, string? note = null)
     {
-        var item = (DateTime.Now, name, pid, spawned);
+        var item = (DateTime.Now, name, pid, spawned, note);
         _tickerItems.Insert(0, item);
         while (_tickerItems.Count > MaxTickerLines)
             _tickerItems.RemoveAt(_tickerItems.Count - 1);
-        _ticker.Children.Insert(0, TickerLine(item.Item1, name, pid, spawned));
+        _ticker.Children.Insert(0, TickerLine(item.Item1, name, pid, spawned, note));
         while (_ticker.Children.Count > MaxTickerLines)
             _ticker.Children.RemoveAt(_ticker.Children.Count - 1);
     }
 
-    private static TextBlock TickerLine(DateTime time, string name, int pid, bool spawned)
+    private static TextBlock TickerLine(DateTime time, string name, int pid, bool spawned, string? note = null)
     {
         var clock = time.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
         var action = spawned ? Loc.T("ایجاد شد", "started") : Loc.T("بسته شد", "exited");
+        var color = note is null ? (spawned ? SpawnColor : ExitColor) : Color.FromRgb(0xF8, 0x71, 0x71);
         return new TextBlock
         {
-            Text = $"{clock} · {name} (PID {Loc.Num(pid)}) {action}",
+            Text = note is null
+                ? $"{clock} · {name} (PID {Loc.Num(pid)}) {action}"
+                : $"{clock} · {name} (PID {Loc.Num(pid)}) — {note}",
             FontFamily = UiFont,
             FontSize = 11,
             FlowDirection = FlowDirection.LeftToRight,
-            Foreground = new SolidColorBrush(spawned ? SpawnColor : ExitColor)
+            Foreground = new SolidColorBrush(color),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = note
         };
     }
 }

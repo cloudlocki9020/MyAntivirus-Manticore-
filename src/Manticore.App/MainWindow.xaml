@@ -446,8 +446,19 @@
                       <TextBlock Text="دیسک سیستم" Style="{StaticResource MutedText}"/>
                       <TextBlock Grid.Column="1" x:Name="PerfDiskText" Text="0%" Style="{StaticResource MutedText}" FlowDirection="LeftToRight"/>
                     </Grid>
-                    <Border x:Name="PerfDiskTrack" Height="6" CornerRadius="3" Background="{StaticResource TrackBrush}" FlowDirection="LeftToRight">
+                    <Border x:Name="PerfDiskTrack" Height="6" CornerRadius="3" Background="{StaticResource TrackBrush}" Margin="0,0,0,12" FlowDirection="LeftToRight">
                       <Border x:Name="PerfDiskFill" Height="6" CornerRadius="3" Background="{StaticResource VioletBrush}" HorizontalAlignment="Left" Width="0"/>
+                    </Border>
+                    <Grid Margin="0,0,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="پردازنده (کل سیستم)" Style="{StaticResource MutedText}"/>
+                      <TextBlock Grid.Column="1" x:Name="SystemCpuText" Text="—" Style="{StaticResource MutedText}" FlowDirection="LeftToRight"/>
+                    </Grid>
+                    <Border x:Name="PerfSysCpuTrack" Height="6" CornerRadius="3" Background="{StaticResource TrackBrush}" FlowDirection="LeftToRight">
+                      <Border x:Name="PerfSysCpuFill" Height="6" CornerRadius="3" Background="{StaticResource AmberBrush}" HorizontalAlignment="Left" Width="0"/>
                     </Border>
                   </StackPanel>
                 </Border>
@@ -485,7 +496,9 @@
                       <TextBlock Text="رادار زنده فرآیندها" Style="{StaticResource CardTitle}"/>
                     </StackPanel>
                     <TextBlock Style="{StaticResource MutedText}" Margin="0,4,0,10" TextWrapping="Wrap"
-                               Text="پایش زنده همه فرآیندهای ویندوز — سبز: ایجادشده، آبی: فعال، بنفش: مصرف CPU، کهربایی: بسته‌شده"/>
+                               Text="پایش زنده همه فرآیندهای ویندوز — سبز: ایجادشده، آبی: فعال، بنفش: مصرف CPU، کهربایی: بسته‌شده، قرمز: مشکوک"/>
+                    <TextBlock Style="{StaticResource DimText}" Margin="0,0,0,8" TextWrapping="Wrap"
+                               Text="امتیاز مشکوک‌بودن فقط یک نشانه‌ی دیداری است: مسیر اجرا در پوشه‌های کاربر (TEMP/AppData/Downloads)، جعل نام فرآیند سیستمی، یا مصرف CPU بالا بدون مسیر قابل‌خواندن."/>
                     <local:PidRadarView x:Name="PidRadar" Height="220"/>
                   </StackPanel>
                 </Border>
@@ -685,7 +698,18 @@
                                 <TextBlock Text="{Binding PathText}" FontSize="10.5" Foreground="{StaticResource DimBrush}" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight" TextAlignment="Left"/>
                               </StackPanel>
                               <TextBlock Grid.Column="1" Text="{Binding PidText}" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0"/>
-                              <TextBlock Grid.Column="2" Text="{Binding MemoryText}" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" FlowDirection="LeftToRight"/>
+                              <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource LineSoftBrush}" BorderThickness="1"
+                                        CornerRadius="6" Padding="6,1" Margin="0,0,6,0"
+                                        Visibility="{Binding SuspicionText, Converter={StaticResource TextToVisibility}}">
+                                  <TextBlock Text="{Binding SuspicionText}" FontSize="10.5" Foreground="{Binding SuspicionBrush}"
+                                             ToolTip="{Binding SuspicionReason}"/>
+                                </Border>
+                                <TextBlock Text="{Binding CpuText}" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                                           FlowDirection="LeftToRight" MinWidth="38" TextAlignment="Right"/>
+                                <TextBlock Text="{Binding MemoryText}" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                                           Margin="8,0,0,0" FlowDirection="LeftToRight" MinWidth="48" TextAlignment="Right"/>
+                              </StackPanel>
                               <Button Grid.Column="3" Style="{StaticResource DangerButton}" Content="مسدود کردن" Tag="{Binding Path}" Click="BtnProcessBlock_Click" Padding="10,5" FontSize="11"/>
                             </Grid>
                           </Border>
