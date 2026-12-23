@@ -24,6 +24,15 @@ public sealed class RealTimeProtector : IDisposable
 
     private long _filesChecked;
     private long _threatsBlocked;
+    private long _lastFileActivityTicks;
+    private int _watchFailures;
+    private int _restarts;
+
+    /// <summary>زمان آخرین رخداد فایل‌سیستم (UTC ticks) — برای تشخیص «ساکت شدن» پایش.</summary>
+    public DateTime LastFileActivityUtc => new(Interlocked.Read(ref _lastFileActivityTicks), DateTimeKind.Utc);
+    public int WatcherCount { get { lock (_gate) return _watchers.Count; } }
+    public int WatchFailures => Volatile.Read(ref _watchFailures);
+    public int WatchRestarts => Volatile.Read(ref _restarts);
 
     public RealtimeState State { get; private set; } = RealtimeState.Stopped;
     public long FilesChecked => Interlocked.Read(ref _filesChecked);
@@ -89,6 +98,7 @@ public sealed class RealTimeProtector : IDisposable
                     RansomwareCanary.Deploy(root);
                     watcher.Created += (_, e) =>
                     {
+                        Interlocked.Exchange(ref _lastFileActivityTicks, DateTime.UtcNow.Ticks);
                         RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
                         Enqueue(e.FullPath);
                     };
@@ -108,13 +118,14 @@ public sealed class RealTimeProtector : IDisposable
                         if (RansomwareCanary.IsCanaryPath(e.OldFullPath)) Enqueue(e.OldFullPath);
                         Enqueue(e.FullPath);
                     };
-                    watcher.Error += (_, e) => RaiseError(e.GetException().Message);
+                    watcher.Error += (_, e) => OnWatcherError(root, e.GetException());
                     watcher.EnableRaisingEvents = true;
                     _watchers.Add(watcher);
                     watcher = null;
                 }
                 catch (Exception ex)
                 {
+                    Interlocked.Increment(ref _watchFailures);
                     failures.Add($"{root}: {ex.Message}");
                     try { watcher?.Dispose(); } catch (Exception) { }
                 }
@@ -123,6 +134,91 @@ public sealed class RealTimeProtector : IDisposable
         }
 
         foreach (var failure in failures) RaiseError($"Could not watch {failure}");
+    }
+
+    /// <summary>
+    /// ریکاوری پایش: FileSystemWatcher در بافر سرریز (رخداد ازدست‌رفته) یا
+    /// خطای دسترسی خاموش می‌ماند و دیگر رخدادی نمی‌دهد. این متد پایشگرهای
+    /// مرده را بازسازی می‌کند تا محافظت لحظه‌ای بدون دخالت کاربر خودش برگردد.
+    /// </summary>
+    public int EnsureWatchersAlive()
+    {
+        var repaired = 0;
+        lock (_gate)
+        {
+            if (State != RealtimeState.Running) return 0;
+            foreach (var root in _roots.ToList())
+            {
+                if (_watchers.Any(w => string.Equals(w.Path, root, StringComparison.OrdinalIgnoreCase))) continue;
+                try
+                {
+                    var watcher = new FileSystemWatcher(root)
+                    {
+                        IncludeSubdirectories = true,
+                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+                        InternalBufferSize = 64 * 1024
+                    };
+                    watcher.Created += (_, e) =>
+                    {
+                        Interlocked.Exchange(ref _lastFileActivityTicks, DateTime.UtcNow.Ticks);
+                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
+                        Enqueue(e.FullPath);
+                    };
+                    watcher.Changed += (_, e) =>
+                    {
+                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
+                        Enqueue(e.FullPath);
+                    };
+                    watcher.Deleted += (_, e) =>
+                    {
+                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileDelete);
+                        if (RansomwareCanary.IsCanaryPath(e.FullPath)) Enqueue(e.FullPath);
+                    };
+                    watcher.Renamed += (_, e) =>
+                    {
+                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileRename);
+                        if (RansomwareCanary.IsCanaryPath(e.OldFullPath)) Enqueue(e.OldFullPath);
+                        Enqueue(e.FullPath);
+                    };
+                    watcher.Error += (_, e) => OnWatcherError(root, e.GetException());
+                    watcher.EnableRaisingEvents = true;
+                    _watchers.Add(watcher);
+                    repaired++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                    or NotSupportedException or PlatformNotSupportedException)
+                {
+                    Interlocked.Increment(ref _watchFailures);
+                    RaiseError($"Could not re-arm watcher for {root}: {ex.Message}");
+                }
+            }
+        }
+        if (repaired > 0)
+        {
+            Interlocked.Increment(ref _restarts);
+            RaiseError($"Re-armed {repaired} file-system watcher(s) after a failure.");
+        }
+        return repaired;
+    }
+
+    /// <summary>برای تست: وضعیت را بدون بازسازی پایشگرها به Running برمی‌گرداند.</summary>
+    internal void RestoreRunningForTests() => State = RealtimeState.Running;
+
+    /// <summary>بافر سرریز یا خطای پایشگر: پایشگر را دور بینداز تا در تیک بعدی از نو ساخته شود.</summary>
+    private void OnWatcherError(string root, Exception? error)
+    {
+        Interlocked.Increment(ref _watchFailures);
+        RaiseError($"File-system watcher error for {root}: {error?.Message}");
+        lock (_gate)
+        {
+            var dead = _watchers.Where(w => string.Equals(w.Path, root, StringComparison.OrdinalIgnoreCase)).ToList();
+            foreach (var watcher in dead)
+            {
+                _watchers.Remove(watcher);
+                try { watcher.EnableRaisingEvents = false; } catch (Exception) { }
+                try { watcher.Dispose(); } catch (Exception) { }
+            }
+        }
     }
 
     public void StartDefaultScope()

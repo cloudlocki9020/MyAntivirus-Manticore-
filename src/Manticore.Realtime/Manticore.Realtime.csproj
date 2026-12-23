@@ -5,10 +5,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Manticore.Realtime</RootNamespace>
-    <Version>2.19.0</Version>
+    <Version>2.20.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />
     <ProjectReference Include="../Manticore.Firewall/Manticore.Firewall.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Manticore.Tests" />
   </ItemGroup>
 </Project>

@@ -103,11 +103,31 @@ public static class SignatureUpdateSources
         "https://github.com/cloudlocki9020/MyAntivirus-Manticore-/releases/latest/download"
     };
 
-    public static IReadOnlyList<string> WithFallbacks(string source)
+    /// <summary>
+    /// ترتیب تلاش: منبع داده‌شده، سپس منابع اضافی کاربر (ExtraUpdateSources)، سپس
+    /// آینه‌های پیش‌فرض — به‌علاوه هر آینه‌ای که با متغیر محیطی
+    /// MANTICORE_UPDATE_MIRRORS (با کاما جدا شده) تعریف شود.
+    /// </summary>
+    public static IReadOnlyList<string> WithFallbacks(string source, IEnumerable<string>? extraSources = null)
     {
-        var list = new List<string> { source };
-        if (string.Equals(source.TrimEnd('/'), Primary, StringComparison.OrdinalIgnoreCase))
-            list.AddRange(Fallbacks);
+        var list = new List<string>();
+        void Add(string? candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) return;
+            var normalized = candidate.Trim().TrimEnd('/');
+            if (normalized.Length == 0) return;
+            if (list.Any(existing => string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase))) return;
+            list.Add(normalized);
+        }
+
+        Add(source);
+        foreach (var extra in extraSources ?? Array.Empty<string>()) Add(extra);
+        var envMirrors = Environment.GetEnvironmentVariable("MANTICORE_UPDATE_MIRRORS");
+        if (!string.IsNullOrWhiteSpace(envMirrors))
+            foreach (var mirror in envMirrors.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                Add(mirror);
+        if (list.Any(candidate => string.Equals(candidate, Primary, StringComparison.OrdinalIgnoreCase)))
+            foreach (var fallback in Fallbacks) Add(fallback);
         return list;
     }
 }
@@ -234,16 +254,41 @@ public sealed class SignatureUpdateService : IDisposable
         }
     }
 
-    public async Task<UpdateResult> UpdateWithFallbackAsync(string source, Manticore.Core.ManticoreEngine engine, CancellationToken ct = default)
+    public async Task<UpdateResult> UpdateWithFallbackAsync(string source, Manticore.Core.ManticoreEngine engine,
+        CancellationToken ct = default, IEnumerable<string>? extraSources = null)
     {
         UpdateResult? firstFailure = null;
-        foreach (var candidate in SignatureUpdateSources.WithFallbacks(source))
+        var tried = 0;
+        var failures = new List<string>();
+        foreach (var candidate in SignatureUpdateSources.WithFallbacks(source, extraSources))
         {
+            ct.ThrowIfCancellationRequested();
+            tried++;
             var result = await UpdateAsync(candidate, engine, ct).ConfigureAwait(false);
-            if (result.Success) return result;
+            if (result.Success)
+            {
+                // اگر منبع اول شکست خورده، کاربر باید بداند کدام آینه جواب داد.
+                return tried > 1
+                    ? new UpdateResult(true, $"{result.Message} (via {ShortSource(candidate)} after {tried - 1} failed source(s))",
+                        result.NewVersion, result.NewCount)
+                    : result;
+            }
+            failures.Add($"{ShortSource(candidate)}: {result.Message}");
             firstFailure ??= result;
         }
-        return firstFailure ?? new UpdateResult(false, "No update source configured.");
+        return failures.Count == 0
+            ? new UpdateResult(false, "No update source configured.")
+            : new UpdateResult(false, $"No source succeeded ({failures.Count} tried). {string.Join(" | ", failures.Take(4))}");
+    }
+
+    private static string ShortSource(string source)
+    {
+        try
+        {
+            if (Uri.TryCreate(source, UriKind.Absolute, out var uri)) return uri.Host;
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException) { }
+        return source;
     }
 
     /// <summary>بازگشت به نسخه‌ی قبلی؛ نسخه‌ی بازگشتی قبل از فعال‌شدن اعتبارسنجی می‌شود.</summary>

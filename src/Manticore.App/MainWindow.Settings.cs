@@ -492,11 +492,36 @@ public partial class MainWindow
         // اگر تیک قبلی هنوز تمام نشده، تیک جدید را رد کن تا پردازش‌ها روی هم نیفتند.
         if (_processRefreshBusy) return;
         _processRefreshBusy = true;
-        try { RefreshProcessMonitorCore(); }
-        finally { _processRefreshBusy = false; }
+        // جمع‌آوری فهرست فرآیندها (شمارش ماژول‌ها و CPU) ممکن است صدها میلی‌ثانیه طول
+        // بکشد؛ روی رشته‌ی UI اجرا نمی‌شود تا پنجره هنگام باز کردن صفحه‌ی فایروال یا
+        // تیک چهارثانیه‌ای یخ نزند.
+        _ = Task.Run(() =>
+        {
+            List<ProcessRow> rows;
+            try { rows = CollectProcessRows(); }
+            catch (Exception) { return; }
+            finally { _processRefreshBusy = false; }
+            if (ProcessList is null) return;
+            _ = Dispatcher.InvokeAsync(() => ApplyProcessRows(rows));
+        });
     }
 
-    private void RefreshProcessMonitorCore()
+    private void ApplyProcessRows(List<ProcessRow> top)
+    {
+        if (ProcessList is null) return;
+        ProcessList.ItemsSource = top;
+        ProcessEmptyText.Visibility = top.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var suspicious = top.Count(r => r.SuspicionScore > 0);
+        ProcessMonitorStatus.Text = _processMonitorPaused
+            ? Loc.T("پایش فرآیندها متوقف شد.", "Process monitoring paused.")
+            : suspicious > 0
+                ? Loc.T($"{Fa(top.Count)} فرآیند تحت نظر — {Fa(suspicious)} مورد مشکوک (به‌روزرسانی هر ۴ ثانیه).",
+                    $"{top.Count} processes watched — {suspicious} suspicious (refreshes every 4 seconds).")
+                : Loc.T($"پایش زنده فعال است — {Fa(top.Count)} فرآیند تحت نظر فایروال (به‌روزرسانی هر ۴ ثانیه).",
+                    $"Live monitoring active — {top.Count} processes watched by the firewall (refreshes every 4 seconds).");
+    }
+
+    private List<ProcessRow> CollectProcessRows()
     {
         try
         {
@@ -549,25 +574,15 @@ public partial class MainWindow
                 _procCpuBaseline.Remove(pid);
 
             // مشکوک‌ها اول، بعد بر اساس حافظه
-            var top = rows
+            return rows
                 .OrderByDescending(r => r.SuspicionScore)
                 .ThenByDescending(r => r.MemoryBytes)
                 .Take(40)
                 .ToList();
-            ProcessList.ItemsSource = top;
-            ProcessEmptyText.Visibility = top.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            var suspicious = top.Count(r => r.SuspicionScore > 0);
-            ProcessMonitorStatus.Text = _processMonitorPaused
-                ? Loc.T("پایش فرآیندها متوقف شد.", "Process monitoring paused.")
-                : suspicious > 0
-                    ? Loc.T($"{Fa(top.Count)} فرآیند تحت نظر — {Fa(suspicious)} مورد مشکوک (به‌روزرسانی هر ۴ ثانیه).",
-                        $"{top.Count} processes watched — {suspicious} suspicious (refreshes every 4 seconds).")
-                    : Loc.T($"پایش زنده فعال است — {Fa(top.Count)} فرآیند تحت نظر فایروال (به‌روزرسانی هر ۴ ثانیه).",
-                        $"Live monitoring active — {top.Count} processes watched by the firewall (refreshes every 4 seconds).");
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            ProcessMonitorStatus.Text = Loc.T($"خطا در پایش فرآیندها: {ex.Message}", $"Failed to monitor processes: {ex.Message}");
+            return new List<ProcessRow>();
         }
     }
 

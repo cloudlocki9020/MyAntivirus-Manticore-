@@ -62,6 +62,8 @@ public sealed class ManticoreSettings
     public string SelfScanType { get; set; } = "smart";
     public DateTime? LastSelfScanUtc { get; set; }
     public bool AutoUpdateSignatures { get; set; } = true;
+    /// <summary>منابع اضافی به‌روزرسانی (آینه/سرور خودِ سازمان) که پیش از منابع پیش‌فرض امتحان می‌شوند.</summary>
+    public List<string> ExtraUpdateSources { get; set; } = new();
     public bool ThreatNotifications { get; set; } = true;
     public bool UpdateNotifications { get; set; } = true;
     public List<string> Exclusions { get; set; } = new();
@@ -92,6 +94,12 @@ public sealed class ManticoreSettings
         ProtectionMode = ProtectionLevelPolicy.Name(ProtectionLevelPolicy.Parse(ProtectionMode));
         SelfScanIntervalHours = SelfScanPolicy.NormalizeInterval(SelfScanIntervalHours);
         SelfScanType = SelfScanPolicy.NormalizeScanType(SelfScanType);
+        ExtraUpdateSources ??= new List<string>();
+        ExtraUpdateSources = ExtraUpdateSources
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Select(u => u.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         Exclusions ??= new List<string>();
         Exclusions = Exclusions
             .Where(e => !string.IsNullOrWhiteSpace(e))

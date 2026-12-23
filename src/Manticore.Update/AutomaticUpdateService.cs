@@ -18,16 +18,18 @@ public sealed class AutomaticUpdateService : IDisposable
     private readonly UpdatePolicy _policy;
     private readonly IReadOnlyList<ThreatFeedSource>? _sources;
     private readonly Func<string, string?, byte[]?>? _verifier;
+    private readonly IReadOnlyList<string> _extraSources;
 
     public AutomaticUpdateService(string dataDir, HttpClient? http = null,
         UpdatePolicy? policy = null, IReadOnlyList<ThreatFeedSource>? sources = null,
-        Func<string, string?, byte[]?>? verifier = null)
+        Func<string, string?, byte[]?>? verifier = null, IReadOnlyList<string>? extraSources = null)
     {
         Directory.CreateDirectory(dataDir);
         _dataDir = dataDir;
         _policy = policy ?? new UpdatePolicy();
         _sources = sources;
         _verifier = verifier;
+        _extraSources = extraSources ?? Array.Empty<string>();
         // Services build their own handlers (signature updates need raw bytes; feeds
         // accept compressed payloads), so the caller's client is only shared in tests.
         _http = http;
@@ -42,7 +44,7 @@ public sealed class AutomaticUpdateService : IDisposable
         using (var signedService = new SignatureUpdateService(_dataDir, _http, _verifier, _policy))
         {
             signed = allowFallback
-                ? await signedService.UpdateWithFallbackAsync(source, engine, ct).ConfigureAwait(false)
+                ? await signedService.UpdateWithFallbackAsync(source, engine, ct, _extraSources).ConfigureAwait(false)
                 : await signedService.UpdateAsync(source, engine, ct).ConfigureAwait(false);
         }
 
@@ -66,10 +68,19 @@ public sealed class AutomaticUpdateService : IDisposable
         var after = engine.SignatureCount;
         var added = Math.Max(0, after - before);
         var feedsOk = feeds?.Success == true;
-        var success = signed.Success || feedsOk;
         var version = engine.Database.Version;
+        // «به‌روزرسانی موفق» فقط وقتی که پایگاه امضاها واقعاً به نسخه‌ای جدیدتر
+        // (یا دست‌کم همان نسخه‌ی معتبر) رسیده باشد. اگر منبع امضا با نسخه‌ای
+        // قدیمی‌تر از نصب‌شده جواب دهد (مثلاً v2.15.0 در برابر v2.19.0) این
+        // «مشکل به‌روزرسانی» است و نباید به‌عنوان موفقیت به کاربر نشان داده شود.
+        var signedStale = signed is { Success: false } && signed.Message.Contains("older than installed", StringComparison.OrdinalIgnoreCase);
+        if (signedStale)
+            version = engine.Database.Version;
+        var success = signed.Success || feedsOk;
         string message;
-        if (signed.Success && feedsOk)
+        if (signedStale)
+            message = $"Signed update source offers an older database ({signed.Message}); feeds: {(feedsOk ? $"{feeds!.ImportedSignatures} indicators imported" : feeds?.Message ?? feedError)}";
+        else if (signed.Success && feedsOk)
             message = $"{signed.Message}; +{feeds!.ImportedSignatures} signatures from {feeds.Sources.Count(s => s.Success)} public feeds ({after} total)";
         else if (signed.Success && feeds is not null && feeds.Warnings.Count > 0)
             message = $"{signed.Message}; public feeds partly updated ({after} total)";

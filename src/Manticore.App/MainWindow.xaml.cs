@@ -50,6 +50,7 @@ public partial class MainWindow : Window
     private long _updateReceivedToday;
     private DateTime? _lastUpdateAppliedUtc;
     private System.Windows.Threading.DispatcherTimer? _updateProgressTimer;
+    private DispatcherTimer? _watchdogTimer;
     private double _updateProgressPct;
 
     public MainWindow()
@@ -96,6 +97,18 @@ public partial class MainWindow : Window
 
         _perfTimer.Tick += (_, _) => UpdatePerf();
         _perfTimer.Start();
+
+        // نگهبان سلامت: هر ۳۰ ثانیه پایشگرهای فایل‌سیستم را بررسی و در صورت نیاز بازسازی می‌کند.
+        _watchdogTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _watchdogTimer.Tick += (_, _) =>
+        {
+            try
+            {
+                if (_realtime is not null) _realtime.EnsureWatchersAlive();
+            }
+            catch (Exception) { }
+        };
+        _watchdogTimer.Start();
         Loaded += async (_, _) =>
         {
             UpdatePerf();
@@ -153,9 +166,29 @@ public partial class MainWindow : Window
                     bestDir = dir;
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+                or InvalidDataException or NotSupportedException or ArgumentException)
             {
                 note ??= $"فایل امضاها در {file} خوانده نشد ({ex.Message})";
+                // ریکاوری خودکار: اگر فایل اصلی خراب است، نسخه‌ی پشتیبان کنار آن
+                // (.bak) را امتحان می‌کنیم تا برنامه با پایگاه سالم بالا بیاید.
+                var backup = file + ".bak";
+                if (!File.Exists(backup)) continue;
+                try
+                {
+                    var restored = SignatureDatabase.LoadFromFile(backup);
+                    if (best is null || restored.UpdatedAt > best.UpdatedAt)
+                    {
+                        best = restored;
+                        bestDir = dir;
+                        note = $"فایل امضاها در {file} خراب بود؛ نسخه پشتیبان v{restored.Version} بازیابی شد";
+                    }
+                }
+                catch (Exception backupError) when (backupError is IOException or UnauthorizedAccessException
+                    or System.Text.Json.JsonException or InvalidDataException or NotSupportedException or ArgumentException)
+                {
+                    // هر دو فایل خراب‌اند؛ به پوشه‌ی بعدی برو.
+                }
             }
         }
 
@@ -213,6 +246,7 @@ public partial class MainWindow : Window
                 StartEdrLoop();
                 StartUsbWatcher();
                 StartAdvancedProtection();
+                StartProcessHunt();
             }
             catch (Exception ex)
             {
@@ -233,6 +267,7 @@ public partial class MainWindow : Window
             StopEdrLoop();
             StopUsbWatcher();
             StopAdvancedProtection();
+            StopProcessHunt();
             changed = true;
             AddActivity("warn", Loc.T("محافظت لحظه‌ای خاموش شد", "Real-time protection disabled"));
         }
@@ -379,21 +414,102 @@ public partial class MainWindow : Window
         // فقط مسیرهای مطلق فایل واقعی را اسکن می‌کنیم؛ نام کوتاه (مثل cmd.exe)
         // را نمی‌شود بدون جست‌وجو به فایل نسبت داد و حدس‌زدن مسیر درست نیست.
         if (image.Length < 3 || image[1] != ':' || !File.Exists(image)) return;
-        if (_engine.IsExcluded(image)) return;
-        var path = image;
-        Task.Run(() =>
+        HuntFile(image, "ETW process");
+    }
+
+    /// <summary>فهرست مسیرهای اخیراً اسکن‌شده توسط شکار بلادرنگ (برای جلوگیری از اسکن تکراری).</summary>
+    private readonly Dictionary<string, DateTime> _hunted = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _huntGate = new();
+
+    /// <summary>
+    /// شکار بلادرنگ یک فایل: اسکن با موتور کامل، و در صورت تهدید همان مسیر
+    /// قرنطینه/گزارش عادی. ورودی تکراری در پنجره‌ی کوتاه نادیده گرفته می‌شود.
+    /// </summary>
+    private void HuntFile(string path, string origin)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
         {
-            try
+            if (_engine.IsExcluded(path)) return;
+            lock (_huntGate)
             {
-                var result = _engine.ScanFile(path);
-                if (result.IsThreat && result.Threat is { } threat)
-                    OnThreatDetected(threat);
+                var now = DateTime.UtcNow;
+                if (_hunted.TryGetValue(path, out var last) && now - last < TimeSpan.FromSeconds(2)) return;
+                _hunted[path] = now;
+                if (_hunted.Count > 512)
+                    foreach (var stale in _hunted.Where(kv => now - kv.Value > TimeSpan.FromMinutes(5)).Select(kv => kv.Key).ToList())
+                        _hunted.Remove(stale);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-                or InvalidDataException or ArgumentException or NotSupportedException)
+            Task.Run(() =>
             {
+                try
+                {
+                    if (!File.Exists(path)) return;
+                    var result = _engine.ScanFile(path);
+                    if (result.IsThreat && result.Threat is { } threat)
+                    {
+                        try
+                        {
+                            if (threat.DetectionType != DetectionType.Heuristic || threat.Severity >= ThreatSeverity.High)
+                                _quarantine.Quarantine(threat);
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                            or System.Security.Cryptography.CryptographicException) { }
+                        OnUi(() => AddActivity("bad", Loc.T(
+                            $"شکار بلادرنگ ({origin}): {threat.ThreatName} — {IOPath.GetFileName(threat.FilePath)}",
+                            $"Real-time hunt ({origin}): {threat.ThreatName} — {IOPath.GetFileName(threat.FilePath)}")));
+                        OnThreatDetected(threat);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                    or InvalidDataException or ArgumentException or NotSupportedException) { }
+            });
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { }
+    }
+
+    /// <summary>
+    /// شکار بلادرنگ فرآیندهای در حال اجرا: هر ۱۵ ثانیه مسیر اجرایی فرآیندهای
+    /// تازه‌دیده‌شده (به‌جز مسیرهای سیستمی) با موتور اسکن می‌شود؛ فقط مسیرهایی
+    /// که در پنجره‌ی اخیر تغییر کرده‌اند دوباره بررسی می‌شوند.
+    /// </summary>
+    private void StartProcessHunt()
+    {
+        _huntTimer ??= new System.Threading.Timer(_ => HuntRunningProcesses(), null,
+            TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
+    }
+
+    private void StopProcessHunt()
+    {
+        _huntTimer?.Dispose();
+        _huntTimer = null;
+    }
+
+    private System.Threading.Timer? _huntTimer;
+
+    private void HuntRunningProcesses()
+    {
+        try
+        {
+            if (_realtime is null) return;
+            foreach (var process in Process.GetProcesses())
+            {
+                try
+                {
+                    if (process.Id == Environment.ProcessId) continue;
+                    var name = process.ProcessName;
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    if (EdrSelfDefenseIsSystemProcess(name)) continue;
+                    string? path = null;
+                    try { path = process.MainModule?.FileName; } catch (Exception) { }
+                    if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
+                    HuntFile(path, "process hunt");
+                }
+                catch (Exception) { }
+                finally { try { process.Dispose(); } catch (Exception) { } }
             }
-        });
+        }
+        catch (Exception) { }
     }
 
     private void StopAdvancedProtection()
@@ -481,7 +597,12 @@ public partial class MainWindow : Window
     });
 
     private void OnRealtimeError(string message) => OnUi(() =>
-        AddActivity("warn", Loc.T($"خطای پایش لحظه‌ای: {message}", $"Real-time monitor error: {message}")));
+    {
+        AddActivity("warn", Loc.T($"خطای پایش لحظه‌ای: {message}", $"Real-time monitor error: {message}"));
+        // ریکاوری خودکار: پایشگر فایل‌سیستم پس از خطا (سرریز بافر/از دست رفتن دسترسی)
+        // بازسازی می‌شود تا محافظت لحظه‌ای بدون دخالت کاربر خاموش نماند.
+        try { _realtime?.EnsureWatchersAlive(); } catch (Exception) { }
+    });
 
     private void BtnRealtime_Click(object sender, RoutedEventArgs e) => SetProtection(_realtime is null);
 
@@ -1464,7 +1585,7 @@ public partial class MainWindow : Window
                 }
             }
 
-            using var service = new AutomaticUpdateService(targetDir);
+            using var service = new AutomaticUpdateService(targetDir, extraSources: _settings.ExtraUpdateSources);
             var result = await service.UpdateAsync(source, _engine, allowFallback);
             var msg = Loc.DescribeUpdateMessage(result.Message);
             success = result.Success;

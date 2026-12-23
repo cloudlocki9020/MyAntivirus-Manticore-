@@ -15,7 +15,16 @@ public sealed record FirewallStatus(bool Supported, IReadOnlyList<FirewallProfil
 
 public sealed class SmartFirewall
 {
-    private static bool IsWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+    private static bool IsWindows => ForceWindowsForTests ?? RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+
+    /// <summary>
+    /// مرز اجرای اسکریپت‌های PowerShell (سیاست‌های فایروال، قواعد مسدودسازی).
+    /// فراخوانی‌های واقعی این متد را در تست‌ها جایگزین می‌کنند تا رفتار «تغییرات
+    /// واقعاً اعمال شد یا نه» بدون ویندوز هم قابل بررسی باشد.
+    /// </summary>
+    internal static Func<string, bool, bool, PowerShellResult?>? PowerShellRunner { get; set; }
+    /// <summary>تست‌ها می‌توانند «ویندوز بودن» را شبیه‌سازی کنند.</summary>
+    internal static bool? ForceWindowsForTests { get; set; }
 
     public FirewallStatus GetStatus()
     {
@@ -324,11 +333,19 @@ public sealed class SmartFirewall
     private static string EscapePs(string s) =>
         s.Replace("'", "''").Replace('\0', ' ').Replace('\r', ' ').Replace('\n', ' ');
 
-    private sealed record PowerShellResult(int ExitCode, string StdOut, string StdErr);
+    internal sealed record PowerShellResult(int ExitCode, string StdOut, string StdErr);
 
     private static PowerShellResult? RunPowerShell(string script, bool requireElevation, bool fallbackElevation = false)
     {
         if (!IsWindows) return null;
+        if (PowerShellRunner is { } runner)
+        {
+            try { return runner(script, requireElevation, fallbackElevation); }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
         try
         {
             if (requireElevation && !IsElevated()) return RunElevated(script);

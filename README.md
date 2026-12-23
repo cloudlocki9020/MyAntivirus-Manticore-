@@ -59,7 +59,7 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 - Some proprietary vendors (Kaspersky, QuickHeal, BullGuard) publish no public signature/IOC feed; vendor feeds with explicit public repositories (ESET, SophosLabs, Bitdefender, Gen Digital, WithSecure, NortonLifeLock, Unit 42, Mandiant, Intezer) are configured.
 - Document inspection decodes FlateDecode PDF streams; encrypted PDFs and other stream filters are not decrypted.
 
-Documentation: `docs/Manticore-Technical-Assessment-2.19.0-FA.pdf` (current) and `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
+Documentation: `docs/Manticore-Technical-Assessment-2.20.0-FA.pdf` (current) and `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
 
 ## Live probe of the Windows layers
 
@@ -106,6 +106,34 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 ```
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
+
+## 2.20.0 — update sources, real-time hunting, self-recovery, firewall control
+
+- **Update from several sources.** `SignatureUpdateSources.WithFallbacks` now takes the user's
+  `ExtraUpdateSources` (new setting) and the `MANTICORE_UPDATE_MIRRORS` environment variable
+  (comma-separated) before the built-in mirrors, deduplicated and order-preserving; the result
+  message says which host answered when the first source failed. A source offering an *older*
+  database than the installed one (e.g. `v2.15.0` against `v2.19.0`) is reported as a stale
+  source instead of a successful update — that is why the update screen kept showing 2.15.0.
+  The stale version label `Manticore 2.15.0 · Windows` in the sidebar is fixed too.
+- **Real-time hunting.** Besides the file-system watchers, a 15-second hunt scans the image of
+  every newly-seen process (`HuntRunningProcesses` → `HuntFile`) and ETW `ProcessCreate` events
+  go through the same path; duplicates are collapsed in a 2-second window and high-severity
+  findings are quarantined.
+- **Self-recovery.** `RealTimeProtector.EnsureWatchersAlive` re-arms watchers that died from a
+  buffer overflow or a lost handle (they used to stay silent for the rest of the session), and a
+  30-second watchdog in `MainWindow` calls it. `LastFileActivityUtc`, `WatcherCount`,
+  `WatchFailures` and `WatchRestarts` expose health. A corrupt `signatures.json` now falls back
+  to its `.bak` before giving up, and a corrupt `settings.json` falls back to defaults.
+- **UI no longer freezes.** `RefreshProcessMonitor` collects process data on a worker thread and
+  only assigns the rows on the dispatcher, so opening the firewall page or its 4-second tick no
+  longer blocks the window; the status line moved to the UI side of the hand-off.
+- **Firewall control is testable and verified.** `SmartFirewall` routes every PowerShell call
+  through an internal `PowerShellRunner` seam (`ForceWindowsForTests` for the platform check), and
+  `FirewallControlTests` (8 tests) assert that enabling, blocking, unblocking and address blocks
+  return success *only* on exit code 0, that a failed or throwing runner reports failure, and that
+  status JSON is parsed into profiles and rules.
+- 339 tests pass (was 317).
 
 ## 2.19.0 — hash IOCs, ETW process triage, elevation-aware probes
 
