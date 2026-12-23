@@ -67,6 +67,21 @@ public sealed class ManticoreEngine
         Interlocked.Exchange(ref _db, db);
     }
 
+    /// <summary>
+    /// «حافظه‌ی ایمنی»: امضای محلی ساخته‌شده از یک نمونه‌ی قرنطینه‌شده را به پایگاه
+    /// جاری اضافه می‌کند (در حافظه). خروجی true یعنی ردیف تازه‌ای اضافه شد.
+    /// </summary>
+    public bool RememberQuarantined(string? sha256, string? sha1, string? md5, string threatName, string severity = "High")
+    {
+        var entry = Detection.QuarantineSignatureMemory.FromHashes(sha256, sha1, md5, threatName, severity);
+        if (entry is null) return false;
+        var current = Database;
+        if (current.Sha256Map.ContainsKey(entry.Sha256!)) return false;
+        var merged = current.Merge(new[] { entry }, current.Version);
+        ReplaceDatabase(merged);
+        return merged.Count > current.Count;
+    }
+
     /// <summary>Install a freshly loaded threat-intel index for the next scans.</summary>
     public void ReplaceIntel(Detection.ThreatIntelIndex intel) =>
         Interlocked.Exchange(ref _intel, intel ?? Detection.ThreatIntelIndex.Empty);

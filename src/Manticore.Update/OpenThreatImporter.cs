@@ -18,6 +18,56 @@ public static class OpenThreatImporter
 
     private static readonly Regex CvePattern = new(@"CVE-\d{4}-\d{4,}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+
+    /// <summary>
+    /// MalwareBazaar آرشیو ZIP ساعتی/روزانه: نام هر عضو، هش SHA-256 نمونه است
+    /// (مثل <c>7d801f...e5cc.elf</c>). تا سقف maxEntries فقط نام‌ها را می‌خوانیم
+    /// و محتوای فایل‌ها را استخراج نمی‌کنیم؛ پس حافظه و زمان مصرفی کم است.
+    /// </summary>
+    public static List<SignatureEntry> MalwareBazaarZip(byte[] zip, int maxEntries, List<string> warnings)
+    {
+        if (zip is null) throw new ArgumentNullException(nameof(zip));
+        if (zip.Length < 22 || zip.Length > MaxCvdBytes) throw new FormatException("MalwareBazaar archive: invalid size");
+        if (zip[0] != 0x50 || zip[1] != 0x4B) throw new FormatException("MalwareBazaar archive: not a ZIP payload");
+        if (maxEntries <= 0) maxEntries = 60_000;
+
+        var entries = new List<SignatureEntry>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var stream = new MemoryStream(zip, writable: false);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+            foreach (var item in archive.Entries)
+            {
+                if (entries.Count >= maxEntries) break;
+                var name = item.Name;
+                var dot = name.IndexOf('.');
+                var stem = dot > 0 ? name[..dot] : name;
+                if (stem.Length != 64 || !stem.All(Uri.IsHexDigit)) continue;
+                var hash = stem.ToLowerInvariant();
+                if (!seen.Add(hash)) continue;
+                var ext = dot > 0 && dot + 1 < name.Length ? name[(dot + 1)..].ToLowerInvariant() : "bin";
+                if (ext.Length > 16 || !ext.All(c => char.IsLetterOrDigit(c))) ext = "bin";
+                entries.Add(new SignatureEntry
+                {
+                    Name = Clip($"abuse.ch.MalwareBazaar.{hash[..12]}"),
+                    Sha256 = hash,
+                    Severity = "High",
+                    Confidence = 90,
+                    Vendor = "abuse.ch",
+                    Family = "unknown",
+                    Description = Clip($"MalwareBazaar sample sha256={hash} type={ext}")
+                });
+            }
+        }
+        catch (InvalidDataException ex)
+        {
+            warnings.Add("MalwareBazaar archive: " + ex.Message);
+            throw new FormatException("MalwareBazaar archive: " + ex.Message);
+        }
+        return entries;
+    }
+
     public static List<SignatureEntry> ClamAvCvd(byte[] cvd, int maxEntries, List<string> warnings)
     {
         if (cvd is null) throw new ArgumentNullException(nameof(cvd));

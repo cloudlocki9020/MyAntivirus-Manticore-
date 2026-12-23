@@ -16,6 +16,8 @@ public sealed class QuarantineRecord
     public long Size { get; init; }
     public required string EncryptedFile { get; init; }
     public required string Sha256 { get; init; }
+    public string? Md5 { get; init; }
+    public string? Sha1 { get; init; }
 }
 
 public sealed class QuarantineManager
@@ -71,7 +73,11 @@ public sealed class QuarantineManager
         {
             Id = id, OriginalPath = threat.FilePath, ThreatName = threat.ThreatName,
             Severity = threat.Severity.ToString(), Size = threat.FileSize,
-            EncryptedFile = encryptedFile, Sha256 = sha
+            EncryptedFile = encryptedFile, Sha256 = sha,
+            // «حافظه‌ی ایمنی»: هش‌های دیگر نمونه (MD5/SHA-1) هم ثبت می‌شوند تا
+            // بتوان امضای محلی از هر چیزی که قرنطینه شد ساخت.
+            Md5 = Convert.ToHexString(MD5.HashData(plain)).ToLowerInvariant(),
+            Sha1 = Convert.ToHexString(SHA1.HashData(plain)).ToLowerInvariant()
         };
         lock (_gate)
         {

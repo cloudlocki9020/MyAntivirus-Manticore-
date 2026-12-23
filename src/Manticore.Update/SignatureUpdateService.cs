@@ -28,7 +28,7 @@ public sealed class SignatureManifest
 /// </summary>
 public sealed class UpdatePolicy
 {
-    public const int MaxDatabaseBytes = 32 * 1024 * 1024;
+    public const int MaxDatabaseBytes = 64 * 1024 * 1024;
     public const int MaxManifestBytes = 1024 * 1024;
 
     public HashSet<string> AllowedHosts { get; } = new(StringComparer.OrdinalIgnoreCase)
@@ -57,7 +57,9 @@ public sealed class UpdatePolicy
         "cdn.jsdelivr.net",
         "cdn.statically.io",
         "www.talosintelligence.com",
-        "otx.alienvault.com"
+        "otx.alienvault.com",
+        "datalake.abuse.ch",
+        "threatfox-api.abuse.ch"
     };
 
     public int MaxDatabaseSize { get; init; } = MaxDatabaseBytes;

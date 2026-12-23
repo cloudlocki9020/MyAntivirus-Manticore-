@@ -16,6 +16,7 @@ public enum ThreatFeedFormat
     UrlList,
     CidrList,
     ClamAvCvd,
+    MalwareBazaarZip,
     YaraTarGz,
     GitHubAdvisoriesJson,
     EsetIocTarGz,
@@ -43,12 +44,15 @@ public static class ThreatFeedSources
 
     public static readonly IReadOnlyList<ThreatFeedSource> All = new[]
     {
-        new ThreatFeedSource("malwarebazaar", "abuse.ch MalwareBazaar",
-            "https://bazaar.abuse.ch/export/csv/recent/", ThreatFeedFormat.AbuseChCsv, true),
-        new ThreatFeedSource("threatfox", "abuse.ch ThreatFox",
-            "https://threatfox.abuse.ch/export/csv/recent/", ThreatFeedFormat.AbuseChCsv, true),
-        new ThreatFeedSource("urlhaus", "abuse.ch URLhaus",
-            "https://urlhaus.abuse.ch/downloads/csv_recent/", ThreatFeedFormat.AbuseChCsv, true),
+        // abuse.ch در ۲۰۲۵ خروجی CSV قدیمی را بازنشسته کرد (HTTP 410 Gone)؛
+        // MalwareBazaar اکنون آرشیو ZIP ساعتی/روزانه می‌دهد که نام هر عضو آن
+        // هش SHA-256 نمونه است. ThreatFox/URLhaus به Auth-Key نیاز دارند و در
+        // صورت تنظیم MANTICORE_ABUSECH_AUTH_KEY از مسیر اکسپورت جدید خوانده می‌شوند.
+        new ThreatFeedSource("malwarebazaar-hourly", "abuse.ch MalwareBazaar (hourly archive)",
+            "https://datalake.abuse.ch/malware-bazaar/hourly/", ThreatFeedFormat.MalwareBazaarZip, false, 60_000),
+        new ThreatFeedSource("threatfox-export", "abuse.ch ThreatFox export",
+            "https://threatfox-api.abuse.ch/v2/files/exports/", ThreatFeedFormat.AbuseChCsv, true, 0,
+            ThreatFeedSources.AbuseChAuthKeyEnv),
         new ThreatFeedSource("cisa-kev", "CISA Known Exploited Vulnerabilities",
             "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", ThreatFeedFormat.CisaKevJson),
         new ThreatFeedSource("cisa-kev-github", "CISA KEV (GitHub mirror)",
@@ -286,6 +290,9 @@ public sealed class ThreatFeedUpdater : IDisposable
                     case ThreatFeedFormat.AbuseChCsv:
                         entries = ParseAbuseCh(source, Encoding.UTF8.GetString(payload), network, warnings);
                         break;
+                    case ThreatFeedFormat.MalwareBazaarZip:
+                        entries = OpenThreatImporter.MalwareBazaarZip(payload, source.MaxEntries, warnings);
+                        break;
                     case ThreatFeedFormat.CisaKevJson:
                         entries = new List<SignatureEntry>();
                         kev.AddRange(ThreatFeedImporter.CisaKev(Encoding.UTF8.GetString(payload)));
@@ -401,8 +408,10 @@ public sealed class ThreatFeedUpdater : IDisposable
         switch (source.Id)
         {
             case "malwarebazaar":
+            case "malwarebazaar-hourly":
                 return ThreatFeedImporter.MalwareBazaar(csv);
             case "threatfox":
+            case "threatfox-export":
                 return ThreatFeedImporter.ThreatFox(csv, network);
             case "urlhaus":
                 network.AddRange(ThreatFeedImporter.Urlhaus(csv));

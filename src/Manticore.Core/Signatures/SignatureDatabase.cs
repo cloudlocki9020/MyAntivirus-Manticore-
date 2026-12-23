@@ -308,6 +308,10 @@ public sealed class SignatureDatabase
             Entries.Where(e => IsHex(e.Sha256, 64)).Select(e => e.Sha256!.Trim()), StringComparer.OrdinalIgnoreCase);
         var seenMd5 = new HashSet<string>(
             Entries.Where(e => IsHex(e.Md5, 32)).Select(e => e.Md5!.Trim()), StringComparer.OrdinalIgnoreCase);
+        // SHA-1 هم باید در تکراری‌گیری باشد، وگرنه فیدهایی که فقط SHA-1 می‌دهند
+        // (یا نمونه‌ای که با همان فایل دوباره می‌آید) پایگاه را با ردیف‌های تکراری پر می‌کنند.
+        var seenSha1 = new HashSet<string>(
+            Entries.Where(e => IsHex(e.Sha1, 40)).Select(e => e.Sha1!.Trim()), StringComparer.OrdinalIgnoreCase);
         var seenNames = new HashSet<string>(Entries.Select(e => e.Name), StringComparer.OrdinalIgnoreCase);
         foreach (var entry in incoming)
         {
@@ -315,6 +319,7 @@ public sealed class SignatureDatabase
             if (string.IsNullOrWhiteSpace(entry.Name) || !seenNames.Add(entry.Name)) continue;
             if (IsHex(entry.Sha256, 64) && !seenSha.Add(entry.Sha256!.Trim())) continue;
             if (IsHex(entry.Md5, 32) && !seenMd5.Add(entry.Md5!.Trim())) continue;
+            if (IsHex(entry.Sha1, 40) && !seenSha1.Add(entry.Sha1!.Trim())) continue;
             merged.Entries.Add(entry);
         }
         merged.RebuildIndex();

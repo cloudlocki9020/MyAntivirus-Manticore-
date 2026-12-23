@@ -451,7 +451,13 @@ public partial class MainWindow : Window
                         try
                         {
                             if (threat.DetectionType != DetectionType.Heuristic || threat.Severity >= ThreatSeverity.High)
-                                _quarantine.Quarantine(threat);
+                            {
+                                var record = _quarantine.Quarantine(threat);
+                                // حافظه‌ی ایمنی: هش نمونه‌ی قرنطینه‌شده در پایگاه محلی ثبت
+                                // می‌شود تا دوباره دیده شدنش فوری مسدود شود.
+                                _engine.RememberQuarantined(record.Sha256, record.Sha1, record.Md5,
+                                    threat.ThreatName, threat.Severity.ToString());
+                            }
                         }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
                             or System.Security.Cryptography.CryptographicException) { }

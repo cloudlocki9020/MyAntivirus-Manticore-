@@ -92,6 +92,7 @@ public static class ThreatFeedImporter
             var sha = Field(row, header, "sha256_hash");
             if (!IsHex(sha, 64)) continue;
             var md5 = Field(row, header, "md5_hash");
+            var sha1 = Field(row, header, "sha1_hash");
             var imphash = Field(row, header, "imphash");
             var family = Sanitize(Field(row, header, "signature"));
             var tags = Sanitize(Field(row, header, "tags"));
@@ -100,6 +101,7 @@ public static class ThreatFeedImporter
             {
                 Name = Clip($"abuse.ch.MalwareBazaar.{Or(family, "unknown")}.{sha![..12]}"),
                 Sha256 = sha,
+                Sha1 = IsHex(sha1, 40) ? sha1!.ToLowerInvariant() : null,
                 Md5 = IsHex(md5, 32) ? md5!.ToLowerInvariant() : null,
                 Imphash = IsHex(imphash, 32) ? imphash!.ToLowerInvariant() : null,
                 Severity = "High",

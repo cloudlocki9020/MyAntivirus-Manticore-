@@ -59,7 +59,7 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 - Some proprietary vendors (Kaspersky, QuickHeal, BullGuard) publish no public signature/IOC feed; vendor feeds with explicit public repositories (ESET, SophosLabs, Bitdefender, Gen Digital, WithSecure, NortonLifeLock, Unit 42, Mandiant, Intezer) are configured.
 - Document inspection decodes FlateDecode PDF streams; encrypted PDFs and other stream filters are not decrypted.
 
-Documentation: `docs/Manticore-Technical-Assessment-2.20.0-FA.pdf` (current) and `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
+Documentation: `docs/Manticore-Technical-Assessment-2.21.0-FA.pdf` (current) and `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
 
 ## Live probe of the Windows layers
 
@@ -106,6 +106,31 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 ```
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
+
+## 2.21.0 — bigger signature database: live abuse.ch archives, ClamAV, local memory
+
+The shipped database is still the signed 2.15.0 pack (381 entries); this release makes the
+updater able to grow it by tens of thousands of entries per run from feeds that actually answer.
+
+- **abuse.ch retired its CSV exports.** `bazaar.abuse.ch/export/csv/recent/`,
+  `threatfox.abuse.ch/export/csv/recent/` and `urlhaus.abuse.ch/downloads/csv_recent/` now answer
+  **HTTP 410 Gone**. `ThreatFeedSources` no longer points at them: MalwareBazaar is read from
+  `https://datalake.abuse.ch/malware-bazaar/hourly/` (a ZIP archive whose member names are the
+  SHA-256 of each sample — `OpenThreatImporter.MalwareBazaarZip` reads the central directory, so
+  it never extracts the malware), and ThreatFox from the new authenticated export
+  `https://threatfox-api.abuse.ch/v2/files/exports/<AUTH-KEY>/full.csv.zip`
+  (`MANTICORE_ABUSECH_AUTH_KEY`). Both hosts are in `UpdatePolicy.AllowedHosts`.
+- **ClamAV `daily.cvd`** was already wired (`.hdb/.mdb/.ndb`, hash + byte-pattern rules) and now
+  runs alongside the new archives: one download adds up to 80 000 entries.
+- **SHA-1 is now part of duplicate detection** in `SignatureDatabase.Merge`, and the
+  MalwareBazaar CSV importer reads the `sha1_hash` column (ThreatFox already did). Feeds that
+  only publish SHA-1 no longer fill the database with duplicate rows.
+- **Quarantine memory**: every sample that gets quarantined contributes a local signature —
+  `QuarantineManager` now records MD5 and SHA-1 next to SHA-256, and
+  `ManticoreEngine.RememberQuarantined` adds the hashes to the live database
+  (`QuarantineSignatureMemory`), so the same file is blocked on sight next time.
+- **`UpdatePolicy.MaxDatabaseBytes` 32 MB → 64 MB** so a 200 000-entry pack can be fetched.
+- 350 tests pass (was 339), zero compiler warnings.
 
 ## 2.20.0 — update sources, real-time hunting, self-recovery, firewall control
 
