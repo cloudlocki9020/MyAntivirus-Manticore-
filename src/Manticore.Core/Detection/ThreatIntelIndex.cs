@@ -115,6 +115,7 @@ public sealed class ThreatIntelIndex
                 case "hash":
                 case "sha256":
                 case "md5":
+                case "sha1":
                     if (value.Length >= 32) index._hashes[value] = hit;
                     break;
                 case "url":
@@ -161,6 +162,16 @@ public sealed class ThreatIntelIndex
     {
         if (Count == 0 || bytes.Length == 0) return null;
         if (!string.IsNullOrEmpty(sha256) && _hashes.TryGetValue(sha256, out var byHash)) return byHash;
+        // هش‌های MD5/SHA-1 فیدها (۳۲ یا ۴۰ رقم) هم باید در برخورد مستقیم فایل
+        // دیده شوند؛ قبلاً فقط sha256 بررسی می‌شد و هش‌های کوتاه‌تر فقط با
+        // جست‌وجوی متنی (که هگز ۴۰ رقمی را پیدا نمی‌کند) کشف می‌شدند.
+        if (_hashes.Count > 0)
+        {
+            var md5 = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(bytes)).ToLowerInvariant();
+            if (_hashes.TryGetValue(md5, out var byMd5)) return byMd5;
+            var sha1 = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(bytes)).ToLowerInvariant();
+            if (_hashes.TryGetValue(sha1, out var bySha1)) return bySha1;
+        }
 
         // Scan the whole file in bounded, overlapping chunks so large binaries
         // keep full indicator coverage instead of a silent 4 MiB skip.

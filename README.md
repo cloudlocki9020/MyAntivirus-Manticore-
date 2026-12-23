@@ -59,7 +59,7 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 - Some proprietary vendors (Kaspersky, QuickHeal, BullGuard) publish no public signature/IOC feed; vendor feeds with explicit public repositories (ESET, SophosLabs, Bitdefender, Gen Digital, WithSecure, NortonLifeLock, Unit 42, Mandiant, Intezer) are configured.
 - Document inspection decodes FlateDecode PDF streams; encrypted PDFs and other stream filters are not decrypted.
 
-Documentation: `docs/Manticore-Technical-Assessment-2.18.0-FA.pdf` (current) and `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
+Documentation: `docs/Manticore-Technical-Assessment-2.19.0-FA.pdf` (current) and `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
 
 ## Live probe of the Windows layers
 
@@ -106,6 +106,29 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 ```
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
+
+## 2.19.0 — hash IOCs, ETW process triage, elevation-aware probes
+
+- **Threat-intel hashes are matched by value, not only by text search.** `ThreatIntelIndex.Match`
+  now also checks the file's MD5 and SHA-1 against the feed index (`md5`/`sha1` kinds were stored
+  but never looked up), and `sha1` is accepted as an indicator kind. Previously a feed hash of
+  anything other than SHA-256 could only be found if the 32/40-hex string happened to appear in the
+  file content itself. `ThreatIntelHashTests` covers MD5, SHA-1, SHA-256 and the no-match case.
+- **ETW process creation is triaged immediately.** A `ProcessCreate` event with an absolute image
+  path is scanned as soon as it is seen (`MainWindow.OnEtwProcessCreate`), respecting exclusions,
+  so a dropper is caught before it finishes running instead of waiting for the file-system event.
+  Short image names (`cmd.exe`) are not guessed at — they are not resolved to a path.
+- **`manticore layers` no longer reports a failure when unelevated.** Without administrator rights
+  the kernel/network probes print `[fail]`/`[hint]` as before, but the command now explains that
+  elevation is needed and exits `0`; a non-zero exit is reserved for a real problem on an elevated
+  console. `CliLayersExitTests` asserts the exit code and the message.
+- **Installer preflight.** `installer/build-msi.sh` now checks for `python3`/`python`, `wixl` and the
+  staged payload folder before starting, with the exact install/publish command in the error.
+- **Code-signing guide** in `docs/code-signing.md` (commercial vs self-signed certificate, `signtool`
+  commands for EXE/DLL/MSI, driver attestation signing, post-sign verification).
+- **Threat-intel domain list is cached** by file timestamp, so startup and every update do not
+  re-parse a multi-megabyte `threat-intel.json`.
+- 317 tests pass (was 304).
 
 ## 2.18.0 — kernel/network layers, SHA-1 IOC support, feed-driven blocking
 

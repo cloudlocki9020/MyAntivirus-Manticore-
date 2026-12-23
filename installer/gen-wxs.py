@@ -64,7 +64,7 @@ def main():
     lines = ['<?xml version="1.0" encoding="utf-8"?>',
              '<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">',
              f'  <Product Id="*" Name="Manticore Security Suite" Language="1033" '
-             f'Version="2.18.0" Manufacturer="Manticore" UpgradeCode="{UPGRADE}">',
+             f'Version="2.19.0" Manufacturer="Manticore" UpgradeCode="{UPGRADE}">',
              '    <Package Id="*" Keywords="Installer" Description="Manticore Security Suite installer" '
              'Comments="Manticore antivirus for Windows" Manufacturer="Manticore" '
              'InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />',

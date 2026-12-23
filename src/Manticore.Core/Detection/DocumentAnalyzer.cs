@@ -268,7 +268,7 @@ public static class DocumentAnalyzer
         return false;
     }
 
-    private static DocumentVerdict AnalyzeOffice(byte[] bytes, string ext)
+    private static DocumentVerdict? AnalyzeOffice(byte[] bytes, string ext)
     {
         var findings = new List<string>();
         var score = 0;
@@ -364,7 +364,7 @@ public static class DocumentAnalyzer
         return Verdict(score + 10, "Trojan.Shortcut.LnkPayload", findings);
     }
 
-    private static DocumentVerdict AnalyzeReg(byte[] bytes)
+    private static DocumentVerdict? AnalyzeReg(byte[] bytes)
     {
         var text = Encoding.UTF8.GetString(bytes);
         var findings = new List<string>();
@@ -393,7 +393,7 @@ public static class DocumentAnalyzer
         return Verdict(score, "Trojan.Registry.Persistence", findings);
     }
 
-    private static DocumentVerdict AnalyzeUrl(byte[] bytes)
+    private static DocumentVerdict? AnalyzeUrl(byte[] bytes)
     {
         var text = Encoding.UTF8.GetString(bytes).ToLowerInvariant();
         if (!text.Contains("http") && !text.Contains("file://")) return null;

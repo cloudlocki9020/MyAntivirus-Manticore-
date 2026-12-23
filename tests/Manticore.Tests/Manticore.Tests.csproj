@@ -12,6 +12,7 @@
     <ProjectReference Include="../../src/Manticore.Update/Manticore.Update.csproj" />
     <ProjectReference Include="../../src/Manticore.Realtime/Manticore.Realtime.csproj" />
     <ProjectReference Include="../../src/Manticore.Firewall/Manticore.Firewall.csproj" />
+    <ProjectReference Include="../../src/Manticore.Cli/Manticore.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Fixtures/**/*" CopyToOutputDirectory="PreserveNewest" />

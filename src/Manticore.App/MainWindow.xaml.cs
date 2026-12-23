@@ -322,6 +322,8 @@ public partial class MainWindow : Window
             {
                 if (evt.Kind == EtwEventKind.DnsQuery && evt.Details.Length > 0)
                     OnUi(() => AddActivity("info", Loc.T($"DNS (ETW): {evt.Details}", $"DNS (ETW): {evt.Details}")));
+                else if (evt.Kind == EtwEventKind.ProcessCreate)
+                    OnEtwProcessCreate(evt);
             };
             host.Start();
             _advancedProtection = host;
@@ -336,23 +338,62 @@ public partial class MainWindow : Window
     /// <summary>
     /// دامنه‌های مخرب/فیشینگ از خوراک‌های تهدید (threat-intel.json) تا فیلتر
     /// بسته‌ها و پراکسی TLS همان‌ها را از لحظه‌ی راه‌اندازی مسدود کنند.
+    /// خروجی در آخرین بارگذاری کش می‌شود تا هر به‌روزرسانی و هر راه‌اندازی
+    /// دوباره فایل چندمگابایتی را تجزیه نکند.
     /// </summary>
+    private string[] _intelDomainsCache = Array.Empty<string>();
+    private DateTime _intelDomainsStamp = DateTime.MinValue;
     private IReadOnlyList<string> LoadIntelBlockedDomains()
     {
-        var domains = new List<string>();
         try
         {
+            var path = IOPath.Combine(_dataDir, "threat-intel.json");
+            if (!File.Exists(path)) return Array.Empty<string>();
+            var stamp = File.GetLastWriteTimeUtc(path);
+            if (stamp == _intelDomainsStamp && _intelDomainsCache.Length > 0)
+                return _intelDomainsCache;
             var intel = Manticore.Core.Detection.ThreatIntelIndex.Load(_dataDir);
-            if (!intel.HasAny) return domains;
+            if (!intel.HasAny) return Array.Empty<string>();
             // فقط دامنه‌های واقعی (نه هش یا IP)؛ سقف ۵۰ هزار دامنه برای فیلتر.
-            var candidates = new List<string>();
-            foreach (var line in intel.BlockedDomainsSample(50_000)) candidates.Add(line);
-            domains = candidates;
+            _intelDomainsCache = intel.BlockedDomainsSample(50_000).ToArray();
+            _intelDomainsStamp = stamp;
+            return _intelDomainsCache;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
+            return Array.Empty<string>();
         }
-        return domains;
+    }
+
+    /// <summary>
+    /// رخداد ساخت فرآیند از ETW: اگر فایل اجرایی تازه ساخته‌شده در مسیر
+    /// قابل‌نوشتن کاربر باشد، همان لحظه اسکن می‌شود تا فرآیند پیش از جرم
+    /// دیده شود (به‌جای انتظار برای رویداد فایل‌سیستم).
+    /// </summary>
+    private void OnEtwProcessCreate(EtwEvent evt)
+    {
+        var image = evt.Fields.TryGetValue("ImageName", out var full) && full.Length > 0
+            ? full.Trim('"')
+            : AdvancedProtectionHost.ExtractImageNameFromCommandLine(evt.Details);
+        if (string.IsNullOrWhiteSpace(image)) return;
+        // فقط مسیرهای مطلق فایل واقعی را اسکن می‌کنیم؛ نام کوتاه (مثل cmd.exe)
+        // را نمی‌شود بدون جست‌وجو به فایل نسبت داد و حدس‌زدن مسیر درست نیست.
+        if (image.Length < 3 || image[1] != ':' || !File.Exists(image)) return;
+        if (_engine.IsExcluded(image)) return;
+        var path = image;
+        Task.Run(() =>
+        {
+            try
+            {
+                var result = _engine.ScanFile(path);
+                if (result.IsThreat && result.Threat is { } threat)
+                    OnThreatDetected(threat);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or InvalidDataException or ArgumentException or NotSupportedException)
+            {
+            }
+        });
     }
 
     private void StopAdvancedProtection()

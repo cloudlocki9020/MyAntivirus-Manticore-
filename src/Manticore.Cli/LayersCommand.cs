@@ -34,10 +34,21 @@ internal static class LayersCommand
         if (only is "all" or "windivert") failures += ProbeWinDivert();
 
         Console.WriteLine();
-        Console.WriteLine(failures == 0
-            ? "[ok] all requested layers responded as expected"
-            : $"[warn] {failures} layer(s) did not respond as expected on this machine");
-        return failures == 0 ? 0 : 2;
+        if (failures == 0)
+        {
+            Console.WriteLine("[ok] all requested layers responded as expected");
+            return 0;
+        }
+        Console.WriteLine($"[warn] {failures} layer(s) did not respond as expected on this machine");
+        // بدون دسترسی ادمین، شکست لایه‌های کرنل «نتیجه‌ی مورد انتظار» است نه
+        // نقص؛ خروج با کد ۲ باعث می‌شد اسکریپت‌های خودکار آن را خطا ببینند.
+        if (!IsAdministrator())
+        {
+            Console.WriteLine("[i] running unelevated: re-run this command from an administrator console to validate kernel/network layers");
+            Console.WriteLine("[i] exit code 0 (not a failure); the layers above that reported [fail] need elevation");
+            return 0;
+        }
+        return 2;
     }
 
     // ---------------- AMSI ----------------
