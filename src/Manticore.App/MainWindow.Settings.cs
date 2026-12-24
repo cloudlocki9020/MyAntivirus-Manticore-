@@ -582,8 +582,10 @@ public partial class MainWindow
             var seen = new HashSet<int>();
             // PIDهایی که دیگر وجود ندارند از کش‌ها بیرون می‌روند؛ وگرنه هر بار که
             // یک برنامه باز و بسته می‌شود یک ردیف تازه در دو دیکشنری جا می‌ماند.
+            // کش مسیر نباید هر تیک پاک شود: خواندن MainModule برای همهٔ فرآیندها
+            // گران‌ترین بخش این تابع است و کش ۵ دقیقه‌ای فقط باید ورودی‌های
+            // فرآیندهای از بین رفته را کنار بگذارد (پایین‌تر، با seen).
             _procCpuBaseline.Clear();
-            _procPathCache.Clear();
             var watched = 0;
             foreach (var p in Process.GetProcesses())
             {
@@ -644,6 +646,8 @@ public partial class MainWindow
             }
             foreach (var pid in _procCpuBaseline.Keys.Where(k => !seen.Contains(k)).ToList())
                 _procCpuBaseline.Remove(pid);
+            foreach (var pid in _procPathCache.Keys.Where(k => !seen.Contains(k)).ToList())
+                _procPathCache.Remove(pid);
 
             // مشکوک‌ها اول، بعد بر اساس حافظه
             return rows
