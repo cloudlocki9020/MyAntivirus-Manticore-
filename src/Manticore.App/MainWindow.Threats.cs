@@ -82,6 +82,28 @@ public partial class MainWindow
         if (decision.IsBlocked) Interlocked.Increment(ref _packetBlockedCount);
     }
 
+    /// <summary>
+    /// حسگر بسته‌ها (سوکت خام، همهٔ ترافیک IPv4) گران‌ترین بخش پس‌زمینه است: برای
+    /// هر بسته یک تجزیه و تصمیم. وقتی پنجره پنهان/کوچک است و کاربر چیزی نمی‌بیند،
+    /// متوقفش می‌کنیم و با برگشتن پنجره دوباره روشن می‌شود.
+    /// </summary>
+    private void SetPacketSensorActive(bool active)
+    {
+        try
+        {
+            if (_packetSensor is null) return;
+            if (active)
+            {
+                if (!_packetSensor.IsRunning) _packetSensor.TryStart(out _);
+            }
+            else if (_packetSensor.IsRunning)
+            {
+                _packetSensor.Stop();
+            }
+        }
+        catch (Exception ex) { AppLog.Swallow("MainWindow.Threats", ex); }
+    }
+
     private void OnPacketThreatDetected(FilterDecision decision, DecodedPacket packet)
     {
         if (decision.Findings.Count == 0) return;
