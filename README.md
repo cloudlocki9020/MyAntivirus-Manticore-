@@ -110,6 +110,18 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
 
+## 2.31.0 — Repaired dead feeds
+
+* **Replaced sources that stopped answering**: `database.clamav.net` (HTTP 403
+  from datacentres), `talosintelligence.com/documents/ip-blacklist` (HTTP 403,
+  WAF) and `urlhaus.abuse.ch/downloads/hostfile/` (HTTP 410 Gone) are gone.
+* **New sources**: IPsum levels 2/3/4 (aggregated threat intelligence),
+  OSINT.digitalside.it latest IPs and domains, and the official
+  `Cisco-Talos/IOCs` repository (STIX + text, parsed by the new
+  `OpenThreatImporter.TalosIocTarGz`).
+* **Result on a live run**: 35/45 feeds answered and the database grew from
+  94,965 to 101,716 signatures.
+
 ## 2.30.0 — Feed updates that actually finish
 
 * **A slow feed no longer cancels the whole update**: `ThreatFeedUpdater` caught
