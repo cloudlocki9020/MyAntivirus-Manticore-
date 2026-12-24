@@ -387,8 +387,8 @@ public sealed class SmartFirewall
         };
         psi.ArgumentList.Add("-NoProfile");
         psi.ArgumentList.Add("-NonInteractive");
-        psi.ArgumentList.Add("-ExecutionPolicy");
-        psi.ArgumentList.Add("Bypass");
+        // سیاست اجرای میزبان رعایت می‌شود؛ دور زدن آن با Bypass هم شبیه
+        // رفتار بدافزار است و هم کنترل سازمانی را نقض می‌کند.
         psi.ArgumentList.Add("-EncodedCommand");
         psi.ArgumentList.Add(Convert.ToBase64String(Encoding.Unicode.GetBytes(wrapped)));
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start PowerShell.");
@@ -432,7 +432,7 @@ public sealed class SmartFirewall
                 Verb = "runas",
                 WindowStyle = ProcessWindowStyle.Hidden,
                 CreateNoWindow = true,
-                Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{scriptPath}\""
+                Arguments = $"-NoProfile -NonInteractive -File \"{scriptPath}\""
             };
             using var process = Process.Start(psi);
             if (process is null) return null;
