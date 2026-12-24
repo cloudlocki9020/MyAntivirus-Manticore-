@@ -133,16 +133,20 @@ public partial class MainWindow
         RefreshDashboard();
     }
 
-    private async void BtnFirewallRefresh_Click(object sender, RoutedEventArgs e) => await RefreshFirewallAsync();
+    private void BtnFirewallRefresh_Click(object sender, RoutedEventArgs e) =>
+        RunHandlerAsync(nameof(BtnFirewallRefresh_Click), () => RefreshFirewallAsync());
 
-    private async void BtnFirewallOn_Click(object sender, RoutedEventArgs e) =>
-        await FirewallActionAsync(Loc.T("روشن کردن فایروال", "Turn on firewall"), () => _firewall.SetEnabled(true));
+    private void BtnFirewallOn_Click(object sender, RoutedEventArgs e) =>
+        RunHandlerAsync(nameof(BtnFirewallOn_Click), () =>
+            FirewallActionAsync(Loc.T("روشن کردن فایروال", "Turn on firewall"), () => _firewall.SetEnabled(true)));
 
-    private async void BtnFirewallOff_Click(object sender, RoutedEventArgs e) =>
-        await FirewallActionAsync(Loc.T("خاموش کردن فایروال", "Turn off firewall"), () => _firewall.SetEnabled(false));
+    private void BtnFirewallOff_Click(object sender, RoutedEventArgs e) =>
+        RunHandlerAsync(nameof(BtnFirewallOff_Click), () =>
+            FirewallActionAsync(Loc.T("خاموش کردن فایروال", "Turn off firewall"), () => _firewall.SetEnabled(false)));
 
-    private async void BtnFirewallSecure_Click(object sender, RoutedEventArgs e) =>
-        await FirewallActionAsync(Loc.T("اعمال تنظیمات امن", "Apply secure settings"), () => _firewall.ApplySecureDefaults());
+    private void BtnFirewallSecure_Click(object sender, RoutedEventArgs e) =>
+        RunHandlerAsync(nameof(BtnFirewallSecure_Click), () =>
+            FirewallActionAsync(Loc.T("اعمال تنظیمات امن", "Apply secure settings"), () => _firewall.ApplySecureDefaults()));
 
     private async void BtnFirewallBlockApp_Click(object sender, RoutedEventArgs e)
     {
