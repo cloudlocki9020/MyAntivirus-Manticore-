@@ -393,7 +393,7 @@ public sealed class RealTimeProtector : IDisposable
             if (len > 32L * 1024 * 1024) return new FileScanResult { FilePath = path, Status = FileScanStatus.Skipped };
             var result = _engine.ScanFile(path, _cts.Token);
             if (result.Status == FileScanStatus.Completed || ++attempts >= 5) return result;
-            await Task.Delay(200, _cts.Token).ConfigureAwait(false);
+            await Task.Delay(400, _cts.Token).ConfigureAwait(false);
             if (!File.Exists(path)) return result;
         }
     }
