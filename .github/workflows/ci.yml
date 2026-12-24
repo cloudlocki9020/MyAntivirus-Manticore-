@@ -33,6 +33,23 @@ jobs:
           name: test-results
           path: '**/results.trx'
 
+      - name: Annotate failed tests
+        if: failure()
+        shell: bash
+        run: |
+          trx=$(find . -name results.trx | head -1)
+          [ -z "$trx" ] && exit 0
+          python3 - "$trx" <<'EOF'
+          import sys, xml.etree.ElementTree as ET
+          ns={'t':'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+          root=ET.parse(sys.argv[1]).getroot()
+          for r in root.findall('.//t:UnitTestResult', ns):
+              if r.get('outcome')=='Failed':
+                  msg=r.find('.//t:Message', ns)
+                  st=r.find('.//t:StackTrace', ns)
+                  print(f"::error title={r.get('testName')}::{(msg.text if msg is not None else '')[:1500]}")
+          EOF
+
   windows-layers:
     runs-on: windows-latest
     steps:
