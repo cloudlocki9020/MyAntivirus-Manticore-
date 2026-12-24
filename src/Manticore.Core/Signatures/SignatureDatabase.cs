@@ -144,7 +144,11 @@ public sealed class SignatureDatabase
     /// </summary>
     public void EnsureIndexes()
     {
-        if (_released) RebuildIndex();
+        // قاعده: یا هر دو ساختار مشتق (الگو/قاعده/هش) ساخته‌اند، یا هیچ‌کدام.
+        // اگر _slotCount صفر باشد ولی Rules پر باشد یعنی ایندکس‌ها ناقص‌اند
+        // (مثلاً پس از آزادسازی) و باید بازسازی شوند؛ وگرنه تطبیق قاعده‌ها
+        // با آرایهٔ slot خالی IndexOutOfRangeException می‌دهد.
+        if (_released || (Rules.Count > 0 && _slotCount == 0)) RebuildIndex();
     }
 
     /// <summary>آیا ایندکس‌ها همین حالا در حافظه هستند؟ (برای تست و پایش حافظه)</summary>
@@ -208,11 +212,12 @@ public sealed class SignatureDatabase
         _ruleSlotStart = Array.Empty<int>();
         _ruleSlotCount = Array.Empty<int>();
         _slotCount = 0;
+        // Entries می‌ماند (داده‌ی اصلی)؛ فقط ساختارهای مشتق‌شده آزاد می‌شوند.
         Patterns = new();
         FuzzyEntries = new();
         SsdeepEntries = new();
         Rules = new();
-        _released = false;
+        _released = true;
         Sha256Index = new();
         Sha1Index = new();
         Md5Index = new();
@@ -242,6 +247,7 @@ public sealed class SignatureDatabase
         SsdeepEntries = new();
         Rules = new();
         LoadWarnings.Clear();
+        _released = false;
         NeedsCaseFold = false;
 
         if (Entries.Count > MaxEntries)
@@ -352,6 +358,10 @@ public sealed class SignatureDatabase
     public (YaraRule Rule, SignatureEntry Source, string? Identifier)? MatchRules(
         byte[] data, byte[] upper, CancellationToken ct = default)
     {
+        // ایندکس‌ها ممکن است آزاد شده باشند (ReleaseIndexes پس از جایگزینی پایگاه)؛
+        // پیش از تطبیق دوباره ساخته می‌شوند تا slotMatched هرگز کوچک‌تر از slotهای
+        // ثبت‌شده در ایندکس نباشد (علت IndexOutOfRangeException در لاگ واقعی).
+        EnsureIndexes();
         if (Rules.Count == 0) return null;
         var slotMatched = _slotCount > 0 ? ArrayPool<bool>.Shared.Rent(_slotCount) : null;
         var ruleHit = ArrayPool<bool>.Shared.Rent(Rules.Count);
@@ -368,6 +378,7 @@ public sealed class SignatureDatabase
                 var hitsSeen = 0;
                 void OnHit(int slot, int anchorPosition)
                 {
+                    if ((uint)slot >= (uint)matched.Length || (uint)slot >= (uint)_slotRule.Length) return;
                     if (matched[slot]) return;
                     // هر چند هزار تطبیق، سهمیهٔ انصاف بررسی می‌شود تا اسکن یک فایل
                     // بزرگ پنجره/ماوس را قفل نکند.
@@ -407,6 +418,7 @@ public sealed class SignatureDatabase
     /// <summary>تطبیق همه‌ی الگوهای ساده در یک عبور با ایندکس چندالگویی، بدون سقف تعداد.</summary>
     public SignatureEntry? MatchPlainPatterns(byte[] data, CancellationToken ct = default)
     {
+        EnsureIndexes();
         if (Patterns.Count == 0) return null;
         var best = int.MaxValue;
         var hits = 0;
