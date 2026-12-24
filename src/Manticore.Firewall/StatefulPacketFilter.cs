@@ -608,8 +608,16 @@ public sealed class StatefulPacketFilter
         _autoBlocked[address] = now + duration;
     }
 
+    /// <summary>
+    /// پاک‌سازی دوره‌ای. قبلاً برای هر بسته (هزاران در ثانیه) با پنج ToList و پیمایش
+    /// همهٔ جدول‌ها اجرا می‌شد و CPU را می‌خورد؛ حالا حداکثر یک بار در هر ۵۰۰ms.
+    /// </summary>
+    private DateTimeOffset _lastCleanup = DateTimeOffset.MinValue;
+
     private void Cleanup(DateTimeOffset now)
     {
+        if (now - _lastCleanup < TimeSpan.FromMilliseconds(500)) return;
+        _lastCleanup = now;
         foreach (var key in _connections.Keys.ToList())
         {
             var entry = _connections[key];
