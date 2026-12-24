@@ -23,6 +23,46 @@ public sealed class ThreatIntelIndex
     private readonly Dictionary<string, ThreatIntelHit> _urls = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ThreatIntelHit> _ips = new(StringComparer.OrdinalIgnoreCase);
 
+    // ۵۰۰ هزار نشانهٔ دامنه‌ای در یک List<string> بود و هر جست‌وجو یک پیمایش
+    // خطی (Contains) بود؛ روی هر فایل این یعنی ده‌ها میلیون مقایسه و فریز UI.
+    // اکنون یک جدول هش ۶۴ بیتی (باز/بسته‌شونده، فقط چند مگابایت) داریم و
+    // تطبیق دقیق دامنه/زیردامنه روی همان ۸ بایت اول انجام می‌شود.
+    private readonly HashSet<string> _blockedDomainSet = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<ulong>? _domainHashes;
+    private readonly object _domainHashGate = new();
+
+    // خوراک‌های عمومی فید (Phishing.Database و مانند آن) هر از گاهی دامنهٔ
+    // مشروع و پرکاربرد را هم اشتباه «فیشینگ» علامت می‌زنند (نمونهٔ واقعی:
+    // microsoft.design در اسکریپت‌های WPF همین برنامه → مثبت کاذب). هر
+    // دامنه‌ای که زیر یکی از این پسوندهای مشهور باشد یا دامنهٔ اصلی همین
+    // فهرست باشد، هرگز از فید مسدود نمی‌شود.
+    private static readonly string[] TrustedSuffixes =
+    {
+        "microsoft.com", "microsoft.design", "microsoft.net", "windows.com", "windowsupdate.com",
+        "office.com", "office365.com", "live.com", "msn.com", "bing.com", "azure.com",
+        "azureedge.net", "msftauth.net", "msocsp.com", "visualstudio.com", "nuget.org",
+        "google.com", "googleapis.com", "gstatic.com", "youtube.com", "android.com",
+        "github.com", "githubusercontent.com", "gitlab.com", "npmjs.org", "npmjs.com",
+        "apple.com", "icloud.com", "amazon.com", "aws.amazon.com", "cloudflare.com",
+        "mozilla.org", "mozilla.net", "adobe.com", "oracle.com", "java.com",
+        "digicert.com", "verisign.com", "globalsign.com", "letsencrypt.org", "sectigo.com",
+        "w3.org", "schema.org", "json-schema.org", "ietf.org", "iana.org",
+        "stackoverflow.com", "stackexchange.com", "wikipedia.org", "wikimedia.org",
+        "python.org", "dotnet.microsoft.com", "nodejs.org", "docker.com", "kubernetes.io",
+    };
+    private static readonly HashSet<string> TrustedDomains = new(TrustedSuffixes, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>آیا این دامنه زیر یکی از پسوندهای مورد اعتماد است؟</summary>
+    public static bool IsTrustedDomain(string? domain)
+    {
+        if (string.IsNullOrWhiteSpace(domain)) return false;
+        var d = domain.Trim().TrimEnd('.').ToLowerInvariant();
+        if (TrustedDomains.Contains(d)) return true;
+        foreach (var suffix in TrustedSuffixes)
+            if (d.Length > suffix.Length && d.EndsWith("." + suffix, StringComparison.Ordinal)) return true;
+        return false;
+    }
+
     public int Count => _hashes.Count + _domains.Count + _urls.Count + _ips.Count;
     public bool HasAny => Count > 0;
     public int HashCount => _hashes.Count;
@@ -120,14 +160,17 @@ public sealed class ThreatIntelIndex
                     break;
                 case "url":
                     index._urls[value] = hit;
-                    if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host))
+                    if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host)
+                        && !IsTrustedDomain(uri.Host))
                         index._domains.TryAdd(uri.Host.ToLowerInvariant(), hit);
                     break;
                 case "ip":
                     index._ips[value] = hit;
                     break;
                 default:
+                    if (IsTrustedDomain(value)) break;
                     index._domains[value] = hit;
+                    if (value.Length is > 0 and <= 253) index._blockedDomainSet.Add(value);
                     break;
             }
         }
@@ -146,6 +189,48 @@ public sealed class ThreatIntelIndex
     /// فهرست دامنه‌های مسدود (فقط کلیدهای دامنه‌ای) برای دادن به فایروال/پراکسی
     /// TLS؛ سقف تعداد دارد تا سیاست فیلتر بسته‌ها بی‌مرز نشود.
     /// </summary>
+    /// <summary>
+    /// همهٔ دامنه‌های مسدود به شکل یک HashSet (بدون کپی و بدون سقف ۵۰ هزارتایی).
+    /// این همان چیزی است که فیلتر بسته‌ها برای بررسی SNI/Host لازم دارد؛
+    /// نسخهٔ قبلی هر بار یک List می‌ساخت و Contains روی آن خطی بود.
+    /// </summary>
+    public IReadOnlySet<string> BlockedDomains => _blockedDomainSet;
+
+    /// <summary>هش‌های ۶۴ بیتی دامنه‌های مسدود (برای جست‌وجوی O(1) روی بستهٔ شبکه).</summary>
+    public IReadOnlySet<ulong> BlockedDomainHashes
+    {
+        get
+        {
+            var existing = Volatile.Read(ref _domainHashes);
+            if (existing is not null) return existing;
+            lock (_domainHashGate)
+            {
+                existing = _domainHashes;
+                if (existing is null)
+                {
+                    var set = new HashSet<ulong>(_blockedDomainSet.Count);
+                    foreach (var d in _blockedDomainSet) set.Add(HashDomain(d));
+                    existing = set;
+                    Volatile.Write(ref _domainHashes, existing);
+                }
+            }
+            return existing;
+        }
+    }
+
+    /// <summary>هش FNV-1a ۶۴ بیتی یک دامنهٔ نرمال‌شده (کوچک).</summary>
+    public static ulong HashDomain(string domain)
+    {
+        var hash = 14695981039346656037UL;
+        foreach (var c in domain)
+        {
+            var lower = c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
+            hash ^= lower;
+            hash *= 1099511628211UL;
+        }
+        return hash;
+    }
+
     public IReadOnlyList<string> BlockedDomainsSample(int max = 50_000)
     {
         if (_domains.Count == 0 || max <= 0) return Array.Empty<string>();
@@ -183,6 +268,14 @@ public sealed class ThreatIntelIndex
             if (text.Length == 0) continue;
             if (ScanText(text) is { } hit) return hit;
         }
+        // اگر هیچ نشانه‌ای در متن ASCII پیدا نشد، نسخهٔ UTF-16LE را هم بگرد
+        // (اسکریپت‌های PowerShell/WScript و رشته‌های ماکرو UTF-16 هستند و
+        // regex قبلی روی بایت‌های 0x00 نمی‌دید).
+        if (HasUtf16Text(bytes))
+        {
+            var wide = ExtractTextUtf16(bytes, 0, Math.Min(bytes.Length, 2 * 1024 * 1024));
+            if (wide.Length > 0 && ScanText(wide) is { } wideHit) return wideHit;
+        }
         return null;
     }
 
@@ -206,6 +299,7 @@ public sealed class ThreatIntelIndex
             {
                 var domain = m.Groups[1].Value.ToLowerInvariant().TrimEnd('.');
                 if (!seen.Add(domain)) continue;
+                if (IsTrustedDomain(domain)) continue;
                 if (_domains.TryGetValue(domain, out var hit)) return hit;
                 if (seen.Count >= MaxMatchesPerKind) break;
             }
@@ -220,6 +314,38 @@ public sealed class ThreatIntelIndex
             }
         }
         return null;
+    }
+
+    private static bool HasUtf16Text(byte[] bytes)
+    {
+        var limit = Math.Min(bytes.Length, 2 * 1024 * 1024);
+        var pairs = 0;
+        for (var i = 0; i + 1 < limit; i += 2)
+        {
+            if (bytes[i + 1] == 0 && bytes[i] >= 0x20 && bytes[i] <= 0x7E) pairs++;
+        }
+        return pairs >= 64;
+    }
+
+    private static string ExtractTextUtf16(byte[] bytes, int start, int count)
+    {
+        var sb = new StringBuilder(Math.Min(count / 2, 1024 * 1024) + 64);
+        var run = new StringBuilder();
+        var end = Math.Min(bytes.Length, start + count);
+        for (var i = start; i + 1 < end; i += 2)
+        {
+            var lo = bytes[i];
+            var hi = bytes[i + 1];
+            if (hi == 0 && lo >= 0x20 && lo <= 0x7E) run.Append((char)lo);
+            else
+            {
+                if (run.Length >= 4) sb.Append(run).Append(' ');
+                run.Clear();
+            }
+            if (sb.Length > 2 * 1024 * 1024) break;
+        }
+        if (run.Length >= 4) sb.Append(run);
+        return sb.ToString();
     }
 
     private static string ExtractText(byte[] bytes, int start, int count)
