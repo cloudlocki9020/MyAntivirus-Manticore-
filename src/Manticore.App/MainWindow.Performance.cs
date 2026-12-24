@@ -74,7 +74,9 @@ public partial class MainWindow
             SetFill(PerfCpuTrack, PerfCpuFill, cpuPct);
             SetFill(PerfRamTrack, PerfRamFill, Math.Min(100, ramMb / 512.0 * 100));
             SetFill(PerfDiskTrack, PerfDiskFill, diskPct);
-            RefreshThreatCenter();
+            // تازه‌سازی مرکز تهدید (پیمایش لیست‌ها + ساخت ردیف‌های UI) فقط وقتی داشبورد
+            // دیده می‌شود؛ در بقیهٔ صفحه‌ها هر ۲ ثانیه یک کار بی‌فایده بود.
+            if (_currentView == "dashboard") RefreshThreatCenter();
         }
         catch (Exception ex) { AppLog.Swallow("MainWindow.Performance", ex); }
     }
