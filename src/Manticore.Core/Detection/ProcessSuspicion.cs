@@ -47,7 +47,7 @@ public static class ProcessSuspicion
         if (SystemNames.Contains(lowerName) && lowerPath.Length > 0
             && !lowerPath.StartsWith("c:\\windows\\", StringComparison.Ordinal))
         {
-            score += 45;
+            score += 60;
             reason = "نام فرآیند سیستمی ولی مسیر غیرسیستمی";
         }
 
@@ -66,6 +66,10 @@ public static class ProcessSuspicion
         // پوشهٔ کاربر فقط با مصرف CPU بالا وزن بیشتری می‌گیرد؛ فرآیند بی‌کارِ
         // سالم در Downloads مشکوک نیست.
         if (fromUserWritable && cpuDelta.TotalMilliseconds > 400) score += 15;
+
+        // جعل نام فرآیند سیستمی قوی‌ترین نشانه است؛ با مسیر کاربر وزن کامل می‌گیرد.
+        if (fromUserWritable && SystemNames.Contains(lowerName) && lowerPath.Length > 0
+            && !lowerPath.StartsWith("c:\\\\windows\\\\", StringComparison.Ordinal)) score += 20;
 
         // فقط پسوندهای واقعاً غیرمعمول برای یک «فرآیند در حال اجرا»؛ .js و .vbs را
         // ابزارهای سالم (node، اسکریپت‌های ویندوز) هم اجرا می‌کنند و دیگر به‌تنهایی
