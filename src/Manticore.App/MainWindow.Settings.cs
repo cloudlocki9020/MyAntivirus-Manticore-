@@ -495,7 +495,9 @@ public partial class MainWindow
     {
         if (_processTimer is null)
         {
-            _processTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            // هر ۴ ثانیه پیمایش کامل فرآیندها + خواندن مسیر/CPU همهٔ آن‌ها فقط برای یک
+            // جدول روی صفحه لازم نیست؛ ۸ ثانیه همان کار را با نصف بار انجام می‌دهد.
+            _processTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
             _processTimer.Tick += ProcessMonitorTick;
         }
         _processTimer.Start();
