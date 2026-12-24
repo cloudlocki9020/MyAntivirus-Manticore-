@@ -26,7 +26,9 @@ public sealed class NetworkConnectionBehaviorMonitor : IDisposable
     public NetworkConnectionBehaviorMonitor(ThreatManager threatManager, TimeSpan? interval = null)
     {
         _threatManager = threatManager ?? throw new ArgumentNullException(nameof(threatManager));
-        _interval = interval ?? TimeSpan.FromSeconds(5);
+        // پیمایش اتصالات TCP کل سیستم هر ۵ ثانیه گران است؛ ۱۵ ثانیه برای تشخیص
+        // رفتار beacon/تکرارشونده کافی است.
+        _interval = interval ?? TimeSpan.FromSeconds(15);
     }
 
     public bool IsRunning { get { lock (_gate) return _timer is not null; } }
