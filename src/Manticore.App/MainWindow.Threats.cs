@@ -224,4 +224,3 @@ public partial class MainWindow
         _connectionMonitor = null;
         _packetSensor = null;
     }
-});
