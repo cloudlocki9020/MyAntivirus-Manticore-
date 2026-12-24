@@ -30,7 +30,7 @@ public partial class UninstallWindow : Window
             bmp.Freeze();
             LogoImage.Source = bmp;
         }
-        catch (Exception ex) { AppLog.Swallow("UninstallWindow.xaml", ex); }
+        catch (Exception) { }
 
         ChkRememberLanguage.IsChecked = true;
         SetupTheme.Apply(false);
