@@ -229,7 +229,7 @@ public sealed class EtwSession : IDisposable
                 (int)header.ProcessId,
                 header.TimeStamp);
             if (decoded is null) return;
-            try { EventReceived?.Invoke(decoded); } catch (Exception ex) { AppLog.Swallow("EtwSession", ex); }
+            try { EventReceived?.Invoke(decoded); } catch (Exception innerEx) { AppLog.Swallow("EtwSession", innerEx); }
         }
         catch (Exception ex) when (ex is ArgumentException or AccessViolationException or InvalidOperationException)
         {
@@ -239,7 +239,7 @@ public sealed class EtwSession : IDisposable
 
     private void SafeError(string message)
     {
-        try { Error?.Invoke(message); } catch (Exception ex) { AppLog.Swallow("EtwSession", ex); }
+        try { Error?.Invoke(message); } catch (Exception innerEx) { AppLog.Swallow("EtwSession", innerEx); }
     }
 
     public void Dispose()
@@ -257,13 +257,13 @@ public sealed class EtwSession : IDisposable
     {
         if (_consumerHandle != 0 && _consumerHandle != ulong.MaxValue)
         {
-            try { CloseTrace(_consumerHandle); } catch (Exception ex) { AppLog.Swallow("EtwSession", ex); }
+            try { CloseTrace(_consumerHandle); } catch (Exception innerEx) { AppLog.Swallow("EtwSession", innerEx); }
             _consumerHandle = 0;
         }
         // بعد از CloseTrace دیگر کسی به نام لاگر اشاره نمی‌کند.
         if (_loggerNameBuffer != IntPtr.Zero)
         {
-            try { Marshal.FreeHGlobal(_loggerNameBuffer); } catch (Exception ex) { AppLog.Swallow("EtwSession", ex); }
+            try { Marshal.FreeHGlobal(_loggerNameBuffer); } catch (Exception innerEx) { AppLog.Swallow("EtwSession", innerEx); }
             _loggerNameBuffer = IntPtr.Zero;
         }
         if (_traceHandle != 0)
