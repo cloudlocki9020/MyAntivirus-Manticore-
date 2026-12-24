@@ -148,7 +148,7 @@
           </StackPanel>
         </Border>
 
-        <TextBlock Grid.Row="4" Text="Manticore 2.21.0 · Windows" FontSize="10.5" Foreground="{StaticResource DimBrush}"
+        <TextBlock Grid.Row="4" Text="Manticore 2.22.0 · Windows" FontSize="10.5" Foreground="{StaticResource DimBrush}"
                    FlowDirection="LeftToRight" TextAlignment="Center" Margin="0,14,0,0"/>
       </Grid>
     </Border>
@@ -528,43 +528,106 @@
                   <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="فایل‌های قرنطینه‌شده" Style="{StaticResource CardTitle}"/>
                     <TextBlock x:Name="QuarantineSummary" Style="{StaticResource SubText}" Margin="0,3,0,0" Text="فایل آلوده‌ای قرنطینه نشده است."/>
+                    <TextBlock x:Name="QuarantineHint" Style="{StaticResource DimText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="برای بازیابی همهٔ موارد با یک کلیک، دکمهٔ «بازیابی همه» را بزنید؛ برای بازیابی فقط فایل‌های یک پوشه، مسیر آن پوشه را وارد کرده و «بازیابی پوشه» را بزنید."/>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="BtnRestore" Style="{StaticResource SecondaryButton}" Content="بازیابی" Click="BtnRestore_Click" Margin="0,0,8,0" IsEnabled="False"/>
-                    <Button x:Name="BtnDelete" Style="{StaticResource DangerButton}" Content="حذف برای همیشه" Click="BtnDelete_Click" IsEnabled="False"/>
+                    <Button x:Name="BtnRestoreAll" Style="{StaticResource PrimaryButton}" Content="بازیابی همه"
+                            Click="BtnRestoreAll_Click" Margin="0,0,8,0" IsEnabled="False"
+                            ToolTip="همهٔ فایل‌های قرنطینه‌شده با یک کلیک به جای اصلی خودشان برمی‌گردند"/>
+                    <Button x:Name="BtnRestore" Style="{StaticResource SecondaryButton}" Content="بازیابی"
+                            Click="BtnRestore_Click" Margin="0,0,8,0" IsEnabled="False"/>
+                    <Button x:Name="BtnDelete" Style="{StaticResource DangerButton}" Content="حذف برای همیشه"
+                            Click="BtnDelete_Click" IsEnabled="False"/>
                   </StackPanel>
                 </Grid>
               </Border>
               <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16">
                 <Grid>
-                  <ListBox x:Name="QuarantineList" Style="{StaticResource DarkList}" SelectionChanged="QuarantineList_SelectionChanged">
-                    <ListBox.ItemTemplate>
-                      <DataTemplate>
-                        <Grid>
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                          </Grid.ColumnDefinitions>
-                          <Border Width="38" Height="38" CornerRadius="11" Background="#3A2D15" VerticalAlignment="Center">
-                            <Path Data="{StaticResource IconFolder}" Width="18" Height="18" Stretch="Uniform" Stroke="{StaticResource AmberBrush}"
-                                  StrokeThickness="1.7" StrokeLineJoin="Round" Fill="Transparent"/>
-                          </Border>
-                          <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding ThreatName}" FontSize="13.5" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding PathText}" FontSize="11" Foreground="{StaticResource MutedBrush}"
-                                       FlowDirection="LeftToRight" TextAlignment="Right" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
-                            <TextBlock Text="{Binding MetaText}" FontSize="10.5" Foreground="{StaticResource DimBrush}" Margin="0,2,0,0"/>
-                          </StackPanel>
-                          <Border Grid.Column="2" CornerRadius="9" Background="#2A1D14" Padding="9,3" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding SeverityText}" FontSize="10.5" Foreground="{StaticResource AmberBrush}"/>
-                          </Border>
-                        </Grid>
-                      </DataTemplate>
-                    </ListBox.ItemTemplate>
-                  </ListBox>
-                  <TextBlock x:Name="QuarantineEmpty" Text="هیچ فایلی در قرنطینه نیست." Style="{StaticResource SubText}"
-                             HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                  </Grid.RowDefinitions>
+                  <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="QuarantineFolderBox" Style="{StaticResource DarkInput}" Margin="0,0,8,0"
+                             FlowDirection="LeftToRight" TextAlignment="Left" AutomationProperties.Name="مسیر پوشه برای بازیابی"
+                             ToolTip="مسیر پوشه‌ای که فایل‌های قرنطینه‌شدهٔ آن باید بازیابی شوند"
+                             TextChanged="QuarantineFolderBox_TextChanged"/>
+                    <Button Grid.Column="1" x:Name="BtnRestoreFolder" Style="{StaticResource SecondaryButton}"
+                            Content="بازیابی پوشه" Click="BtnRestoreFolder_Click" IsEnabled="False"/>
+                  </Grid>
+                  <Grid Grid.Row="1">
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto"/>
+                      <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Background="#141B24" BorderBrush="#1C2532" BorderThickness="1"
+                            CornerRadius="10" Padding="10,8" Margin="0,0,0,10">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="BtnQuarantineSelectAll" Style="{StaticResource SecondaryButton}"
+                                Content="انتخاب همه" Click="BtnQuarantineSelectAll_Click" Padding="12,7"
+                                ToolTip="همهٔ موارد فهرست را تیک بزن یا تیک‌ها را بردار"/>
+                        <TextBlock Grid.Column="1" x:Name="QuarantineSelectionSummary" Style="{StaticResource SubText}"
+                                   VerticalAlignment="Center" Margin="12,0,12,0"
+                                   Text="هیچ موردی تیک نخورده است."/>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                          <Button x:Name="BtnRestoreSelected" Style="{StaticResource PrimaryButton}"
+                                  Content="بازیابی انتخاب‌شده‌ها" Click="BtnRestoreSelected_Click" Padding="14,8"
+                                  Margin="0,0,8,0" IsEnabled="False"
+                                  ToolTip="موارد تیک‌خورده را به جای اصلی‌شان برمی‌گرداند"/>
+                          <Button x:Name="BtnDeleteSelected" Style="{StaticResource DangerButton}"
+                                  Content="حذف انتخاب‌شده‌ها" Click="BtnDeleteSelected_Click" Padding="14,8"
+                                  IsEnabled="False"
+                                  ToolTip="موارد تیک‌خورده را برای همیشه حذف می‌کند"/>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                    <Grid Grid.Row="1">
+                      <ListBox x:Name="QuarantineList" Style="{StaticResource DarkList}" SelectionChanged="QuarantineList_SelectionChanged">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate>
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                              </Grid.ColumnDefinitions>
+                              <CheckBox Grid.Column="0" Style="{StaticResource QuarantineCheckBox}"
+                                        IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        VerticalAlignment="Center" Margin="0,0,10,0"
+                                        ToolTip="این مورد را برای بازیابی یا حذف گروهی تیک بزن"
+                                        AutomationProperties.Name="انتخاب مورد قرنطینه"/>
+                              <Border Grid.Column="1" Width="38" Height="38" CornerRadius="11" Background="#3A2D15" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconFolder}" Width="18" Height="18" Stretch="Uniform" Stroke="{StaticResource AmberBrush}"
+                                      StrokeThickness="1.7" StrokeLineJoin="Round" Fill="Transparent"/>
+                              </Border>
+                              <StackPanel Grid.Column="2" Margin="12,0,12,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ThreatName}" FontSize="13.5" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding PathText}" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           FlowDirection="LeftToRight" TextAlignment="Right" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                <TextBlock Text="{Binding MetaText}" FontSize="10.5" Foreground="{StaticResource DimBrush}" Margin="0,2,0,0"/>
+                              </StackPanel>
+                              <Border Grid.Column="3" CornerRadius="9" Background="#2A1D14" Padding="9,3" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding SeverityText}" FontSize="10.5" Foreground="{StaticResource AmberBrush}"/>
+                              </Border>
+                            </Grid>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                      <TextBlock x:Name="QuarantineEmpty" Text="هیچ فایلی در قرنطینه نیست." Style="{StaticResource SubText}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    </Grid>
+                  </Grid>
                 </Grid>
               </Border>
             </Grid>

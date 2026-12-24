@@ -10,7 +10,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 payload="${1:-$root/dist/Manticore-win64}"
-out="${2:-$root/dist/Manticore-2.21.0-win64.msi}"
+out="${2:-$root/dist/Manticore-2.22.0-win64.msi}"
 wxs="$(mktemp -t manticore-XXXXXX.wxs)"
 
 # --- tool preflight: fail with an actionable message instead of a bare
