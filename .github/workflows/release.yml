@@ -39,23 +39,29 @@ jobs:
           elseif (Test-Path "C:\Program Files (x86)\WiX Toolset v3.11\bin") { "C:\Program Files (x86)\WiX Toolset v3.11\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
 
       - name: Build MSI installer (WiX v3)
+        # اگر WiX روی runner نبود یا ساخت MSI شکست خورد، انتشار zip و بستهٔ نصب
+        # همچنان انجام می‌شود؛ خطا فقط به‌صورت هشدار/annotation ثبت می‌شود.
+        continue-on-error: true
         shell: pwsh
         run: |
           $version = "${{ github.ref_name }}".TrimStart('v')
-          $wxs = "installer\Manticore.wxs"
           $gen = Join-Path $env:RUNNER_TEMP "manticore.wxs"
+          $obj = Join-Path $env:RUNNER_TEMP "manticore.wixobj"
+          $msi = "dist\Manticore-$version-win64.msi"
           python installer/gen-wxs.py dist/Manticore-win64 $gen $version
+          if ($LASTEXITCODE -ne 0) { Write-Host "::warning title=gen-wxs::gen-wxs.py failed ($LASTEXITCODE)"; exit 0 }
           $candle = Get-Command candle.exe -ErrorAction SilentlyContinue
           $light = Get-Command light.exe -ErrorAction SilentlyContinue
           if (-not $candle -or -not $light) {
             Write-Host "::warning::WiX toolset (candle/light) not available on this runner; MSI skipped"
             exit 0
           }
-          & $candle.FullName -arch x64 -out (Join-Path $env:RUNNER_TEMP "manticore.wixobj") $gen
-          if ($LASTEXITCODE -ne 0) { Write-Host "::error title=candle::candle failed ($LASTEXITCODE)"; exit 0 }
-          & $light.FullName -out "dist\Manticore-$version-win64.msi" (Join-Path $env:RUNNER_TEMP "manticore.wixobj")
-          if ($LASTEXITCODE -ne 0) { Write-Host "::error title=light::light failed ($LASTEXITCODE)"; exit 0 }
-          Get-Item "dist\Manticore-$version-win64.msi" | Select-Object Name, Length
+          & $candle.FullName -arch x64 -out $obj $gen 2>&1 | ForEach-Object { Write-Host $_ }
+          if ($LASTEXITCODE -ne 0) { Write-Host "::warning title=candle::candle failed ($LASTEXITCODE)"; exit 0 }
+          & $light.FullName -out $msi $obj 2>&1 | ForEach-Object { Write-Host $_ }
+          if ($LASTEXITCODE -ne 0) { Write-Host "::warning title=light::light failed ($LASTEXITCODE)"; exit 0 }
+          if (Test-Path $msi) { Get-Item $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host }
+          else { Write-Host "::warning::MSI was not produced" }
 
       - name: Assemble setup package
         shell: bash
