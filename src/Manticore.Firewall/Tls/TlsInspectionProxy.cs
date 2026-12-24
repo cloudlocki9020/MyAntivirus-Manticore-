@@ -283,11 +283,14 @@ public sealed class TlsInspectionProxy : IDisposable
                 var read = await stream.ReadAsync(chunk, timeoutCts.Token).ConfigureAwait(false);
                 if (read <= 0) break;
                 buffer.Write(chunk, 0, read);
-                var buf = buffer.GetBuffer();
                 var length = (int)buffer.Length;
                 var from = Math.Max(0, searched - 3);
-                var span = buf.AsSpan(from, length - from);
-                if (span.IndexOf("\r\n\r\n"u8) >= 0) break;
+                // unsafe داخل متد async مجاز نیست (C# 12)؛ پس با آرایهٔ موقت و
+                // Array.IndexOf جست‌وجو می‌کنیم که همان O(n) را می‌دهد.
+                var tail = buffer.GetBuffer();
+                var window = new byte[length - from];
+                Array.Copy(tail, from, window, 0, window.Length);
+                if (window.AsSpan().IndexOf("\r\n\r\n"u8) >= 0) break;
                 searched = length;
             }
         }
