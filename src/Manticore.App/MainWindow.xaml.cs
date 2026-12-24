@@ -631,9 +631,23 @@ public partial class MainWindow : Window
 
     private void BtnRealtime_Click(object sender, RoutedEventArgs e) => SetProtection(_realtime is null);
 
-    private async void BtnQuick_Click(object sender, RoutedEventArgs e) => await RunScan(ScanMode.Quick);
 
-    private async void BtnFull_Click(object sender, RoutedEventArgs e) => await RunScan(ScanMode.Full);
+    /// <summary>
+    /// اجرای ایمن یک هندلر async void: هر استثنای فرارکرده ثبت می‌شود و به‌جای
+    /// از کار انداختن برنامه (که رفتار پیش‌فرض async void است) در لاگ می‌نشیند.
+    /// </summary>
+    private async void RunHandlerAsync(string name, Func<Task> handler)
+    {
+        try { await handler(); }
+        catch (Exception ex)
+        {
+            AppLog.Error($"ui.{name}", ex, "unhandled exception in an async UI handler");
+        }
+    }
+
+    private void BtnQuick_Click(object sender, RoutedEventArgs e) => RunHandlerAsync(nameof(BtnQuick_Click), () => RunScan(ScanMode.Quick));
+
+    private void BtnFull_Click(object sender, RoutedEventArgs e) => RunHandlerAsync(nameof(BtnFull_Click), () => RunScan(ScanMode.Full));
 
     private async Task<bool> RunScan(ScanMode mode, bool scheduled = false)
     {
