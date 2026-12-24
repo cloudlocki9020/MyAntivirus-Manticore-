@@ -145,16 +145,18 @@ public static class StaticDeepAnalyzer
             else
             {
                 if (pe.HasWritableExecutableSection && pe.MaxSectionEntropy >= 7.2)
-                { findings.Add($"Packed / high-entropy writable-executable section (entropy {pe.MaxSectionEntropy:F2})."); score += 25; }
+                { findings.Add($"Packed / high-entropy writable-executable section (entropy {pe.MaxSectionEntropy:F2})."); score += 18; }
                 if (pe.SuspiciousImports.Count > 0)
                 {
                     findings.Add($"Import table mixes injection/evasion APIs ({string.Join(", ", pe.SuspiciousImports.Take(4))}).");
-                    score += 30;
+                    score += 25;
                 }
+                // آنتروپی بالا به‌تنهایی (بدون بسته‌بندی یا تزریق) در بخش‌های داده و
+                // منابع برنامه‌های سالم هم دیده می‌شود؛ وزنش کم شد.
                 if (!pe.HasAuthenticode && pe.MaxSectionEntropy >= 7.5)
                 {
                     findings.Add($"Unsigned binary with abnormal section entropy ({pe.MaxSectionEntropy:F2}).");
-                    score += 15;
+                    score += 8;
                 }
                 if (pe.EntryPointOutsideSections)
                 {
@@ -194,11 +196,13 @@ public static class StaticDeepAnalyzer
         }
 
         var finalScore = Math.Min(score, 100);
+        // آستانه‌ها بالا رفتند تا «تجزیه‌ی عمیق» یک برنامه‌ی سالم را با دو-سه
+        // ویژگی رایج تهدید اعلام نکند.
         var severity = finalScore switch
         {
-            >= 70 => ThreatSeverity.Critical,
-            >= 45 => ThreatSeverity.High,
-            >= 25 => ThreatSeverity.Medium,
+            >= 75 => ThreatSeverity.Critical,
+            >= 55 => ThreatSeverity.High,
+            >= 30 => ThreatSeverity.Medium,
             > 0 => ThreatSeverity.Low,
             _ => ThreatSeverity.Low,
         };
