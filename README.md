@@ -107,6 +107,15 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
 
+## 2.22.0 — quarantine bulk restore and per-row selection
+
+- **Restore all with one click.** The quarantine page has a **Restore all** button that restores every quarantined item to its original path and removes it from the list. `QuarantineManager.RestoreAll()` does the work item by item so one corrupt or missing payload never blocks the rest; each result is reported (`QuarantineRestoreResult`).
+- **Restore by folder.** A path box plus **Restore folder** restores only items whose original path is inside that folder (or a subfolder). Path comparison is case-insensitive and respects folder boundaries, so `C:\Data` never matches `C:\Data2`. Typing a full path also filters the list.
+- **Tick items with the mouse.** Every row in the quarantine list has a checkbox; a selection bar above the list offers **Select all / Clear all ticks**, a live counter, **Restore selected** and **Delete selected**. Ticks survive list rebuilds and are cleared when an item is restored or deleted.
+- **Restore is now idempotent.** If a file already exists at the destination with the same content, restore succeeds instead of failing; if the destination has different content it is left untouched and the error is reported.
+- **CLI:** `manticore quarantine restore-all` and `manticore quarantine restore-folder <folder>`.
+- **Tests:** `QuarantineBulkRestoreTests` (10 tests) covers restore-all, folder matching and boundaries, empty/invalid paths, a broken item not blocking the rest, and the destination-exists cases. Full suite: 360 tests pass.
+
 ## 2.21.0 — bigger signature database: live abuse.ch archives, ClamAV, local memory
 
 The shipped database is still the signed 2.15.0 pack (381 entries); this release makes the

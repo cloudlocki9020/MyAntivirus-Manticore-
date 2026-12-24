@@ -48,7 +48,7 @@ internal static class Program
     private static void Banner()
     {
         Console.WriteLine("┌──────────────────────────────────────────────┐");
-        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.21.0   │");
+        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.22.0   │");
         Console.WriteLine("└──────────────────────────────────────────────┘");
     }
 
@@ -57,7 +57,7 @@ internal static class Program
         Console.WriteLine("usage:");
         Console.WriteLine("  manticore scan <path> [--quick|--full] [--quarantine]");
         Console.WriteLine("  manticore monitor");
-        Console.WriteLine("  manticore quarantine list | restore <id> | delete <id>");
+        Console.WriteLine("  manticore quarantine list | restore <id> | restore-all | restore-folder <folder> | delete <id>");
         Console.WriteLine("  manticore update [auto|<source-folder-or-url>]");
         Console.WriteLine("  manticore sign-manifest <private-key.pem> <key-id> [data-dir]");
         Console.WriteLine("  manticore layers [all|amsi|etw|wfp|minifilter|rawsocket|windivert]");
@@ -395,9 +395,39 @@ internal static class Program
                 Console.WriteLine($"  {r.Id}  {r.ThreatName,-35} {r.Severity,-8} {r.QuarantinedAt:u}  {r.OriginalPath}");
             return 0;
         }
-        if (args[0] == "restore" && args.Length > 1) { q.Restore(args[1]); Console.WriteLine($"[ok] restored {args[1]}"); return 0; }
+        if (args[0] == "restore" && args.Length > 1)
+        {
+            try { q.Restore(args[1]); Console.WriteLine($"[ok] restored {args[1]}"); return 0; }
+            catch (Exception ex) { Console.Error.WriteLine($"[fail] {ex.Message}"); return 1; }
+        }
+        if (args[0] == "restore-all")
+        {
+            var results = q.RestoreAll();
+            if (results.Count == 0) { Console.WriteLine("[i] quarantine is empty."); return 0; }
+            foreach (var r in results)
+                Console.WriteLine(r.Success ? $"[ok] restored {r.Record.Id} → {r.Record.OriginalPath}" : $"[fail] {r.Record.Id}: {r.Error}");
+            var failed = results.Count(r => !r.Success);
+            Console.WriteLine($"[i] restored {results.Count - failed}/{results.Count}");
+            return failed == 0 ? 0 : 1;
+        }
+        if (args[0] == "restore-folder" && args.Length > 1)
+        {
+            IReadOnlyList<QuarantineRestoreResult> results;
+            try { results = q.RestoreFolder(args[1]); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                Console.Error.WriteLine($"[fail] invalid folder path: {ex.Message}");
+                return 1;
+            }
+            if (results.Count == 0) { Console.WriteLine($"[i] no quarantined file belongs to {args[1]}"); return 0; }
+            foreach (var r in results)
+                Console.WriteLine(r.Success ? $"[ok] restored {r.Record.Id} → {r.Record.OriginalPath}" : $"[fail] {r.Record.Id}: {r.Error}");
+            var failed = results.Count(r => !r.Success);
+            Console.WriteLine($"[i] restored {results.Count - failed}/{results.Count}");
+            return failed == 0 ? 0 : 1;
+        }
         if (args[0] == "delete" && args.Length > 1) { q.Delete(args[1]); Console.WriteLine($"[ok] deleted {args[1]}"); return 0; }
-        Console.Error.WriteLine("usage: manticore quarantine list|restore <id>|delete <id>");
+        Console.Error.WriteLine("usage: manticore quarantine list|restore <id>|restore-all|restore-folder <folder>|delete <id>");
         return 1;
     }
 

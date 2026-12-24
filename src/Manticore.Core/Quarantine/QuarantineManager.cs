@@ -20,6 +20,9 @@ public sealed class QuarantineRecord
     public string? Sha1 { get; init; }
 }
 
+/// <summary>نتیجهٔ بازیابی یک مورد قرنطینه (برای بازیابی گروهی/پوشه‌ای).</summary>
+public sealed record QuarantineRestoreResult(QuarantineRecord Record, bool Success, string? Error);
+
 public sealed class QuarantineManager
 {
     private readonly string _root;
@@ -87,6 +90,10 @@ public sealed class QuarantineManager
         return record;
     }
 
+    /// <summary>
+    /// بازیابی یک مورد. اگر فایلی از قبل در مقصد باشد و محتوایش همان فایل قرنطینه‌شده باشد،
+    /// بازیابی موفق حساب می‌شود؛ محتوای متفاوت دست‌نخورده می‌ماند و خطا برمی‌گردد.
+    /// </summary>
     public void Restore(string id, string? destination = null)
     {
         QuarantineRecord rec;
@@ -102,7 +109,19 @@ public sealed class QuarantineManager
         var dest = Path.GetFullPath(destination ?? rec.OriginalPath);
         Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
         if (Directory.Exists(dest)) throw new IOException("Restore destination is a directory");
-        if (File.Exists(dest)) throw new IOException("Restore destination already exists");
+        if (File.Exists(dest))
+        {
+            // فایلی که قبلاً بازیابی شده (یا نسخهٔ هم‌محتوا) مانع بازیابی دوباره نشود؛
+            // محتوای یکسان یعنی همین فایل برگشته است. محتوای متفاوت دست‌نخورده می‌ماند.
+            byte[] existing;
+            try { existing = File.ReadAllBytes(dest); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new IOException("Restore destination already exists", ex);
+            }
+            if (!existing.AsSpan().SequenceEqual(plain))
+                throw new IOException("Restore destination already exists");
+        }
         File.WriteAllBytes(dest, plain);
         lock (_gate)
         {
@@ -110,6 +129,76 @@ public sealed class QuarantineManager
             SaveIndex();
         }
         try { File.Delete(rec.EncryptedFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// بازیابی همهٔ موارد قرنطینه با یک فراخوانی. هر مورد جداگانه بازیابی می‌شود تا یک
+    /// فایل خراب یا تکراری جلوی بازیابی بقیه را نگیرد؛ نتیجهٔ هر مورد برگردانده می‌شود.
+    /// </summary>
+    public IReadOnlyList<QuarantineRestoreResult> RestoreAll() => RestoreWhere(_ => true);
+
+    /// <summary>
+    /// بازیابی همهٔ مواردی که مسیر اصلی‌شان داخل پوشهٔ داده‌شده است (پوشه یا هر زیرپوشهٔ آن).
+    /// مقایسه روی مسیر کامل و بدون حساسیت به بزرگی حروف انجام می‌شود و مرز پوشه رعایت
+    /// می‌شود تا «C:\Data» با «C:\Data2» اشتباه گرفته نشود.
+    /// </summary>
+    public IReadOnlyList<QuarantineRestoreResult> RestoreFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder))
+            throw new ArgumentException("Folder path is required.", nameof(folder));
+        var full = NormalizePath(folder);
+        return RestoreWhere(r => IsUnderFolder(r.OriginalPath, full));
+    }
+
+    /// <summary>
+    /// هستهٔ بازیابی گروهی: هر موردی که شرط را داشته باشد جداگانه بازیابی می‌شود؛ خطای یک
+    /// مورد ثبت می‌شود و جلوی بقیه را نمی‌گیرد. پیش از تغییر، عکس فوری از فهرست گرفته می‌شود.
+    /// </summary>
+    private List<QuarantineRestoreResult> RestoreWhere(Func<QuarantineRecord, bool> predicate)
+    {
+        var results = new List<QuarantineRestoreResult>();
+        foreach (var rec in Records.Where(predicate).OrderBy(r => r.QuarantinedAt))
+        {
+            try
+            {
+                Restore(rec.Id);
+                results.Add(new QuarantineRestoreResult(rec, true, null));
+            }
+            catch (Exception ex)
+            {
+                results.Add(new QuarantineRestoreResult(rec, false, ex.Message));
+            }
+        }
+        return results;
+    }
+
+    /// <summary>آیا مسیر اصلی این مورد داخل پوشهٔ داده‌شده است؟</summary>
+    public static bool IsUnderFolder(string originalPath, string folder)
+    {
+        if (string.IsNullOrWhiteSpace(originalPath) || string.IsNullOrWhiteSpace(folder)) return false;
+        string file, dir;
+        try
+        {
+            file = NormalizePath(originalPath);
+            dir = NormalizePath(folder);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
+        {
+            return false;
+        }
+        if (string.Equals(file, dir, StringComparison.OrdinalIgnoreCase)) return true;
+        var prefix = dir.EndsWith(Path.DirectorySeparatorChar) ? dir : dir + Path.DirectorySeparatorChar;
+        return file.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizePath(string path)
+    {
+        var full = Path.GetFullPath(path.Trim().Trim('"'));
+        // روی ویندوز جداکننده‌ها یکدست می‌شوند و جداکنندهٔ انتهایی حذف می‌شود (به‌جز ریشه مثل «C:\»).
+        full = full.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+        var root = Path.GetPathRoot(full) ?? string.Empty;
+        if (full.Length > root.Length) full = full.TrimEnd(Path.DirectorySeparatorChar);
+        return full;
     }
 
     public void Delete(string id)
