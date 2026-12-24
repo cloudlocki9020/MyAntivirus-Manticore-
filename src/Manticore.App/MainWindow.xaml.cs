@@ -369,10 +369,12 @@ public partial class MainWindow : Window
                 {
                     OnEtwProcessCreate(evt);
                     PidRadar?.NotifyProcessChange();
+                    OnEtwProcessListChanged();
                 }
                 else if (evt.Kind == EtwEventKind.ProcessTerminate)
                 {
                     PidRadar?.NotifyProcessChange();
+                    OnEtwProcessListChanged();
                 }
             };
             host.Start();
