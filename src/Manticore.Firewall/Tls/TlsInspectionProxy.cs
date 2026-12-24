@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Manticore.Firewall.Packets;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Firewall.Tls;
 
@@ -156,7 +157,7 @@ public sealed class TlsInspectionProxy : IDisposable
                         Inspected?.Invoke(new TlsInspectionRecord(sni, helloInfo.Ja3, helloInfo.Ja3Hash,
                             inspection.HttpHost, inspection.HttpPath, inspection.Findings));
                     }
-                    catch (Exception) { }
+                    catch (Exception ex) { AppLog.Swallow("TlsInspectionProxy", ex); }
 
                     if (blockedPayload)
                     {
@@ -173,7 +174,7 @@ public sealed class TlsInspectionProxy : IDisposable
                     {
                         Inspected?.Invoke(new TlsInspectionRecord(sni, helloInfo.Ja3, helloInfo.Ja3Hash, null, null, Array.Empty<InspectionFinding>()));
                     }
-                    catch (Exception) { }
+                    catch (Exception ex) { AppLog.Swallow("TlsInspectionProxy", ex); }
                 }
 
                 if (requestBytes.Length > 0)
@@ -185,8 +186,8 @@ public sealed class TlsInspectionProxy : IDisposable
                 var clientToUpstream = RelayAsync(serverSsl, upstreamSsl, token);
                 var upstreamToClient = RelayAsync(upstreamSsl, serverSsl, token);
                 await Task.WhenAny(clientToUpstream, upstreamToClient).ConfigureAwait(false);
-                try { upstreamSsl.Dispose(); } catch (Exception) { }
-                try { serverSsl.Dispose(); } catch (Exception) { }
+                try { upstreamSsl.Dispose(); } catch (Exception ex) { AppLog.Swallow("TlsInspectionProxy", ex); }
+                try { serverSsl.Dispose(); } catch (Exception ex) { AppLog.Swallow("TlsInspectionProxy", ex); }
             }
             catch (Exception ex) when (ex is IOException or SocketException or AuthenticationException or OperationCanceledException or ObjectDisposedException or CryptographicException)
             {
@@ -320,7 +321,7 @@ public sealed class TlsInspectionProxy : IDisposable
 
     private void RaiseBlocked(TlsBlockedRecord record)
     {
-        try { Blocked?.Invoke(record); } catch (Exception) { }
+        try { Blocked?.Invoke(record); } catch (Exception ex) { AppLog.Swallow("TlsInspectionProxy", ex); }
     }
 
     public void Dispose()
@@ -328,7 +329,7 @@ public sealed class TlsInspectionProxy : IDisposable
         if (_disposed) return;
         _disposed = true;
         try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
-        try { _listener?.Stop(); } catch (Exception) { }
+        try { _listener?.Stop(); } catch (Exception ex) { AppLog.Swallow("TlsInspectionProxy", ex); }
         _listener = null;
         _cts?.Dispose();
         _cts = null;
