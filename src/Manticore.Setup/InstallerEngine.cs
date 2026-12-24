@@ -8,7 +8,6 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
-using Manticore.Core.Diagnostics;
 
 namespace Manticore.Setup;
 
@@ -332,7 +331,7 @@ public static class InstallerEngine
                 foreach (var file in Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories))
                 {
                     ct.ThrowIfCancellationRequested();
-                    try { File.SetAttributes(file, FileAttributes.Normal); } catch (Exception innerEx) { AppLog.Swallow("InstallerEngine", innerEx); }
+                    try { File.SetAttributes(file, FileAttributes.Normal); } catch (Exception) { }
                     File.Delete(file);
                 }
                 foreach (var dir in Directory.EnumerateDirectories(target, "*", SearchOption.AllDirectories)
@@ -507,7 +506,7 @@ public static class InstallerEngine
             var file = SetupThemeFile();
             if (File.Exists(file)) File.Delete(file);
         }
-        catch (Exception ex) { AppLog.Swallow("InstallerEngine", ex); }
+        catch (Exception) { }
     }
 
     /// <summary>پاک کردن زبان ذخیره‌شده (وقتی کاربر «حفظ زبان» را برمی‌دارد).</summary>
@@ -518,7 +517,7 @@ public static class InstallerEngine
             var file = SetupLanguageFile();
             if (File.Exists(file)) File.Delete(file);
         }
-        catch (Exception ex) { AppLog.Swallow("InstallerEngine", ex); }
+        catch (Exception) { }
     }
 
     public static IEnumerable<string> UserDataFolders()
