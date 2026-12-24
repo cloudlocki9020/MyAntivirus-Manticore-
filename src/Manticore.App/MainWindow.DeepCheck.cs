@@ -37,7 +37,7 @@ public partial class MainWindow
         DeepScanStatus.Text = Loc.T("فایل انتخاب شد؛ «بررسی فایل» را بزنید.", "File selected; press the check button.");
     }
 
-    private async void BtnDeepScanRun_Click(object sender, RoutedEventArgs e)
+    private void BtnDeepScanRun_Click(object sender, RoutedEventArgs e) => RunHandlerAsync(nameof(BtnDeepScanRun_Click), async () =>
     {
         if (_deepCheckBusy) return;
         var path = DeepScanPathBox.Text?.Trim().Trim('"');
@@ -70,7 +70,7 @@ public partial class MainWindow
             _deepCheckBusy = false;
             BtnDeepScanRun.IsEnabled = true;
         }
-    }
+    });
 
     private sealed record DeepCheckOutcome(
         string Sha256,
