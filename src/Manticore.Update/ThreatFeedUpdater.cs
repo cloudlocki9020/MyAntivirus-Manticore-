@@ -17,6 +17,7 @@ public enum ThreatFeedFormat
     CidrList,
     ClamAvCvd,
     MalwareBazaarZip,
+    TalosIocTarGz,
     YaraTarGz,
     GitHubAdvisoriesJson,
     EsetIocTarGz,
@@ -59,8 +60,12 @@ public static class ThreatFeedSources
             "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json", ThreatFeedFormat.CisaKevJson),
         new ThreatFeedSource("github-advisories", "GitHub Security Advisories",
             "https://api.github.com/advisories?per_page=100&sort=published&direction=desc", ThreatFeedFormat.GitHubAdvisoriesJson),
-        new ThreatFeedSource("clamav-daily", "ClamAV daily signature database",
-            "https://database.clamav.net/daily.cvd", ThreatFeedFormat.ClamAvCvd, false, 80_000),
+        // database.clamav.net از دیتاسنترها HTTP 403 می‌دهد (Cloudflare). به‌جای آن
+        // IPsum سطح ۲ و ۴ (تجمیع‌کنندهٔ ده‌ها فهرست تهدید، بدون کلید) اضافه شده‌اند.
+        new ThreatFeedSource("ipsum-level2", "IPsum level 2 (aggregated threat intel)",
+            "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/2.txt", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("ipsum-level4", "IPsum level 4 (aggregated threat intel)",
+            "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/4.txt", ThreatFeedFormat.HostList),
         new ThreatFeedSource("elastic-yara", "Elastic protections YARA rules",
             "https://codeload.github.com/elastic/protections-artifacts/tar.gz/refs/heads/main", ThreatFeedFormat.YaraTarGz, false, 300),
         new ThreatFeedSource("yara-rules", "YARA-Rules community pack",
@@ -79,8 +84,14 @@ public static class ThreatFeedSources
             "https://www.spamhaus.org/drop/edrop.txt", ThreatFeedFormat.CidrList),
         new ThreatFeedSource("feodo-tracker", "abuse.ch Feodo Tracker",
             "https://feodotracker.abuse.ch/downloads/ipblocklist.txt", ThreatFeedFormat.HostList, true),
-        new ThreatFeedSource("urlhaus-hostfile", "abuse.ch URLhaus hostfile",
-            "https://urlhaus.abuse.ch/downloads/hostfile/", ThreatFeedFormat.HostList, true),
+        // URLhaus hostfile از ۲۰۲۵ HTTP 410 Gone می‌دهد؛ به‌جای آن از IPSum (سطح ۳)
+        // و OSINT.digitalside (۷ روز اخیر) استفاده می‌شود که هر دو بدون کلید هستند.
+        new ThreatFeedSource("ipsum-level3", "IPsum level 3 (aggregated threat intel)",
+            "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("digitalside-ips", "OSINT.digitalside.it latest IPs (7 days)",
+            "https://raw.githubusercontent.com/davidonzo/Threat-Intel/master/lists/latestips.txt", ThreatFeedFormat.HostList),
+        new ThreatFeedSource("digitalside-domains", "OSINT.digitalside.it latest domains (7 days)",
+            "https://raw.githubusercontent.com/davidonzo/Threat-Intel/master/lists/latestdomains.txt", ThreatFeedFormat.HostList),
         new ThreatFeedSource("sslbl-ip", "abuse.ch SSL Blacklist IPs",
             "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt", ThreatFeedFormat.HostList, true),
         new ThreatFeedSource("firehol-level1", "FireHOL level 1",
@@ -89,8 +100,8 @@ public static class ThreatFeedSources
             "https://lists.blocklist.de/lists/all.txt", ThreatFeedFormat.HostList),
         new ThreatFeedSource("cins-badguys", "CINS Score bad guys",
             "https://cinsscore.com/list/ci-badguys.txt", ThreatFeedFormat.HostList),
-        new ThreatFeedSource("phishing-database", "Phishing.Database active domains",
-            "https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt", ThreatFeedFormat.HostList),
+        // مخزن Phishing.Database به Phishing-Database/Phishing.Database منتقل شده و
+        // فایل‌های مسطح حذف شده‌اند؛ Phishing Army + Blocklist Project جای آن را می‌گیرند.
         new ThreatFeedSource("blocklistproject-ransomware", "Blocklist Project ransomware domains",
             "https://raw.githubusercontent.com/blocklistproject/Lists/master/ransomware.txt", ThreatFeedFormat.HostList),
         new ThreatFeedSource("blocklistproject-phishing", "Blocklist Project phishing domains",
@@ -119,8 +130,10 @@ public static class ThreatFeedSources
             "https://codeload.github.com/PaloAltoNetworks/Unit42-timely-threat-intel/tar.gz/refs/heads/main", ThreatFeedFormat.Unit42IocTarGz, false, 15_000),
         new ThreatFeedSource("mandiant-red-team-tools", "Mandiant Red Team Tool Countermeasures",
             "https://codeload.github.com/mandiant/red_team_tool_countermeasures/tar.gz/refs/heads/master", ThreatFeedFormat.MandiantIocTarGz, false, 15_000),
-        new ThreatFeedSource("cisco-talos-ip-blacklist", "Cisco Talos IP Blacklist",
-            "https://www.talosintelligence.com/documents/ip-blacklist", ThreatFeedFormat.HostList, false, 15_000),
+        // talosintelligence.com/documents/ip-blacklist پشت WAF است (HTTP 403)؛
+        // Talos مخزن IoC رسمی خود را در GitHub منتشر می‌کند.
+        new ThreatFeedSource("cisco-talos-iocs", "Cisco Talos IoCs (official GitHub repo)",
+            "https://codeload.github.com/Cisco-Talos/IOCs/tar.gz/refs/heads/main", ThreatFeedFormat.TalosIocTarGz, false, 15_000),
         new ThreatFeedSource("otx-pulses", "AlienVault OTX Subscribed Pulses",
             "https://otx.alienvault.com/api/v1/pulses/subscribed?limit=100", ThreatFeedFormat.OtxPulsesJson, true, 15_000,
             "MANTICORE_OTX_API_KEY", "X-OTX-API-KEY"),
@@ -291,6 +304,14 @@ public sealed class ThreatFeedUpdater : IDisposable
                         break;
                     case ThreatFeedFormat.AbuseChCsv:
                         entries = ParseAbuseCh(source, Encoding.UTF8.GetString(payload), network, warnings);
+                        break;
+                    case ThreatFeedFormat.TalosIocTarGz:
+                        entries = new List<SignatureEntry>();
+                        {
+                            var talos = OpenThreatImporter.TalosIocTarGz(payload, source.MaxEntries, warnings);
+                            entries.AddRange(talos.Entries);
+                            network.AddRange(talos.Network);
+                        }
                         break;
                     case ThreatFeedFormat.MalwareBazaarZip:
                         entries = OpenThreatImporter.MalwareBazaarZip(payload, source.MaxEntries, warnings);
