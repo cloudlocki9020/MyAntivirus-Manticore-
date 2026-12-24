@@ -4,6 +4,7 @@ using Manticore.Core.Models;
 using Manticore.Core.Quarantine;
 using Manticore.Core.ThreatManagement;
 using Manticore.Firewall;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Realtime;
 
@@ -186,7 +187,7 @@ public sealed class ThreatResponseExecutor
             _history.Add(outcome);
             if (_history.Count > 500) _history.RemoveRange(0, _history.Count - 500);
         }
-        try { Completed?.Invoke(outcome); } catch (Exception) { }
+        try { Completed?.Invoke(outcome); } catch (Exception ex) { AppLog.Swallow("ThreatResponseExecutor", ex); }
         return new[] { outcome };
     }
 }
