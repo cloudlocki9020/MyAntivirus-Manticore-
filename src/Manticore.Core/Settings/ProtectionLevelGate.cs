@@ -38,8 +38,8 @@ public sealed class ProtectionLevelGate
     /// <summary>Aggressive deep static analysis of executables and scripts (full mode).</summary>
     public bool DeepStaticAnalysis => Level >= ProtectionLevel.Full;
 
-    /// <summary>TCP/IP stack hardening and packet filtering enforcement (full mode).</summary>
-    public bool NetworkHardening => Level >= ProtectionLevel.Full;
+    /// <summary>TCP/IP stack hardening and packet filtering enforcement (all levels).</summary>
+    public bool NetworkHardening => true;
 
     /// <summary>AMSI content scanning for scripts and macros (all levels).</summary>
     public bool AmsiScanning => true;
@@ -50,11 +50,18 @@ public sealed class ProtectionLevelGate
     /// <summary>Kernel minifilter file-event enforcement (full mode).</summary>
     public bool KernelMinifilter => Level >= ProtectionLevel.Full;
 
-    /// <summary>Windows Filtering Platform rule enforcement (full mode).</summary>
-    public bool WfpFirewall => Level >= ProtectionLevel.Full;
+    /// <summary>
+    /// Windows Filtering Platform rule enforcement. از نسخهٔ ۲.۲۹ روی همهٔ
+    /// سطوح فعال است: فایروال هوشمند (مسدودسازی دامنه/آدرس و پاسخ خودکار به
+    /// نشت شبکه) نباید به بالا بردن سطح حفاظت وابسته باشد.
+    /// </summary>
+    public bool WfpFirewall => true;
 
-    /// <summary>WinDivert inline packet capture and dropping (full mode).</summary>
-    public bool WinDivertCapture => Level >= ProtectionLevel.Full;
+    /// <summary>
+    /// WinDivert inline packet capture and dropping. روی همهٔ سطوح فعال است؛
+    /// نبود درایور فقط یک یادداشت است و برنامه را متوقف نمی‌کند.
+    /// </summary>
+    public bool WinDivertCapture => true;
 
     /// <summary>TLS interception and decrypted HTTP payload inspection (full mode).</summary>
     public bool TlsInspection => Level >= ProtectionLevel.Full;
