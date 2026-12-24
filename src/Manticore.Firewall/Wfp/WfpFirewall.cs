@@ -300,7 +300,7 @@ public sealed class WfpFirewall : IDisposable
         {
             if (_engine != IntPtr.Zero)
             {
-                try { FwpmEngineClose0(_engine); } catch (Exception ex) { AppLog.Swallow("WfpFirewall", ex); }
+                try { FwpmEngineClose0(_engine); } catch (Exception innerEx) { AppLog.Swallow("WfpFirewall", innerEx); }
                 _engine = IntPtr.Zero;
             }
         }
