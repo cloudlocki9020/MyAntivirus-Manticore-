@@ -4,6 +4,7 @@ using Manticore.Core.ThreatManagement;
 using Manticore.Firewall;
 using Manticore.Firewall.Packets;
 using Manticore.Realtime;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.App;
 
@@ -216,8 +217,8 @@ public partial class MainWindow
 
     private void StopThreatCenter()
     {
-        try { _connectionMonitor?.Dispose(); } catch (Exception) { }
-        try { _packetSensor?.Dispose(); } catch (Exception) { }
+        try { _connectionMonitor?.Dispose(); } catch (Exception ex) { AppLog.Swallow("MainWindow.Threats", ex); }
+        try { _packetSensor?.Dispose(); } catch (Exception ex) { AppLog.Swallow("MainWindow.Threats", ex); }
         _connectionMonitor = null;
         _packetSensor = null;
     }
