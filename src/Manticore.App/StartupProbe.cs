@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.CompilerServices;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.App;
 
