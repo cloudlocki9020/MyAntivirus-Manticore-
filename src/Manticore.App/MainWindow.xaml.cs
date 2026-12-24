@@ -453,7 +453,9 @@ public partial class MainWindow : Window
             lock (_huntGate)
             {
                 var now = DateTime.UtcNow;
-                if (_hunted.TryGetValue(path, out var last) && now - last < TimeSpan.FromSeconds(2)) return;
+                // شکار بلادرنگ هر ۱۵ ثانیه کل فرآیندها را می‌پیماید؛ پنجرهٔ ۲ ثانیه‌ای یعنی
+                // اسکن دوبارهٔ همهٔ مسیرها در هر تیک. ۵ دقیقه همان مسیر را از اسکن تکراری نگه می‌دارد.
+                if (_hunted.TryGetValue(path, out var last) && now - last < TimeSpan.FromMinutes(5)) return;
                 _hunted[path] = now;
                 if (_hunted.Count > 512)
                     foreach (var stale in _hunted.Where(kv => now - kv.Value > TimeSpan.FromMinutes(5)).Select(kv => kv.Key).ToList())
