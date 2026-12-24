@@ -13,8 +13,10 @@ public static class HeuristicClassifier
 {
     public sealed record Verdict(double Score, IReadOnlyList<string> Findings)
     {
-        public bool IsMalicious => Score >= 0.75;
-        public bool IsSuspicious => Score >= 0.45;
+        // آستانه‌ها بالاتر رفتند: «مشکوک» باید چند نشانه‌ی واقعی داشته باشد، نه
+        // یک ویژگی رایج (بخش writable+executable در برنامه‌های .NET و JIT عادی است).
+        public bool IsMalicious => Score >= 0.85;
+        public bool IsSuspicious => Score >= 0.60;
     }
 
     private const double PackedEntropy = 7.2;
@@ -26,13 +28,17 @@ public static class HeuristicClassifier
         var findings = new List<(string Name, double Weight)>();
 
         // packing indicators (highest single weight: packed code hides everything else)
+        // آنتروپی بالا در بخش داده/منابع (فونت، تصویر، فشرده‌سازی) هم عادی است؛
+        // وزن‌ها پایین آمدند تا فقط با نشانه‌های دیگر به آستانه برسد.
         if (analysis.MaxSectionEntropy >= PackedEntropy)
-            findings.Add(("section entropy >= 7.2 (packed/encrypted body)", 0.40));
+            findings.Add(("section entropy >= 7.2 (packed/encrypted body)", 0.30));
         else if (analysis.MaxSectionEntropy >= HighEntropy)
-            findings.Add(("section entropy >= 6.8", 0.15));
+            findings.Add(("section entropy >= 6.8", 0.10));
 
+        // بخش writable+executable در برنامه‌های .NET (JIT)، Delphi، بعضی بازی‌ها و
+        // هر برنامه‌ای که کد را در حافظه تولید می‌کند عادی است. وزنش کم شد.
         if (analysis.HasWritableExecutableSection)
-            findings.Add(("writable + executable section (self-modifying code)", 0.30));
+            findings.Add(("writable + executable section (self-modifying code)", 0.18));
         if (analysis.EntryPointOutsideSections)
             findings.Add(("entry point outside any mapped section", 0.35));
 
@@ -52,10 +58,12 @@ public static class HeuristicClassifier
             findings.Add(($"known packer section name(s): {string.Join(", ", analysis.PackerSectionNames)}", 0.22));
         if (analysis.HasTlsCallbacks)
             findings.Add(("TLS callback runs before entry point (loader/anti-debug technique)", 0.25));
-        if (analysis.OverlaySize > 4096)
-            findings.Add(($"appended overlay data after last section ({analysis.OverlaySize} bytes)", 0.08));
-        if (analysis.SectionCount > 12)
-            findings.Add(($"abnormal section count ({analysis.SectionCount})", 0.10));
+        // اورلی در نصب‌کننده‌ها (NSIS/Inno)، برنامه‌های امضاشده و بسته‌های
+        // خوداستخراج عادی است؛ تعداد بخش هم در برنامه‌های بزرگ ۱۳-۱۶ طبیعی است.
+        if (analysis.OverlaySize > 256 * 1024)
+            findings.Add(($"appended overlay data after last section ({analysis.OverlaySize} bytes)", 0.05));
+        if (analysis.SectionCount > 16)
+            findings.Add(($"abnormal section count ({analysis.SectionCount})", 0.06));
 
         var raw = findings.Sum(f => f.Weight);
         var score = 1 - Math.Exp(-1.6 * raw);   // logistic squash, saturates near 1
