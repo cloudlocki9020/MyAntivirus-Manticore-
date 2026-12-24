@@ -320,10 +320,11 @@ public sealed class RealTimeProtector : IDisposable
                     RaiseFileChecked(path);
                     if (result.IsThreat && result.Threat is { } threat)
                     {
-                        // قرنطینه فقط برای تشخیص‌های قطعی و هیوریستیک شدت بالا؛
-                        // تهدیدهای کم‌شدت هم باید حداقل گزارش شوند، نه بی‌صدا حذف شوند.
+                        // قرنطینه فقط برای تشخیص‌های قطعی (امضا/قاعده) یا هیوریستیک بحرانی؛
+                        // هیوریستیک «بالا» دیگر فایل برنامه‌های نصب‌شدهٔ کاربر را قرنطینه نمی‌کند
+                        // (علت انبوه‌شدن قرنطینه در نصب واقعی) — فقط گزارش می‌شود.
                         if ((threat.DetectionType != DetectionType.Heuristic
-                            || threat.Severity >= ThreatSeverity.High)
+                            || threat.Severity >= ThreatSeverity.Critical)
                             && !(_isExcluded is not null && _isExcluded(path)))
                         {
                             try { _quarantine.Quarantine(threat); }
