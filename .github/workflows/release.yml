@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish app (win-x64, self-contained)
+        run: dotnet publish src/Manticore.App/Manticore.App.csproj -c Release -r win-x64 --self-contained true -o dist/Manticore-win64
+
+      - name: Publish CLI
+        run: dotnet publish src/Manticore.Cli/Manticore.Cli.csproj -c Release -r win-x64 --self-contained true -o dist/Manticore-win64/cli
+
+      - name: Zip payload
+        shell: pwsh
+        run: Compress-Archive -Path dist/Manticore-win64 -DestinationPath "Manticore-${{ github.ref_name }}-win64.zip"
+
+      - name: Sign binaries (optional)
+        if: ${{ secrets.SIGNING_CERT_PFX != '' }}
+        shell: pwsh
+        env:
+          SIGNING_CERT_PFX: ${{ secrets.SIGNING_CERT_PFX }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'manticore.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_PFX))
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+          if (-not $signtool) { Write-Host 'signtool not found; skipping'; exit 0 }
+          $files = Get-ChildItem dist/Manticore-win64 -Recurse -Include *.exe,*.dll | Where-Object { $_.Name -match '^Manticore' }
+          foreach ($f in $files) {
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $f.FullName
+          }
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Manticore-*-win64.zip
+          generate_release_notes: true
