@@ -65,6 +65,7 @@ public class RealtimeRetryTests : IDisposable
             gate.Close();
         }
         await Task.Delay(3500);
+        Assert.True(protector.FilesChecked >= 1, $"FilesChecked={protector.FilesChecked}");
         Assert.Equal(1, protector.FilesChecked);
         Assert.Equal(1, protector.ThreatsBlocked);
         Assert.False(File.Exists(target), "locked-then-released EICAR must be detected and quarantined on retry");
