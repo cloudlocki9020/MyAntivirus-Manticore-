@@ -100,6 +100,13 @@ jobs:
             & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $f.FullName
           }
 
+      - name: Verify MSI exists (diagnostic)
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem dist -Filter *.msi -ErrorAction SilentlyContinue
+          if ($msi) { $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host }
+          else { Write-Host "::warning title=msi-missing::no .msi in dist; release will not include an MSI" }
+
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
