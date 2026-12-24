@@ -191,7 +191,9 @@ public partial class MainWindow
     {
         if (_selfScanTimer is null)
         {
-            _selfScanTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            // زمان‌بندی بر حسب ساعت است؛ تیک ۲۰ ثانیه‌ای یعنی ۱۸۰ بررسی بی‌فایده در ساعت
+            // روی رشتهٔ UI. هر ۶۰ ثانیه کافی است.
+            _selfScanTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
             _selfScanTimer.Tick += SelfScanTick;
         }
         _selfScanTimer.Start();
