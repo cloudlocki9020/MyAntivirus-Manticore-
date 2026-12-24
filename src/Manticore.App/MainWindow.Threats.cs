@@ -37,7 +37,8 @@ public partial class MainWindow
         // پاسخ خودکار فقط وقتی فعال است که کاربر EdrAutoResponseEnabled را روشن کرده باشد؛
         // در غیر این صورت فقط اعلان/ثبت رخداد انجام می‌شود.
         _threatExecutor = new ThreatResponseExecutor(_engine, _quarantine,
-            allowProcessTermination: _settings.EdrAutoResponseEnabled);
+            allowProcessTermination: _settings.EdrAutoResponseEnabled,
+            networkEnforcer: EnforceNetworkBlock);
         _threatExecutor.Completed += OnThreatResponseCompleted;
         _threatManager.ResponseRequested += req => _threatExecutor?.Handle(req);
 
@@ -130,6 +131,38 @@ public partial class MainWindow
                 Loc.T($"بازرسی بسته: {dpi.Title} — {remote}:{remotePort}",
                     $"Packet inspection: {dpi.Title} — {remote}:{remotePort}")));
         }
+    }
+
+    /// <summary>
+    /// مسدودسازی آدرس در لایه‌های شبکهٔ درون‌پروسه‌ای (WFP + WinDivert) که روی
+    /// همهٔ سطوح حفاظت فعال‌اند؛ اگر هیچ‌کدام بالا نبود SmartFirewall می‌ماند.
+    /// </summary>
+    private (bool Ok, string Detail) EnforceNetworkBlock(string target)
+    {
+        var host = _advancedProtection;
+        var hostApplied = host is not null && host.BlockAddress(target, out var hostDetail);
+        var layers = new List<string>();
+        if (hostApplied) layers.Add("WFP/WinDivert");
+
+        // حسگر بستهٔ سوکت خام هم سیاست خودش را دارد؛ آدرس مسدود باید در آن هم
+        // بنشیند تا بسته‌های بعدی همان مقصد درجا کنار گذاشته شوند.
+        var sensorApplied = false;
+        try
+        {
+            if (_packetSensor is not null)
+            {
+                _packetSensor.Policy.AddBlockedAddress(target);
+                sensorApplied = true;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException)
+        {
+            AppLog.Swallow("MainWindow.Threats", ex);
+        }
+        if (sensorApplied) layers.Add("packet sensor");
+
+        if (layers.Count == 0) return (false, "No network enforcement layer is active.");
+        return (true, "Blocked " + target + " via " + string.Join(" + ", layers) + ".");
     }
 
     private void OnThreatResponseCompleted(ResponseOutcome outcome)
