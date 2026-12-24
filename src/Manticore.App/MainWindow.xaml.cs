@@ -567,7 +567,7 @@ public partial class MainWindow : Window
                                 _processPathCache[process.Id] = (path, DateTime.UtcNow);
                         }
                     }
-                    catch (Exception) when (true)
+                    catch (Exception)
                     {
                         // فرآیند محافظت‌شده/سیستمی: دسترسی به ماژول‌ها ممکن نیست — بی‌صدا رد شود.
                         // (این حالت هر تیک برای ده‌ها فرآیند تکرار می‌شود و لاگ کردنش فقط CPU می‌خورد.)
