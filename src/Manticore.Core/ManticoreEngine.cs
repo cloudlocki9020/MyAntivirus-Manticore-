@@ -114,7 +114,20 @@ public sealed class ManticoreEngine
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
                 bufferSize: 1 << 16, FileOptions.SequentialScan);
             if (stream.Length > MaxFileBytes)
+            {
+                // فایل‌های بزرگ‌تر از سقف دیگر «بررسی‌نشده» رها نمی‌شوند: ابتدا با
+                // نگاشت حافظه و پنجرهٔ سرتاسری هش و امضاهای بایتی بررسی می‌شوند و
+                // فقط اگر آن‌جا چیزی پیدا نشد با وضعیت Skipped و پیام صریح برمی‌گردند
+                // تا کاربر بداند فایل کامل تحلیل نشده است.
+                var partial = ScanLargeFile(path, stream.Length, ct);
+                if (partial is not null)
+                    return new FileScanResult
+                    {
+                        FilePath = path, Threat = partial, IsThreat = true,
+                        FileSize = stream.Length, ScanDurationMs = clock.ElapsedMilliseconds
+                    };
                 throw new InvalidDataException("File exceeds the 128 MiB scan limit; not verified clean.");
+            }
             var bytes = new byte[(int)stream.Length];
             stream.ReadExactly(bytes);
             ct.ThrowIfCancellationRequested();
@@ -138,6 +151,95 @@ public sealed class ManticoreEngine
             };
         }
     }
+
+    /// <summary>
+    /// اسکن فایل بزرگ‌تر از سقف بدون بار کردن کامل آن در حافظه: هش‌های شناخته‌شده
+    /// روی کل فایل محاسبه و با پایگاه تطبیق داده می‌شوند و امضاهای بایتی روی
+    /// پنجره‌های ۴ مگابایتیِ سرتاسری جست‌وجو می‌شوند. خروجی null یعنی «چیزی پیدا
+    /// نشد» — نه «پاک»؛ فراخوان همان Skipped را برمی‌گرداند.
+    /// </summary>
+    private ThreatInfo? ScanLargeFile(string path, long length, CancellationToken ct)
+    {
+        const int window = 4 * 1024 * 1024;
+        var db = Database;
+        try
+        {
+            using var mapped = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateFromFile(
+                path, FileMode.Open, null, 0, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read);
+            using var view = mapped.CreateViewAccessor(0, 0, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read);
+
+            // ۱) هش‌ها: SHA-256 کل فایل روی نمای نگاشت‌شده (بدون کپی در heap).
+            var sha256 = HashMapped(view, length, SHA256.Create());
+            if (db.Sha256Map.TryGetValue(sha256, out var bySha))
+                return ThreatFromEntry(bySha, path, length, "sha256");
+            var sha1 = HashMapped(view, length, SHA1.Create());
+            if (db.Sha1Map.TryGetValue(sha1, out var bySha1))
+                return ThreatFromEntry(bySha1, path, length, "sha1");
+            var md5 = HashMapped(view, length, MD5.Create());
+            if (db.Md5Map.TryGetValue(md5, out var byMd5))
+                return ThreatFromEntry(byMd5, path, length, "md5");
+
+            // ۲) امضاهای بایتی و قواعد متنی روی پنجره‌های ۴ مگابایتی با هم‌پوشانی
+            // (یک مگابایت) تا امضایی که روی مرز پنجره می‌افتد از دست نرود.
+            var buffer = new byte[window + 1024 * 1024];
+            long offset = 0;
+            while (offset < length)
+            {
+                ct.ThrowIfCancellationRequested();
+                var take = (int)Math.Min(buffer.Length, length - offset);
+                view.ReadArray(offset, buffer, 0, take);
+                // بدون کپی: Detect فقط بافر را می‌خواند و پنجره‌ای ۵ مگابایتی است،
+                // پس بریدن با Span/ToArray هزینهٔ اضافه ندارد.
+                var slice = take == buffer.Length ? buffer : buffer.AsSpan(0, take).ToArray();
+                var budget = MaxFileBytes;
+                var entries = 512;
+                // پنجرهٔ نخست ممکن است MZ/PE معتبری نداشته باشد؛ در پنجره‌های بعدی
+                // فقط امضاهای بایتی و قواعد متنی معنا دارند.
+                var threat = Detect(slice, path, path, db, 0, ref budget, ref entries, ct);
+                if (threat is not null) return threat;
+                if (take < buffer.Length) break;
+                offset += window;
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+                                       or ArgumentException or NotSupportedException or System.Security.SecurityException)
+        {
+            return null;
+        }
+        return null;
+    }
+
+    private static string HashMapped(System.IO.MemoryMappedFiles.MemoryMappedViewAccessor view, long length, HashAlgorithm algorithm)
+    {
+        using (algorithm)
+        {
+            var buffer = new byte[1 << 20];
+            long offset = 0;
+            while (offset < length)
+            {
+                var take = (int)Math.Min(buffer.Length, length - offset);
+                view.ReadArray(offset, buffer, 0, take);
+                algorithm.TransformBlock(buffer, 0, take, null, 0);
+                offset += take;
+            }
+            algorithm.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+            return Convert.ToHexString(algorithm.Hash!).ToLowerInvariant();
+        }
+    }
+
+    private static ThreatInfo ThreatFromEntry(Signatures.SignatureEntry entry, string path, long length, string matchedBy) => new()
+    {
+        FilePath = path,
+        ThreatName = entry.Name,
+        DetectionType = DetectionType.SignatureHash,
+        Severity = Enum.TryParse<ThreatSeverity>(entry.Severity, true, out var sev) ? sev : ThreatSeverity.High,
+        Details = string.IsNullOrWhiteSpace(entry.Description) ? "Matched signature" : entry.Description,
+        FileSize = length,
+        Evidence = $"large-file {matchedBy} match · {entry.Family ?? "unknown"}",
+        Sha256 = entry.Sha256 ?? string.Empty,
+        Source = "manticore"
+    };
 
     private const int MaxCaseFoldBytes = 64 * 1024 * 1024;
 
@@ -617,13 +719,23 @@ public sealed class ManticoreEngine
         var report = new ScanReport { Mode = mode };
         var files = await Task.Run(() => CollectFiles(path, mode, quarantine?.RootPath, IsExcluded, ct), ct);
         long done = 0;
-        await Parallel.ForEachAsync(files, new ParallelOptions
+        // گزارش‌دهی بدون قفل مشترک: هر کارگر نتیجه را در کانال می‌ریزد و یک
+        // مصرف‌کنندهٔ واحد همهٔ به‌روزرسانی‌های گزارش را انجام می‌دهد. قفل‌گرفتن
+        // روی report در حلقهٔ موازی، فایل‌ها را عملاً سریال می‌کرد.
+        var results = System.Threading.Channels.Channel.CreateUnbounded<(string File, FileScanResult Result)>(
+            new System.Threading.Channels.UnboundedChannelOptions { SingleReader = true });
+        var maxParallel = Math.Clamp(Environment.ProcessorCount, 1, 8);
+        var scanTask = Parallel.ForEachAsync(files, new ParallelOptions
         {
-            CancellationToken = ct, MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 4)
-        }, (file, token) =>
+            CancellationToken = ct, MaxDegreeOfParallelism = maxParallel
+        }, async (file, token) =>
         {
             var result = ScanFile(file, token);
-            lock (report)
+            await results.Writer.WriteAsync((file, result), token).ConfigureAwait(false);
+        });
+        var drainTask = Task.Run(async () =>
+        {
+            await foreach (var (file, result) in results.Reader.ReadAllAsync(ct).ConfigureAwait(false))
             {
                 if (result.Status == FileScanStatus.Completed)
                 {
@@ -640,19 +752,27 @@ public sealed class ManticoreEngine
                     report.Threats.Add(threat);
                     report.ThreatsFound++;
                 }
-            }
-            if (result.Threat is { } detected && action == ThreatAction.Quarantine && !IsExcluded(detected.FilePath))
-            {
-                try { quarantine!.Quarantine(detected); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                if (result.Threat is { } detected && action == ThreatAction.Quarantine && !IsExcluded(detected.FilePath))
                 {
-                    lock (report) report.Errors.Add($"Quarantine failed for {file}: {ex.Message}");
+                    try { quarantine!.Quarantine(detected); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                    {
+                        report.Errors.Add($"Quarantine failed for {file}: {ex.Message}");
+                    }
                 }
+                try { Progress?.Invoke(Interlocked.Increment(ref done), files.Count); }
+                catch (Exception) { /* a faulty progress subscriber must not abort the scan */ }
             }
-            try { Progress?.Invoke(Interlocked.Increment(ref done), files.Count); }
-            catch (Exception) { /* a faulty progress subscriber must not abort the scan */ }
-            return ValueTask.CompletedTask;
         });
+        try
+        {
+            await scanTask.ConfigureAwait(false);
+        }
+        finally
+        {
+            results.Writer.TryComplete();
+            await drainTask.ConfigureAwait(false);
+        }
         report.FinishedAt = DateTime.UtcNow;
         return report;
     }
