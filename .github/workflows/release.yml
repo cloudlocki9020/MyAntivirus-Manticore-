@@ -64,20 +64,22 @@ jobs:
             exit 0
           }
           $candleOut = & $candle.FullName -arch x64 -out $obj $gen 2>&1 | Out-String
+          $candleRc = $LASTEXITCODE
           Write-Host $candleOut
           foreach ($line in ($candleOut -split "`n")) {
             if ($line -match "error|warning") { Write-Host "::warning title=candle::$($line.Trim())" }
           }
           if ($LASTEXITCODE -ne 0) { Write-Host "::error title=candle::candle failed ($LASTEXITCODE)"; exit 1 }
           $lightOut = & $light.FullName -sval -out $msi $obj 2>&1 | Out-String
+          $lightRc = $LASTEXITCODE
           Write-Host $lightOut
           foreach ($line in ($lightOut -split "`n")) {
             if ($line -match "error|warning") { Write-Host "::warning title=light::$($line.Trim())" }
           }
           if ($LASTEXITCODE -ne 0) { Write-Host "::error title=light::light failed ($LASTEXITCODE)"; exit 1 }
-          Write-Host "=== wxs preview ==="
-          (Get-Content $gen -TotalCount 40) | ForEach-Object { Write-Host $_ }
-          Write-Host "=== wxs size: $((Get-Item $gen).Length) ==="
+          Write-Host "::warning title=wxs-size::wxs bytes=$((Get-Item $gen).Length)"
+          Write-Host "::warning title=wxs-head::$(((Get-Content $gen -TotalCount 6) -join ' ~ '))"
+          Write-Host "::warning title=candle-rc::candle=$candleRc light=$lightRc"
           Write-Host "candle/light exit codes recorded above"
           if (Test-Path $msi) { Get-Item $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host }
           else {
