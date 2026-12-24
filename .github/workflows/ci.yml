@@ -47,7 +47,9 @@ jobs:
               if r.get('outcome')=='Failed':
                   msg=r.find('.//t:Message', ns)
                   st=r.find('.//t:StackTrace', ns)
-                  print(f"::error title={r.get('testName')}::{(msg.text if msg is not None else '')[:1500]}")
+                  text=(msg.text if msg is not None else '')
+                  text += ' | ' + (st.text if st is not None else '')[:600]
+                  print(f"::error title={r.get('testName')}::{text[:1500]}")
           EOF
 
   windows-layers:
