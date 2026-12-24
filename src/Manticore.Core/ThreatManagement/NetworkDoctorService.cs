@@ -368,7 +368,8 @@ public sealed class NetworkDoctorService
             var stderr = process.StandardError.ReadToEnd();
             if (!process.WaitForExit(120_000))
             {
-                try { process.Kill(true); } catch (Exception) { }
+                try { process.Kill(true); }
+                catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("NetworkDoctor.Kill", ex); }
                 return (-2, stdout, "Timed out after 120 seconds.");
             }
             return (process.ExitCode, stdout.Trim(), stderr.Trim());
