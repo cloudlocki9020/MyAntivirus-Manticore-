@@ -66,6 +66,9 @@ public static class SetupLanguages
 
         // --- زبان --------------------------------------------------------------
         ["Language"] = ("زبان", "Language"),
+        ["Theme"] = ("تم", "Theme"),
+        ["Theme.Dark"] = ("تیره", "Dark"),
+        ["Theme.Light"] = ("روشن", "Light"),
         ["Language.Fa"] = ("فارسی", "فارسی"),
         ["Language.En"] = ("English", "English"),
         ["Dialog.SelectFolder"] = ("انتخاب پوشهٔ نصب", "Select the installation folder"),

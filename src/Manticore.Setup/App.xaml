@@ -37,10 +37,16 @@
       <GradientStop Color="#153129" Offset="1"/>
     </LinearGradientBrush>
     <SolidColorBrush x:Key="HeroAccentLine" Color="#3CCFA3"/>
+    <SolidColorBrush x:Key="ChipBgBrush" Color="#16202A"/>
+    <SolidColorBrush x:Key="CheckBoxBgBrush" Color="#0E141C"/>
+    <SolidColorBrush x:Key="InfoBgBrush" Color="#0E141C"/>
+    <SolidColorBrush x:Key="SecondaryBgBrush" Color="#1A222D"/>
+    <SolidColorBrush x:Key="InputBgBrush" Color="#0E141C"/>
+    <SolidColorBrush x:Key="LogoBoxLineBrush" Color="#2C5C4F"/>
 
     <Style x:Key="PrimaryButton" TargetType="Button">
-      <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-      <Setter Property="Foreground" Value="{StaticResource AccentInkBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}"/>
       <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="FontSize" Value="13.5"/>
@@ -68,16 +74,45 @@
       </Setter>
     </Style>
     <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
-      <Setter Property="Background" Value="#1A222D"/>
-      <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource SecondaryBgBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="16,11"/>
       <Setter Property="FontSize" Value="13"/>
     </Style>
+    <!-- سوییچ تم تیره/روشن در سرصفحه -->
+    <Style x:Key="ThemeChip" TargetType="RadioButton">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Chip" Background="{DynamicResource ChipBgBrush}" TextElement.Foreground="{TemplateBinding Foreground}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                    CornerRadius="999" Padding="12,5">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Chip" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource HeroAccentLine}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="SetupCheckBox" TargetType="CheckBox">
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       <Setter Property="FontSize" Value="13.5"/>
       <Setter Property="Margin" Value="0,0,0,14"/>
@@ -86,8 +121,8 @@
           <ControlTemplate TargetType="CheckBox">
             <StackPanel Orientation="Horizontal">
               <Border x:Name="Box" Width="20" Height="20" CornerRadius="6" VerticalAlignment="Center"
-                      Background="#0E141C" BorderBrush="{StaticResource LineBrush}" BorderThickness="1.5">
-                <Path x:Name="Tick" Data="M4,9 L8,13 L14,5" Stroke="{StaticResource AccentInkBrush}" StrokeThickness="2"
+                      Background="{DynamicResource CheckBoxBgBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1.5">
+                <Path x:Name="Tick" Data="M4,9 L8,13 L14,5" Stroke="{DynamicResource AccentInkBrush}" StrokeThickness="2"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                       Visibility="Collapsed" Stretch="Uniform" Margin="3"/>
               </Border>
@@ -95,11 +130,11 @@
             </StackPanel>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
               </Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Box" Property="Background" Value="{StaticResource AccentBrush}"/>
-                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                 <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
               </Trigger>
             </ControlTemplate.Triggers>
@@ -109,25 +144,25 @@
     </Style>
     <Style x:Key="LangRadio" TargetType="RadioButton">
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       <Setter Property="FontSize" Value="12"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Chip" Background="#16202A" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+            <Border x:Name="Chip" Background="{DynamicResource ChipBgBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                     CornerRadius="999" Padding="12,5">
               <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Chip" Property="Background" Value="{StaticResource AccentBrush}"/>
-                <Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                <Setter Property="Foreground" Value="{StaticResource AccentInkBrush}"/>
+                <Setter TargetName="Chip" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}"/>
               </Trigger>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource HeroAccentLine}"/>
+                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource HeroAccentLine}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -136,14 +171,14 @@
     </Style>
 
     <Style x:Key="SetupTextBox" TargetType="TextBox">
-      <Setter Property="Background" Value="#0E141C"/>
-      <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource InputBgBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="12,10"/>
       <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       <Setter Property="FontSize" Value="13"/>
-      <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}"/>
+      <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}"/>
     </Style>
   </Application.Resources>
 </Application>

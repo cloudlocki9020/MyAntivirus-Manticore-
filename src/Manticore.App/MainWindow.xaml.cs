@@ -62,6 +62,13 @@ public partial class MainWindow : Window
         LoadState();
         Loc.Set(_language);
         ApplyLanguageStatic();
+        // تم ذخیره‌شده باید پیش از نمایش پنجره اعمال شود تا رنگ‌ها یک‌باره درست باشند
+        try
+        {
+            var saved = SettingsStore.Load(SettingsFile);
+            ThemeManager.Apply(saved.LightTheme);
+        }
+        catch (Exception) { }
         DbProgressTrack.SizeChanged += (_, _) => UpdateDbProgress();
 
         _engine = LoadEngine(out _dataDir, out _dbNote);

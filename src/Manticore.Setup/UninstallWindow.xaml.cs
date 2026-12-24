@@ -33,6 +33,8 @@ public partial class UninstallWindow : Window
         catch (Exception) { }
 
         ChkRememberLanguage.IsChecked = true;
+        SetupTheme.Apply(false);
+        ThemeDark.IsChecked = true;
 
         // زبان: --lang روی خط فرمان → زبان ذخیره‌شده → زبان ویندوز
         var forced = Array.Find(Environment.GetCommandLineArgs(),
@@ -45,6 +47,14 @@ public partial class UninstallWindow : Window
         else
             SetupLanguages.Current = SetupLanguages.Detect(null);
         SetupLanguages.LanguageChanged += (_, _) => ApplyLanguage();
+
+        var themeArg = Array.Find(Environment.GetCommandLineArgs(),
+            a => a.StartsWith("--theme", StringComparison.OrdinalIgnoreCase));
+        if (themeArg != null && themeArg.Contains("light", StringComparison.OrdinalIgnoreCase))
+        {
+            ThemeLight.IsChecked = true;
+            SetupTheme.Apply(true);
+        }
 
         _loaded = true;
         ApplyLanguage();
@@ -60,6 +70,9 @@ public partial class UninstallWindow : Window
         BodyText2.Text = SetupLanguages.T("Uninstall.Body2");
         ChkRemoveData.Content = SetupLanguages.T("Chk.RemoveData");
         ChkRememberLanguage.Content = SetupLanguages.T("Chk.UninstallRememberLanguage");
+        LblTheme.Text = SetupLanguages.T("Theme");
+        ThemeDark.Content = SetupLanguages.T("Theme.Dark");
+        ThemeLight.Content = SetupLanguages.T("Theme.Light");
         LblLanguage.Text = SetupLanguages.T("Language");
         LangFa.Content = SetupLanguages.T("Language.Fa");
         LangEn.Content = SetupLanguages.T("Language.En");
@@ -103,6 +116,16 @@ public partial class UninstallWindow : Window
         }
     }
 
+    private void ThemeDark_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_loaded) SetupTheme.Apply(false);
+    }
+
+    private void ThemeLight_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_loaded) SetupTheme.Apply(true);
+    }
+
     private void LangFa_Checked(object sender, RoutedEventArgs e)
     {
         if (_loaded) SetupLanguages.Current = SetupLanguage.Persian;
@@ -137,7 +160,8 @@ public partial class UninstallWindow : Window
         if (_busy) return;
         if (!InstallerEngine.IsElevated())
         {
-            var langArg = SetupLanguages.Current == SetupLanguage.English ? " --lang=en" : " --lang=fa";
+            var langArg = (SetupLanguages.Current == SetupLanguage.English ? " --lang=en" : " --lang=fa")
+                          + (SetupTheme.IsLight ? " --theme=light" : "");
             if (InstallerEngine.RelaunchElevated($"--uninstall \"{_directory}\"" +
                                                  (ChkRemoveData.IsChecked == true ? " --remove-data" : "") +
                                                  langArg, out var err))

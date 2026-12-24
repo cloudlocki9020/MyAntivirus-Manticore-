@@ -33,6 +33,10 @@ public partial class MainWindow
         _settingsLoading = true;
         _settings = SettingsStore.Load(SettingsFile);
         _settingsLoading = false;
+        // تم ذخیره‌شده را اینجا هم اعمال می‌کنیم (پنجره ممکن است پیش از Loaded ساخته شده باشد)
+        ThemeManager.Apply(_settings.LightTheme);
+        PidRadar?.ApplyTheme();
+        if (SwitchLightTheme is not null) SwitchLightTheme.IsChecked = _settings.LightTheme;
         _engine.Exclusions = _settings.Exclusions;
         ApplyStartupRegistration(notify: false);
         RefreshSettingsUi();
@@ -108,6 +112,7 @@ public partial class MainWindow
             SwitchAutoUpdate.IsChecked = _settings.AutoUpdateSignatures;
             SwitchThreatNotify.IsChecked = _settings.ThreatNotifications;
             SwitchUpdateNotify.IsChecked = _settings.UpdateNotifications;
+            SwitchLightTheme.IsChecked = _settings.LightTheme;
             RbInterval6.IsChecked = _settings.SelfScanIntervalHours == 6;
             RbInterval12.IsChecked = _settings.SelfScanIntervalHours == 12;
             RbInterval24.IsChecked = _settings.SelfScanIntervalHours == 24;
@@ -359,6 +364,20 @@ public partial class MainWindow
         if (_settingsLoading) return;
         _settings.UpdateNotifications = SwitchUpdateNotify.IsChecked == true;
         SaveSettings();
+    }
+
+    private void SwitchLightTheme_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsLoading) return;
+        _settings.LightTheme = SwitchLightTheme.IsChecked == true;
+        ThemeManager.Apply(_settings.LightTheme);
+        SaveSettings();
+        // رنگ‌های دستی (ردیف‌های ساخته‌شده با کد) دوباره اعمال شوند
+        PidRadar?.ApplyTheme();
+        RefreshSettingsUi();
+        RefreshQuarantine();
+        RefreshThreatCenter();
+        RefreshDashboard();
     }
 
     private void ScanInterval_Checked(object sender, RoutedEventArgs e)

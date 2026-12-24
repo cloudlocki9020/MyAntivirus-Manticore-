@@ -136,6 +136,40 @@ public class PidRadarView : UserControl
         return false;
     }
 
+    /// <summary>رنگ‌های رادار را با تم فعلی (روشن/تیره) هم‌راستا می‌کند.</summary>
+    public void ApplyTheme()
+    {
+        var light = ThemeManager.IsLight;
+        _ringFill = light ? Color.FromRgb(0xF4, 0xF8, 0xFC) : Color.FromRgb(0x0D, 0x13, 0x1B);
+        _ringStroke = light ? Color.FromRgb(0xC5, 0xD2, 0xE0) : Color.FromRgb(0x25, 0x32, 0x41);
+        _orbitStroke = light ? Color.FromRgb(0xD4, 0xDF, 0xEA) : Color.FromRgb(0x1F, 0x2A, 0x36);
+        _dimColor = light ? Color.FromRgb(0x5A, 0x6B, 0x7D) : DimColor;
+        Background = new SolidColorBrush(light ? Color.FromRgb(0xF7, 0xFA, 0xFD) : Color.FromRgb(0x0E, 0x14, 0x1C));
+        BorderBrush = new SolidColorBrush(light ? Color.FromRgb(0xDD, 0xE5, 0xEE) : Color.FromRgb(0x1C, 0x25, 0x30));
+        if (_tickerHost is not null)
+        {
+            _tickerHost.Background = new SolidColorBrush(_ringFill);
+            _tickerHost.BorderBrush = new SolidColorBrush(_orbitStroke);
+        }
+        if (_dialRings.Count > 0)
+        {
+            for (int i = 0; i < _dialRings.Count; i++)
+            {
+                var ring = _dialRings[i];
+                ring.Fill = new SolidColorBrush(i == 0 ? _ringFill : Colors.Transparent);
+                ring.Stroke = new SolidColorBrush(i == 0 ? _ringStroke : _orbitStroke);
+            }
+        }
+    }
+
+    private readonly List<Ellipse> _dialRings = new();
+    private Border? _tickerHost;
+
+    private Color _ringFill = Color.FromRgb(0x0D, 0x13, 0x1B);
+    private Color _ringStroke = Color.FromRgb(0x25, 0x32, 0x41);
+    private Color _orbitStroke = Color.FromRgb(0x1F, 0x2A, 0x36);
+    private Color _dimColor = DimColor;
+
     public PidRadarView()
     {
         Content = BuildLayout();
@@ -207,8 +241,8 @@ public class PidRadarView : UserControl
         tickerPanel.Children.Add(_ticker);
         var tickerHost = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x14, 0x1C)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0x1C, 0x25, 0x30)),
+            Background = new SolidColorBrush(_ringFill),
+            BorderBrush = new SolidColorBrush(_orbitStroke),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(12, 10, 12, 10),
@@ -218,6 +252,7 @@ public class PidRadarView : UserControl
         };
         Grid.SetColumn(tickerHost, 2);
         grid.Children.Add(tickerHost);
+        _tickerHost = tickerHost;
 
         return grid;
     }
@@ -225,9 +260,16 @@ public class PidRadarView : UserControl
     private void BuildDial()
     {
         // dial face + orbit rings, all centered on (90, 90)
-        AddCentered(Orbit(176, Color.FromRgb(0x0D, 0x13, 0x1B), Color.FromRgb(0x25, 0x32, 0x41)));
-        AddCentered(Orbit(120, Colors.Transparent, Color.FromRgb(0x1F, 0x2A, 0x36)));
-        AddCentered(Orbit(68, Colors.Transparent, Color.FromRgb(0x1F, 0x2A, 0x36)));
+        _dialRings.Clear();
+        var face = Orbit(176, _ringFill, _ringStroke);
+        var middle = Orbit(120, Colors.Transparent, _orbitStroke);
+        var inner = Orbit(68, Colors.Transparent, _orbitStroke);
+        _dialRings.Add(face);
+        _dialRings.Add(middle);
+        _dialRings.Add(inner);
+        AddCentered(face);
+        AddCentered(middle);
+        AddCentered(inner);
 
         // rotating sweep: a glowing line with a fading wedge trailing behind it
         var sweep = new Grid

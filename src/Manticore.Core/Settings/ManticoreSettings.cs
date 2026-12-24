@@ -66,6 +66,8 @@ public sealed class ManticoreSettings
     public List<string> ExtraUpdateSources { get; set; } = new();
     public bool ThreatNotifications { get; set; } = true;
     public bool UpdateNotifications { get; set; } = true;
+    /// <summary>تم روشن رابط کاربری (پیش‌فرض: تم تیره).</summary>
+    public bool LightTheme { get; set; } = false;
     public List<string> Exclusions { get; set; } = new();
 
     /// <summary>آیا مسیر داده‌شده با یکی از مسیرهای مستثنی مطابقت دارد؟</summary>

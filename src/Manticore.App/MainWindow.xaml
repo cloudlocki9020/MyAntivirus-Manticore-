@@ -5,8 +5,8 @@
         Title="Manticore Security Suite"
         Width="1280" Height="860" MinWidth="1060" MinHeight="720"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource BgBrush}"
-        Foreground="{StaticResource TextBrush}"
+        Background="{DynamicResource BgBrush}"
+        Foreground="{DynamicResource TextBrush}"
         FontFamily="{StaticResource UiFont}"
         FlowDirection="RightToLeft"
         UseLayoutRounding="True"
@@ -18,8 +18,8 @@
     </Grid.ColumnDefinitions>
 
     <!-- ============ SIDEBAR ============ -->
-    <Border Grid.Column="0" Background="{StaticResource SideBrush}"
-            BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0">
+    <Border Grid.Column="0" Background="{DynamicResource SideBrush}"
+            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0">
       <Grid Margin="18,22,18,18">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
@@ -34,12 +34,12 @@
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
-          <Border Width="46" Height="46" CornerRadius="13" Background="#101A22" BorderBrush="#1E2A35" BorderThickness="1">
+          <Border Width="46" Height="46" CornerRadius="13" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SurfaceLineBrush}" BorderThickness="1">
             <Image x:Name="BrandImage" Width="34" Height="34" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
           </Border>
           <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-            <TextBlock Text="Manticore" FontFamily="{StaticResource BrandFont}" FontSize="19" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
-            <TextBlock Text="Security Suite" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,1,0,0"/>
+            <TextBlock Text="Manticore" FontFamily="{StaticResource BrandFont}" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+            <TextBlock Text="Security Suite" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,1,0,0"/>
           </StackPanel>
         </Grid>
 
@@ -81,8 +81,8 @@
                       StrokeLineJoin="Round" Fill="Transparent" VerticalAlignment="Center" Margin="0,0,10,0"
                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
                 <TextBlock Grid.Column="1" Text="قرنطینه" VerticalAlignment="Center"/>
-                <Border Grid.Column="2" CornerRadius="9" Background="#23303E" Padding="7,1" VerticalAlignment="Center">
-                  <TextBlock x:Name="NavQuarantineCount" Text="۰" FontSize="10.5" Foreground="{StaticResource MutedBrush}"/>
+                <Border Grid.Column="2" CornerRadius="9" Background="{DynamicResource BadgeBrush}" Padding="7,1" VerticalAlignment="Center">
+                  <TextBlock x:Name="NavQuarantineCount" Text="۰" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/>
                 </Border>
               </Grid>
             </RadioButton>
@@ -143,24 +143,24 @@
                   Click="BtnLanguage_Click" HorizontalAlignment="Stretch"/>
         </StackPanel>
 
-        <Border Grid.Row="3" Background="#121822" BorderBrush="#1E2835" BorderThickness="1" CornerRadius="14" Padding="14">
+        <Border Grid.Row="3" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
           <StackPanel>
-            <TextBlock Text="پایگاه امضاها" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+            <TextBlock Text="پایگاه امضاها" FontSize="11.5" Foreground="{DynamicResource MutedBrush}"/>
             <TextBlock x:Name="DbVersionText" Text="v—" FontSize="18" FontWeight="Bold" FlowDirection="LeftToRight"
                        TextAlignment="Right" Margin="0,5,0,0"/>
-            <TextBlock x:Name="DbEntriesText" Text="— امضا" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
-            <Border x:Name="DbProgressTrack" Height="5" CornerRadius="3" Background="#1B2531" Margin="0,10,0,0" ClipToBounds="True">
-              <Border x:Name="DbProgressFill" Width="0" HorizontalAlignment="Left" Background="{StaticResource AccentBrush}" CornerRadius="3"/>
+            <TextBlock x:Name="DbEntriesText" Text="— امضا" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/>
+            <Border x:Name="DbProgressTrack" Height="5" CornerRadius="3" Background="{DynamicResource TrackDarkBrush}" Margin="0,10,0,0" ClipToBounds="True">
+              <Border x:Name="DbProgressFill" Width="0" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" CornerRadius="3"/>
             </Border>
-            <TextBlock x:Name="DbLastSyncText" Text="آخرین همگام‌سازی: —" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"/>
+            <TextBlock x:Name="DbLastSyncText" Text="آخرین همگام‌سازی: —" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"/>
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-              <Ellipse x:Name="DbStateDot" Width="7" Height="7" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-              <TextBlock x:Name="DbStateText" Text="در حال بارگذاری" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+              <Ellipse x:Name="DbStateDot" Width="7" Height="7" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+              <TextBlock x:Name="DbStateText" Text="در حال بارگذاری" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
             </StackPanel>
           </StackPanel>
         </Border>
 
-        <TextBlock Grid.Row="4" Text="Manticore 2.24.0 · Windows" FontSize="10.5" Foreground="{StaticResource DimBrush}"
+        <TextBlock Grid.Row="4" Text="Manticore 2.24.0 · Windows" FontSize="10.5" Foreground="{DynamicResource DimBrush}"
                    FlowDirection="LeftToRight" TextAlignment="Center" Margin="0,14,0,0"/>
       </Grid>
     </Border>
@@ -187,17 +187,17 @@
               <TextBlock x:Name="PageSub" Style="{StaticResource MutedText}" Margin="0,4,0,0" Text="وضعیت لحظه‌ای سیستم"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-              <Border x:Name="StatusPill" CornerRadius="14" Background="#12201C" BorderBrush="#24443A"
+              <Border x:Name="StatusPill" CornerRadius="14" Background="{DynamicResource PillBrush}" BorderBrush="{DynamicResource PillLineBrush}"
                       BorderThickness="1" Padding="12,6" Margin="0,0,10,0">
                 <StackPanel Orientation="Horizontal">
-                  <Ellipse x:Name="StatusPillDot" Width="8" Height="8" Fill="{StaticResource AmberBrush}"
+                  <Ellipse x:Name="StatusPillDot" Width="8" Height="8" Fill="{DynamicResource AmberBrush}"
                            VerticalAlignment="Center" Margin="0,0,7,0"/>
                   <TextBlock x:Name="StatusPillText" Text="محافظت غیرفعال" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </StackPanel>
               </Border>
-              <Border Width="38" Height="38" CornerRadius="19" Background="#18222D" BorderBrush="#263342" BorderThickness="1">
+              <Border Width="38" Height="38" CornerRadius="19" Background="{DynamicResource AvatarBrush}" BorderBrush="{DynamicResource AvatarLineBrush}" BorderThickness="1">
                 <TextBlock x:Name="AvatarText" Text="M" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"
-                           VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}" FlowDirection="LeftToRight"/>
+                           VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FlowDirection="LeftToRight"/>
               </Border>
             </StackPanel>
           </Grid>
@@ -213,7 +213,7 @@
                   <ColumnDefinition Width="390"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Style="{StaticResource Card}" Background="{StaticResource HeroBrush}"
+                <Border Grid.Column="0" Style="{StaticResource Card}" Background="{DynamicResource HeroBrush}"
                         Padding="22" CornerRadius="20">
                   <Grid>
                     <Grid.ColumnDefinitions>
@@ -221,9 +221,9 @@
                       <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                      <Border CornerRadius="8" Background="#1A2C35" BorderBrush="#27414B" BorderThickness="1"
+                      <Border CornerRadius="8" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentSoftLineBrush}" BorderThickness="1"
                               Padding="9,4" HorizontalAlignment="Right">
-                        <TextBlock Text="مانتیکور · امنیت ویندوز" FontSize="11" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                        <TextBlock Text="مانتیکور · امنیت ویندوز" FontSize="11" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
                       </Border>
                       <TextBlock x:Name="HeroTitle" Text="محافظت غیرفعال است" FontSize="22" FontWeight="Bold"
                                  Margin="0,12,0,6" TextWrapping="Wrap"/>
@@ -236,22 +236,22 @@
                                 Content="محافظت لحظه‌ای: فعال"/>
                       </StackPanel>
                       <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                        <Border x:Name="ChipRealtime" CornerRadius="10" Background="#141C26" Padding="9,4" Margin="0,0,6,0">
-                          <TextBlock x:Name="ChipRealtimeText" Text="محافظت لحظه‌ای: خاموش" FontSize="10.5" Foreground="{StaticResource MutedBrush}"/>
+                        <Border x:Name="ChipRealtime" CornerRadius="10" Background="{DynamicResource ChipBrush}" Padding="9,4" Margin="0,0,6,0">
+                          <TextBlock x:Name="ChipRealtimeText" Text="محافظت لحظه‌ای: خاموش" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/>
                         </Border>
-                        <Border x:Name="ChipFirewall" CornerRadius="10" Background="#141C26" Padding="9,4" Margin="0,0,6,0">
-                          <TextBlock x:Name="ChipFirewallText" Text="فایروال: نامشخص" FontSize="10.5" Foreground="{StaticResource MutedBrush}"/>
+                        <Border x:Name="ChipFirewall" CornerRadius="10" Background="{DynamicResource ChipBrush}" Padding="9,4" Margin="0,0,6,0">
+                          <TextBlock x:Name="ChipFirewallText" Text="فایروال: نامشخص" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/>
                         </Border>
-                        <Border x:Name="ChipSig" CornerRadius="10" Background="#141C26" Padding="9,4">
-                          <TextBlock x:Name="ChipSigText" Text="امضاها: —" FontSize="10.5" Foreground="{StaticResource MutedBrush}"/>
+                        <Border x:Name="ChipSig" CornerRadius="10" Background="{DynamicResource ChipBrush}" Padding="9,4">
+                          <TextBlock x:Name="ChipSigText" Text="امضاها: —" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/>
                         </Border>
                       </StackPanel>
                       <TextBlock x:Name="ScanStatus" Style="{StaticResource MutedText}" Margin="0,12,0,0" TextWrapping="Wrap" Text="آماده برای اسکن"/>
                     </StackPanel>
 
                     <Grid Grid.Column="1" Width="164" Height="164" Margin="12,0,0,0" VerticalAlignment="Center">
-                      <Ellipse x:Name="HeroRingTrack" Width="160" Height="160" Stroke="#1D2833" StrokeThickness="13"/>
-                      <Ellipse x:Name="HeroRing" Width="160" Height="160" Stroke="{StaticResource AccentBrush}" StrokeThickness="13"
+                      <Ellipse x:Name="HeroRingTrack" Width="160" Height="160" Stroke="{DynamicResource RingTrackBrush}" StrokeThickness="13"/>
+                      <Ellipse x:Name="HeroRing" Width="160" Height="160" Stroke="{DynamicResource AccentBrush}" StrokeThickness="13"
                                StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5">
                         <Ellipse.RenderTransform>
                           <RotateTransform Angle="-90"/>
@@ -259,7 +259,7 @@
                       </Ellipse>
                       <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                         <TextBlock x:Name="HeroGaugePct" Text="0%" FontSize="30" FontWeight="Bold" HorizontalAlignment="Center" FlowDirection="LeftToRight"/>
-                        <TextBlock x:Name="HeroGaugeLabel" Text="امتیاز امنیت" FontSize="11" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="HeroGaugeLabel" Text="امتیاز امنیت" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
                       </StackPanel>
                     </Grid>
                   </Grid>
@@ -280,8 +280,8 @@
 
                     <Button Grid.Row="0" Grid.Column="0" Style="{StaticResource TileButton}" Click="BtnQuick_Click">
                       <StackPanel>
-                        <Border Width="36" Height="36" CornerRadius="11" Background="{StaticResource IconAccentBg}" HorizontalAlignment="Right" Margin="0,0,0,10">
-                          <Path Data="{StaticResource IconScan}" Width="18" Height="18" Stretch="Uniform" Stroke="{StaticResource AccentBrush}"
+                        <Border Width="36" Height="36" CornerRadius="11" Background="{DynamicResource IconAccentBg}" HorizontalAlignment="Right" Margin="0,0,0,10">
+                          <Path Data="{StaticResource IconScan}" Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}"
                                 StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent"/>
                         </Border>
                         <TextBlock Text="اسکن سریع" FontSize="13" FontWeight="SemiBold"/>
@@ -290,8 +290,8 @@
                     </Button>
                     <Button Grid.Row="0" Grid.Column="2" Style="{StaticResource TileButton}" Click="BtnFull_Click">
                       <StackPanel>
-                        <Border Width="36" Height="36" CornerRadius="11" Background="#16233A" HorizontalAlignment="Right" Margin="0,0,0,10">
-                          <Path Data="{StaticResource IconShield}" Width="18" Height="18" Stretch="Uniform" Stroke="{StaticResource BlueBrush}"
+                        <Border Width="36" Height="36" CornerRadius="11" Background="{DynamicResource BlueSoftBrush}" HorizontalAlignment="Right" Margin="0,0,0,10">
+                          <Path Data="{StaticResource IconShield}" Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource BlueBrush}"
                                 StrokeThickness="1.7" StrokeLineJoin="Round" Fill="Transparent"/>
                         </Border>
                         <TextBlock Text="اسکن کامل" FontSize="13" FontWeight="SemiBold"/>
@@ -300,8 +300,8 @@
                     </Button>
                     <Button Grid.Row="2" Grid.Column="0" Style="{StaticResource TileButton}" Click="BtnUpdateTile_Click">
                       <StackPanel>
-                        <Border Width="36" Height="36" CornerRadius="11" Background="#221E3A" HorizontalAlignment="Right" Margin="0,0,0,10">
-                          <Path Data="{StaticResource IconUpdate}" Width="18" Height="18" Stretch="Uniform" Stroke="{StaticResource VioletBrush}"
+                        <Border Width="36" Height="36" CornerRadius="11" Background="{DynamicResource VioletSoftBrush}" HorizontalAlignment="Right" Margin="0,0,0,10">
+                          <Path Data="{StaticResource IconUpdate}" Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource VioletBrush}"
                                 StrokeThickness="1.7" StrokeLineJoin="Round" Fill="Transparent"/>
                         </Border>
                         <TextBlock Text="به‌روزرسانی امضاها" FontSize="13" FontWeight="SemiBold"/>
@@ -310,8 +310,8 @@
                     </Button>
                     <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource TileButton}" Click="BtnQuarantineTile_Click">
                       <StackPanel>
-                        <Border Width="36" Height="36" CornerRadius="11" Background="#3A2D15" HorizontalAlignment="Right" Margin="0,0,0,10">
-                          <Path Data="{StaticResource IconFolder}" Width="18" Height="18" Stretch="Uniform" Stroke="{StaticResource AmberBrush}"
+                        <Border Width="36" Height="36" CornerRadius="11" Background="{DynamicResource AmberSoftBrush}" HorizontalAlignment="Right" Margin="0,0,0,10">
+                          <Path Data="{StaticResource IconFolder}" Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource AmberBrush}"
                                 StrokeThickness="1.7" StrokeLineJoin="Round" Fill="Transparent"/>
                         </Border>
                         <TextBlock Text="قرنطینه" FontSize="13" FontWeight="SemiBold"/>
@@ -327,8 +327,8 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                       </Grid.ColumnDefinitions>
-                      <Border Grid.Column="0" Width="32" Height="32" CornerRadius="10" Background="#3A2D15" VerticalAlignment="Center" Margin="0,0,10,0">
-                        <Path Data="{StaticResource IconAlert}" Width="16" Height="16" Stretch="Uniform" Stroke="{StaticResource AmberBrush}"
+                      <Border Grid.Column="0" Width="32" Height="32" CornerRadius="10" Background="{DynamicResource AmberSoftBrush}" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Path Data="{StaticResource IconAlert}" Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource AmberBrush}"
                               StrokeThickness="1.7" StrokeLineJoin="Round" Fill="Transparent"/>
                       </Border>
                       <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -405,8 +405,8 @@
                         <TextBlock Text="تهدیدهای بلاک‌شده در ۳۰ روز گذشته" Style="{StaticResource CardTitle}"/>
                         <TextBlock Text="شمارش روزانه تهدیدهای مسدودشده" Style="{StaticResource MutedText}" Margin="0,3,0,0"/>
                       </StackPanel>
-                      <Border Grid.Column="1" CornerRadius="10" Background="#12201C" Padding="10,4" VerticalAlignment="Top">
-                        <TextBlock x:Name="HistoryTotal" Text="۰ تهدید" FontSize="11.5" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                      <Border Grid.Column="1" CornerRadius="10" Background="{DynamicResource PillBrush}" Padding="10,4" VerticalAlignment="Top">
+                        <TextBlock x:Name="HistoryTotal" Text="۰ تهدید" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
                       </Border>
                     </Grid>
                     <Grid x:Name="HistoryChartHost" Height="112" Margin="0,14,0,6" FlowDirection="LeftToRight"/>
@@ -416,10 +416,10 @@
                         <ColumnDefinition Width="Auto"/>
                       </Grid.ColumnDefinitions>
                       <StackPanel Orientation="Horizontal">
-                        <Border Width="8" Height="8" CornerRadius="2" Background="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBlock Text="تهدید بلاک‌شده" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+                        <Border Width="8" Height="8" CornerRadius="2" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="تهدید بلاک‌شده" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
                       </StackPanel>
-                      <TextBlock Grid.Column="1" Text="۳۰ روز پیش ← امروز" FontSize="11" Foreground="{StaticResource DimBrush}" FlowDirection="RightToLeft"/>
+                      <TextBlock Grid.Column="1" Text="۳۰ روز پیش ← امروز" FontSize="11" Foreground="{DynamicResource DimBrush}" FlowDirection="RightToLeft"/>
                     </Grid>
                   </StackPanel>
                 </Border>
@@ -436,8 +436,8 @@
                       <TextBlock Text="پردازنده (برنامه)" Style="{StaticResource MutedText}"/>
                       <TextBlock Grid.Column="1" x:Name="PerfCpuText" Text="0%" Style="{StaticResource MutedText}" FlowDirection="LeftToRight"/>
                     </Grid>
-                    <Border x:Name="PerfCpuTrack" Height="6" CornerRadius="3" Background="{StaticResource TrackBrush}" Margin="0,0,0,12" FlowDirection="LeftToRight">
-                      <Border x:Name="PerfCpuFill" Height="6" CornerRadius="3" Background="{StaticResource AccentBrush}" HorizontalAlignment="Left" Width="0"/>
+                    <Border x:Name="PerfCpuTrack" Height="6" CornerRadius="3" Background="{DynamicResource TrackBrush}" Margin="0,0,0,12" FlowDirection="LeftToRight">
+                      <Border x:Name="PerfCpuFill" Height="6" CornerRadius="3" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" Width="0"/>
                     </Border>
                     <Grid Margin="0,0,0,4">
                       <Grid.ColumnDefinitions>
@@ -447,8 +447,8 @@
                       <TextBlock Text="حافظه (برنامه)" Style="{StaticResource MutedText}"/>
                       <TextBlock Grid.Column="1" x:Name="PerfRamText" Text="0 MB" Style="{StaticResource MutedText}" FlowDirection="LeftToRight"/>
                     </Grid>
-                    <Border x:Name="PerfRamTrack" Height="6" CornerRadius="3" Background="{StaticResource TrackBrush}" Margin="0,0,0,12" FlowDirection="LeftToRight">
-                      <Border x:Name="PerfRamFill" Height="6" CornerRadius="3" Background="{StaticResource BlueBrush}" HorizontalAlignment="Left" Width="0"/>
+                    <Border x:Name="PerfRamTrack" Height="6" CornerRadius="3" Background="{DynamicResource TrackBrush}" Margin="0,0,0,12" FlowDirection="LeftToRight">
+                      <Border x:Name="PerfRamFill" Height="6" CornerRadius="3" Background="{DynamicResource BlueBrush}" HorizontalAlignment="Left" Width="0"/>
                     </Border>
                     <Grid Margin="0,0,0,4">
                       <Grid.ColumnDefinitions>
@@ -458,8 +458,8 @@
                       <TextBlock Text="دیسک سیستم" Style="{StaticResource MutedText}"/>
                       <TextBlock Grid.Column="1" x:Name="PerfDiskText" Text="0%" Style="{StaticResource MutedText}" FlowDirection="LeftToRight"/>
                     </Grid>
-                    <Border x:Name="PerfDiskTrack" Height="6" CornerRadius="3" Background="{StaticResource TrackBrush}" Margin="0,0,0,12" FlowDirection="LeftToRight">
-                      <Border x:Name="PerfDiskFill" Height="6" CornerRadius="3" Background="{StaticResource VioletBrush}" HorizontalAlignment="Left" Width="0"/>
+                    <Border x:Name="PerfDiskTrack" Height="6" CornerRadius="3" Background="{DynamicResource TrackBrush}" Margin="0,0,0,12" FlowDirection="LeftToRight">
+                      <Border x:Name="PerfDiskFill" Height="6" CornerRadius="3" Background="{DynamicResource VioletBrush}" HorizontalAlignment="Left" Width="0"/>
                     </Border>
                     <Grid Margin="0,0,0,4">
                       <Grid.ColumnDefinitions>
@@ -469,8 +469,8 @@
                       <TextBlock Text="پردازنده (کل سیستم)" Style="{StaticResource MutedText}"/>
                       <TextBlock Grid.Column="1" x:Name="SystemCpuText" Text="—" Style="{StaticResource MutedText}" FlowDirection="LeftToRight"/>
                     </Grid>
-                    <Border x:Name="PerfSysCpuTrack" Height="6" CornerRadius="3" Background="{StaticResource TrackBrush}" FlowDirection="LeftToRight">
-                      <Border x:Name="PerfSysCpuFill" Height="6" CornerRadius="3" Background="{StaticResource AmberBrush}" HorizontalAlignment="Left" Width="0"/>
+                    <Border x:Name="PerfSysCpuTrack" Height="6" CornerRadius="3" Background="{DynamicResource TrackBrush}" FlowDirection="LeftToRight">
+                      <Border x:Name="PerfSysCpuFill" Height="6" CornerRadius="3" Background="{DynamicResource AmberBrush}" HorizontalAlignment="Left" Width="0"/>
                     </Border>
                   </StackPanel>
                 </Border>
@@ -480,8 +480,8 @@
                     <TextBlock Text="امتیاز امنیت" Style="{StaticResource CardTitle}"/>
                     <TextBlock Text="بر اساس وضعیت واقعی سیستم" Style="{StaticResource MutedText}" Margin="0,3,0,10"/>
                     <Grid Width="92" Height="92" HorizontalAlignment="Right" Margin="0,0,0,8">
-                      <Ellipse x:Name="ScoreRingTrack" Width="88" Height="88" Stroke="#1D2833" StrokeThickness="9"/>
-                      <Ellipse x:Name="ScoreRing" Width="88" Height="88" Stroke="{StaticResource AccentBrush}" StrokeThickness="9"
+                      <Ellipse x:Name="ScoreRingTrack" Width="88" Height="88" Stroke="{DynamicResource RingTrackBrush}" StrokeThickness="9"/>
+                      <Ellipse x:Name="ScoreRing" Width="88" Height="88" Stroke="{DynamicResource AccentBrush}" StrokeThickness="9"
                                StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5">
                         <Ellipse.RenderTransform>
                           <RotateTransform Angle="-90"/>
@@ -504,7 +504,7 @@
                 <Border Grid.Column="0" Style="{StaticResource Card}">
                   <StackPanel>
                     <StackPanel Orientation="Horizontal">
-                      <Ellipse Width="8" Height="8" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                      <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                       <TextBlock Text="رادار زنده فرآیندها" Style="{StaticResource CardTitle}"/>
                     </StackPanel>
                     <TextBlock Style="{StaticResource MutedText}" Margin="0,4,0,10" TextWrapping="Wrap"
@@ -577,7 +577,7 @@
                       <RowDefinition Height="Auto"/>
                       <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <Border Grid.Row="0" Background="#141B24" BorderBrush="#1C2532" BorderThickness="1"
+                    <Border Grid.Row="0" Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource RowLineBrush}" BorderThickness="1"
                             CornerRadius="10" Padding="10,8" Margin="0,0,0,10">
                       <Grid>
                         <Grid.ColumnDefinitions>
@@ -623,18 +623,18 @@
                                         VerticalAlignment="Center" Margin="0,0,10,0"
                                         ToolTip="این مورد را برای بازیابی یا حذف گروهی تیک بزن"
                                         AutomationProperties.Name="انتخاب مورد قرنطینه"/>
-                              <Border Grid.Column="1" Width="38" Height="38" CornerRadius="11" Background="#3A2D15" VerticalAlignment="Center">
-                                <Path Data="{StaticResource IconFolder}" Width="18" Height="18" Stretch="Uniform" Stroke="{StaticResource AmberBrush}"
+                              <Border Grid.Column="1" Width="38" Height="38" CornerRadius="11" Background="{DynamicResource AmberSoftBrush}" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconFolder}" Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource AmberBrush}"
                                       StrokeThickness="1.7" StrokeLineJoin="Round" Fill="Transparent"/>
                               </Border>
                               <StackPanel Grid.Column="2" Margin="12,0,12,0" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding ThreatName}" FontSize="13.5" FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding PathText}" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                <TextBlock Text="{Binding PathText}" FontSize="11" Foreground="{DynamicResource MutedBrush}"
                                            FlowDirection="LeftToRight" TextAlignment="Right" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
-                                <TextBlock Text="{Binding MetaText}" FontSize="10.5" Foreground="{StaticResource DimBrush}" Margin="0,2,0,0"/>
+                                <TextBlock Text="{Binding MetaText}" FontSize="10.5" Foreground="{DynamicResource DimBrush}" Margin="0,2,0,0"/>
                               </StackPanel>
-                              <Border Grid.Column="3" CornerRadius="9" Background="#2A1D14" Padding="9,3" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding SeverityText}" FontSize="10.5" Foreground="{StaticResource AmberBrush}"/>
+                              <Border Grid.Column="3" CornerRadius="9" Background="{DynamicResource AmberSoftLineBrush}" Padding="9,3" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding SeverityText}" FontSize="10.5" Foreground="{DynamicResource AmberBrush}"/>
                               </Border>
                             </Grid>
                           </DataTemplate>
@@ -733,14 +733,14 @@
                     <TextBlock x:Name="NetworkSensorStatusText" Style="{StaticResource DimText}" Margin="0,6,0,0"/>
                     <ListBox x:Name="ThreatIncidentList" Background="Transparent" BorderThickness="0" Margin="0,10,0,0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
-                             MaxHeight="200" Foreground="{StaticResource TextBrush}">
+                             MaxHeight="200" Foreground="{DynamicResource TextBrush}">
                       <ListBox.ItemTemplate>
                         <DataTemplate>
-                          <Border Background="{StaticResource CardAltBrush}" BorderBrush="{StaticResource LineSoftBrush}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,6">
+                          <Border Background="{DynamicResource CardAltBrush}" BorderBrush="{DynamicResource LineSoftBrush}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,6">
                             <StackPanel>
-                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
-                              <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
-                              <TextBlock FontSize="10.5" Foreground="{StaticResource DimBrush}">
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                              <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+                              <TextBlock FontSize="10.5" Foreground="{DynamicResource DimBrush}">
                                 <Run Text="{Binding SeverityText}"/><Run Text=" · "/><Run Text="{Binding StatusText}"/><Run Text=" · "/><Run Text="{Binding RiskText}"/>
                               </TextBlock>
                             </StackPanel>
@@ -770,7 +770,7 @@
                     </Grid>
                     <ListBox x:Name="ProcessList" Background="Transparent" BorderThickness="0" Margin="0,12,0,0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
-                             MaxHeight="380" Foreground="{StaticResource TextBrush}">
+                             MaxHeight="380" Foreground="{DynamicResource TextBrush}">
                       <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                           <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -789,7 +789,7 @@
                       </ListBox.ItemContainerStyle>
                       <ListBox.ItemTemplate>
                         <DataTemplate>
-                          <Border Background="{StaticResource CardAltBrush}" BorderBrush="{StaticResource LineSoftBrush}" BorderThickness="1" CornerRadius="10" Padding="12,9">
+                          <Border Background="{DynamicResource CardAltBrush}" BorderBrush="{DynamicResource LineSoftBrush}" BorderThickness="1" CornerRadius="10" Padding="12,9">
                             <Grid>
                               <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -798,20 +798,20 @@
                                 <ColumnDefinition Width="Auto"/>
                               </Grid.ColumnDefinitions>
                               <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{Binding PathText}" FontSize="10.5" Foreground="{StaticResource DimBrush}" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight" TextAlignment="Left"/>
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding PathText}" FontSize="10.5" Foreground="{DynamicResource DimBrush}" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight" TextAlignment="Left"/>
                               </StackPanel>
-                              <TextBlock Grid.Column="1" Text="{Binding PidText}" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0"/>
+                              <TextBlock Grid.Column="1" Text="{Binding PidText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0"/>
                               <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                                <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource LineSoftBrush}" BorderThickness="1"
+                                <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineSoftBrush}" BorderThickness="1"
                                         CornerRadius="6" Padding="6,1" Margin="0,0,6,0"
                                         Visibility="{Binding SuspicionText, Converter={StaticResource TextToVisibility}}">
                                   <TextBlock Text="{Binding SuspicionText}" FontSize="10.5" Foreground="{Binding SuspicionBrush}"
                                              ToolTip="{Binding SuspicionReason}"/>
                                 </Border>
-                                <TextBlock Text="{Binding CpuText}" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                                <TextBlock Text="{Binding CpuText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                                            FlowDirection="LeftToRight" MinWidth="38" TextAlignment="Right"/>
-                                <TextBlock Text="{Binding MemoryText}" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                                <TextBlock Text="{Binding MemoryText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                                            Margin="8,0,0,0" FlowDirection="LeftToRight" MinWidth="48" TextAlignment="Right"/>
                               </StackPanel>
                               <Button Grid.Column="3" Style="{StaticResource DangerButton}" Content="مسدود کردن" Tag="{Binding Path}" Click="BtnProcessBlock_Click" Padding="10,5" FontSize="11"/>
@@ -845,8 +845,8 @@
                       <Button Grid.Column="1" x:Name="BtnCheckUpdate" Style="{StaticResource PrimaryButton}"
                               Content="بررسی به‌روزرسانی" Click="BtnCheckUpdate_Click" VerticalAlignment="Center"/>
                     </Grid>
-                    <Border x:Name="UpdateProgressTrack" Height="6" CornerRadius="3" Background="#1B2531" Margin="0,16,0,0" ClipToBounds="True" Visibility="Collapsed">
-                      <Border x:Name="UpdateProgressFill" Width="0" HorizontalAlignment="Left" Background="{StaticResource AccentBrush}" CornerRadius="3"/>
+                    <Border x:Name="UpdateProgressTrack" Height="6" CornerRadius="3" Background="{DynamicResource TrackDarkBrush}" Margin="0,16,0,0" ClipToBounds="True" Visibility="Collapsed">
+                      <Border x:Name="UpdateProgressFill" Width="0" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" CornerRadius="3"/>
                     </Border>
                     <Grid Margin="0,16,0,6">
                       <Grid.ColumnDefinitions>
@@ -867,7 +867,7 @@
                       <TextBlock Grid.Row="2" Grid.Column="1" x:Name="UpdateUpdatedText" Text="—" FontWeight="SemiBold" Margin="0,0,0,10"/>
                       <TextBlock Grid.Row="3" Grid.Column="0" Text="پوشه داده" Style="{StaticResource MutedText}"/>
                       <TextBlock Grid.Row="3" Grid.Column="1" x:Name="UpdateSourceText" Text="—" FontSize="11.5"
-                                 Foreground="{StaticResource MutedBrush}" FlowDirection="LeftToRight" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
+                                 Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
                     </Grid>
                     <TextBlock x:Name="UpdateResultText" Style="{StaticResource MutedText}" Margin="0,16,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
@@ -937,10 +937,10 @@
                       <Button x:Name="BtnScanCancel" Style="{StaticResource DangerButton}" Content="لغو اسکن"
                               Click="BtnScanCancel_Click" Visibility="Collapsed"/>
                     </StackPanel>
-                    <Border x:Name="ScanProgressTrack" Height="6" CornerRadius="3" Background="#222A35" Margin="0,16,0,0"
+                    <Border x:Name="ScanProgressTrack" Height="6" CornerRadius="3" Background="{DynamicResource TrackBrush}" Margin="0,16,0,0"
                             ClipToBounds="True" Visibility="Collapsed">
                       <Border x:Name="ScanProgressFill" Width="0" HorizontalAlignment="Left"
-                              Background="{StaticResource AccentBrush}" CornerRadius="3"/>
+                              Background="{DynamicResource AccentBrush}" CornerRadius="3"/>
                     </Border>
                     <TextBlock x:Name="ScanViewStatus" Style="{StaticResource MutedText}" Margin="0,12,0,0" TextWrapping="Wrap"
                                Text="آماده برای اسکن"/>
@@ -974,7 +974,7 @@
                     <TextBlock Text="تاریخچه اسکن‌ها" Style="{StaticResource CardTitle}"/>
                     <ListBox x:Name="ScanHistoryList" Background="Transparent" BorderThickness="0" Margin="0,12,0,0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
-                             Foreground="{StaticResource TextBrush}">
+                             Foreground="{DynamicResource TextBrush}">
                       <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                           <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -993,7 +993,7 @@
                       </ListBox.ItemContainerStyle>
                       <ListBox.ItemTemplate>
                         <DataTemplate>
-                          <Border Background="{StaticResource CardAltBrush}" BorderBrush="{StaticResource LineSoftBrush}"
+                          <Border Background="{DynamicResource CardAltBrush}" BorderBrush="{DynamicResource LineSoftBrush}"
                                   BorderThickness="1" CornerRadius="10" Padding="12,9">
                             <Grid>
                               <Grid.ColumnDefinitions>
@@ -1001,10 +1001,10 @@
                                 <ColumnDefinition Width="Auto"/>
                               </Grid.ColumnDefinitions>
                               <StackPanel>
-                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" Foreground="{StaticResource TextBrush}"/>
-                                <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
                               </StackPanel>
-                              <TextBlock Grid.Column="1" Text="{Binding WhenText}" FontSize="11" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center"/>
+                              <TextBlock Grid.Column="1" Text="{Binding WhenText}" FontSize="11" Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center"/>
                             </Grid>
                           </Border>
                         </DataTemplate>
@@ -1053,11 +1053,11 @@
                                     Click="SwitchMinimizeToTray_Click" VerticalAlignment="Center"
                                     AutomationProperties.Name="کوچک کردن به سینی سیستم"/>
                     </Grid>
-                    <Border Background="{StaticResource CardAltBrush}" BorderBrush="{StaticResource LineSoftBrush}"
+                    <Border Background="{DynamicResource CardAltBrush}" BorderBrush="{DynamicResource LineSoftBrush}"
                             BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,16,0,0">
                       <StackPanel>
                         <TextBlock x:Name="AdminStatusText" Text="در حال بررسی دسترسی مدیر…" FontWeight="SemiBold" FontSize="12.5"
-                                   Foreground="{StaticResource AccentBrush}"/>
+                                   Foreground="{DynamicResource AccentBrush}"/>
                         <TextBlock x:Name="AdminStatusHint" Style="{StaticResource MutedText}" Margin="0,3,0,0" TextWrapping="Wrap"
                                    Text="برنامه به‌صورت پیش‌فرض با دسترسی مدیر (requireAdministrator) اجرا می‌شود."/>
                       </StackPanel>
@@ -1170,6 +1170,15 @@
                       <ToggleButton x:Name="SwitchUpdateNotify" Grid.Column="1" Style="{StaticResource SwitchToggle}"
                                     Click="SwitchUpdateNotify_Click" AutomationProperties.Name="اعلان به‌روزرسانی‌ها"/>
                     </Grid>
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock x:Name="ThemeSettingTitle" Text="تم روشن رابط کاربری" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                      <ToggleButton x:Name="SwitchLightTheme" Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                    Click="SwitchLightTheme_Click" AutomationProperties.Name="تم روشن رابط کاربری"/>
+                    </Grid>
                   </StackPanel>
                 </Border>
 
@@ -1190,7 +1199,7 @@
                     </Grid>
                     <ListBox x:Name="ExclusionList" Background="Transparent" BorderThickness="0" Margin="0,12,0,0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
-                             Foreground="{StaticResource TextBrush}">
+                             Foreground="{DynamicResource TextBrush}">
                       <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                           <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -1209,7 +1218,7 @@
                       </ListBox.ItemContainerStyle>
                       <ListBox.ItemTemplate>
                         <DataTemplate>
-                          <Border Background="{StaticResource CardAltBrush}" BorderBrush="{StaticResource LineSoftBrush}"
+                          <Border Background="{DynamicResource CardAltBrush}" BorderBrush="{DynamicResource LineSoftBrush}"
                                   BorderThickness="1" CornerRadius="10" Padding="12,8">
                             <Grid>
                               <Grid.ColumnDefinitions>

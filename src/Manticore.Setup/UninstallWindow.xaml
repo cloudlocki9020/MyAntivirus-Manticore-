@@ -5,8 +5,8 @@
         Width="620" Height="520" MinWidth="560" MinHeight="470"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
-        Background="{StaticResource BgBrush}"
-        Foreground="{StaticResource TextBrush}"
+        Background="{DynamicResource BgBrush}"
+        Foreground="{DynamicResource TextBrush}"
         FontFamily="{StaticResource UiFont}"
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
@@ -17,53 +17,61 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <Border Grid.Row="0" Background="{StaticResource HeroBrush}" BorderBrush="{StaticResource HeroLineBrush}"
+    <Border Grid.Row="0" Background="{DynamicResource HeroBrush}" BorderBrush="{DynamicResource HeroLineBrush}"
             BorderThickness="1" CornerRadius="18" Padding="24,20">
       <Grid x:Name="HeaderGrid">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
-        <Border x:Name="LogoBox" Width="68" Height="68" CornerRadius="18" Background="{StaticResource IconAccentBg}"
-                BorderBrush="#2C5C4F" BorderThickness="1">
+        <Border x:Name="LogoBox" Width="68" Height="68" CornerRadius="18" Background="{DynamicResource IconAccentBg}"
+                BorderBrush="{DynamicResource LogoBoxLineBrush}" BorderThickness="1">
           <Image x:Name="LogoImage" Width="42" Height="42" Stretch="Uniform"
                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
         <StackPanel x:Name="HeaderTextPanel" Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center">
-          <TextBlock x:Name="HeadingText" Text="حذف Manticore" FontSize="23" FontWeight="Bold" Foreground="{StaticResource HeadingBrush}"/>
+          <TextBlock x:Name="HeadingText" Text="حذف Manticore" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource HeadingBrush}"/>
           <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-            <Border Width="22" Height="2" CornerRadius="1" Background="{StaticResource HeroAccentLine}"
+            <Border Width="22" Height="2" CornerRadius="1" Background="{DynamicResource HeroAccentLine}"
                     VerticalAlignment="Center" Margin="0,0,8,0"/>
-            <TextBlock x:Name="DirText" FontSize="11.5" Foreground="{StaticResource DimBrush}" FlowDirection="LeftToRight"/>
+            <TextBlock x:Name="DirText" FontSize="11.5" Foreground="{DynamicResource DimBrush}" FlowDirection="LeftToRight"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-            <TextBlock x:Name="LblLanguage" Text="زبان" FontSize="11.5" Foreground="{StaticResource DimBrush}"
+            <TextBlock x:Name="LblLanguage" Text="زبان" FontSize="11.5" Foreground="{DynamicResource DimBrush}"
                        VerticalAlignment="Center" Margin="0,0,8,0"/>
             <RadioButton x:Name="LangFa" Content="فارسی" Style="{StaticResource LangRadio}"
                          GroupName="UninstallLang" Checked="LangFa_Checked"/>
             <RadioButton x:Name="LangEn" Content="English" Style="{StaticResource LangRadio}"
                          GroupName="UninstallLang" Checked="LangEn_Checked" Margin="6,0,0,0"/>
           </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+            <TextBlock x:Name="LblTheme" Text="تم" FontSize="11.5" Foreground="{DynamicResource DimBrush}"
+                       VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <RadioButton x:Name="ThemeDark" Content="تیره" Style="{StaticResource ThemeChip}"
+                         GroupName="UninstallTheme" Checked="ThemeDark_Checked"/>
+            <RadioButton x:Name="ThemeLight" Content="روشن" Style="{StaticResource ThemeChip}"
+                         GroupName="UninstallTheme" Checked="ThemeLight_Checked" Margin="6,0,0,0"/>
+          </StackPanel>
         </StackPanel>
       </Grid>
     </Border>
 
-    <Border Grid.Row="1" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource LineBrush}"
+    <Border Grid.Row="1" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}"
             BorderThickness="1" CornerRadius="16" Padding="22,18" Margin="0,16,0,0">
       <StackPanel>
-        <TextBlock x:Name="BodyText1" Text="این برنامه از رایانه حذف می‌شود." FontSize="14" Foreground="{StaticResource TextBrush}"/>
+        <TextBlock x:Name="BodyText1" Text="این برنامه از رایانه حذف می‌شود." FontSize="14" Foreground="{DynamicResource TextBrush}"/>
         <TextBlock x:Name="BodyText2" Text="میان‌برها، فایل‌های برنامه و ورودی Control Panel پاک می‌شوند."
-                   FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                   FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
                    LineHeight="19" Margin="0,7,0,16"/>
         <CheckBox x:Name="ChkRemoveData" Style="{StaticResource SetupCheckBox}"
                   Content="داده‌های کاربر هم حذف شوند (قرنطینه، تنظیمات، پایگاه امضا)"/>
         <CheckBox x:Name="ChkRememberLanguage" Style="{StaticResource SetupCheckBox}"
                   Click="ChkRememberLanguage_Click"
                   Content="زبان انتخاب‌شده حفظ شود"/>
-        <TextBlock x:Name="StatusText" Text="آمادهٔ حذف" FontSize="12.5" Foreground="{StaticResource MutedBrush}"
+        <TextBlock x:Name="StatusText" Text="آمادهٔ حذف" FontSize="12.5" Foreground="{DynamicResource MutedBrush}"
                    TextWrapping="Wrap" Margin="0,4,0,0"/>
         <ProgressBar x:Name="ProgressBar" Height="8" Margin="0,12,0,0" Minimum="0" Maximum="100"
-                     Background="{StaticResource TrackBrush}" Foreground="{StaticResource AccentBrush}"
+                     Background="{DynamicResource TrackBrush}" Foreground="{DynamicResource AccentBrush}"
                      BorderThickness="0" Visibility="Collapsed"/>
       </StackPanel>
     </Border>

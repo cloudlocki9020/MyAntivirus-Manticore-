@@ -38,6 +38,8 @@ public partial class InstallWindow : Window
             StatusText.Text = SetupLanguages.T("Status.Ready");
 
         ChkRememberLanguage.IsChecked = true;
+        SetupTheme.Apply(false);
+        ThemeDark.IsChecked = true;
 
         // زبان پیش‌فرض: --lang روی خط فرمان → زبان ذخیره‌شده → زبان ویندوز
         var forced = Array.Find(Environment.GetCommandLineArgs(),
@@ -52,6 +54,15 @@ public partial class InstallWindow : Window
             lang = SetupLanguages.Detect(null);
         SetupLanguages.Current = lang;
         SetupLanguages.LanguageChanged += (_, _) => ApplyLanguage();
+
+        // تم: --theme=light روی خط فرمان (ارتقای دسترسی آن را منتقل می‌کند)
+        var themeArg = Array.Find(Environment.GetCommandLineArgs(),
+            a => a.StartsWith("--theme", StringComparison.OrdinalIgnoreCase));
+        if (themeArg != null && themeArg.Contains("light", StringComparison.OrdinalIgnoreCase))
+        {
+            ThemeLight.IsChecked = true;
+            SetupTheme.Apply(true);
+        }
 
         _loaded = true;
         ApplyLanguage();
@@ -73,6 +84,9 @@ public partial class InstallWindow : Window
         ChkStartWithWindows.Content = SetupLanguages.T("Chk.StartWithWindows");
         ChkLaunch.Content = SetupLanguages.T("Chk.Launch");
         ChkRememberLanguage.Content = SetupLanguages.T("Chk.RememberLanguage");
+        LblTheme.Text = SetupLanguages.T("Theme");
+        ThemeDark.Content = SetupLanguages.T("Theme.Dark");
+        ThemeLight.Content = SetupLanguages.T("Theme.Light");
         LblLanguage.Text = SetupLanguages.T("Language");
         LangFa.Content = SetupLanguages.T("Language.Fa");
         LangEn.Content = SetupLanguages.T("Language.En");
@@ -127,6 +141,16 @@ public partial class InstallWindow : Window
             System.Windows.Controls.Grid.SetColumn(LogoBox, 0);
             System.Windows.Controls.Grid.SetColumn(HeaderTextPanel, 1);
         }
+    }
+
+    private void ThemeDark_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_loaded) SetupTheme.Apply(false);
+    }
+
+    private void ThemeLight_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_loaded) SetupTheme.Apply(true);
     }
 
     private void LangFa_Checked(object sender, RoutedEventArgs e)
@@ -202,7 +226,8 @@ public partial class InstallWindow : Window
         // همان نصاب با UAC دوباره اجرا می‌شود و این پنجره بسته می‌شود.
         if (!InstallerEngine.IsElevated())
         {
-            var langArg = SetupLanguages.Current == SetupLanguage.English ? " --lang=en" : " --lang=fa";
+            var langArg = (SetupLanguages.Current == SetupLanguage.English ? " --lang=en" : " --lang=fa")
+                          + (SetupTheme.IsLight ? " --theme=light" : "");
             if (InstallerEngine.RelaunchElevated("--elevated" + langArg, out var err))
             {
                 Application.Current.Shutdown();
