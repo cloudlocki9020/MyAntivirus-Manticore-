@@ -10,7 +10,9 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 payload="${1:-$root/dist/Manticore-win64}"
-out="${2:-$root/dist/Manticore-2.26.0-win64.msi}"
+version="${MANTICORE_VERSION:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$root/Directory.Build.props" 2>/dev/null | head -1)}"
+version="${version:-2.26.0}"
+out="${2:-$root/dist/Manticore-$version-win64.msi}"
 wxs="$(mktemp -t manticore-XXXXXX.wxs)"
 
 # --- tool preflight: fail with an actionable message instead of a bare
@@ -22,6 +24,10 @@ py="$(command -v python3 || command -v python)"
 if ! command -v wixl >/dev/null 2>&1; then
   echo "ERROR: wixl is not installed. Install msitools (Debian/Ubuntu: sudo apt install msitools; macOS: brew install msitools) or use the Windows WDK + WiX toolset." >&2
   echo "       Alternatively build on Windows: candle.exe + light.exe over installer/Manticore.wxs." >&2
+  if [ "${MANTICORE_MSI_OPTIONAL:-0}" = "1" ]; then
+    echo "MANTICORE_MSI_OPTIONAL=1: skipping MSI build." >&2
+    exit 0
+  fi
   exit 1
 fi
 if [ ! -d "$payload" ]; then
@@ -30,7 +36,7 @@ if [ ! -d "$payload" ]; then
   exit 1
 fi
 
-"$py" "$root/installer/gen-wxs.py" "$payload" "$wxs"
+MANTICORE_VERSION="$version" "$py" "$root/installer/gen-wxs.py" "$payload" "$wxs" "$version"
 wixl -a x64 -o "$out" "$wxs"
 
 # Regression guard: an MSI built without -a x64 lands in "Program Files (x86)"
