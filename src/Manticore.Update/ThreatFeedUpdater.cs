@@ -225,6 +225,8 @@ public sealed class ThreatFeedUpdater : IDisposable
                 Uri.TryCreate(source.Url, UriKind.Absolute, out var uri);
                 if (uri is null) throw new InvalidDataException("feed URL is invalid");
                 _policy.Validate(uri);
+                // هر فید در سهم زمانی خودش اجرا می‌شود؛ یک فید کند (TLS/سوکت) نباید
+                // کل به‌روزرسانی را با Timeout عمومی HttpClient از کار بیندازد.
                 var payload = await FetchAsync(uri, source, ct).ConfigureAwait(false);
 
                 List<SignatureEntry> entries;
@@ -339,8 +341,13 @@ public sealed class ThreatFeedUpdater : IDisposable
             }
             catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException
                                            or JsonException or FormatException or InvalidDataException
-                                           or ArgumentException or NotSupportedException)
+                                           or ArgumentException or NotSupportedException
+                                           or TaskCanceledException or System.Net.Sockets.SocketException)
             {
+                // TaskCanceledException وقتی رخ می‌دهد که HttpClient.Timeout (۳۰ ثانیه) تمام شود
+                // ولی توکن لغو کاربر فعال نباشد. قبلاً این استثنا از کل UpdateAsync بیرون
+                // می‌زد و باعث می‌شد AutomaticUpdateService فیدها را NULL گزارش کند
+                // («public feeds unavailable») در حالی که فقط یک فید کند بود.
                 var requiredEnv = source.AuthEnvVar ?? (source.RequiresAuthKey ? ThreatFeedSources.AbuseChAuthKeyEnv : null);
                 var hint = source.RequiresAuthKey && requiredEnv is not null
                            && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(requiredEnv))
@@ -386,9 +393,12 @@ public sealed class ThreatFeedUpdater : IDisposable
 
         var added = merged.Count - beforeCount;
         var anySuccess = outcomes.Any(o => o.Success);
-        if (added > 0 || anySuccess)
+        // اگر هیچ فیدی در این اجرا موفق نبود، پایگاه فعلی باید دست‌نخورده بماند.
+        // (کش فید ممکن است امضاهای قبلی را دوباره اضافه کند و added>0 شود؛ در آن
+        // حالت نباید نسخهٔ پایگاه را «+feeds» کنیم یا دوباره بنویسیم.)
+        if (anySuccess || (outcomes.Count == 0 && added > 0))
         {
-            merged.Version = added > 0 || anySuccess ? baseVersion + "+feeds" : baseVersion;
+            merged.Version = baseVersion + "+feeds";
             merged.UpdatedAt = DateTime.UtcNow;
             AtomicWrite(_dbPath, JsonSerializer.Serialize(merged, JsonOpts));
             engine.ReplaceDatabase(merged);
@@ -396,12 +406,13 @@ public sealed class ThreatFeedUpdater : IDisposable
         else
         {
             merged = current;
+            added = 0;
         }
 
         var okSources = outcomes.Count(o => o.Success);
         var success = outcomes.Count == 0 ? added > 0 : anySuccess;
         var message = success
-            ? $"Threat feeds updated: {okSources}/{_sources.Count} sources, +{added} signatures (total {merged.Count})"
+            ? $"Threat feeds updated: {okSources}/{_sources.Count} sources, +{Math.Max(0, added)} signatures (total {merged.Count})"
             : "No public threat feed could be reached.";
         warnings.AddRange(outcomes.Where(o => !o.Success).Select(o => $"{o.Name}: {o.Message}"));
 
@@ -554,7 +565,17 @@ public sealed class ThreatFeedUpdater : IDisposable
             request.Headers.TryAddWithoutValidation("User-Agent", "ClamAV/1.4.0 (Manticore-FeedUpdater/2.7)");
             if (source.RequiresAuthKey && !string.IsNullOrWhiteSpace(authKey))
                 request.Headers.TryAddWithoutValidation(source.AuthHeader ?? "Auth-Key", authKey.Trim());
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            HttpResponseMessage response;
+            try
+            {
+                response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            }
+            catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+            {
+                // تایم‌اوت خود HttpClient (۳۰ ثانیه) — این فید کند است، نه لغو کاربر.
+                throw new HttpRequestException("feed request timed out", ex);
+            }
+            using var _ = response;
             if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308)
             {
                 var location = response.Headers.Location
