@@ -68,7 +68,16 @@ jobs:
           & $light.FullName -out $msi $obj 2>&1 | ForEach-Object { Write-Host $_ }
           if ($LASTEXITCODE -ne 0) { Write-Host "::warning title=light::light failed ($LASTEXITCODE)"; exit 0 }
           if (Test-Path $msi) { Get-Item $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host }
-          else { Write-Host "::warning title=msi::MSI was not produced" }
+          else {
+            Write-Host "::warning title=msi::MSI was not produced"
+            Write-Host "--- candle exit: $LASTEXITCODE"
+            Write-Host "--- wxs head:"
+            Get-Content $gen -TotalCount 12 | ForEach-Object { Write-Host $_ }
+            $missing = Select-String -Path $gen -Pattern 'Source="([^"]+)"' -AllMatches |
+              ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } |
+              Where-Object { $_ -notmatch '^[A-Za-z]:' -and -not (Test-Path $_) } | Select-Object -First 5
+            if ($missing) { Write-Host "::warning title=msi-paths::missing sources: $($missing -join '; ')" }
+          }
 
       - name: Assemble setup package
         shell: bash
