@@ -163,7 +163,8 @@ public sealed class ManticoreEngine
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
-                                       or ArgumentException or NotSupportedException or System.Security.SecurityException)
+                                       or ArgumentException or NotSupportedException or System.Security.SecurityException
+                                       or IndexOutOfRangeException)
         {
             return new FileScanResult
             {
@@ -361,17 +362,23 @@ public sealed class ManticoreEngine
         if (match is null && db.Rules.Count > 0)
         {
             var upper = db.NeedsCaseFold && bytes.Length <= MaxCaseFoldBytes ? ToUpperAscii(bytes) : Array.Empty<byte>();
-            if (db.MatchRules(bytes, upper, ct) is { } ruleMatch)
+            // ایندکس قاعده‌ها ممکن است هم‌زمان با جایگزینی پایگاه بازسازی شود؛ یک
+            // ناسازگاری گذرا نباید کل اسکن فایل (و کل کارگر اسکن) را بیندازد.
+            (YaraRule Rule, SignatureEntry Source, string? Identifier)? ruleMatch = null;
+            try { ruleMatch = db.MatchRules(bytes, upper, ct); }
+            catch (IndexOutOfRangeException) { db.RebuildIndex(); }
+            if (ruleMatch is { } rm)
             {
-                match = ruleMatch.Source;
+                match = rm.Source;
                 kind = DetectionType.SignatureRule;
-                evidence = $"{ruleMatch.Rule.Name} ({ruleMatch.Identifier})";
+                evidence = $"{rm.Rule.Name} ({rm.Identifier})";
             }
         }
 
         if (match is null && db.Patterns.Count > 0)
         {
-            match = db.MatchPlainPatterns(bytes, ct);
+            try { match = db.MatchPlainPatterns(bytes, ct); }
+            catch (IndexOutOfRangeException) { db.RebuildIndex(); }
             if (match is not null) kind = DetectionType.SignaturePattern;
         }
 
