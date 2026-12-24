@@ -232,7 +232,7 @@ public sealed class AdvancedProtectionHost : IDisposable
     {
         var policy = new FirewallPolicy();
         policy.AddBlockedDomains(IntelBlockedDomains);
-        return policy.BlockedDomains;
+        return policy.BlockedDomainSet;
     }
 
     private StatefulPacketFilter BuildPacketFilter()
