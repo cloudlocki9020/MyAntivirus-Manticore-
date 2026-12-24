@@ -870,8 +870,9 @@ public partial class MainWindow : Window
         ViewUpdate.Visibility = tag == "update" ? Visibility.Visible : Visibility.Collapsed;
         ViewScans.Visibility = tag == "scans" ? Visibility.Visible : Visibility.Collapsed;
         ViewSettings.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
-        // رادار فقط وقتی داشبورد دیده می‌شود نمونه‌برداری می‌کند.
-        PidRadar?.SetSuspended(tag != "dashboard");
+        // رادار فقط وقتی داشبورد دیده می‌شود نمونه‌برداری می‌کند؛ اگر پنجره در سینی
+        // پنهان یا کوچک شده باشد هم متوقف می‌ماند (هیچ‌کس رادار را نمی‌بیند).
+        PidRadar?.SetSuspended(tag != "dashboard" || !IsVisible || WindowState == WindowState.Minimized);
 
         switch (tag)
         {
@@ -920,8 +921,9 @@ public partial class MainWindow : Window
     {
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-        // پنجره دوباره دیده می‌شود: حسگر بسته‌ها برگردد.
+        // پنجره دوباره دیده می‌شود: حسگر بسته‌ها و رادار برگردند.
         SetPacketSensorActive(true);
+        PidRadar?.SetSuspended(_currentView != "dashboard");
         Activate();
         Topmost = true;
         Topmost = false;
@@ -974,8 +976,9 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
             Hide();
-            // در سینی سیستم چیزی برای دیدن نیست؛ حسگر بسته‌ها تا برگشتن پنجره خاموش می‌ماند.
+            // در سینی سیستم چیزی برای دیدن نیست؛ حسگر بسته‌ها و رادار تا برگشتن پنجره خاموش می‌مانند.
             SetPacketSensorActive(false);
+            PidRadar?.SetSuspended(true);
             if (!_trayHintShown)
             {
                 _trayHintShown = true;
