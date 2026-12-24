@@ -1,0 +1,240 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Manticore.Core;
+using Manticore.Core.Models;
+using Manticore.Core.Quarantine;
+using Manticore.Core.Settings;
+using Manticore.Core.Signatures;
+using Manticore.Firewall;
+using Manticore.Realtime;
+using Manticore.Realtime.Etw;
+using Manticore.Update;
+using IOPath = System.IO.Path;
+
+namespace Manticore.App;
+
+public partial class MainWindow
+{
+    // ---------------- updates ----------------
+
+    private static string UpdateSourceUrl
+    {
+        get
+        {
+            var env = Environment.GetEnvironmentVariable("MANTICORE_UPDATE_URL");
+            return string.IsNullOrWhiteSpace(env)
+                ? SignatureUpdateSources.Primary
+                : env.Trim();
+        }
+    }
+
+    private void RefreshUpdateInfo()
+    {
+        var db = _engine.Database;
+        bool sigOk = _engine.SignatureCount > 0 && _dbNote is null;
+        UpdateVersionText.Text = "v" + db.Version;
+        UpdateEntriesText.Text = Loc.T($"{Fa(_engine.SignatureCount)} امضا", $"{Fa(_engine.SignatureCount)} {Loc.Plural(_engine.SignatureCount, "signature", "signatures")}");
+        UpdateUpdatedText.Text = PersianDate(db.UpdatedAt.ToLocalTime());
+        UpdateSourceText.Text = _dataDir;
+
+        UpdateHealthText.Text = sigOk ? "100%" : "0%";
+        UpdateHealthHint.Text = sigOk
+            ? Loc.T("پایگاه امضاها بارگذاری شده و آماده است", "Signature database loaded and ready")
+            : Loc.T("پایگاه امضاها بارگذاری نشده است", "Signature database is not loaded");
+
+        UpdateTodayText.Text = Fa(_updateReceivedToday);
+        UpdateTodayHint.Text = _updateReceivedToday > 0
+            ? Loc.T("امضای جدید در آخرین به‌روزرسانی دریافت شد", "New signatures received in the latest update")
+            : Loc.T("به‌روزرسانی جدیدی امروز دریافت نشد", "No new update received today");
+
+        var keyId = ReadSigningKeyId();
+        UpdateKeyText.Text = string.IsNullOrEmpty(keyId) ? Loc.T("نامشخص", "Unknown") : keyId;
+        UpdateKeyHint.Text = string.IsNullOrEmpty(keyId)
+            ? Loc.T("کلید عمومی امضا یافت نشد", "Signing public key not found")
+            : Loc.T("کلید عمومی امضای مانیفست", "Manifest signing public key");
+
+        UpdateSourceInfoText.Text = Loc.T(
+            "به‌روزرسانی به‌صورت خودکار از منابع امضاشده (GitHub و آینه‌ها) و خوراک‌های عمومی تهدید دریافت و در پوشه داده ذخیره می‌شود.",
+            "Updates are fetched automatically from signed GitHub mirrors and public threat feeds, then stored in the app data folder.");
+        UpdateSourceUrlText.Text = UpdateSourceUrl;
+
+        var backup = ReadBackupVersion();
+        UpdateChangesText.Text = backup is null
+            ? Loc.T($"نسخه {db.Version} — {Fa(_engine.SignatureCount)} امضا · انتشار {PersianDate(db.UpdatedAt.ToLocalTime())} · کلید {keyId}",
+                $"Version {db.Version} — {Fa(_engine.SignatureCount)} {Loc.Plural(_engine.SignatureCount, "signature", "signatures")} · Released {PersianDate(db.UpdatedAt.ToLocalTime())} · Key {keyId}")
+            : Loc.T($"نسخه {db.Version} — {Fa(_engine.SignatureCount)} امضا · انتشار {PersianDate(db.UpdatedAt.ToLocalTime())} · نسخه پشتیبان v{backup}",
+                $"Version {db.Version} — {Fa(_engine.SignatureCount)} {Loc.Plural(_engine.SignatureCount, "signature", "signatures")} · Released {PersianDate(db.UpdatedAt.ToLocalTime())} · Backup v{backup}");
+    }
+
+    private string ReadSigningKeyId()
+    {
+        try
+        {
+            var keysDir = IOPath.Combine(_dataDir, "keys");
+            if (Directory.Exists(keysDir))
+            {
+                var key = Directory.GetFiles(keysDir, "*.pub").OrderBy(f => f).FirstOrDefault();
+                if (key is not null) return IOPath.GetFileNameWithoutExtension(key);
+            }
+            var manifest = IOPath.Combine(_dataDir, "manifest.json");
+            if (File.Exists(manifest))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(manifest));
+                if (doc.RootElement.TryGetProperty("signing_key_id", out var k)) return k.GetString() ?? "";
+            }
+        }
+        catch (Exception) { }
+        return "";
+    }
+
+    private string? ReadBackupVersion()
+    {
+        try
+        {
+            var backup = IOPath.Combine(_dataDir, "signatures.json.bak");
+            if (!File.Exists(backup)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(backup));
+            return doc.RootElement.TryGetProperty("Version", out var v) ? v.GetString() : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    private void StartUpdateProgress()
+    {
+        _updateProgressPct = 5;
+        UpdateProgressTrack.Visibility = Visibility.Visible;
+        UpdateProgressFill.Width = 0;
+        _updateProgressTimer?.Stop();
+        _updateProgressTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _updateProgressTimer.Tick += (_, _) =>
+        {
+            _updateProgressPct = Math.Min(92, _updateProgressPct + 3);
+            UpdateUpdateProgressWidth();
+        };
+        _updateProgressTimer.Start();
+        UpdateUpdateProgressWidth();
+    }
+
+    private void FinishUpdateProgress(bool success)
+    {
+        _updateProgressTimer?.Stop();
+        _updateProgressTimer = null;
+        _updateProgressPct = success ? 100 : 0;
+        UpdateUpdateProgressWidth();
+    }
+
+    private void UpdateUpdateProgressWidth()
+    {
+        double width = UpdateProgressTrack.ActualWidth;
+        if (width <= 0) width = 600;
+        UpdateProgressFill.Width = width * _updateProgressPct / 100.0;
+    }
+
+    private async void BtnCheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        await RunUpdateAsync(UpdateSourceUrl, allowFallback: true);
+    }
+
+    private async Task RunUpdateAsync(string source, bool allowFallback = false, bool background = false)
+    {
+        if (_updateBusy) return;
+        _updateBusy = true;
+        BtnCheckUpdate.IsEnabled = false;
+        if (!background)
+        {
+            UpdateResultText.Text = Loc.T("در حال بررسی و به‌روزرسانی…", "Checking and updating…");
+            StartUpdateProgress();
+        }
+        bool success = false;
+        try
+        {
+            var previousVersion = _engine.Database.Version;
+            var targetDir = IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data");
+            if (!IsWritable(targetDir))
+            {
+                targetDir = _dataDir;
+            }
+            else if (!string.Equals(IOPath.GetFullPath(targetDir), IOPath.GetFullPath(_dataDir), StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.CreateDirectory(targetDir);
+                var localDb = IOPath.Combine(targetDir, "signatures.json");
+                var currentDb = IOPath.Combine(_dataDir, "signatures.json");
+                if (!File.Exists(localDb) && File.Exists(currentDb)) File.Copy(currentDb, localDb, overwrite: true);
+                var keysSource = IOPath.Combine(_dataDir, "keys");
+                if (Directory.Exists(keysSource))
+                {
+                    var keysTarget = IOPath.Combine(targetDir, "keys");
+                    Directory.CreateDirectory(keysTarget);
+                    foreach (var keyFile in Directory.GetFiles(keysSource))
+                        File.Copy(keyFile, IOPath.Combine(keysTarget, IOPath.GetFileName(keyFile)), overwrite: true);
+                }
+            }
+
+            using var service = new AutomaticUpdateService(targetDir, extraSources: _settings.ExtraUpdateSources);
+            var result = await service.UpdateAsync(source, _engine, allowFallback);
+            var msg = Loc.DescribeUpdateMessage(result.Message);
+            success = result.Success;
+            UpdateResultText.Text = result.Success
+                ? Loc.T($"به‌روزرسانی انجام شد: {msg} ({Fa(result.TotalSignatures)} امضا)",
+                    $"Update complete: {msg} ({Fa(result.TotalSignatures)} {Loc.Plural(result.TotalSignatures, "signature", "signatures")})")
+                : Loc.T($"به‌روزرسانی رد شد: {msg}", $"Update rejected: {msg}");
+            if (!background || !result.Success)
+                AddActivity(result.Success ? "ok" : "warn", result.Success
+                    ? Loc.T($"پایگاه امضاها به v{result.Version} به‌روز شد", $"Signature database updated to v{result.Version}")
+                    : Loc.T("به‌روزرسانی امضاها پذیرفته نشد", "Signature update was rejected"));
+            if (result.Success)
+            {
+                if (!string.Equals(previousVersion, result.Version, StringComparison.OrdinalIgnoreCase))
+                    _updateReceivedToday = result.AddedSignatures;
+                _lastUpdateAppliedUtc = DateTime.UtcNow;
+                _dataDir = targetDir;
+                // فهرست دامنه‌های مسدود لایه‌های شبکه از همان خوراک تازه به‌روز می‌شود.
+                if (_advancedProtection is not null)
+                    _advancedProtection.IntelBlockedDomains = LoadIntelBlockedDomains();
+                UpdateDbStatus();
+                RefreshUpdateInfo();
+                RefreshDashboard();
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateResultText.Text = Loc.T($"به‌روزرسانی ناموفق بود: {ex.Message}", $"Update failed: {ex.Message}");
+            AddActivity("bad", Loc.T($"به‌روزرسانی ناموفق بود: {ex.Message}", $"Update failed: {ex.Message}"));
+        }
+        finally
+        {
+            _updateBusy = false;
+            BtnCheckUpdate.IsEnabled = true;
+            FinishUpdateProgress(success);
+        }
+    }
+
+    private static bool IsWritable(string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var probe = IOPath.Combine(dir, ".write-test-" + Guid.NewGuid().ToString("N")[..6]);
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+}
