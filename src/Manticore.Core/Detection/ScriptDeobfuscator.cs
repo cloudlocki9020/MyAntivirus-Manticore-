@@ -91,8 +91,22 @@ public static class ScriptDeobfuscator
             decoded++;
         }
 
-        return new Result(all.Count > 0, all, decoded);
+        // یک نشانه‌ی تنها (مثل FromBase64String یا WScript.Shell) در اسکریپت‌های
+        // مدیریتی سالم هم هست. «مخرب» یعنی چند نشانه‌ی مستقل، یا یک نشانه‌ی
+        // منحصراً مخرب (بارگذاری داده، دامپ اعتبارنامه، دورزدن دفاع).
+        var strong = all.Any(f => IsUniquelyMalicious(f.Marker));
+        var malicious = strong || all.Count >= 2;
+        return new Result(malicious, all, decoded);
     }
+
+    /// <summary>نشانه‌هایی که تقریباً فقط در کد مخرب دیده می‌شوند.</summary>
+    private static bool IsUniquelyMalicious(string marker) =>
+        marker.Contains("credential dumper", StringComparison.Ordinal)
+        || marker.Contains("web downloader", StringComparison.Ordinal)
+        || marker.Contains("defender tampering", StringComparison.Ordinal)
+        || marker.Contains("encoded payload staging", StringComparison.Ordinal)
+        || marker.Contains("JS packer payload", StringComparison.Ordinal)
+        || marker.Contains("privilege escalation", StringComparison.Ordinal);
 
     private static void ScanLayer(string text, int layer, List<Finding> findings)
     {
