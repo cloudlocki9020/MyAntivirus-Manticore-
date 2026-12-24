@@ -127,7 +127,7 @@ public sealed class RealTimeProtector : IDisposable
                 {
                     Interlocked.Increment(ref _watchFailures);
                     failures.Add($"{root}: {ex.Message}");
-                    try { watcher?.Dispose(); } catch (Exception) { }
+                    try { watcher?.Dispose(); } catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", ex); }
                 }
             }
             State = RealtimeState.Running;
@@ -215,8 +215,8 @@ public sealed class RealTimeProtector : IDisposable
             foreach (var watcher in dead)
             {
                 _watchers.Remove(watcher);
-                try { watcher.EnableRaisingEvents = false; } catch (Exception) { }
-                try { watcher.Dispose(); } catch (Exception) { }
+                try { watcher.EnableRaisingEvents = false; } catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", ex); }
+                try { watcher.Dispose(); } catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", ex); }
             }
         }
     }
@@ -241,8 +241,8 @@ public sealed class RealTimeProtector : IDisposable
             State = RealtimeState.Stopped;
             foreach (var w in _watchers)
             {
-                try { w.EnableRaisingEvents = false; } catch (Exception) { }
-                try { w.Dispose(); } catch (Exception) { }
+                try { w.EnableRaisingEvents = false; } catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", ex); }
+                try { w.Dispose(); } catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", ex); }
             }
             _watchers.Clear();
         }
@@ -361,7 +361,7 @@ public sealed class RealTimeProtector : IDisposable
             foreach (var finding in findings)
             {
                 ReportFinding(finding);
-                try { AnomalyDetected?.Invoke(finding); } catch (Exception) { }
+                try { AnomalyDetected?.Invoke(finding); } catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", ex); }
                 RaiseThreat(new ThreatInfo
                 {
                     FilePath = finding.FilePath.Length > 0 ? finding.FilePath : finding.ProcessName,
@@ -393,28 +393,28 @@ public sealed class RealTimeProtector : IDisposable
                 Details = details,
             });
         }
-        catch (Exception) { }
+        catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", ex); }
     }
 
     private void ReportFinding(AnomalyFinding finding)
     {
         if (_threatManager is null) return;
-        try { _threatManager.Report(finding); } catch (Exception) { }
+        try { _threatManager.Report(finding); } catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", ex); }
     }
 
     private void RaiseThreat(ThreatInfo threat)
     {
-        try { ThreatDetected?.Invoke(threat); } catch (Exception) { }
+        try { ThreatDetected?.Invoke(threat); } catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", ex); }
     }
 
     private void RaiseFileChecked(string path)
     {
-        try { FileChecked?.Invoke(path); } catch (Exception) { }
+        try { FileChecked?.Invoke(path); } catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", ex); }
     }
 
     private void RaiseError(string message)
     {
-        try { Error?.Invoke(message); } catch (Exception) { }
+        try { Error?.Invoke(message); } catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", ex); }
     }
 
     public void Dispose()
