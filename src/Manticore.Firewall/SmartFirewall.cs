@@ -6,6 +6,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Firewall;
 
@@ -396,7 +397,7 @@ public sealed class SmartFirewall
         var stderrTask = process.StandardError.ReadToEndAsync();
         if (!process.WaitForExit(30_000))
         {
-            try { process.Kill(entireProcessTree: true); } catch (Exception) { }
+            try { process.Kill(entireProcessTree: true); } catch (Exception ex) { AppLog.Swallow("SmartFirewall", ex); }
             return new PowerShellResult(-1, "", "PowerShell timed out.");
         }
         return new PowerShellResult(process.ExitCode, stdoutTask.GetAwaiter().GetResult(), stderrTask.GetAwaiter().GetResult());
@@ -438,7 +439,7 @@ public sealed class SmartFirewall
             if (process is null) return null;
             if (!process.WaitForExit(60_000))
             {
-                try { process.Kill(entireProcessTree: true); } catch (Exception) { }
+                try { process.Kill(entireProcessTree: true); } catch (Exception ex) { AppLog.Swallow("SmartFirewall", ex); }
                 return new PowerShellResult(-1, "", "Elevated PowerShell timed out.");
             }
             var stdout = File.Exists(outPath) ? File.ReadAllText(outPath) : "";
