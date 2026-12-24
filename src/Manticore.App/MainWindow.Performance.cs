@@ -75,8 +75,10 @@ public partial class MainWindow
             SetFill(PerfRamTrack, PerfRamFill, Math.Min(100, ramMb / 512.0 * 100));
             SetFill(PerfDiskTrack, PerfDiskFill, diskPct);
             // تازه‌سازی مرکز تهدید (پیمایش لیست‌ها + ساخت ردیف‌های UI) فقط وقتی داشبورد
-            // دیده می‌شود؛ در بقیهٔ صفحه‌ها هر ۲ ثانیه یک کار بی‌فایده بود.
-            if (_currentView == "dashboard") RefreshThreatCenter();
+            // واقعاً دیده می‌شود؛ اگر پنجره در سینی/کوچک شده یا صفحهٔ دیگری باز است،
+            // هیچ ردیفی ساخته نمی‌شود.
+            if (_currentView == "dashboard" && IsVisible && WindowState != WindowState.Minimized)
+                RefreshThreatCenter();
         }
         catch (Exception ex) { AppLog.Swallow("MainWindow.Performance", ex); }
     }
