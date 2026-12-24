@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Setup;
 
@@ -126,7 +127,7 @@ public static class SetupLanguages
             if (!ui.TwoLetterISOLanguageName.Equals("fa", StringComparison.OrdinalIgnoreCase))
                 return SetupLanguage.English;
         }
-        catch (Exception) { }
+        catch (Exception ex) { AppLog.Swallow("SetupLanguages", ex); }
         return SetupLanguage.Persian;
     }
 
