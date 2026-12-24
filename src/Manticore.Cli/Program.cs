@@ -31,6 +31,7 @@ internal static class Program
                 case "sign-manifest": return CmdSignManifest(args[1..]);
                 case "firewall": return CmdFirewall(args[1..]);
                 case "threat": return CmdThreat(args[1..]);
+                case "schedule": return CmdSchedule(args[1..]);
                 case "selftest": return CmdSelfTest();
                 case "version": return 0;
                 case "diagnose-startup": return DiagnoseStartupCommand.Run(args[1..]);
@@ -195,6 +196,35 @@ internal static class Program
 
         if (useEngines) RunEngineConsensus(engine, path, act, quarantine, cts.Token);
         return report.ThreatsFound > 0 ? 2 : 0;
+    }
+
+    /// <summary>ثبت/حذف اسکن زمان‌بندی‌شده در Task Scheduler ویندوز.</summary>
+    private static int CmdSchedule(string[] args)
+    {
+        if (args.Length == 0)
+        {
+            Console.Error.WriteLine("usage: manticore schedule on <path> [--interval <hours>] [--full] | off");
+            return 1;
+        }
+        var enable = string.Equals(args[0], "on", StringComparison.OrdinalIgnoreCase);
+        if (!enable && !string.Equals(args[0], "off", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine("usage: manticore schedule on <path> [--interval <hours>] [--full] | off");
+            return 1;
+        }
+        var path = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? "%SystemDrive%";
+        var hours = 24;
+        var idx = Array.IndexOf(args, "--interval");
+        if (idx >= 0 && idx + 1 < args.Length && int.TryParse(args[idx + 1], out var parsed)) hours = parsed;
+        var type = args.Contains("--full") ? "full" : "smart";
+        var exe = Environment.ProcessPath ?? "manticore.exe";
+        if (!Manticore.Core.Settings.ScheduledScanTask.TryApply(enable, exe, path, hours, type, out var message))
+        {
+            Console.Error.WriteLine($"[error] {message}");
+            return 1;
+        }
+        Console.WriteLine($"[i] {message}");
+        return 0;
     }
 
     /// <summary>گزارش JSON نتیجهٔ اسکن (خلاصه + فهرست تهدیدها) برای اسکریپت‌ها و گزارش‌گیری.</summary>
