@@ -97,6 +97,18 @@ public sealed class ThreatManager
                     Source = "manticore-analysis"
                 });
                 _incidents.Add(incident);
+                // سقف پرونده‌ها: بدون آن هر تشخیص تازه (هر فرآیند/فایل تازه) یک پروندهٔ
+                // کامل با تایم‌لاین به فهرست اضافه می‌کرد و حافظه در طول روز بالا می‌رفت.
+                if (_incidents.Count > 1000)
+                {
+                    var oldest = _incidents.Where(i => i.Status != IncidentStatus.Open)
+                        .OrderBy(i => i.UpdatedAt).Take(200).ToList();
+                    foreach (var stale in oldest)
+                    {
+                        _incidents.Remove(stale);
+                        _activeByAsset.Remove(stale.PrimaryAsset);
+                    }
+                }
                 _activeByAsset[asset] = incident.Id;
             }
             else
