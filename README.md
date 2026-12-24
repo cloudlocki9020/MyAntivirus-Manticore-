@@ -149,6 +149,18 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 - **x64 PE awareness.** `SandboxEmulator` reports `x64 PE: emulation not supported` explicitly
   (and `Is64BitPe` is public) instead of silently claiming a 64-bit sample is clean.
 
+### New in 2.26.0 — CLI and automation
+
+- **Machine-readable scan report.** `manticore scan <path> --report out.json` writes a
+  `manticore.scan-report/1` document (mode, timestamps, files scanned/skipped, and one entry per
+  threat with name, severity, detection type, path, SHA-256 and details) so scans can be fed into
+  dashboards or CI instead of being scraped from console output.
+- **Scheduled scan in Task Scheduler.** New `ScheduledScanTask` (Core) builds and applies a
+  `schtasks` task named `Manticore\ManticoreScheduledScan` running `manticore scan <path> --quick|--full`
+  daily, so the self-scan still happens when the app is closed. Driven from the CLI:
+  `manticore schedule on <path> [--interval <hours>] [--full]` / `manticore schedule off`.
+  The command builder is a pure function and is covered by `ScheduledScanTaskTests`.
+
 ### Engineering
 
 - **CI and release workflows.** `.github/workflows/ci.yml` builds and runs the test suite on
