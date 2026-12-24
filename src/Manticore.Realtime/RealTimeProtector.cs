@@ -320,6 +320,9 @@ public sealed class RealTimeProtector : IDisposable
                     }
 
                     if (!File.Exists(path)) continue;
+                    // یک فایل در ثانیه‌های پیاپی چند رخداد (Created/Changed/Renamed) می‌دهد؛
+                    // اسکن تکراری همان مسیر در پنجرهٔ ۲ ثانیه‌ای فقط CPU می‌خورد.
+                    if (!MarkRecentScan(path)) continue;
                     Interlocked.Increment(ref _filesChecked);
                     var result = await ScanWithRetryAsync(path).ConfigureAwait(false);
                     RaiseFileChecked(path);
@@ -357,6 +360,26 @@ public sealed class RealTimeProtector : IDisposable
     /// فایلی که هنوز در حال کپی/نوشتن است (قفل یا ناقص) را رها نمی‌کنیم؛
     /// با تاخیر محدود دوباره تلاش می‌کنیم تا اسکن‌نشدن به معنای «پاک» تمام نشود.
     /// </summary>
+    private readonly Dictionary<string, long> _recentScans = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _recentGate = new();
+
+    /// <summary>ثبت زمان آخرین اسکن یک مسیر؛ اگر در ۲ ثانیهٔ گذشته اسکن شده باشد false.</summary>
+    private bool MarkRecentScan(string path)
+    {
+        var now = Environment.TickCount64;
+        lock (_recentGate)
+        {
+            if (_recentScans.TryGetValue(path, out var last) && now - last < 2000) return false;
+            _recentScans[path] = now;
+            if (_recentScans.Count > 1024)
+            {
+                foreach (var stale in _recentScans.Where(kv => now - kv.Value > 10_000).Select(kv => kv.Key).ToList())
+                    _recentScans.Remove(stale);
+            }
+            return true;
+        }
+    }
+
     private async Task<FileScanResult> ScanWithRetryAsync(string path)
     {
         var attempts = 0;
