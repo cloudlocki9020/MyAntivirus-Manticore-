@@ -636,7 +636,8 @@ public class ThreatFeedTests : IDisposable
             ThreatFeedFormat.SophosIocTarGz, ThreatFeedFormat.BitdefenderIocTarGz, ThreatFeedFormat.GenDigitalIocTarGz,
             ThreatFeedFormat.WithSecureIocTarGz, ThreatFeedFormat.Unit42IocTarGz, ThreatFeedFormat.MandiantIocTarGz,
             ThreatFeedFormat.OtxPulsesJson, ThreatFeedFormat.MitreAttackStixJson, ThreatFeedFormat.ExploitDbCsv,
-            ThreatFeedFormat.NucleiCvesJson, ThreatFeedFormat.ChaitinXrayPocTarGz, ThreatFeedFormat.RansomwatchGroupsJson
+            ThreatFeedFormat.NucleiCvesJson, ThreatFeedFormat.ChaitinXrayPocTarGz, ThreatFeedFormat.RansomwatchGroupsJson,
+            ThreatFeedFormat.TalosIocTarGz
         };
         foreach (var source in ThreatFeedSources.All)
         {
