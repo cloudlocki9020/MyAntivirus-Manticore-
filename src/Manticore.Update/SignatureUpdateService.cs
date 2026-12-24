@@ -41,7 +41,6 @@ public sealed class UpdatePolicy
         "codeload.github.com",
         "gitlab.com",
         "database.clamav.net",
-        "preview-check.vercel.run",
         "bazaar.abuse.ch",
         "threatfox.abuse.ch",
         "urlhaus.abuse.ch",
@@ -321,10 +320,30 @@ public sealed class SignatureUpdateService : IDisposable
         return Encoding.UTF8.GetBytes(text);
     }
 
+    /// <summary>
+    /// کلیدهای امضای مجاز — در خود برنامه pin شده‌اند تا افزودن یک فایل کلید
+    /// تازه به پوشهٔ داده (که کاربر یا بدافزار می‌تواند بنویسد) نتواند مسیر
+    /// به‌روزرسانی را ربوده کند. کلیدهای منتشرشده در data/keys باید با این
+    /// فهرست یکی باشند؛ تست PinKeyAllowlist_MatchesShippedKeys این را بررسی می‌کند.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> PinnedKeys =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["manticore-master-2026q4"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEWb+q1KqYHD2uvY6jLQ13zf6RQW3ztPP4JvjKhLn4N7ruZUPD+NNAtEswlPeFU60VsrY1eIAEZQTDfjo31LBvhA==",
+            ["manticore-master-2026q4v2"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEssio6evNLGk8Tv5FBwfieQDI/1p26Od9fRSnn43wCTZUjaHMpQCPdSlQpQCDlWUQrAoIGaDxW006Td4+89rdFA==",
+            ["manticore-master-2026q4v3"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEg4kiYk/6tvRaRhuqyD1rSCA+oJQMfU35iD8sIZezyalRlfViRiQt0L+P405l+7j1URg2jNH2Nt+owBOL1G0D+A==",
+            ["manticore-release-2026q4"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7umhRKJq5xovrcYVH1Tfua9pkYgTtdpAVSsZZGHpygWtHpL8HCkEnS3XOUIlNin/cDqF57ukJM8IxgDleMlvLw=="
+        };
+
     private static byte[]? DefaultVerifier(string keyId, string? dataDir)
     {
         var fromEnvironment = Environment.GetEnvironmentVariable("MANTICORE_SIGNING_PUBKEY");
         if (!string.IsNullOrWhiteSpace(fromEnvironment)) return Convert.FromBase64String(fromEnvironment.Trim());
+        // کلید pin‌شده در خود برنامه همیشه برنده است؛ فایل کلید فقط برای کلیدهای
+        // شناخته‌شده و با محتوای یکسان خوانده می‌شود (نه برای هر کلیدی که در پوشه
+        // داده نوشته شود).
+        if (PinnedKeys.TryGetValue(keyId, out var pinned))
+            return Convert.FromBase64String(pinned);
         var path = Path.Combine(dataDir ?? "data", "keys", keyId + ".pub");
         if (File.Exists(path)) return Convert.FromBase64String(File.ReadAllText(path).Trim());
         return null;
