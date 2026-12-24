@@ -354,6 +354,11 @@ public static class DeepPacketInspector
         var colon = normalized.LastIndexOf(':');
         if (colon > 0 && normalized.IndexOf(']') < colon) normalized = normalized[..colon];
         if (normalized.Length == 0) return false;
+        // مسیر سریع: وقتی فهرست یک HashSet<string> است (که اکنون هست) هر دامنه
+        // و هر زیردامنه با یک درج O(1) بررسی می‌شود؛ قبلاً یک حلقهٔ خطی روی
+        // ده‌ها هزار دامنه به ازای هر بستهٔ TLS/HTTP/DNS بود.
+        if (blockedDomains is HashSet<string> set)
+            return IsDomainBlockedFast(normalized, set);
         foreach (var raw in blockedDomains)
         {
             if (string.IsNullOrWhiteSpace(raw)) continue;
@@ -362,6 +367,20 @@ public static class DeepPacketInspector
             if (normalized.Equals(blocked, StringComparison.Ordinal) ||
                 normalized.EndsWith("." + blocked, StringComparison.Ordinal))
                 return true;
+        }
+        return false;
+    }
+
+    private static bool IsDomainBlockedFast(string normalized, HashSet<string> blocked)
+    {
+        if (blocked.Contains(normalized)) return true;
+        // هر برچسب را جدا کن و زیردامنه‌ها را بساز: a.b.c -> b.c, c
+        var at = normalized.IndexOf('.');
+        while (at >= 0 && at + 1 < normalized.Length)
+        {
+            var suffix = normalized[(at + 1)..];
+            if (blocked.Contains(suffix)) return true;
+            at = normalized.IndexOf('.', at + 1);
         }
         return false;
     }
