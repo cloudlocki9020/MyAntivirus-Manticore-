@@ -3,7 +3,6 @@ name: Release
 on:
   push:
     tags: [ 'v*' ]
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -24,6 +23,32 @@ jobs:
 
       - name: Publish CLI
         run: dotnet publish src/Manticore.Cli/Manticore.Cli.csproj -c Release -r win-x64 --self-contained true -o dist/Manticore-win64/cli
+
+      - name: Publish setup UI (for the MSI uninstaller entry)
+        run: dotnet publish src/Manticore.Setup/Manticore.Setup.csproj -c Release -r win-x64 --self-contained true -o dist/ManticoreSetup-publish
+
+      - name: Build MSI installer (WiX / wixl)
+        shell: bash
+        run: |
+          # wixl از msitools می‌آید؛ روی runner ویندوزی با MSYS2/Chocolatey نیست،
+          # پس MSI را با همان ابزاری می‌سازیم که اسکریپت مخزن انتظار دارد.
+          if ! command -v wixl >/dev/null 2>&1; then
+            if command -v choco >/dev/null 2>&1; then choco install -y msitools || true; fi
+          fi
+          if ! command -v wixl >/dev/null 2>&1 && command -v pacman >/dev/null 2>&1; then
+            pacman -S --noconfirm msitools || true
+          fi
+          if command -v wixl >/dev/null 2>&1; then
+            bash installer/build-msi.sh dist/Manticore-win64 "dist/Manticore-${{ github.ref_name }}-win64.msi"
+          else
+            echo "::warning::wixl/msitools not available on this runner; MSI skipped (the zip and setup package are still published)"
+          fi
+
+      - name: Assemble setup package
+        shell: bash
+        run: |
+          python3 installer/make-setup-package.py dist/Manticore-win64 dist/ManticoreSetup-publish "dist/Manticore-Setup-${{ github.ref_name }}-win64" "${GITHUB_REF_NAME#v}"
+          cd dist && zip -qr "Manticore-Setup-${{ github.ref_name }}-win64.zip" "Manticore-Setup-${{ github.ref_name }}-win64"
 
       - name: Zip payload
         shell: pwsh
@@ -51,5 +76,8 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          files: Manticore-*-win64.zip
+          files: |
+            Manticore-*-win64.zip
+            dist/Manticore-*-win64.msi
+            dist/Manticore-Setup-*-win64.zip
           generate_release_notes: true
