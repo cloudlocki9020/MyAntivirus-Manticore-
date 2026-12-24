@@ -451,6 +451,10 @@ public partial class PidRadarView : UserControl
 
         _prev.Clear();
         foreach (var s in unique) _prev[s.Pid] = s;
+        // مجموعهٔ «قبلاً هشدار داده‌شده» هم باید با فرآیندهای زنده هم‌گام شود؛ وگرنه
+        // PIDهای مرده تا پایان عمر برنامه در حافظه می‌مانند.
+        if (_warned.Count > 2048)
+            _warned.RemoveWhere(pid => !_prev.ContainsKey(pid));
     }
 
     private static Color ThreatSeverityColor(int score) =>
