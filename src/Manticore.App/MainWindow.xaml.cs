@@ -366,7 +366,14 @@ public partial class MainWindow : Window
                 if (evt.Kind == EtwEventKind.DnsQuery && evt.Details.Length > 0)
                     OnUi(() => AddActivity("info", Loc.T($"DNS (ETW): {evt.Details}", $"DNS (ETW): {evt.Details}")));
                 else if (evt.Kind == EtwEventKind.ProcessCreate)
+                {
                     OnEtwProcessCreate(evt);
+                    PidRadar?.NotifyProcessChange();
+                }
+                else if (evt.Kind == EtwEventKind.ProcessTerminate)
+                {
+                    PidRadar?.NotifyProcessChange();
+                }
             };
             host.Start();
             _advancedProtection = host;
