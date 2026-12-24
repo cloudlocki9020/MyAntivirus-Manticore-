@@ -28,24 +28,34 @@ jobs:
       - name: Publish setup UI (for the MSI uninstaller entry)
         run: dotnet publish src/Manticore.Setup/Manticore.Setup.csproj -c Release -r win-x64 --self-contained true -o dist/ManticoreSetup-publish
 
-      - name: Build MSI installer (WiX / wixl)
-        shell: bash
+      - name: Install WiX toolset
+        shell: pwsh
         run: |
-          # wixl از msitools می‌آید؛ روی runner ویندوزی با MSYS2/Chocolatey نیست،
-          # پس MSI را با همان ابزاری می‌سازیم که اسکریپت مخزن انتظار دارد.
-          if ! command -v wixl >/dev/null 2>&1; then
-            if command -v choco >/dev/null 2>&1; then choco install -y msitools || true; fi
-          fi
-          if ! command -v wixl >/dev/null 2>&1 && command -v pacman >/dev/null 2>&1; then
-            pacman -S --noconfirm msitools || true
-          fi
-          # نام بسته مثل نسخه‌های قبلی: Manticore-<version>-win64.msi (بدون v تگ)
-          version="${GITHUB_REF_NAME#v}"
-          if command -v wixl >/dev/null 2>&1; then
-            MANTICORE_VERSION="$version" bash installer/build-msi.sh dist/Manticore-win64 "dist/Manticore-$version-win64.msi"
-          else
-            echo "::warning::wixl/msitools not available on this runner; MSI skipped (the zip and setup package are still published)"
-          fi
+          # WiX v3 (candle/light) از Chocolatey نصب می‌شود؛ wixl (msitools) روی
+          # runner ویندوزی موجود نیست. اگر نصب نشد، مرحلهٔ MSI با هشدار رد می‌شود.
+          choco install -y wixtoolset --no-progress || echo "::warning::WiX install failed"
+          $wix = Join-Path $env:ProgramFiles "WiX Toolset v3.14\bin"
+          if (Test-Path $wix) { $wix | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+          elseif (Test-Path "C:\Program Files (x86)\WiX Toolset v3.11\bin") { "C:\Program Files (x86)\WiX Toolset v3.11\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+
+      - name: Build MSI installer (WiX v3)
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          $wxs = "installer\Manticore.wxs"
+          $gen = Join-Path $env:RUNNER_TEMP "manticore.wxs"
+          python installer/gen-wxs.py dist/Manticore-win64 $gen $version
+          $candle = Get-Command candle.exe -ErrorAction SilentlyContinue
+          $light = Get-Command light.exe -ErrorAction SilentlyContinue
+          if (-not $candle -or -not $light) {
+            Write-Host "::warning::WiX toolset (candle/light) not available on this runner; MSI skipped"
+            exit 0
+          }
+          & $candle.FullName -arch x64 -out (Join-Path $env:RUNNER_TEMP "manticore.wixobj") $gen
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $light.FullName -out "dist\Manticore-$version-win64.msi" (Join-Path $env:RUNNER_TEMP "manticore.wixobj")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item "dist\Manticore-$version-win64.msi" | Select-Object Name, Length
 
       - name: Assemble setup package
         shell: bash
