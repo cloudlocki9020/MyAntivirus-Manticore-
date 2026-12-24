@@ -261,6 +261,8 @@ public sealed class RealTimeProtector : IDisposable
         }
         catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or ArgumentException)
         {
+            // خطای افزودن به صف نباید بی‌صدا گم شود؛ در لاگ عملیاتی ثبت می‌شود.
+            Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector.Queue", ex, path);
         }
     }
 
