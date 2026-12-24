@@ -213,7 +213,9 @@ public partial class PidRadarView : UserControl
                 {
                     // فهرست قرنطینه یک بار در هر تیک و بیرون از ترد UI خوانده می‌شود.
                     _quarantinedPaths = LoadQuarantinedPaths();
-                    return TakeSnapshot();
+                    var snap = TakeSnapshot();
+                    PrunePathCache(snap);
+                    return snap;
                 });
                 if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) break;
                 Render(snapshot);
@@ -247,7 +249,7 @@ public partial class PidRadarView : UserControl
             try
             {
                 list.Add(new ProcInfo(p.Id, p.ProcessName, p.Threads.Count, p.WorkingSet64, p.TotalProcessorTime,
-                    ParentPid(p), SafePath(p)));
+                    ParentPid(p), CachedPath(p)));
             }
             catch
             {
@@ -265,6 +267,41 @@ public partial class PidRadarView : UserControl
     /// مسیر ایمیج پروسه را برمی‌گرداند (اگر دسترسی باشد) تا بتوان فرآیندهای
     /// اجراشده از پوشه‌های مشکوک را روی رادار علامت‌گذاری کرد.
     /// </summary>
+    /// <summary>
+    /// مسیر ایمیج هر PID یک بار خوانده و کش می‌شود؛ خواندن MainModule برای هر فرآیند
+    /// در هر تیک ۲٫۵ ثانیه‌ای یک عملیات هسته‌ای گران بود. کش تا ۵ دقیقه معتبر است و
+    /// هر بار پیمایش، ورودی‌های PIDهای از بین رفته پاک می‌شوند.
+    /// </summary>
+    private static readonly Dictionary<int, (string Path, DateTime At)> _pathCache = new();
+    private static readonly object _pathCacheGate = new();
+
+    private static string CachedPath(Process p)
+    {
+        var now = DateTime.UtcNow;
+        lock (_pathCacheGate)
+        {
+            if (_pathCache.TryGetValue(p.Id, out var hit) && now - hit.At < TimeSpan.FromMinutes(5))
+                return hit.Path;
+        }
+        var path = SafePath(p);
+        if (!string.IsNullOrEmpty(path))
+        {
+            lock (_pathCacheGate) _pathCache[p.Id] = (path, now);
+        }
+        return path;
+    }
+
+    private static void PrunePathCache(IEnumerable<ProcInfo> snapshot)
+    {
+        var alive = new HashSet<int>();
+        foreach (var s in snapshot) alive.Add(s.Pid);
+        lock (_pathCacheGate)
+        {
+            foreach (var pid in _pathCache.Keys.Where(k => !alive.Contains(k)).ToList())
+                _pathCache.Remove(pid);
+        }
+    }
+
     private static string SafePath(Process p)
     {
         try { return p.MainModule?.FileName ?? string.Empty; }
