@@ -91,6 +91,10 @@ jobs:
           foreach ($f in $files) {
             & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $f.FullName
           }
+          # بستهٔ MSI هم امضا می‌شود (اگر ساخته شده باشد)
+          foreach ($m in (Get-ChildItem dist -Filter *.msi -ErrorAction SilentlyContinue)) {
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $m.FullName
+          }
 
       - name: Create release
         uses: softprops/action-gh-release@v2
