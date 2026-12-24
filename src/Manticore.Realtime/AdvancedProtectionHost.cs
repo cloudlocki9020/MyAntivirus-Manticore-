@@ -112,7 +112,7 @@ public sealed class AdvancedProtectionHost : IDisposable
                 session.Error += Note;
                 session.EventReceived += evt =>
                 {
-                    try { EtwEventReceived?.Invoke(evt); } catch (Exception ex) { AppLog.Swallow("AdvancedProtectionHost", ex); }
+                    try { EtwEventReceived?.Invoke(evt); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
                 };
                 if (session.Start(out var etwError))
                 {
@@ -202,12 +202,12 @@ public sealed class AdvancedProtectionHost : IDisposable
                     });
                     proxy.Inspected += record =>
                     {
-                        try { TlsRequestInspected?.Invoke(record); } catch (Exception ex) { AppLog.Swallow("AdvancedProtectionHost", ex); }
+                        try { TlsRequestInspected?.Invoke(record); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
                     };
                     proxy.Blocked += blocked =>
                     {
                         Note($"TLS blocked {blocked.Sni ?? "(no SNI)"}: {blocked.Reason}");
-                        try { TlsConnectionBlocked?.Invoke(blocked); } catch (Exception ex) { AppLog.Swallow("AdvancedProtectionHost", ex); }
+                        try { TlsConnectionBlocked?.Invoke(blocked); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
                     };
                     proxy.Start();
                     _tlsProxy = proxy;
@@ -259,7 +259,7 @@ public sealed class AdvancedProtectionHost : IDisposable
         lock (_intelLock) sinks = _domainSinks.ToArray();
         foreach (var sink in sinks)
         {
-            try { sink(domains); } catch (Exception ex) { AppLog.Swallow("AdvancedProtectionHost", ex); }
+            try { sink(domains); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
         }
     }
 
@@ -334,7 +334,7 @@ public sealed class AdvancedProtectionHost : IDisposable
         {
             if (_notes.Count < 12 && !_notes.Contains(message, StringComparer.Ordinal)) _notes.Add(message);
         }
-        try { _log?.Invoke(message); } catch (Exception ex) { AppLog.Swallow("AdvancedProtectionHost", ex); }
+        try { _log?.Invoke(message); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
     }
 
     public void Dispose()
@@ -345,19 +345,19 @@ public sealed class AdvancedProtectionHost : IDisposable
             _disposed = true;
             _running = false;
             try { _minifilterCts?.Cancel(); } catch (ObjectDisposedException) { }
-            try { _minifilter?.Dispose(); } catch (Exception ex) { AppLog.Swallow("AdvancedProtectionHost", ex); }
+            try { _minifilter?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
             _minifilter = null;
             _minifilterCts?.Dispose();
             _minifilterCts = null;
-            try { _etw?.Dispose(); } catch (Exception ex) { AppLog.Swallow("AdvancedProtectionHost", ex); }
+            try { _etw?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
             _etw = null;
-            try { _winDivert?.Dispose(); } catch (Exception ex) { AppLog.Swallow("AdvancedProtectionHost", ex); }
+            try { _winDivert?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
             _winDivert = null;
-            try { _wfp?.Dispose(); } catch (Exception ex) { AppLog.Swallow("AdvancedProtectionHost", ex); }
+            try { _wfp?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
             _wfp = null;
-            try { _tlsProxy?.Dispose(); } catch (Exception ex) { AppLog.Swallow("AdvancedProtectionHost", ex); }
+            try { _tlsProxy?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
             _tlsProxy = null;
-            try { _amsi?.Dispose(); } catch (Exception ex) { AppLog.Swallow("AdvancedProtectionHost", ex); }
+            try { _amsi?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
             _amsi = null;
         }
     }
