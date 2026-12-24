@@ -28,7 +28,8 @@ public static class ProtectionLevelPolicy
         _ => "normal",
     };
 
-    public static ProtectionLevel Normalize(ProtectionLevel level) => level;
+    public static ProtectionLevel Normalize(ProtectionLevel level) =>
+        level is ProtectionLevel.Silent or ProtectionLevel.Full ? level : ProtectionLevel.Normal;
 }
 
 public sealed class ManticoreSettings

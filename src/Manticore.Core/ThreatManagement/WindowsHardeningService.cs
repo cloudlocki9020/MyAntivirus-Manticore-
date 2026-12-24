@@ -219,7 +219,10 @@ public sealed class WindowsHardeningService
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
-            foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-" })
+            // بدون -ExecutionPolicy Bypass: سیاست اجرای میزبان رعایت می‌شود و اگر
+            // کاربر/سازمان اسکریپت‌ها را بسته باشد، این ابزار هم دور نمی‌زند.
+            // اگر سیاست اجازه ندهد، خروجی خطای صریح به کاربر برمی‌گردد.
+            foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-Command", "-" })
                 psi.ArgumentList.Add(arg);
             using var process = Process.Start(psi);
             if (process is null) return new HardeningResult(false, -1, string.Empty, "Unable to start PowerShell.");

@@ -32,6 +32,13 @@ public sealed class SignatureEntry
     public int Confidence { get; set; } = 80;
     /// <summary>حداقل شباهت فازی برای این امضا (پیش‌فرض ۰٫۸۵).</summary>
     public double FuzzyThreshold { get; set; } = 0.85;
+
+    /// <summary>شناسهٔ فید یا منبعی که این امضا از آن آمده؛ خالی یعنی پایگاه امضاشدهٔ پایه.</summary>
+    public string? Source { get; set; }
+    /// <summary>زمان ورود امضا به پایگاه (UTC)؛ برای رد کردن ورودی‌های کهنه و ممیزی.</summary>
+    public DateTime? ImportedAt { get; set; }
+    /// <summary>این امضا از یک فید عمومی تأییدنشده آمده و در گزارش‌ها باید با احتیاط نمایش داده شود.</summary>
+    public bool Untrusted { get; set; }
 }
 
 /// <summary>پایگاه امضای موتور Manticore.</summary>

@@ -313,7 +313,7 @@ public sealed class NetworkDoctorService
             "$h = Join-Path $env:SystemRoot 'System32\\drivers\\etc\\hosts'; " +
             "$default = \"# Copyright (c) 1993-2009 Microsoft Corp.`r`n#`r`n# Default hosts file restored by Manticore Web Doctor.`r`n\"; " +
             "Set-Content -Path $h -Value $default -Encoding ASCII -Force";
-        var hosts = run("powershell", new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", hostsScript });
+        var hosts = run("powershell", new[] { "-NoProfile", "-NonInteractive", "-Command", hostsScript });
         results.Add(new NetworkFixResult("hosts.reset", "بازگرداندن فایل hosts به حالت پیش‌فرض",
             hosts.ExitCode == 0, Truncate(hosts.StdErr, 200)));
 

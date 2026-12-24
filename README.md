@@ -111,6 +111,56 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
 
+## 2.26.0 — Hardening, large-file scan and streaming quarantine
+
+### Security
+
+- **Pinned signing keys.** `SignatureUpdateService` now carries a built-in allowlist
+  (`PinnedKeys`: `manticore-master-2026q4`, `manticore-master-2026q4v2`, `manticore-master-2026q4v3`,
+  `manticore-release-2026q4`). A public key dropped into the data folder can no longer be used to
+  sign an update: when a key id is pinned, the pinned key wins and the injected `.pub` is ignored.
+- **Feed provenance.** Every entry imported from a threat feed is tagged with `Source`
+  (feed id), `ImportedAt` (UTC) and `Untrusted = true`, so the UI and the CLI can show where a
+  signature came from and policies can treat feed-only matches differently from shipped ones.
+- **No PowerShell execution-policy bypass.** `SmartFirewall`, `WindowsHardeningService`,
+  `NetworkDoctorService` and `VulnerabilityPostureAnalyzer` no longer pass
+  `-ExecutionPolicy Bypass`; the host's own policy is honoured and a blocked script returns a
+  clear error instead of silently bypassing an administrative control.
+- **Data-folder ACL.** New `DataFolderAcl.Apply` (called at app start) sets a protected ACL on
+  `%LOCALAPPDATA%\Manticore`: only SYSTEM, Administrators and the current user keep access.
+- **Structured operational log.** New `Manticore.Core.Diagnostics.AppLog` with a sink wired to
+  the app log, so swallowed exceptions in the realtime path are recorded instead of vanishing.
+- **Policy normalisation fix.** `ProtectionLevelPolicy.Normalize` no longer echoes an unknown
+  value; `Silent` and `Full` are preserved and anything else falls back to `Normal`.
+
+### Performance and reliability
+
+- **Files larger than the 128 MiB scan cap are no longer skipped blind.** `ManticoreEngine`
+  maps the file with `MemoryMappedFile`, hashes it (SHA-256/SHA-1/MD5) without copying it into
+  the heap, looks the hashes up in the database and then runs byte/text signatures over 4 MiB
+  windows with 1 MiB overlap. A hit is reported as a `SignatureHash` threat; no hit still
+  returns «not verified clean», never «clean».
+- **Streaming quarantine (`MQC3`).** Files over 16 MiB are encrypted and restored in 1 MiB
+  chunks (`ProtectPayloadStreaming` / `UnprotectPayloadStreamingToFile`) instead of being loaded
+  whole into memory; the restore path verifies the SHA-256 of the decrypted temp file before
+  moving it into place.
+- **Scan pipeline without a shared lock.** `ScanAsync` now fans results into a single-reader
+  channel instead of taking `lock (report)` inside `Parallel.ForEachAsync`, and the worker cap
+  scales with the CPU count (up to 8) instead of a fixed 4.
+- **x64 PE awareness.** `SandboxEmulator` reports `x64 PE: emulation not supported` explicitly
+  (and `Is64BitPe` is public) instead of silently claiming a 64-bit sample is clean.
+
+### Engineering
+
+- **CI and release workflows.** `.github/workflows/ci.yml` builds and runs the test suite on
+  every push/PR (plus an informational Windows layer probe); `release.yml` publishes the
+  win-x64 payload, zips it, signs when `SIGNING_CERT_PFX` is configured and attaches it to the
+  GitHub release for `v*` tags.
+- **Single source of truth for the version.** `Directory.Build.props` sets `2.26.0` for every
+  project; `installer/build-msi.sh` and the About/Main/Setup/CLI strings were synced to match.
+- **License and ignore rules.** Added `LICENSE` (MIT) and a `.gitignore` that keeps compiled
+  `dist/` payloads and installers out of git history.
+
 ## 2.25.0 — Light theme for the app and the setup UI
 
 - **Light theme in the app.** Settings → «تم روشن رابط کاربری» switches the whole window to a

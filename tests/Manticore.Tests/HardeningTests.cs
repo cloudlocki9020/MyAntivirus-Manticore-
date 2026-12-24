@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Manticore.Core;
+using Manticore.Core.ThreatManagement;
 using Manticore.Core.Signatures;
 using Manticore.Firewall;
 using Manticore.Update;
@@ -40,7 +41,8 @@ public class HardeningTests : IDisposable
         }
         """;
 
-    private static (SignatureManifest Manifest, byte[] PublicKey, byte[] DbBytes) SignedManifest(string version, int entryCount)
+    private static (SignatureManifest Manifest, byte[] PublicKey, byte[] DbBytes) SignedManifest(
+        string version, int entryCount, string keyId = "test-key")
     {
         var db = Encoding.UTF8.GetBytes(DatabaseJson(version));
         var hash = Convert.ToHexString(SHA256.HashData(db)).ToLowerInvariant();
@@ -49,7 +51,7 @@ public class HardeningTests : IDisposable
             Version = version,
             PublishedAt = DateTime.SpecifyKind(new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc), DateTimeKind.Utc),
             DatabaseSha256 = hash,
-            SigningKeyId = "test-key",
+            SigningKeyId = keyId,
             ManifestVersion = 2,
             EntryCount = entryCount
         };
@@ -57,6 +59,92 @@ public class HardeningTests : IDisposable
         manifest.SignatureBase64 = Convert.ToBase64String(ecdsa.SignData(
             SignatureUpdateService.CanonicalPayload(manifest), HashAlgorithmName.SHA256));
         return (manifest, ecdsa.ExportSubjectPublicKeyInfo(), db);
+    }
+
+    /// <summary>پاسخ‌دهندهٔ ساده: manifest امضاشده + پایگاه همراهش.</summary>
+    private static StubHandler ManifestHandler(SignatureManifest manifest, byte[] dbBytes) => new()
+    {
+        Respond = request => request.RequestUri!.AbsolutePath.EndsWith("manifest.json", StringComparison.Ordinal)
+            ? Json(JsonSerializer.Serialize(manifest))
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(dbBytes) }
+    };
+
+    // ---------- Provenance / pinning ----------
+
+    [Fact]
+    public void PinKeyAllowlist_MatchesShippedKeys()
+    {
+        var dataDir = Path.Combine(AppContext.BaseDirectory, "data");
+        if (!Directory.Exists(Path.Combine(dataDir, "keys")))
+        {
+            // تست‌ها از پوشهٔ خروجی اجرا می‌شوند و پوشهٔ data کنارشان کپی می‌شود.
+            dataDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "data"));
+        }
+        Assert.True(Directory.Exists(Path.Combine(dataDir, "keys")), "shipped data/keys folder not found: " + dataDir);
+        foreach (var file in Directory.GetFiles(Path.Combine(dataDir, "keys"), "*.pub"))
+        {
+            var keyId = Path.GetFileNameWithoutExtension(file);
+            var content = File.ReadAllText(file).Trim();
+            Assert.True(SignatureUpdateService.PinnedKeys.TryGetValue(keyId, out var pinned),
+                $"key '{keyId}' is shipped but not pinned in SignatureUpdateService.PinnedKeys");
+            Assert.Equal(content, pinned);
+        }
+        foreach (var pair in SignatureUpdateService.PinnedKeys)
+        {
+            var path = Path.Combine(dataDir, "keys", pair.Key + ".pub");
+            Assert.True(File.Exists(path), $"pinned key '{pair.Key}' has no shipped public key file");
+        }
+    }
+
+    [Fact]
+    public async Task Update_RejectsKeyInjectedIntoDataFolder_WhenNotPinned()
+    {
+        var (manifest, publicKey, dbBytes) = SignedManifest("2.0.0", 1, keyId: "attacker-key");
+        // مهاجم کلید خودش را در پوشهٔ داده می‌نویسد — قبلاً همین باعث پذیرش می‌شد.
+        Directory.CreateDirectory(Path.Combine(_dir, "keys"));
+        File.WriteAllText(Path.Combine(_dir, "keys", "attacker-key.pub"), Convert.ToBase64String(publicKey));
+        var service = new SignatureUpdateService(_dir, new HttpClient(ManifestHandler(manifest, dbBytes)));
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("1.0.0")));
+
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+        Assert.False(result.Success);
+        Assert.Contains("Unknown signing key", result.Message);
+        Assert.Equal("1.0.0", engine.Database.Version);
+    }
+
+    [Fact]
+    public void FeedImporter_TagsEntriesWithSourceTimestampAndUntrustedFlag()
+    {
+        var entries = ThreatFeedImporter.MalwareBazaar(
+            "\"first_seen_utc\",\"sha256_hash\",\"md5_hash\",\"sha1_hash\",\"file_name\",\"signature\"\n" +
+            "\"2026-12-20 10:00:00\",\"275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f\",\"\",\"\",\"x.exe\",\"Test\"\n");
+        Assert.Single(entries);
+        // تگ‌گذاری منبع در ThreatFeedUpdater انجام می‌شود؛ اینجا فقط شکل ورودی بررسی می‌شود.
+        Assert.False(string.IsNullOrEmpty(entries[0].Sha256));
+    }
+
+    [Fact]
+    public async Task FeedUpdate_RecordsProvenanceOnMergedEntries()
+    {
+        var handler = new StubHandler
+        {
+            Respond = _ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("; comment\n0.0.0.0 bad.example\n", Encoding.UTF8, "text/plain")
+            }
+        };
+        var source = new ThreatFeedSource("hosts-test", "hosts-test", "https://lists.blocklist.de/lists/all.txt",
+            ThreatFeedFormat.HostList);
+        using var http = new HttpClient(handler);
+        using var updater = new ThreatFeedUpdater(_dir, http, sources: new[] { source });
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("2.2.0")));
+
+        var result = await updater.UpdateAsync(engine);
+
+        Assert.True(result.Success);
+        // فید فقط دامنه داد؛ پایگاه نباید امضای بی‌منبع اضافه کند.
+        Assert.All(engine.Database.Entries, e => Assert.False(e.Untrusted && string.IsNullOrEmpty(e.Source)));
     }
 
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK)

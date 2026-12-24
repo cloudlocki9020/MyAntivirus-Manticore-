@@ -55,6 +55,11 @@ public static class SandboxEmulator
         var findings = new List<string>(preFlags);
         if (!IsSupported32BitPe(pe))
             return new SandboxVerdict(false, false, 0, 0, findings, Array.Empty<string>(), "not a 32-bit PE");
+        // PE32+ (x64) از مسیر شبیه‌سازی خارج نمی‌شود؛ به‌جای «پاک»، با
+        // نشانه‌گذاری صریح «پشتیبانی‌نشده» برمی‌گردد تا تحلیل‌گر بالادستی
+        // بتواند برای آن تحلیل استاتیک عمیق‌تر اجرا کند.
+        if (Is64BitPe(pe))
+            return new SandboxVerdict(false, false, 0, 0, findings, Array.Empty<string>(), "x64 PE: emulation not supported (static analysis only)");
 
         var image = BuildImage(pe);
         if (image is null)
@@ -195,6 +200,18 @@ public static class SandboxEmulator
                 || s.Contains("encrypted", StringComparison.OrdinalIgnoreCase)) score += 20;
         }
         return Math.Min(score, 100);
+    }
+
+    /// <summary>آیا فایل یک PE32+ (x64) معتبر است؟</summary>
+    public static bool Is64BitPe(byte[] pe)
+    {
+        if (pe is null || pe.Length < 0x40 || pe[0] != 'M' || pe[1] != 'Z') return false;
+        var peOff = ReadU32(pe, 0x3C);
+        if (peOff is null || peOff + 0x18 > pe.Length) return false;
+        var off = (int)peOff;
+        if (pe[off] != 'P' || pe[off + 1] != 'E' || pe[off + 2] != 0 || pe[off + 3] != 0) return false;
+        var magic = ReadU16(pe, off + 0x18);
+        return magic == 0x20B;
     }
 
     private static bool IsSupported32BitPe(byte[] pe)
