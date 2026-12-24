@@ -170,6 +170,11 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
   process appears within a quarter second. The 1s radar tick stays for CPU/memory sampling, and the
   4s firewall tick is now a no-op unless the firewall page is open. `PidRadarView` was also split into
   `PidRadarView.cs` (snapshot/render) and `PidRadarView.Layout.cs` (dial, layout, theme).
+- **No more silent failures.** Every bare `catch (Exception) { }` in `src/` (App, Core, Firewall,
+  Realtime, Setup, Cli) now records the exception through `AppLog.Swallow(source, ex)` instead of
+  dropping it, so a failed firewall rule, ETW session or watcher leaves a line in the log.
+  `MainWindow`'s async UI handlers also run through `RunHandlerAsync`, which catches and logs a
+  throwing handler rather than letting an `async void` exception take the window down.
 - **`MainWindow` split into partial files.** The 2032-line `MainWindow.xaml.cs` now keeps only the
   shell/protection/dashboard code; performance, quarantine, firewall, updates and state/formatting
   live in `MainWindow.Performance.cs`, `.Quarantine.cs`, `.Firewall.cs`, `.Updates.cs` and
