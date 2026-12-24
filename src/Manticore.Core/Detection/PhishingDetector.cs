@@ -98,6 +98,12 @@ public static class PhishingDetector
             var url = m.Value.TrimEnd('.', ',', ')', ']');
             if (!Uri.TryCreate(NormalizeScheme(url), UriKind.Absolute, out var uri)) continue;
             var host = uri.Host.ToLowerInvariant();
+            // رشته‌های UTF-16 داخل فایل‌های اجرایی (پس از استخراج متن) یک نویسهٔ
+            // زائد مثل «0» به آخر دامنه می‌چسبانند: www.microsoft.com0. این
+            // «دامنهٔ غیررسمی» نیست، آلودگی استخراج است و باعث می‌شد صدها DLL
+            // مایکروسافت فیشینگ گزارش شوند. TLDهای واقعی هرگز رقم ندارند.
+            while (host.Length > 1 && char.IsDigit(host[^1])) host = host[..^1];
+            if (host.Length == 0) continue;
             var path = uri.AbsolutePath.ToLowerInvariant();
             var query = uri.Query.ToLowerInvariant();
             var raw = uri.ToString();
