@@ -139,6 +139,8 @@ public partial class MainWindow
                 $"Automated response {outcome.Action}: {outcome.Target} — {outcome.Detail}")));
     }
 
+    private string _threatListSignature = string.Empty;
+
     private void RefreshThreatCenter()
     {
         if (!_threatCenterWired || ThreatSummaryText is null) return;
@@ -149,7 +151,15 @@ public partial class MainWindow
         ThreatRiskText.Text = Loc.T($"امتیاز ریسک: {summary.RiskScore:0}/100 · بسته‌های بازرسی‌شده: {_packetInspectedCount} · مسدودشده: {_packetBlockedCount}",
             $"Risk score: {summary.RiskScore:0}/100 · Packets inspected: {_packetInspectedCount} · Blocked: {_packetBlockedCount}");
 
+        // هر ۵ ثانیه (UpdatePerf → RefreshThreatCenter) یک List تازه به
+        // ItemsSource داده می‌شد؛ WPF کل ListView را بازسازی می‌کرد و اگر
+        // کاربر روی ردیفی کلیک/اسکرول کرده بود، انتخاب و اسکرول می‌پرید.
+        // اکنون فقط وقتی چیزی عوض شده باشد فهرست جایگزین می‌شود.
         var incidents = _threatManager.GetIncidents(limit: 8);
+        var signature = string.Join("|", incidents.Select(i =>
+            $"{i.Id}:{i.Status}:{i.Severity}:{i.RiskScore:0}:{i.UpdatedAt.Ticks}:{i.Title}"));
+        if (signature == _threatListSignature) return;
+        _threatListSignature = signature;
         ThreatIncidentList.ItemsSource = incidents.Select(i => new ThreatIncidentRow
         {
             Title = i.Title,
