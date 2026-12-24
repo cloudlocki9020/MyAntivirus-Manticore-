@@ -293,6 +293,9 @@ public partial class PidRadarView : UserControl
         return path;
     }
 
+    /// <summary>سقف کش مسیر/والد رادار؛ از سقف طبیعی تعداد فرآیندها بزرگ‌تر است ولی بی‌نهایت نیست.</summary>
+    private const int PathCacheLimit = 1024;
+
     private static void PrunePathCache(IEnumerable<ProcInfo> snapshot)
     {
         var alive = new HashSet<int>();
@@ -301,10 +304,12 @@ public partial class PidRadarView : UserControl
         {
             foreach (var pid in _pathCache.Keys.Where(k => !alive.Contains(k)).ToList())
                 _pathCache.Remove(pid);
+            if (_pathCache.Count > PathCacheLimit) _pathCache.Clear();
             lock (_parentCacheGate)
             {
                 foreach (var pid in _parentCache.Keys.Where(k => !alive.Contains(k)).ToList())
                     _parentCache.Remove(pid);
+                if (_parentCache.Count > PathCacheLimit) _parentCache.Clear();
             }
         }
     }
