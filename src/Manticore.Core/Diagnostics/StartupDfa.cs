@@ -20,6 +20,8 @@ public enum StartupEvent
     WindowShown,
     StartupComplete,
     TrayFailed,
+    /// <summary>نمونهٔ دوم: درخواست «پنجره را نشان بده» فرستاد و خارج شد (نه شکست).</summary>
+    InstanceHandoff,
     Fatal,
 }
 
@@ -51,8 +53,33 @@ public static class StartupDfa
                 "startup.log has no recognized start-up heartbeats; the app never reached managed code.");
 
         // startup.log is append-only across launches: analyze only the newest run.
+        // نمونهٔ دوم (InstanceHandoff) یک اجرای واقعی نیست؛ به اجرای قبلی برگرد.
         var start = events.LastIndexOf(StartupEvent.ModuleLoaded);
+        while (start > 0 && events.Skip(start).Contains(StartupEvent.InstanceHandoff)
+               && !events.Skip(start).Contains(StartupEvent.CreatingWindow))
+        {
+            var previous = events.LastIndexOf(StartupEvent.ModuleLoaded, start - 1);
+            if (previous < 0) break;
+            start = previous;
+        }
         if (start > 0) events = events.GetRange(start, events.Count - start);
+        // هر ModuleLoaded تازه یعنی یک اجرای جدید شروع شده. اگر آن اجرا به
+        // CreatingWindow نرسید (نمونهٔ دوم یا خروج زودهنگام) باید از گزارش
+        // حذف شود، وگرنه «Invalid event ModuleLoaded in stage Running» می‌دهد.
+        // فقط آخرین اجرای «واقعی» (که پنجره ساخت) را نگه می‌داریم؛ اگر هیچ
+        // اجرای واقعی نبود، آخرین اجرا را دست‌نخورده گزارش می‌کنیم.
+        var runs = new List<List<StartupEvent>>();
+        foreach (var ev in events)
+        {
+            if (ev == StartupEvent.ModuleLoaded || runs.Count == 0) runs.Add(new List<StartupEvent>());
+            runs[^1].Add(ev);
+        }
+        var realRuns = runs.Where(r =>
+            r.Contains(StartupEvent.CreatingWindow) || r.Contains(StartupEvent.StartupComplete)).ToList();
+        if (realRuns.Count > 0)
+            events = realRuns[^1].Where(e => e != StartupEvent.InstanceHandoff).ToList();
+        else
+            events = runs[^1];
 
         return Run(events);
     }
@@ -113,6 +140,10 @@ public static class StartupDfa
             lower.Contains("unhandled exception"))
             return StartupEvent.Fatal;
         if (lower.Contains("tray creation failed")) return StartupEvent.TrayFailed;
+        // نمونهٔ دوم که فقط پیام «پنجره را نشان بده» می‌فرستد و خارج می‌شود هرگز
+        // پنجره نمی‌سازد؛ اگر آن را «شکست راه‌اندازی» بشماریم، diagnose-startup
+        // همیشه FAIL می‌دهد و پیام واقعی (نمونهٔ اصلی سالم است) را پنهان می‌کند.
+        if (lower.Contains("another instance is already running")) return StartupEvent.InstanceHandoff;
         if (lower.Contains("module loaded")) return StartupEvent.ModuleLoaded;
         if (lower.Contains("process started")) return StartupEvent.ProcessStarted;
         if (lower.Contains("creating main window")) return StartupEvent.CreatingWindow;
