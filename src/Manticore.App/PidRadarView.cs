@@ -299,6 +299,11 @@ public partial class PidRadarView : UserControl
         {
             foreach (var pid in _pathCache.Keys.Where(k => !alive.Contains(k)).ToList())
                 _pathCache.Remove(pid);
+            lock (_parentCacheGate)
+            {
+                foreach (var pid in _parentCache.Keys.Where(k => !alive.Contains(k)).ToList())
+                    _parentCache.Remove(pid);
+            }
         }
     }
 
@@ -312,10 +317,24 @@ public partial class PidRadarView : UserControl
         }
     }
 
+    private static readonly Dictionary<int, int> _parentCache = new();
+    private static readonly object _parentCacheGate = new();
+
     private static int ParentPid(Process p)
     {
-        try { return NativeProcess.GetParentPid(p.Id); }
-        catch (Exception) { return 0; }
+        lock (_parentCacheGate)
+        {
+            if (_parentCache.TryGetValue(p.Id, out var cached)) return cached;
+        }
+        int parent = 0;
+        try { parent = NativeProcess.GetParentPid(p.Id); }
+        catch (Exception) { parent = 0; }
+        lock (_parentCacheGate)
+        {
+            if (_parentCache.Count > 4096) _parentCache.Clear();
+            _parentCache[p.Id] = parent;
+        }
+        return parent;
     }
 
     private void Render(List<ProcInfo> snapshot)
