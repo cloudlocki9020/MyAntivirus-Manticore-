@@ -281,7 +281,8 @@ public sealed class RealTimeProtector : IDisposable
                         if (!RansomwareCanary.IsSelfWrite(path, DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(250)))
                         {
                             var ransom = RansomwareCanary.ThreatFor(path);
-                            if (File.Exists(path))
+                            // مسیر مستثنا (allowlist) حتی برای canary هم قرنطینه نمی‌شود.
+                            if (File.Exists(path) && !(_isExcluded is not null && _isExcluded(path)))
                             {
                                 try { _quarantine.Quarantine(ransom); }
                                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
@@ -302,8 +303,9 @@ public sealed class RealTimeProtector : IDisposable
                     {
                         // قرنطینه فقط برای تشخیص‌های قطعی و هیوریستیک شدت بالا؛
                         // تهدیدهای کم‌شدت هم باید حداقل گزارش شوند، نه بی‌صدا حذف شوند.
-                        if (threat.DetectionType != DetectionType.Heuristic
+                        if ((threat.DetectionType != DetectionType.Heuristic
                             || threat.Severity >= ThreatSeverity.High)
+                            && !(_isExcluded is not null && _isExcluded(path)))
                         {
                             try { _quarantine.Quarantine(threat); }
                             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)

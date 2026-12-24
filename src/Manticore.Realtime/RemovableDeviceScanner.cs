@@ -75,7 +75,7 @@ public sealed class RemovableDeviceScanner
                         if (scan.Threat is not { } threat) continue;
                         result.Threats.Add(threat);
                         _onThreat?.Invoke(threat);
-                        if (autoQuarantine && _quarantine is not null)
+                        if (autoQuarantine && _quarantine is not null && !_engine.IsExcluded(path))
                         {
                             _quarantine.Quarantine(threat);
                             result.Quarantined.Add(path);

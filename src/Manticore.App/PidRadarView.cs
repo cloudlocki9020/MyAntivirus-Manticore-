@@ -21,7 +21,7 @@ namespace Manticore.App;
 public class PidRadarView : UserControl
 {
     private sealed record ProcInfo(int Pid, string Name, int Threads, long Mem, TimeSpan Cpu,
-        int ParentPid = 0, string Path = "");
+        int ParentPid = 0, string Path = "", bool Excluded = false, bool Quarantined = false);
 
     private const int BusyDeltaMs = 80; // ≈8% of one core between 1s ticks
     private const int MaxTickerLines = 7;
@@ -69,6 +69,57 @@ public class PidRadarView : UserControl
     public event Action<string, int, string>? SuspiciousObserved;
     private readonly TextBlock _statSuspicious = StatValue(ExitColor);
     private bool _started;
+
+    /// <summary>مسیرهایی که کاربر مستثنا کرده (نه اسکن، نه قرنطینه) — از موتور به رادار تزریق می‌شود.</summary>
+    private volatile string[] _exclusions = Array.Empty<string>();
+
+    /// <summary>آیا مسیر داده‌شده مستثناست؟ (همان منطق موتور، تا رادار با اسکن هم‌قانون باشد.)</summary>
+    public void SetExclusions(IEnumerable<string>? exclusions)
+    {
+        _exclusions = (exclusions ?? Enumerable.Empty<string>())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim())
+            .ToArray();
+    }
+
+    private bool IsExcludedPath(string? path)
+    {
+        var list = _exclusions;
+        if (list.Length == 0 || string.IsNullOrWhiteSpace(path)) return false;
+        string full;
+        try { full = System.IO.Path.GetFullPath(path.Trim()); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or System.IO.PathTooLongException) { return false; }
+        foreach (var raw in list)
+        {
+            string excluded;
+            try { excluded = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(raw)); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or System.IO.PathTooLongException) { continue; }
+            if (string.Equals(full, excluded, StringComparison.OrdinalIgnoreCase)) return true;
+            if (full.StartsWith(excluded + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
+            if (full.StartsWith(excluded + System.IO.Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// آیا مسیر این فرآیند در قرنطینه است؟ (پس از قرنطینه، فایل اصلی از سر جایش برداشته
+    /// می‌شود، ولی اگر نسخه‌ای در همان مسیر دوباره ظاهر شود باید علامت بخورد.)
+    /// </summary>
+    private static bool IsQuarantinedPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        try
+        {
+            var manager = new Manticore.Core.Quarantine.QuarantineManager();
+            foreach (var record in manager.Records)
+            {
+                if (Manticore.Core.Quarantine.QuarantineManager.IsUnderFolder(path, record.OriginalPath))
+                    return true;
+            }
+        }
+        catch (Exception) { }
+        return false;
+    }
 
     public PidRadarView()
     {
@@ -337,7 +388,14 @@ public class PidRadarView : UserControl
     {
         bool baseline = _prev.Count == 0 && _dots.Count == 0;
         var now = new Dictionary<int, ProcInfo>();
-        foreach (var s in snapshot) now[s.Pid] = s;
+        foreach (var s in snapshot)
+        {
+            // هماهنگی با قرنطینه/استثنا: مسیر مستثنا نه مشکوک حساب می‌شود و نه هشدار می‌دهد،
+            // و فرآیندی که مسیرش در قرنطینه است با پرچم مشخص دیده می‌شود.
+            var excluded = IsExcludedPath(s.Path);
+            var quarantined = !excluded && IsQuarantinedPath(s.Path);
+            now[s.Pid] = s with { Excluded = excluded, Quarantined = quarantined };
+        }
         var unique = now.Values.ToList();
         var fresh = new HashSet<int>();
 
@@ -369,14 +427,20 @@ public class PidRadarView : UserControl
             if (!_dots.TryGetValue(s.Pid, out var dot) || fresh.Contains(s.Pid)) continue;
             var delta = _prev.TryGetValue(s.Pid, out var p) ? s.Cpu - p.Cpu : TimeSpan.Zero;
             if (delta > busiestDelta) { busiestDelta = delta; busiest = s; }
-            dot.Fill = new SolidColorBrush(delta.TotalMilliseconds > BusyDeltaMs ? BusyColor : IdleColor);
+            // نقطهٔ فرآیند مستثنا آبی کم‌رنگ/خاکستری می‌ماند تا در یک نگاه از بقیه جدا شود.
+            dot.Fill = new SolidColorBrush(s.Excluded
+                ? DimColor
+                : delta.TotalMilliseconds > BusyDeltaMs ? BusyColor : IdleColor);
             dot.ToolTip = DotTooltip(s);
         }
         // freshly spawned dots keep their birth flash; still describe them
         foreach (var s in unique.Where(s => fresh.Contains(s.Pid)))
         {
             if (_dots.TryGetValue(s.Pid, out var dot))
+            {
                 dot.ToolTip = DotTooltip(s);
+                if (s.Excluded) dot.Fill = new SolidColorBrush(DimColor);
+            }
         }
 
         _statActive.Text = Loc.Num(unique.Count);
@@ -393,11 +457,18 @@ public class PidRadarView : UserControl
         foreach (var s in unique)
         {
             if (!_dots.TryGetValue(s.Pid, out var dot)) continue;
+            // مسیر مستثنا (allowlist) عمداً از امتیازدهی کنار گذاشته می‌شود تا با قرنطینه و اسکن هم‌قانون بماند.
+            if (s.Excluded)
+            {
+                dot.ToolTip = DotTooltip(s) + "\n" + Loc.T("مستثنا — نه اسکن، نه قرنطینه", "Excluded — no scan, no quarantine");
+                continue;
+            }
             var delta = _prev.TryGetValue(s.Pid, out var prev) ? s.Cpu - prev.Cpu : TimeSpan.Zero;
             var (score, reason) = ProcessSuspicion.Score(s.Name, s.Path, delta, s.ParentPid);
             if (score <= 0) continue;
             dot.Fill = new SolidColorBrush(ThreatSeverityColor(score));
-            dot.ToolTip = DotTooltip(s) + "\n" + reason;
+            dot.ToolTip = DotTooltip(s) + "\n" + reason
+                + (s.Quarantined ? "\n" + Loc.T("این مسیر در قرنطینه است", "This path is quarantined") : string.Empty);
             suspicious.Add((s, reason, score));
         }
         _suspiciousCount = suspicious.Count;

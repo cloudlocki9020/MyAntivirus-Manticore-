@@ -641,7 +641,7 @@ public sealed class ManticoreEngine
                     report.ThreatsFound++;
                 }
             }
-            if (result.Threat is { } detected && action == ThreatAction.Quarantine)
+            if (result.Threat is { } detected && action == ThreatAction.Quarantine && !IsExcluded(detected.FilePath))
             {
                 try { quarantine!.Quarantine(detected); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)

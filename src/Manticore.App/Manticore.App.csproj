@@ -12,7 +12,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Manticore.App</RootNamespace>
     <AssemblyName>Manticore</AssemblyName>
-    <Version>2.22.0</Version>
+    <Version>2.23.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <!-- WPF and WinForms both enable implicit usings; the WinForms ones make

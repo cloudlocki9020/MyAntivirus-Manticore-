@@ -298,6 +298,7 @@
       <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
       <Setter Property="ItemContainerStyle" Value="{StaticResource DarkListItem}"/>
       <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Visible"/>
     </Style>
 
     <Style x:Key="ThinScrollBar" TargetType="ScrollBar">

@@ -48,7 +48,7 @@ internal static class Program
     private static void Banner()
     {
         Console.WriteLine("┌──────────────────────────────────────────────┐");
-        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.22.0   │");
+        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.23.0   │");
         Console.WriteLine("└──────────────────────────────────────────────┘");
     }
 
@@ -213,7 +213,7 @@ internal static class Program
                     Console.ForegroundColor = ConsoleColor.Red;
                     Console.WriteLine($"[!] engines: {threat.Severity} {threat.ThreatName} — {string.Join(", ", threat.CorroboratingEngines)}");
                     Console.ResetColor();
-                    if (act == ThreatAction.Quarantine)
+                    if (act == ThreatAction.Quarantine && !engine.IsExcluded(path))
                     {
                         var record = quarantine.Quarantine(threat);
                         Console.WriteLine($"[ok] quarantined {record.Id}");

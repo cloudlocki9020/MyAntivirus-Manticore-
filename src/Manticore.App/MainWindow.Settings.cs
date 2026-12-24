@@ -397,6 +397,7 @@ public partial class MainWindow
         {
             _settings.Exclusions.Add(raw);
             _engine.Exclusions = _settings.Exclusions;
+            PidRadar?.SetExclusions(_settings.Exclusions);
             SaveSettings();
             RefreshSettingsUi();
             SettingsHintText.Text = Loc.T($"مسیر مستثنی اضافه شد: {raw}", $"Exclusion added: {raw}");
@@ -412,6 +413,7 @@ public partial class MainWindow
         if (_settings.Exclusions.RemoveAll(x => string.Equals(x, path, StringComparison.OrdinalIgnoreCase)) > 0)
         {
             _engine.Exclusions = _settings.Exclusions;
+            PidRadar?.SetExclusions(_settings.Exclusions);
             SaveSettings();
             RefreshSettingsUi();
             SettingsHintText.Text = Loc.T($"مسیر از فهرست مستثنی‌ها حذف شد: {path}", $"Exclusion removed: {path}");
@@ -422,6 +424,7 @@ public partial class MainWindow
     {
         _settings = new ManticoreSettings();
         _engine.Exclusions = _settings.Exclusions;
+        PidRadar?.SetExclusions(_settings.Exclusions);
         SaveSettings();
         ApplyStartupRegistration(notify: false);
         RefreshSettingsUi();

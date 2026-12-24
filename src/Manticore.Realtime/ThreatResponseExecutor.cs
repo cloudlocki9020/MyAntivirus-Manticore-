@@ -102,6 +102,10 @@ public sealed class ThreatResponseExecutor
         {
             if (string.IsNullOrWhiteSpace(request.Target) || !File.Exists(request.Target))
                 return new ResponseOutcome(request.Action, request.Target, false, "File no longer exists.");
+            // مسیر مستثنا هرگز قرنطینه نمی‌شود (هم‌قانون با اسکن و محافظ لحظه‌ای).
+            if (_engine.IsExcluded(request.Target))
+                return new ResponseOutcome(request.Action, request.Target, false,
+                    "Path is excluded from scanning by user settings; not quarantined.");
             var scan = _engine.ScanFile(request.Target, CancellationToken.None);
             if (!scan.IsThreat || scan.Threat is null)
                 return new ResponseOutcome(request.Action, request.Target, false, "Rescan no longer detects a threat; not quarantined.");

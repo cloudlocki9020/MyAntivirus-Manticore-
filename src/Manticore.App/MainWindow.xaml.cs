@@ -90,6 +90,7 @@ public partial class MainWindow : Window
         // تا کاربر بدون نگاه‌کردن به داشبورد هم از آن باخبر شود.
         if (PidRadar is not null)
         {
+            PidRadar.SetExclusions(_engine.Exclusions);
             PidRadar.SuspiciousObserved += (name, pid, reason) => OnUi(() => AddActivity("warn",
                 Loc.T($"فرآیند مشکوک: {name} (PID {pid}) — {reason}",
                     $"Suspicious process: {name} (PID {pid}) — {reason}")));
@@ -450,7 +451,8 @@ public partial class MainWindow : Window
                     {
                         try
                         {
-                            if (threat.DetectionType != DetectionType.Heuristic || threat.Severity >= ThreatSeverity.High)
+                            if ((threat.DetectionType != DetectionType.Heuristic || threat.Severity >= ThreatSeverity.High)
+                                && !_engine.IsExcluded(threat.FilePath))
                             {
                                 var record = _quarantine.Quarantine(threat);
                                 // حافظه‌ی ایمنی: هش نمونه‌ی قرنطینه‌شده در پایگاه محلی ثبت

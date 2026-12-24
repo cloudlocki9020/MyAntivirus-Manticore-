@@ -107,6 +107,12 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
 
+## 2.23.0 — process radar honours quarantine, exclusions enforced everywhere
+
+- **Process radar and quarantine now agree.** `PidRadarView` receives the same exclusion list as the engine (`SetExclusions`, refreshed whenever the user adds, removes or resets exclusions). A process whose image path is excluded is drawn dim, is never scored as suspicious and never raises a "suspicious process" activity, so an allow-listed VPN/proxy no longer looks like a threat. A process whose path is in quarantine gets a tooltip line saying so.
+- **Exclusions stop quarantine at every call site**, not only in scanning: real-time protector (canary path and normal detections), removable/USB scanner, EDR auto-response (`ThreatResponseExecutor.QuarantineVerified` refuses an excluded target and reports why), the bulk scan's `ThreatAction.Quarantine` step, the real-time file hunt in the window, and the CLI `--engines --quarantine` path.
+- **Quarantine list scrolls.** `QuarantineList` (and the other `DarkList` lists) request a visible vertical scrollbar with virtualization enabled, so a long quarantine is navigable with the wheel or the bar.
+
 ## 2.22.0 — quarantine bulk restore and per-row selection
 
 - **Restore all with one click.** The quarantine page has a **Restore all** button that restores every quarantined item to its original path and removes it from the list. `QuarantineManager.RestoreAll()` does the work item by item so one corrupt or missing payload never blocks the rest; each result is reported (`QuarantineRestoreResult`).
