@@ -198,7 +198,7 @@ public partial class PidRadarView : UserControl
                 Render(snapshot);
                 // اگر ETW رویداد spawn/exit گزارش کند، تیک بعدی را طولانی‌تر از ۲۵۰ms منتظر نمی‌مانیم.
                 var waited = 0;
-                while (waited < 1000)
+                while (waited < 2500)
                 {
                     await Task.Delay(250);
                     waited += 250;
