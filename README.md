@@ -210,6 +210,66 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
   with the third-party brand images under `public/brand/` and the unused `Kablammo.ttf` font;
   the compiled payload now ships only as a release asset.
 
+## 2.26.0 — Fair judgement, quiet background and bounded memory
+
+The release after the 2.26.0 hardening pack: the same version number, a lighter and
+fairer build. Nothing here changes what a definite detection means — only how much the
+app asks of the machine and how quickly a heuristic turns into a verdict.
+
+### Fair judgement — a single hint is not a verdict
+
+- **Heuristic detections no longer quarantine on their own.** Real-time quarantine now
+  requires a definite detection (signature/rule) or a *critical* heuristic; a High heuristic
+  is reported, not acted on. Installed applications (Realtek DLLs, uninstallers, .NET
+  executables with a writable+exec section) stop disappearing into quarantine.
+- **Process suspicion (`ProcessSuspicion`).** A user-writable path is a hint (10 points, not
+  35) and only climbs when the process also burns CPU; `.js`/`.vbs` are no longer "unusual"
+  extensions (only `.scr/.pif/.hta/.cpl`), and a spoofed system name needs both the name and a
+  user-writable path. The radar only shows a process at `SuspiciousThreshold = 30`.
+- **Keylogger (`PeKeylogger`).** A real hook API (`SetWindowsHookEx`, `RegisterRawInputDevices`,
+  `SetWinEventHook`) plus a second hook and an exfiltration call are required; `socket`/
+  `connect`/`WSAStartup` are no longer exfiltration evidence.
+- **PE imports (`PeAnalyzer`).** `IsDebuggerPresent+LoadLibraryA+GetProcAddress` only counts with
+  another reason; the "keystroke capture" and "mass file encryption" sets now require their full
+  combination instead of one convenient API.
+- **Classifier and deep analysis.** `IsMalicious` 0.75 → 0.85, `IsSuspicious` 0.45 → 0.60;
+  writable+exec, overlay, section count and entropy all weigh less, and overlay/section
+  thresholds moved to 256 KiB / 16 sections. `StaticDeepAnalyzer` severity thresholds moved to
+  75/55/30 and its entropy weight from 15 to 8.
+- **Scripts, worms, shortcuts, phishing.** A single benign marker (`FromBase64String`,
+  `WScript.Shell`) no longer makes a script malicious — a marker revealed after deobfuscation
+  does. A worm needs two markers, or a complete embedded PE on its own. A `.lnk` is judged by its
+  target, not by every string in the file. `Phishing.Heuristic` is a Medium finding and the
+  official domains that were missing (Steam, Discord, Spotify, Amazon, PayPal, Microsoft 365,
+  Google, Apple, Meta CDNs) are recognised.
+
+### Quiet background — less polling, same coverage
+
+- Performance panel sampled every 5 s (was 2 s); the threat centre is rebuilt only while the
+  window is visible and not minimized.
+- The raw-socket packet sensor and the PID radar stop while the window is hidden to the tray or
+  minimized, and resume on show; the TCP connection behaviour monitor polls every 15 s (was 5 s).
+- Keylogger hook sweep every 15 min (was 5), firewall process table every 8 s (was 4) with a
+  5-minute image-path cache, self-scan schedule polled once a minute (was 20 s).
+- ETW runs at Informational level; `Kernel-File` and `TcpSend`/`TcpReceive` events are dropped in
+  the decoder; DNS activity is logged at most once per 5 s; `%TEMP%` is out of the real-time
+  scope; real-time scanning only queues executable/script/archive extensions with a 512-entry
+  queue cap and a 2-second per-path dedup.
+- Kernel/network layers: the packet-filter table is swept every 500 ms, WinDivert inspection is
+  throttled to 10/s, the minifilter no longer subscribes to `IRP_MJ_WRITE` and waits 250 ms, and
+  the TLS header scan is a single O(n) pass.
+
+### Bounded memory — every cache and table has a ceiling
+
+- Process path cache 512 entries; radar path/parent caches 1024; radar `_warned` set pruned above
+  2048; the quarantined path list is cached for one second instead of re-reading `index.json`
+  on every radar tick.
+- The process monitor rebuilds its CPU/path caches each sweep so dead PIDs do not accumulate.
+- `ThreatManager` caps incidents at 1000 and drops the 200 oldest closed ones; the network
+  monitor drops stale active-connection keys when a sweep finds none.
+- `StatefulPacketFilter` bounds its connection table (4096) and its per-source tables (2048), so
+  a SYN flood cannot grow the process without limit.
+
 ## 2.25.0 — Light theme for the app and the setup UI
 
 - **Light theme in the app.** Settings → «تم روشن رابط کاربری» switches the whole window to a
