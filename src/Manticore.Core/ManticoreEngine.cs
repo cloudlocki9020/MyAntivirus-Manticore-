@@ -536,7 +536,7 @@ public sealed class ManticoreEngine
             return new ThreatInfo
             {
                 FilePath = label, ThreatName = "Phishing.Heuristic",
-                DetectionType = DetectionType.Heuristic, Severity = ThreatSeverity.High,
+                DetectionType = DetectionType.Heuristic, Severity = ThreatSeverity.Medium,
                 Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
                 Evidence = $"phishing score {phishing.Score}",
                 Details = Join(string.Join(" | ", phishing.Reasons))
