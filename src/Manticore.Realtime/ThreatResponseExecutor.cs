@@ -187,7 +187,7 @@ public sealed class ThreatResponseExecutor
             _history.Add(outcome);
             if (_history.Count > 500) _history.RemoveRange(0, _history.Count - 500);
         }
-        try { Completed?.Invoke(outcome); } catch (Exception ex) { AppLog.Swallow("ThreatResponseExecutor", ex); }
+        try { Completed?.Invoke(outcome); } catch (Exception innerEx) { AppLog.Swallow("ThreatResponseExecutor", innerEx); }
         return new[] { outcome };
     }
 }
