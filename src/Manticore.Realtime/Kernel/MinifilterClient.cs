@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Realtime.Kernel;
 
@@ -175,7 +176,7 @@ public sealed class MinifilterClient : IDisposable
         _disposed = true;
         if (_port != IntPtr.Zero && _port != new IntPtr(-1))
         {
-            try { CloseHandle(_port); } catch (Exception) { }
+            try { CloseHandle(_port); } catch (Exception ex) { AppLog.Swallow("MinifilterClient", ex); }
         }
         _port = IntPtr.Zero;
     }
