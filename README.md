@@ -110,6 +110,24 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
 
+## 2.30.0 — Feed updates that actually finish
+
+* **A slow feed no longer cancels the whole update**: `ThreatFeedUpdater` caught
+  every feed error except `TaskCanceledException`, so when `HttpClient.Timeout`
+  (30 s) fired on one slow host the exception escaped `UpdateAsync`, the caller
+  saw `FeedResult == null`, and the app reported "public feeds unavailable"
+  while the database stayed at the signed 381 entries. Per-feed timeouts are now
+  a failed source like any other, and the other feeds still import.
+* **The database never shrinks**: a failed feed run no longer rewrites
+  `signatures.json`; and when the signed source offers the same base version
+  with fewer entries than the feed-enriched database, the signed pack is merged
+  into the local one instead of replacing it.
+* **Version comparison ignores the `+feeds` suffix**: `2.21.0+feeds` is compared
+  as `2.21.0`, so a signed pack of the same version is accepted (previously it
+  looked older and every later signed update was rejected).
+* **Honest counts**: the "added signatures" figure is the difference in the
+  final database entries, not the momentary engine count.
+
 ## 2.29.0 — Smart firewall on every protection level
 
 * **WFP + WinDivert on `normal`**: the smart firewall no longer waits for the
