@@ -53,7 +53,14 @@ jobs:
           $candle = Get-Command candle.exe -ErrorAction SilentlyContinue
           $light = Get-Command light.exe -ErrorAction SilentlyContinue
           if (-not $candle -or -not $light) {
-            Write-Host "::warning::WiX toolset (candle/light) not available on this runner; MSI skipped"
+            $found = Get-ChildItem "${env:ProgramFiles(x86)}\WiX Toolset*\bin\candle.exe","${env:ProgramFiles}\WiX Toolset*\bin\candle.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) {
+              $candle = Get-Item (Join-Path $found.DirectoryName "candle.exe")
+              $light = Get-Item (Join-Path $found.DirectoryName "light.exe")
+            }
+          }
+          if (-not $candle -or -not $light) {
+            Write-Host "::warning title=wix::WiX toolset (candle/light) not available on this runner; MSI skipped"
             exit 0
           }
           & $candle.FullName -arch x64 -out $obj $gen 2>&1 | ForEach-Object { Write-Host $_ }
@@ -61,7 +68,7 @@ jobs:
           & $light.FullName -out $msi $obj 2>&1 | ForEach-Object { Write-Host $_ }
           if ($LASTEXITCODE -ne 0) { Write-Host "::warning title=light::light failed ($LASTEXITCODE)"; exit 0 }
           if (Test-Path $msi) { Get-Item $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host }
-          else { Write-Host "::warning::MSI was not produced" }
+          else { Write-Host "::warning title=msi::MSI was not produced" }
 
       - name: Assemble setup package
         shell: bash
