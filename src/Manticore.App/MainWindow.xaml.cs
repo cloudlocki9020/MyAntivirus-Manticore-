@@ -351,6 +351,8 @@ public partial class MainWindow : Window
 
     // ---- advanced protection layers (AMSI, ETW, minifilter, WFP, WinDivert, TLS) ----
 
+    private long _lastEtwDnsLog;
+
     private void StartAdvancedProtection()
     {
         if (_advancedProtection is not null) return;
@@ -366,7 +368,16 @@ public partial class MainWindow : Window
             host.EtwEventReceived += evt =>
             {
                 if (evt.Kind == EtwEventKind.DnsQuery && evt.Details.Length > 0)
-                    OnUi(() => AddActivity("info", Loc.T($"DNS (ETW): {evt.Details}", $"DNS (ETW): {evt.Details}")));
+                {
+                    // هر مرورگر ده‌ها کوئری DNS در ثانیه می‌زند؛ ثبت همهٔ آن‌ها روی رشتهٔ UI
+                    // پنجره را قفل می‌کرد. حداکثر یکی در هر ۵ ثانیه ثبت می‌شود.
+                    var now = Environment.TickCount64;
+                    if (now - _lastEtwDnsLog > 5000)
+                    {
+                        _lastEtwDnsLog = now;
+                        OnUi(() => AddActivity("info", Loc.T($"DNS (ETW): {evt.Details}", $"DNS (ETW): {evt.Details}")));
+                    }
+                }
                 else if (evt.Kind == EtwEventKind.ProcessCreate)
                 {
                     OnEtwProcessCreate(evt);
