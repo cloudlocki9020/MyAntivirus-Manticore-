@@ -45,7 +45,7 @@ def main():
                     version = m.group(1).strip()
         except OSError:
             pass
-    version = version or "2.27.0"
+    version = version or "2.28.0"
     payload = os.path.abspath(payload)
     # مسیر نسبی exe نصاب (ManticoreSetup.exe) نسبت به پوشهٔ فایل wxs خروجی
     setup_publish = os.path.abspath(os.environ.get("MANTICORE_SETUP_PUBLISH") or os.path.join(
