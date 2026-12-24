@@ -77,7 +77,7 @@ public sealed class LivePacketSensor : IDisposable
     {
         _cts?.Cancel();
         DisposeSocket();
-        try { _loop?.Wait(TimeSpan.FromSeconds(2)); } catch (Exception ex) { AppLog.Swallow("LivePacketSensor", ex); }
+        try { _loop?.Wait(TimeSpan.FromSeconds(2)); } catch (Exception innerEx) { AppLog.Swallow("LivePacketSensor", innerEx); }
         _loop = null;
     }
 
@@ -99,10 +99,10 @@ public sealed class LivePacketSensor : IDisposable
                     ? PacketDirection.Outbound
                     : PacketDirection.Inbound;
                 var decision = _filter.Evaluate(packet, direction);
-                try { PacketInspected?.Invoke(packet, decision, direction); } catch (Exception ex) { AppLog.Swallow("LivePacketSensor", ex); }
+                try { PacketInspected?.Invoke(packet, decision, direction); } catch (Exception innerEx) { AppLog.Swallow("LivePacketSensor", innerEx); }
                 if (decision.IsBlocked)
                 {
-                    try { ThreatDetected?.Invoke(decision, packet); } catch (Exception ex) { AppLog.Swallow("LivePacketSensor", ex); }
+                    try { ThreatDetected?.Invoke(decision, packet); } catch (Exception innerEx) { AppLog.Swallow("LivePacketSensor", innerEx); }
                 }
             }
             catch (SocketException ex)
@@ -136,8 +136,8 @@ public sealed class LivePacketSensor : IDisposable
     {
         var socket = Interlocked.Exchange(ref _socket, null);
         if (socket is null) return;
-        try { socket.IOControl(SioRcvAll, BitConverter.GetBytes(0), null); } catch (Exception ex) { AppLog.Swallow("LivePacketSensor", ex); }
-        try { socket.Close(); } catch (Exception ex) { AppLog.Swallow("LivePacketSensor", ex); }
+        try { socket.IOControl(SioRcvAll, BitConverter.GetBytes(0), null); } catch (Exception innerEx) { AppLog.Swallow("LivePacketSensor", innerEx); }
+        try { socket.Close(); } catch (Exception innerEx) { AppLog.Swallow("LivePacketSensor", innerEx); }
         socket.Dispose();
     }
 
