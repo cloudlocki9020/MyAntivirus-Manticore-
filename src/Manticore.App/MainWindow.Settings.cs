@@ -9,6 +9,7 @@ using Manticore.Core.Detection;
 using Manticore.Core.Models;
 using Manticore.Core.Settings;
 using IOPath = System.IO.Path;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.App;
 
@@ -349,7 +350,7 @@ public partial class MainWindow
             DateTime.UtcNow - _lastAutoUpdateAttemptUtc < TimeSpan.FromHours(6)) return;
         _lastAutoUpdateAttemptUtc = DateTime.UtcNow;
         try { await RunUpdateAsync(UpdateSourceUrl, allowFallback: true, background: true); }
-        catch (Exception) { }
+        catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); }
     }
 
     private void SwitchThreatNotify_Click(object sender, RoutedEventArgs e)
@@ -576,11 +577,11 @@ public partial class MainWindow
                     if (string.IsNullOrWhiteSpace(name)) continue;
                     seen.Add(p.Id);
                     long mem = 0;
-                    try { mem = p.WorkingSet64; } catch (Exception) { }
+                    try { mem = p.WorkingSet64; } catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); }
                     TimeSpan cpu = TimeSpan.Zero;
-                    try { cpu = p.TotalProcessorTime; } catch (Exception) { }
+                    try { cpu = p.TotalProcessorTime; } catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); }
                     string path = "";
-                    try { path = p.MainModule?.FileName ?? ""; } catch (Exception) { }
+                    try { path = p.MainModule?.FileName ?? ""; } catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); }
                     double cpuPercent = 0;
                     if (_procCpuBaseline.TryGetValue(p.Id, out var baseInfo))
                     {
@@ -607,8 +608,8 @@ public partial class MainWindow
                         SuspicionText = score <= 0 ? "" : Loc.T($"مشکوک ({score})", $"Suspicious ({score})"),
                     });
                 }
-                catch (Exception) { }
-                finally { try { p.Dispose(); } catch (Exception) { } }
+                catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); }
+                finally { try { p.Dispose(); } catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); } }
             }
             foreach (var pid in _procCpuBaseline.Keys.Where(k => !seen.Contains(k)).ToList())
                 _procCpuBaseline.Remove(pid);
