@@ -274,13 +274,21 @@ public sealed class TlsInspectionProxy : IDisposable
         timeoutCts.CancelAfter(_options.HeaderReadTimeoutMs);
         try
         {
+            // قبلاً در هر تکهٔ ۴ کیلوبایتی کل بافر به رشتهٔ ASCII تبدیل می‌شد و جست‌وجو
+            // می‌شد (O(n²) تا ۱۶ کیلوبایت). حالا فقط از سه بایت قبلِ آخرین موقعیت
+            // جست‌وجو می‌کنیم.
+            var searched = 0;
             while (buffer.Length < _options.MaxHeaderBytes)
             {
                 var read = await stream.ReadAsync(chunk, timeoutCts.Token).ConfigureAwait(false);
                 if (read <= 0) break;
                 buffer.Write(chunk, 0, read);
-                var text = Encoding.ASCII.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-                if (text.Contains("\r\n\r\n", StringComparison.Ordinal)) break;
+                var buf = buffer.GetBuffer();
+                var length = (int)buffer.Length;
+                var from = Math.Max(0, searched - 3);
+                var span = buf.AsSpan(from, length - from);
+                if (span.IndexOf("\r\n\r\n"u8) >= 0) break;
+                searched = length;
             }
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
