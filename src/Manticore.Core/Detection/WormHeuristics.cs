@@ -56,7 +56,10 @@ public static class WormHeuristics
 
         if (score == 0) return Clean;
         var finalScore = Math.Min(score, 100);
-        var severity = finalScore >= 50 ? ThreatSeverity.High : finalScore >= 25 ? ThreatSeverity.Medium : ThreatSeverity.Low;
+        // «کرم» یعنی چند نشانه‌ی مستقلِ تولیدمثل/انتشار. یک نشانه‌ی تنها
+        // (مثلاً «for %%» در هر فایل دسته‌ای سالم) نباید تهدید اعلام شود.
+        if (findings.Count < 2) return Clean;
+        var severity = finalScore >= 55 ? ThreatSeverity.High : finalScore >= 25 ? ThreatSeverity.Medium : ThreatSeverity.Low;
         var name = finalScore >= 50 && findings.Any(f => f.Contains("Embedded PE"))
             ? "Worm.Infector.EmbeddedImage"
             : "Worm.Propagation.Heuristics";
