@@ -321,6 +321,12 @@ public sealed class ThreatFeedUpdater : IDisposable
                     continue;
                 }
 
+                foreach (var entry in entries)
+                {
+                    entry.Source = source.Id;
+                    entry.ImportedAt = DateTime.UtcNow;
+                    entry.Untrusted = true;
+                }
                 fetchedEntries.AddRange(entries);
                 fetchedNetwork.AddRange(network);
                 fetchedVulnerabilities.AddRange(kev);
@@ -363,6 +369,14 @@ public sealed class ThreatFeedUpdater : IDisposable
         };
         var beforeCount = current.Entries.Count;
         var merged = current.Merge(cachedEntries, baseVersion, SignatureDatabase.MaxEntries);
+        // هر امضای وارداتی از فید عمومی «تأییدنشده» و با منبع و زمان ثبت می‌شود تا
+        // کاربر بتواند امضاهای فید را از امضاهای امضاشدهٔ پایگاه تشخیص دهد.
+        foreach (var entry in merged.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Source)) continue;
+            entry.Untrusted = true;
+            entry.ImportedAt ??= DateTime.UtcNow;
+        }
 
         var loadedIntel = LoadIntel();
         var allNetwork = MergeIndicators(loadedIntel?.Network ?? new List<NetworkIndicator>(), fetchedNetwork);
