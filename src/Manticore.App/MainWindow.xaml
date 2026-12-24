@@ -160,7 +160,7 @@
           </StackPanel>
         </Border>
 
-        <TextBlock Grid.Row="4" Text="Manticore 2.25.0 · Windows" FontSize="10.5" Foreground="{DynamicResource DimBrush}"
+        <TextBlock Grid.Row="4" Text="Manticore 2.26.0 · Windows" FontSize="10.5" Foreground="{DynamicResource DimBrush}"
                    FlowDirection="LeftToRight" TextAlignment="Center" Margin="0,14,0,0"/>
       </Grid>
     </Border>
