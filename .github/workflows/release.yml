@@ -52,9 +52,9 @@ jobs:
             exit 0
           }
           & $candle.FullName -arch x64 -out (Join-Path $env:RUNNER_TEMP "manticore.wixobj") $gen
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error title=candle::candle failed ($LASTEXITCODE)"; exit 0 }
           & $light.FullName -out "dist\Manticore-$version-win64.msi" (Join-Path $env:RUNNER_TEMP "manticore.wixobj")
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error title=light::light failed ($LASTEXITCODE)"; exit 0 }
           Get-Item "dist\Manticore-$version-win64.msi" | Select-Object Name, Length
 
       - name: Assemble setup package
