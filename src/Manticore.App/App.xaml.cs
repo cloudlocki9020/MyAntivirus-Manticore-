@@ -47,7 +47,14 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, ev) =>
         {
             ev.SetObserved();
+            Manticore.Core.Diagnostics.AppLog.Error("Unobserved task exception", ev.Exception);
             WriteLog(ev.Exception);
+        };
+        // لاگ عملیاتی: خطاهای فراموش‌شده در سایر بخش‌ها (realtime، فایروال،
+        // به‌روزرسانی) این‌جا ثبت می‌شوند تا دیگر «بی‌صدا بلعیده» نشوند.
+        Manticore.Core.Diagnostics.AppLog.Sink = (level, source, ex) =>
+        {
+            if (ex is not null) WriteLog(ex);
         };
 
         base.OnStartup(e);
@@ -64,6 +71,19 @@ public partial class App : Application
 
     private void StartShell(string[] args)
     {
+        // سخت‌سازی ACL پوشهٔ داده پیش از هر نوشتن/خواندن (تنظیمات، قرنطینه، امضاها).
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore");
+                Manticore.Core.Settings.DataFolderAcl.Apply(root);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                Manticore.Core.Diagnostics.AppLog.Warn("App.StartShell", ex.Message);
+            }
+        }
         Trace("creating main window");
         _window = new MainWindow();
         MainWindow = _window;
