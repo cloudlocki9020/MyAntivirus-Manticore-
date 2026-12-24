@@ -186,8 +186,8 @@ public sealed class TlsInspectionProxy : IDisposable
                 var clientToUpstream = RelayAsync(serverSsl, upstreamSsl, token);
                 var upstreamToClient = RelayAsync(upstreamSsl, serverSsl, token);
                 await Task.WhenAny(clientToUpstream, upstreamToClient).ConfigureAwait(false);
-                try { upstreamSsl.Dispose(); } catch (Exception ex) { AppLog.Swallow("TlsInspectionProxy", ex); }
-                try { serverSsl.Dispose(); } catch (Exception ex) { AppLog.Swallow("TlsInspectionProxy", ex); }
+                try { upstreamSsl.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("TlsInspectionProxy", innerEx); }
+                try { serverSsl.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("TlsInspectionProxy", innerEx); }
             }
             catch (Exception ex) when (ex is IOException or SocketException or AuthenticationException or OperationCanceledException or ObjectDisposedException or CryptographicException)
             {
@@ -321,7 +321,7 @@ public sealed class TlsInspectionProxy : IDisposable
 
     private void RaiseBlocked(TlsBlockedRecord record)
     {
-        try { Blocked?.Invoke(record); } catch (Exception ex) { AppLog.Swallow("TlsInspectionProxy", ex); }
+        try { Blocked?.Invoke(record); } catch (Exception innerEx) { AppLog.Swallow("TlsInspectionProxy", innerEx); }
     }
 
     public void Dispose()
@@ -329,7 +329,7 @@ public sealed class TlsInspectionProxy : IDisposable
         if (_disposed) return;
         _disposed = true;
         try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
-        try { _listener?.Stop(); } catch (Exception ex) { AppLog.Swallow("TlsInspectionProxy", ex); }
+        try { _listener?.Stop(); } catch (Exception innerEx) { AppLog.Swallow("TlsInspectionProxy", innerEx); }
         _listener = null;
         _cts?.Dispose();
         _cts = null;
