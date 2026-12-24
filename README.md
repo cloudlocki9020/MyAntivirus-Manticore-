@@ -12,7 +12,6 @@ Manticore is a Windows security suite (WPF app + CLI) with a signature and behav
 - `src/Manticore.App` — WPF UI (dashboard, scans, firewall, quarantine, updates, settings, about, Web Doctor).
 - `src/Manticore.Cli` — command-line scanner and administration tool.
 - `data/` — shipped signature database (`signatures.json`), signed manifest (`manifest.json`) and public signing key (`keys/`).
-- `design/index.html` — standalone web dashboard mockup (English/Persian, RTL).
 - `installer/` — MSI build scripts (`build-msi.sh`, `gen-wxs.py`).
 - `tests/Manticore.Tests` — xUnit suite (engine, rules, signatures, firewall, settings, hardening, threat feeds).
 
