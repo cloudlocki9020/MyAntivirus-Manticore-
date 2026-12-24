@@ -4,6 +4,7 @@ using Manticore.Firewall.Wfp;
 using Manticore.Realtime.Amsi;
 using Manticore.Realtime.Etw;
 using Manticore.Realtime.Kernel;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Cli;
 
@@ -170,7 +171,7 @@ internal static class LayersCommand
         }
         finally
         {
-            try { session.Dispose(); } catch (Exception) { }
+            try { session.Dispose(); } catch (Exception ex) { AppLog.Swallow("LayersCommand", ex); }
         }
     }
 
