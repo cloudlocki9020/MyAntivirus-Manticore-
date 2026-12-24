@@ -32,12 +32,30 @@ def dir_id(d):
 
 def main():
     payload, out = sys.argv[1], sys.argv[2]
+    # نسخهٔ محصول: از آرگومان سوم، وگرنه از متغیر محیطی MANTICORE_VERSION، وگرنه
+    # از Directory.Build.props تا نسخه در چند جا هاردکد نشود.
+    version = sys.argv[3] if len(sys.argv) > 3 else os.environ.get("MANTICORE_VERSION")
+    if not version:
+        props = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Directory.Build.props")
+        try:
+            import re
+            with open(props, encoding="utf-8") as fh:
+                m = re.search(r"<Version>([^<]+)</Version>", fh.read())
+                if m:
+                    version = m.group(1).strip()
+        except OSError:
+            pass
+    version = version or "2.26.0"
     payload = os.path.abspath(payload)
     # مسیر نسبی exe نصاب (ManticoreSetup.exe) نسبت به پوشهٔ فایل wxs خروجی
-    setup_publish = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                                 "..", "dist", "ManticoreSetup-publish"))
+    setup_publish = os.path.abspath(os.environ.get("MANTICORE_SETUP_PUBLISH") or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "dist", "ManticoreSetup-publish"))
     setup_exe = os.path.relpath(os.path.join(setup_publish, "ManticoreSetup.exe"),
                                 os.path.dirname(os.path.abspath(out))).replace(os.sep, "/")
+    if not os.path.exists(os.path.join(setup_publish, "ManticoreSetup.exe")):
+        # بدون نصاب همراه، MSI هنوز باید ساخته شود؛ فایل ناموجود را با مسیر
+        # نسبیِ مورد انتظار ثبت می‌کنیم تا خطای wix صریح باشد.
+        print(f"WARNING: ManticoreSetup.exe not found under {setup_publish}; MSI will reference it anyway", file=sys.stderr)
 
     files = []
     for root, dnames, fnames in os.walk(payload):
@@ -69,7 +87,7 @@ def main():
     lines = ['<?xml version="1.0" encoding="utf-8"?>',
              '<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">',
              f'  <Product Id="*" Name="Manticore Security Suite" Language="1033" '
-             f'Version="2.24.0" Manufacturer="Manticore" UpgradeCode="{UPGRADE}">',
+             f'Version="{esc(version)}" Manufacturer="Manticore" UpgradeCode="{UPGRADE}">',
              '    <Package Id="*" Keywords="Installer" Description="Manticore Security Suite installer" '
              'Comments="Manticore antivirus for Windows" Manufacturer="Manticore" '
              'InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />',
