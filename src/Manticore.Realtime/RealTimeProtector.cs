@@ -293,8 +293,6 @@ public sealed class RealTimeProtector : IDisposable
             {
                 try
                 {
-                    await Task.Delay(250, _cts.Token);
-
                     // canary hit: raise the critical alert before anything else runs
                     if (RansomwareCanary.IsCanaryPath(path))
                     {
@@ -360,7 +358,7 @@ public sealed class RealTimeProtector : IDisposable
         {
             var result = _engine.ScanFile(path, _cts.Token);
             if (result.Status == FileScanStatus.Completed || ++attempts >= 5) return result;
-            await Task.Delay(400, _cts.Token).ConfigureAwait(false);
+            await Task.Delay(200, _cts.Token).ConfigureAwait(false);
             if (!File.Exists(path)) return result;
         }
     }
