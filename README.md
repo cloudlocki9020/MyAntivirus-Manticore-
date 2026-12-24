@@ -159,6 +159,11 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
   app runs the loaded YARA rules against its content, shows the SHA-256, and — only when
   `MANTICORE_VT_API_KEY` is set — looks the hash up on VirusTotal (hash only, never the file) and
   lists the vendor verdicts. Nothing is quarantined from this path; it is a read-only report.
+- **Signature pack stays at 2.21.0 (381 entries) on purpose.** `data/manifest.json` is ECDSA-signed
+  with the private key for `manticore-release-2026q4`; that key is not stored in the repository, so a
+  rebuilt manifest cannot be signed here and would be rejected by the pinned-key check. The manifest
+  and database are consistent as shipped — verify with `manticore check-manifest`; re-sign only on a
+  machine holding the private key: `manticore sign-manifest <private-key.pem> manticore-release-2026q4 data`.
 - **`manticore check-manifest`.** Verifies that the shipped `data/manifest.json` still matches
   `data/signatures.json`: database SHA-256, entry count, version, and the ECDSA signature against a
   pinned key. Exits 0 when consistent, 1 otherwise — handy as a release gate before publishing a
