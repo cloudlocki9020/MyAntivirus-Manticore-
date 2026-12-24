@@ -44,7 +44,7 @@ public sealed class RansomwareBehaviorGuard
         // آنتروپی فقط برای فایل‌های با پسوند قابل‌اجرا/اسکریپت یا بدون پسوند محاسبه می‌شود؛
         // نوشتن فایل‌های داده/کش در Downloads و Desktop صدها بار باز کردن فایل و خواندن
         // ۶۴ کیلوبایت از هر کدام بود و CPU را بی‌دلیل می‌خورد.
-        var sample = entropy ?? (IsWorthEntropySample(path) ? TryComputeFileEntropy(path) : (double?)null);
+        var sample = entropy ?? (IsWorthEntropySample(path) ? TryComputeFileEntropy(path) : 0);
         return _engine.Record(new BehavioralEvent
         {
             Timestamp = timestamp,
