@@ -110,6 +110,24 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
 
+## 2.28.0 — Lean signature indexes and fair scanning
+
+- **Compact hash keys.** `Sha256Map`/`Sha1Map`/`Md5Map`/`ImphashMap` are now backed by binary
+  `Hash24` (24-byte) and `Hash12` (12-byte) keys instead of 64-character hex strings, and the
+  string dictionaries are built only on demand as a compatibility view.
+- **Index release.** `SignatureDatabase.ReleaseIndexes()` frees the pattern, rule and hash
+  indexes; `EnsureIndexes()` rebuilds them lazily on the next scan, and `ReplaceDatabase`
+  releases the previous database's indexes so both are never held in memory at once.
+- **Compact database format.** `.mcd` files store a shared string table plus varint rows
+  (gzip body for files over 64 KB); `LoadFromFile` detects the format automatically.
+- **Fairness.** `Manticore.Core.Scheduling.ScanFairness` caps background scanning at 40% of the
+  CPU (configurable 5–90%), yields briefly per file and per few tens of thousands of pattern
+  hits, and bounds `ScanAsync` parallelism to the CPU share. It is wired into the scan engine,
+  the real-time worker queue, the process hunt loop and the process monitor timer, so the
+  window, the mouse and other applications stay responsive.
+- **Leaner pattern index.** `MultiPatternIndex.NodeCount` reports the automaton size for
+  memory accounting.
+
 ## 2.27.0 — Version-only release
 
 `Directory.Build.props` now sets `2.27.0` (Version, VersionPrefix, AssemblyVersion, FileVersion) and the
