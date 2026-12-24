@@ -646,7 +646,7 @@ public partial class MainWindow
 
     private void BtnProcessRefresh_Click(object sender, RoutedEventArgs e) => RefreshProcessMonitor();
 
-    private async void BtnProcessBlock_Click(object sender, RoutedEventArgs e)
+    private void BtnProcessBlock_Click(object sender, RoutedEventArgs e) => RunHandlerAsync(nameof(BtnProcessBlock_Click), async () =>
     {
         var button = sender as FrameworkElement;
         var path = button?.Tag as string ?? string.Empty;
@@ -664,7 +664,7 @@ public partial class MainWindow
         }
         await FirewallActionAsync(Loc.T($"مسدودسازی {name}", $"Block {name}"), () => _firewall.BlockApplication(path));
         RefreshProcessMonitor();
-    }
+    });
 }
 
 public sealed class ScanHistoryRow
