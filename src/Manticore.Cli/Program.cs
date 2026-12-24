@@ -29,6 +29,7 @@ internal static class Program
                 case "quarantine": return CmdQuarantine(args[1..]);
                 case "update": return await CmdUpdateAsync(args[1..]);
                 case "sign-manifest": return CmdSignManifest(args[1..]);
+                case "check-manifest": return CmdCheckManifest(args[1..]);
                 case "firewall": return CmdFirewall(args[1..]);
                 case "threat": return CmdThreat(args[1..]);
                 case "schedule": return CmdSchedule(args[1..]);
@@ -568,6 +569,66 @@ internal static class Program
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or ArgumentException)
         {
             Console.Error.WriteLine($"[error] sign-manifest failed: {ex.Message}");
+            return 1;
+        }
+    }
+
+    /// <summary>
+    /// بررسی سلامت جفت manifest.json/signatures.json در یک پوشهٔ داده: هش دیتابیس،
+    /// تعداد ورودی‌ها، نسخه و امضای ECDSA با کلید pin‌شده. خروجی ۰ یعنی سالم.
+    /// </summary>
+    private static int CmdCheckManifest(string[] args)
+    {
+        var dataDir = args.Length > 0 ? args[0] : FindDataDir();
+        var dbPath = Path.Combine(dataDir, "signatures.json");
+        var manifestPath = Path.Combine(dataDir, "manifest.json");
+        if (!File.Exists(dbPath)) { Console.Error.WriteLine($"[error] database not found: {dbPath}"); return 1; }
+        if (!File.Exists(manifestPath)) { Console.Error.WriteLine($"[error] manifest not found: {manifestPath}"); return 1; }
+        try
+        {
+            var manifest = System.Text.Json.JsonSerializer.Deserialize<Manticore.Core.Settings.SignatureManifest>(
+                               File.ReadAllBytes(manifestPath),
+                               new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (manifest is null) { Console.Error.WriteLine("[error] manifest is not valid JSON"); return 1; }
+            var dbBytes = File.ReadAllBytes(dbPath);
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(dbBytes)).ToLowerInvariant();
+            var db = Manticore.Core.Signatures.SignatureDatabase.LoadFromFile(dbPath);
+            var ok = true;
+            void Check(bool condition, string label)
+            {
+                Console.WriteLine($"  {(condition ? "ok  " : "FAIL")} {label}");
+                if (!condition) ok = false;
+            }
+            Check(string.Equals(hash, manifest.DatabaseSha256, StringComparison.OrdinalIgnoreCase),
+                $"database hash ({hash[..12]}… vs manifest {manifest.DatabaseSha256[..12]}…)");
+            Check(manifest.EntryCount == db.Entries.Count, $"entry count ({db.Entries.Count} vs {manifest.EntryCount})");
+            Check(string.Equals(manifest.Version, db.Version, StringComparison.OrdinalIgnoreCase),
+                $"version ({db.Version} vs {manifest.Version})");
+            if (!SignatureUpdateService.PinnedKeys.TryGetValue(manifest.SigningKeyId, out var pub))
+            {
+                Console.WriteLine($"  FAIL signing key '{manifest.SigningKeyId}' is not pinned");
+                ok = false;
+            }
+            else
+            {
+                using var ecdsa = System.Security.Cryptography.ECDsa.Create();
+                ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(pub), out _);
+                var payload = SignatureUpdateService.CanonicalPayload(manifest);
+                var sig = Convert.FromBase64String(manifest.SignatureBase64);
+                var valid = ecdsa.VerifyData(payload, sig,
+                                  System.Security.Cryptography.HashAlgorithmName.SHA256)
+                              || ecdsa.VerifyData(payload, sig,
+                                  System.Security.Cryptography.HashAlgorithmName.SHA256,
+                                  System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence);
+                Check(valid, $"signature ({manifest.SigningKeyId})");
+            }
+            Console.WriteLine(ok ? "[ok] manifest and database are consistent" : "[error] manifest check failed");
+            return ok ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+            or System.Security.Cryptography.CryptographicException or FormatException or ArgumentException)
+        {
+            Console.Error.WriteLine($"[error] check-manifest failed: {ex.Message}");
             return 1;
         }
     }
