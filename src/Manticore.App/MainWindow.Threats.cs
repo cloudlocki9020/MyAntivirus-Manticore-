@@ -215,7 +215,7 @@ public partial class MainWindow
         {
             _postureBusy = false;
         }
-    }
+    });
 
     private void StopThreatCenter()
     {
