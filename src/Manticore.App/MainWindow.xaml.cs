@@ -942,10 +942,32 @@ public partial class MainWindow : Window
         Topmost = false;
     }
 
+    /// <summary>نمایش پنجره بدون دست‌زدن به حسگر بسته‌ها/رادار (مسیر «نمایش» از نمونهٔ دوم).</summary>
+    private void BringWindowToFront()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+    }
+
     public void TriggerQuickScan()
     {
         ShowFromTray();
         _ = RunScan(ScanMode.Quick);
+    }
+
+    /// <summary>اجرای درخواست خط فرمانی که از یک نمونهٔ دیگر رسیده است.</summary>
+    public void ApplyCommandRequest(string request)
+    {
+        switch (request)
+        {
+            case "quick": TriggerQuickScan(); break;
+            case "full": TriggerFullScan(); break;
+            case "quarantine": ShowQuarantine(); break;
+            case "show": BringWindowToFront(); break;
+        }
     }
 
     public void TriggerFullScan()
