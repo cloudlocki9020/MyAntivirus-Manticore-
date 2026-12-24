@@ -114,7 +114,7 @@ public sealed class WinDivertSensor : IDisposable
                 // bit fields in the uint at offset 8; Outbound is bit 24 => byte 11 bit 0.
                 var direction = (address[11] & 0x01) != 0 ? PacketDirection.Outbound : PacketDirection.Inbound;
                 var result = _packetFilter.Evaluate(decoded, direction);
-                try { PacketInspected?.Invoke(result); } catch (Exception ex) { AppLog.Swallow("WinDivertSensor", ex); }
+                try { PacketInspected?.Invoke(result); } catch (Exception innerEx) { AppLog.Swallow("WinDivertSensor", innerEx); }
 
                 var drop = _dropBlocked && result.IsBlocked;
                 if (!drop)
@@ -134,7 +134,7 @@ public sealed class WinDivertSensor : IDisposable
 
     private void SafeError(string message)
     {
-        try { Error?.Invoke(message); } catch (Exception ex) { AppLog.Swallow("WinDivertSensor", ex); }
+        try { Error?.Invoke(message); } catch (Exception innerEx) { AppLog.Swallow("WinDivertSensor", innerEx); }
     }
 
     public string Filter => _filter;
@@ -148,7 +148,7 @@ public sealed class WinDivertSensor : IDisposable
             try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
             if (_handle != IntPtr.Zero && _handle != new IntPtr(-1))
             {
-                try { WinDivertClose(_handle); } catch (Exception ex) { AppLog.Swallow("WinDivertSensor", ex); }
+                try { WinDivertClose(_handle); } catch (Exception innerEx) { AppLog.Swallow("WinDivertSensor", innerEx); }
             }
             _handle = IntPtr.Zero;
             _cts?.Dispose();
