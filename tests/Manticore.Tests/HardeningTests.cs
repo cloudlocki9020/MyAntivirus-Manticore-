@@ -158,9 +158,13 @@ public class HardeningTests : IDisposable
     {
         var dir = Path.Combine(Path.GetTempPath(), "manticore-resign-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
+        var previousKey = Environment.GetEnvironmentVariable("MANTICORE_SIGNING_PUBKEY");
         try
         {
             var (manifest, publicKey, dbBytes) = SignedManifest("1.2.3", 1);
+            // از نسخهٔ ۲.۲۶.۰ کلید تزریق‌شده در پوشهٔ داده پذیرفته نمی‌شود؛ کلید
+            // تأییدشده فقط از راه متغیر محیطی (یا کلیدهای pin‌شدهٔ خود برنامه) می‌آید.
+            Environment.SetEnvironmentVariable("MANTICORE_SIGNING_PUBKEY", Convert.ToBase64String(publicKey));
             Directory.CreateDirectory(Path.Combine(dir, "keys"));
             File.WriteAllText(Path.Combine(dir, "keys", manifest.SigningKeyId + ".pub"),
                 Convert.ToBase64String(publicKey));
@@ -175,6 +179,7 @@ public class HardeningTests : IDisposable
         }
         finally
         {
+            Environment.SetEnvironmentVariable("MANTICORE_SIGNING_PUBKEY", previousKey);
             try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
         }
     }
