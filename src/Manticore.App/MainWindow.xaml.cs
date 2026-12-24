@@ -421,8 +421,10 @@ public partial class MainWindow : Window
                 return _intelDomainsCache;
             var intel = Manticore.Core.Detection.ThreatIntelIndex.Load(_dataDir);
             if (!intel.HasAny) return Array.Empty<string>();
-            // فقط دامنه‌های واقعی (نه هش یا IP)؛ سقف ۵۰ هزار دامنه برای فیلتر.
-            _intelDomainsCache = intel.BlockedDomainsSample(50_000).ToArray();
+            // همهٔ دامنه‌های مسدود (نه فقط ۵۰ هزارتای اول): فهرست قبلی بریده
+            // می‌شد و نیمی از دامنه‌های فید هرگز به فیلتر نمی‌رسید. فیلتر اکنون
+            // HashSet است، پس هزینهٔ نگه‌داشتن کل فهرست ناچیز است.
+            _intelDomainsCache = intel.BlockedDomains.ToArray();
             _intelDomainsStamp = stamp;
             return _intelDomainsCache;
         }
