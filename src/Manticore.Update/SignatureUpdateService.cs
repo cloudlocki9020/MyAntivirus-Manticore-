@@ -207,15 +207,37 @@ public sealed class SignatureUpdateService : IDisposable
 
             var currentVersion = string.IsNullOrWhiteSpace(engine.Database.Version)
                 ? CurrentVersion : engine.Database.Version;
-            if (CompareVersions(manifest.Version, currentVersion) is < 0)
+            // نسخهٔ «+feeds» نشان می‌دهد پایگاه فعلی امضاهای فید عمومی را هم دارد.
+            // مقایسه با نسخهٔ خامِ manifest باید روی بخش امضاشده انجام شود، وگرنه
+            // «2.21.0+feeds» همیشه از «2.21.0» جدیدتر به نظر می‌رسد و هر بستهٔ
+            // امضاشدهٔ بعدی رد می‌شود (مشکل «نسخهٔ قدیمی»).
+            var installedBase = currentVersion.Split('+')[0];
+            if (CompareVersions(manifest.Version, installedBase) is < 0)
                 return new UpdateResult(false,
-                    $"Update rejected: offered version {manifest.Version} is older than installed {currentVersion} (downgrade/replay protection).");
+                    $"Update rejected: offered version {manifest.Version} is older than installed {installedBase} (downgrade/replay protection).");
+            // نسخهٔ «+feeds» یعنی پایگاه محلی از فیدهای عمومی پر شده است. اگر منبع
+            // امضاشده همان نسخهٔ پایه را بدهد ولی امضاهای کمتری داشته باشد، جایگزینی
+            // آن پایگاه را کوچک می‌کند؛ در این حالت فقط پایگاه را بزرگ‌تر می‌کنیم.
+            var sameBaseWithFeeds = currentVersion.Contains('+', StringComparison.Ordinal)
+                                    && CompareVersions(manifest.Version, installedBase) == 0;
 
             var db = SignatureDatabase.Parse(Encoding.UTF8.GetString(dbBytes));
             if (db.Entries.Count == 0)
                 return new UpdateResult(false, "Signature pack has no entries; update rejected.");
             if (manifest.EntryCount > 0 && manifest.EntryCount != db.Entries.Count)
                 return new UpdateResult(false, "Signature count mismatch between manifest and database; rejected.");
+
+            if (sameBaseWithFeeds && db.Entries.Count < engine.Database.Entries.Count)
+            {
+                // پایگاه محلی از فیدهای عمومی پر است و بستهٔ امضاشده همان نسخهٔ پایه را
+                // با امضاهای کمتر می‌دهد؛ به‌جای کوچک‌کردن، امضاهای بسته را روی
+                // پایگاه فعلی ادغام می‌کنیم تا چیزی از دست نرود.
+                var mergedDb = engine.Database.Merge(db.Entries, manifest.Version);
+                engine.ReplaceDatabase(mergedDb);
+                LastUpdate = DateTime.UtcNow;
+                CurrentVersion = manifest.Version;
+                return new UpdateResult(true, $"Merged signed v{manifest.Version} into the feed-enriched database", manifest.Version, mergedDb.Count);
+            }
 
             if (File.Exists(_dbPath)) File.Copy(_dbPath, _backupPath, overwrite: true);
             var tmp = _dbPath + ".tmp";
