@@ -7,3 +7,6 @@
 # GitHub blocks files over 100 MB; installers are release assets, not git blobs
 dist/*.msi
 dist/*.zip
+
+# Compiled payloads are release assets, never git blobs (they made the repo ~250 MB)
+dist/Manticore-win64/
