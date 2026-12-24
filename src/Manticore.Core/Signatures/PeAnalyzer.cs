@@ -176,9 +176,16 @@ public static class PeAnalyzer
         var names = new HashSet<string>(imports.Select(i => i[(i.IndexOf('.') + 1)..]), StringComparer.OrdinalIgnoreCase);
         if (names.Overlaps(InjectedNames) && names.Contains("VirtualAllocEx") && names.Contains("WriteProcessMemory"))
             reasons.Add("process injection API set (VirtualAllocEx + WriteProcessMemory + remote thread)");
-        if (names.Overlaps(KeyloggerNames) && names.Contains("GetAsyncKeyState"))
+        // SetWindowsHookEx/GetAsyncKeyState در هر برنامه‌ای که کلید میان‌بر دارد
+        // (Discord، Steam، OBS، هر بازی) هست؛ به‌تنهایی «کی‌لاگر» نیست. فقط با
+        // مجموعه‌ی کامل (نصب hook + خواندن وضعیت کلید) و یک نشانه‌ی ارسال داده.
+        if (names.Contains("SetWindowsHookExA") && names.Contains("GetAsyncKeyState")
+            && (names.Contains("InternetOpenA") || names.Contains("HttpSendRequestA")))
             reasons.Add("keystroke capture API set");
-        if (names.Contains("CryptEncrypt") && names.Overlaps(RansomwareNames))
+        // CryptEncrypt + FindFirstFileW در هر نصب‌کننده، آرشیوساز و ابزار پشتیبان‌گیری
+        // هست. مجموعه‌ی کامل رمزگذاری انبوه (کلید + رمز + تغییر نام/حذف فایل) لازم است.
+        if (names.Contains("CryptEncrypt") && names.Contains("CryptGenKey")
+            && (names.Contains("MoveFileExW") || names.Contains("DeleteVolumeMountPointW")))
             reasons.Add("mass file encryption API set");
         // LoadLibraryA + GetProcAddress + IsDebuggerPresent تقریباً در هر برنامه‌ی
         // واقعی هست (بارگذاری کتابخانه‌های پلاگین، delay-load، JIT). قبلاً همین
