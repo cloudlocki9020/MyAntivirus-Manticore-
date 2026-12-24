@@ -148,7 +148,16 @@ public sealed class SignatureDatabase
         // اگر _slotCount صفر باشد ولی Rules پر باشد یعنی ایندکس‌ها ناقص‌اند
         // (مثلاً پس از آزادسازی) و باید بازسازی شوند؛ وگرنه تطبیق قاعده‌ها
         // با آرایهٔ slot خالی IndexOutOfRangeException می‌دهد.
-        if (_released || (Rules.Count > 0 && _slotCount == 0)) RebuildIndex();
+        // همچنین اگر ایندکس‌های Aho-Corasick هنوز slotهایی می‌شناسند که در
+        // آرایه‌های slot نیستند (ایندکس کهنه)، باید بازسازی شود.
+        lock (_indexGate)
+        {
+            if (_released || (Rules.Count > 0 && _slotCount == 0)) { RebuildIndexCore(); return; }
+            if (_slotCount > 0
+                && (_slotPatterns.Length != _slotCount || _slotRule.Length != _slotCount
+                    || _ruleCsIndex.PatternCount > _slotCount || _ruleNocaseIndex.PatternCount > _slotCount))
+                RebuildIndexCore();
+        }
     }
 
     /// <summary>آیا ایندکس‌ها همین حالا در حافظه هستند؟ (برای تست و پایش حافظه)</summary>
@@ -231,8 +240,23 @@ public sealed class SignatureDatabase
         IndexedPatternCount = 0;
     }
 
+    /// <summary>
+    /// قفل بازسازی ایندکس. اسکن‌ها هم‌زمان با <see cref="ReplaceDatabase"/> اجرا
+    /// می‌شوند؛ بدون این قفل، دو بازسازی هم‌زمان آرایه‌های slot را وسط کار یکی
+    /// می‌برند و تطبیق قاعده با IndexOutOfRangeException می‌افتد (باگ واقعی).
+    /// </summary>
+    private readonly object _indexGate = new();
+
     /// <summary>ساخت ایندکس‌های جست‌وجوی سریع با اعتبارسنجی هر ورودی.</summary>
     public void RebuildIndex()
+    {
+        lock (_indexGate)
+        {
+            RebuildIndexCore();
+        }
+    }
+
+    private void RebuildIndexCore()
     {
         Sha256Index = new();
         Sha1Index = new();
@@ -361,15 +385,35 @@ public sealed class SignatureDatabase
         // ایندکس‌ها ممکن است آزاد شده باشند (ReleaseIndexes پس از جایگزینی پایگاه)؛
         // پیش از تطبیق دوباره ساخته می‌شوند تا slotMatched هرگز کوچک‌تر از slotهای
         // ثبت‌شده در ایندکس نباشد (علت IndexOutOfRangeException در لاگ واقعی).
-        EnsureIndexes();
-        if (Rules.Count == 0) return null;
-        var slotMatched = _slotCount > 0 ? ArrayPool<bool>.Shared.Rent(_slotCount) : null;
-        var ruleHit = ArrayPool<bool>.Shared.Rent(Rules.Count);
-        if (slotMatched is not null) Array.Clear(slotMatched, 0, _slotCount);
-        Array.Clear(ruleHit, 0, Rules.Count);
+        // عکس‌برداری از وضعیت ایندکس زیر قفل: اگر جایگزینی پایگاه همین حالا
+        // ایندکس را بازسازی کند، این تطبیق با آرایه‌های همان نسل کار می‌کند و
+        // slotهای نسل بعدی وارد آرایه‌های قدیمی نمی‌شوند (ریشهٔ IndexOutOfRange).
+        bool[]? slotMatched;
+        bool[] ruleHit;
+        YaraPattern[] slotPatterns;
+        int[] slotRule;
+        int[] ruleSlotStart;
+        int[] ruleSlotCount;
+        int slotCount;
+        int ruleCount;
+        lock (_indexGate)
+        {
+            if (_released || (Rules.Count > 0 && _slotCount == 0)) RebuildIndexCore();
+            if (Rules.Count == 0) return null;
+            slotCount = _slotCount;
+            ruleCount = Rules.Count;
+            slotPatterns = _slotPatterns;
+            slotRule = _slotRule;
+            ruleSlotStart = _ruleSlotStart;
+            ruleSlotCount = _ruleSlotCount;
+        }
+        slotMatched = slotCount > 0 ? ArrayPool<bool>.Shared.Rent(slotCount) : null;
+        ruleHit = ArrayPool<bool>.Shared.Rent(ruleCount);
+        if (slotMatched is not null) Array.Clear(slotMatched, 0, slotCount);
+        Array.Clear(ruleHit, 0, ruleCount);
         try
         {
-            if (_slotCount > 0)
+            if (slotCount > 0)
             {
                 var matched = slotMatched!;
                 var hits = ruleHit;
@@ -378,28 +422,39 @@ public sealed class SignatureDatabase
                 var hitsSeen = 0;
                 void OnHit(int slot, int anchorPosition)
                 {
-                    if ((uint)slot >= (uint)matched.Length || (uint)slot >= (uint)_slotRule.Length) return;
+                    // هر سه آرایه باید slot را پوشش دهند؛ ایندکسِ کهنه (پس از آزادسازی
+                    // یا جایگزینی پایگاه) slotهایی می‌دهد که در آرایه‌های تازه نیستند.
+                    // نبودِ این گارد در لاگ واقعی ۲۲۰ بار IndexOutOfRangeException داد.
+                    if ((uint)slot >= (uint)matched.Length) return;
+                    if ((uint)slot >= (uint)slotRule.Length) return;
+                    if ((uint)slot >= (uint)slotPatterns.Length) return;
                     if (matched[slot]) return;
                     // هر چند هزار تطبیق، سهمیهٔ انصاف بررسی می‌شود تا اسکن یک فایل
                     // بزرگ پنجره/ماوس را قفل نکند.
                     if ((++hitsSeen & yieldEvery) == 0) Scheduling.ScanFairness.Shared.Yield(ct);
-                    var pattern = _slotPatterns[slot];
+                    var pattern = slotPatterns[slot];
                     if (!pattern.VerifyAnchorHit(data, upper, anchorPosition, regexCache)) return;
+                    var ruleIndex = slotRule[slot];
+                    if ((uint)ruleIndex >= (uint)hits.Length) return;
                     matched[slot] = true;
-                    hits[_slotRule[slot]] = true;
+                    hits[ruleIndex] = true;
                 }
                 _ruleCsIndex.Scan(data, false, OnHit, ct);
                 _ruleNocaseIndex.Scan(data, true, OnHit, ct);
             }
-            for (var ri = 0; ri < Rules.Count; ri++)
+            for (var ri = 0; ri < ruleCount; ri++)
             {
                 ct.ThrowIfCancellationRequested();
                 var (rule, source) = Rules[ri];
-                var start = _ruleSlotStart[ri];
+                var start = ruleSlotStart[ri];
                 if (start >= 0)
                 {
                     if (!ruleHit[ri]) continue;
-                    var results = slotMatched!.AsSpan(start, _ruleSlotCount[ri]);
+                    // بازهٔ slot این قاعده باید در آرایه‌های slot جا شود؛ ایندکس کهنه
+                    // می‌تواند start/count را بزرگ‌تر از آرایهٔ اجاره‌شده بدهد.
+                    if (start > slotCount || ruleSlotCount[ri] < 0
+                        || start + ruleSlotCount[ri] > slotCount) continue;
+                    var results = slotMatched!.AsSpan(start, ruleSlotCount[ri]);
                     if (!rule.MatchesWithPatternResults(data, results, out var identifier)) continue;
                     return (rule, source, identifier);
                 }
@@ -418,16 +473,28 @@ public sealed class SignatureDatabase
     /// <summary>تطبیق همه‌ی الگوهای ساده در یک عبور با ایندکس چندالگویی، بدون سقف تعداد.</summary>
     public SignatureEntry? MatchPlainPatterns(byte[] data, CancellationToken ct = default)
     {
-        EnsureIndexes();
-        if (Patterns.Count == 0) return null;
+        // عکس‌برداری زیر قفل، مثل MatchRules: ایندکس و فهرست الگوها باید از یک
+        // نسل باشند وگرنه index می‌تواند از Patterns بیرون بزند.
+        MultiPatternIndex index;
+        int patternCount;
+        lock (_indexGate)
+        {
+            if (_released || (Rules.Count > 0 && _slotCount == 0)) RebuildIndexCore();
+            if (Patterns.Count == 0) return null;
+            index = _patternIndex;
+            patternCount = Patterns.Count;
+        }
         var best = int.MaxValue;
         var hits = 0;
-        _patternIndex.Scan(data, false, (index, _) =>
+        index.Scan(data, false, (idx, _) =>
         {
-            if (index < best) best = index;
+            if ((uint)idx >= (uint)patternCount) return;
+            if (idx < best) best = idx;
             if ((++hits & 0x7FFF) == 0) Scheduling.ScanFairness.Shared.Yield(ct);
         }, ct);
-        return best == int.MaxValue ? null : Patterns[best].Source;
+        if (best == int.MaxValue) return null;
+        var snapshot = Patterns;
+        return best < snapshot.Count ? snapshot[best].Source : null;
     }
 
     private static int SeverityRank(string? severity) => severity?.Trim().ToLowerInvariant() switch
