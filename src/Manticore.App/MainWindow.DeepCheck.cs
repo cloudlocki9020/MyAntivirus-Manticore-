@@ -107,7 +107,11 @@ public partial class MainWindow
                     upper[i] = upper[i] >= (byte)'a' && upper[i] <= (byte)'z'
                         ? (byte)(upper[i] - 32)
                         : upper[i];
-            var match = _engine.Database.MatchRules(bytes, upper);
+            // همان گاردی که موتور اسکن دارد: ناسازگاری گذرای ایندکس نباید
+            // «بررسی عمیق» را بیندازد.
+            (Manticore.Core.Signatures.YaraRule Rule, Manticore.Core.Signatures.SignatureEntry Source, string? Identifier)? match = null;
+            try { match = _engine.Database.MatchRules(bytes, upper); }
+            catch (IndexOutOfRangeException) { _engine.Database.RebuildIndex(); }
             if (match is { } m)
             {
                 rule = m.Rule.Name;
