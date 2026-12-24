@@ -604,12 +604,16 @@ public class ProtectionUpgradeTests : IDisposable
         Assert.True(normal.AmsiScanning);
         Assert.False(normal.EtwMonitoring);
         Assert.False(normal.KernelMinifilter);
-        Assert.False(normal.WfpFirewall);
-        Assert.False(normal.WinDivertCapture);
+        // 2.29: فایروال هوشمند (WFP + WinDivert + سخت‌سازی شبکه) روی سطح normal هم فعال است.
+        Assert.True(normal.WfpFirewall);
+        Assert.True(normal.WinDivertCapture);
+        Assert.True(normal.NetworkHardening);
         Assert.False(normal.TlsInspection);
 
         var silent = new ProtectionLevelGate(() => ProtectionLevel.Silent);
         Assert.True(silent.EtwMonitoring);
+        Assert.True(silent.WfpFirewall);
+        Assert.True(silent.WinDivertCapture);
         Assert.False(silent.TlsInspection);
 
         var full = new ProtectionLevelGate(() => ProtectionLevel.Full);
@@ -626,6 +630,41 @@ public class ProtectionUpgradeTests : IDisposable
         Assert.False(loaded.WinDivertCaptureEnabled);
         Assert.False(loaded.TlsInspectionEnabled);
         Assert.True(loaded.EtwMonitoringEnabled);
+    }
+
+    [Fact]
+    public void SmartFirewall_EnforcementLayers_AreEnabledOnNormalLevel()
+    {
+        // فایروال هوشمند نباید به بالا بردن سطح حفاظت وابسته باشد.
+        var settings = new ManticoreSettings { ProtectionMode = "normal" };
+        var gate = new ProtectionLevelGate(() => settings.Level);
+        Assert.True(gate.WfpFirewall);
+        Assert.True(gate.WinDivertCapture);
+        Assert.True(gate.NetworkHardening);
+    }
+
+    [Fact]
+    public void AdvancedProtectionHost_BlockAddress_ReportsNoLayerOnNonWindows()
+    {
+        using var host = new AdvancedProtectionHost(
+            new ProtectionLevelGate(() => ProtectionLevel.Normal),
+            new ManticoreSettings());
+        host.Start();
+        // روی ویندوز بدون دسترسی مدیر موتور WFP باز نمی‌شود و WinDivert بدون
+        // درایور بالا نمی‌آید؛ پس خروجی باید «لایه‌ای فعال نیست» باشد نه استثنا.
+        var ok = host.BlockAddress("203.0.113.9", out var detail);
+        Assert.False(ok);
+        Assert.False(string.IsNullOrWhiteSpace(detail));
+    }
+
+    [Fact]
+    public void AdvancedProtectionHost_BlockAddress_RejectsEmpty()
+    {
+        using var host = new AdvancedProtectionHost(
+            new ProtectionLevelGate(() => ProtectionLevel.Normal),
+            new ManticoreSettings());
+        Assert.False(host.BlockAddress("  ", out var detail));
+        Assert.Contains("empty", detail, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
