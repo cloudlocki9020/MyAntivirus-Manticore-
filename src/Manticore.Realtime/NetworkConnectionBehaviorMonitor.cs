@@ -1,6 +1,7 @@
 using Manticore.Core.Models;
 using Manticore.Core.ThreatManagement;
 using Manticore.Firewall;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Realtime;
 
@@ -84,13 +85,13 @@ public sealed class NetworkConnectionBehaviorMonitor : IDisposable
             _activeKeys = currentKeys;
             if (newFindings.Count > 0)
             {
-                try { Findings?.Invoke(newFindings); } catch (Exception) { }
+                try { Findings?.Invoke(newFindings); } catch (Exception ex) { AppLog.Swallow("NetworkConnectionBehaviorMonitor", ex); }
             }
             return newFindings;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            try { Error?.Invoke($"Connection monitor error: {ex.Message}"); } catch (Exception) { }
+            try { Error?.Invoke($"Connection monitor error: {ex.Message}"); } catch (Exception ex) { AppLog.Swallow("NetworkConnectionBehaviorMonitor", ex); }
             return Array.Empty<AnomalyFinding>();
         }
         finally
