@@ -33,9 +33,14 @@ public static class ProcessSuspicion
         var lowerPath = (path ?? string.Empty).ToLowerInvariant();
         var lowerName = (name ?? string.Empty).Trim().ToLowerInvariant();
 
-        if (lowerPath.Length > 0 && UserWritableMarkers.Any(m => lowerPath.Contains(m)))
+        // اجرا از AppData/Temp/Downloads/Desktop امروز برای خیلی از برنامه‌های سالم
+        // (مرورگرها، Discord، Slack، VS Code، نصب‌کننده‌ها) عادی است. قبلاً همین تنهایی
+        // ۳۵ امتیاز می‌داد و بیشتر فرآیندها را «مشکوک» می‌کرد. حالا فقط یک نشانهٔ
+        // کوچک است و وزن کامل را فقط با نشانهٔ قوی‌تر (مصرف CPU بالا) می‌گیرد.
+        var fromUserWritable = lowerPath.Length > 0 && UserWritableMarkers.Any(m => lowerPath.Contains(m));
+        if (fromUserWritable)
         {
-            score += 35;
+            score += 10;
             reason = "از پوشه‌ی قابل‌نوشتن کاربر اجرا شده";
         }
 
@@ -58,11 +63,17 @@ public static class ProcessSuspicion
             reason ??= "والد ناشناخته با مصرف CPU بالا";
         }
 
+        // پوشهٔ کاربر فقط با مصرف CPU بالا وزن بیشتری می‌گیرد؛ فرآیند بی‌کارِ
+        // سالم در Downloads مشکوک نیست.
+        if (fromUserWritable && cpuDelta.TotalMilliseconds > 400) score += 15;
+
+        // فقط پسوندهای واقعاً غیرمعمول برای یک «فرآیند در حال اجرا»؛ .js و .vbs را
+        // ابزارهای سالم (node، اسکریپت‌های ویندوز) هم اجرا می‌کنند و دیگر به‌تنهایی
+        // نشانهٔ مشکوک نیستند.
         if (lowerPath.EndsWith(".scr", StringComparison.Ordinal) || lowerPath.EndsWith(".pif", StringComparison.Ordinal)
-            || lowerPath.EndsWith(".hta", StringComparison.Ordinal) || lowerPath.EndsWith(".cpl", StringComparison.Ordinal)
-            || lowerPath.EndsWith(".js", StringComparison.Ordinal) || lowerPath.EndsWith(".vbs", StringComparison.Ordinal))
+            || lowerPath.EndsWith(".hta", StringComparison.Ordinal) || lowerPath.EndsWith(".cpl", StringComparison.Ordinal))
         {
-            score += 25;
+            score += 20;
             reason = "پسوند اجرایی غیرمعمول";
         }
 
