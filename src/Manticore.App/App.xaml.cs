@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Shell;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.App;
 
@@ -235,7 +236,7 @@ public partial class App : Application
     {
         _tray?.Dispose();
         _tray = null;
-        try { _instanceMutex?.ReleaseMutex(); } catch (Exception) { }
+        try { _instanceMutex?.ReleaseMutex(); } catch (Exception ex) { AppLog.Swallow("App", ex); }
         _instanceMutex?.Dispose();
         _instanceMutex = null;
         _showEvent?.Dispose();
