@@ -116,11 +116,12 @@ public static class EtwEventDecoder
             srcPort = BinaryPrimitives.ReverseEndianness(srcPort);
             if (destAddr == 0 && srcAddr == 0) return null;
 
+            // TcpSend/TcpReceive برای «هر بستهٔ شبکه» یک رویداد می‌دهند (هزاران در ثانیه)
+            // و هیچ مصرف‌کننده‌ای از آن‌ها استفاده نمی‌کند؛ فقط اتصال جدید (TcpConnect)
+            // را نگه می‌داریم تا CPU/GC بی‌دلیل مصرف نشود.
             var kind = eventId switch
             {
                 EtwEventIds.TcpConnect => EtwEventKind.TcpConnect,
-                EtwEventIds.TcpSend => EtwEventKind.TcpSend,
-                EtwEventIds.TcpReceive => EtwEventKind.TcpReceive,
                 _ => EtwEventKind.Unknown
             };
             if (kind == EtwEventKind.Unknown) return null;
