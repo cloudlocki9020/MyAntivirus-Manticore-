@@ -30,6 +30,12 @@ public sealed class LivePacketSensor : IDisposable
     public bool IsRunning => _loop is { IsCompleted: false };
     public string LocalAddress => _localAddress?.ToString() ?? string.Empty;
 
+    /// <summary>
+    /// سیاست فیلتر مشترک؛ پاسخ خودکار به آدرس‌های مخرب (افزودن به فهرست مسدود)
+    /// از همین‌جا روی حسگرهای در حال اجرا هم اثر می‌گذارد.
+    /// </summary>
+    public FirewallPolicy Policy => _filter.Policy;
+
     public LivePacketSensor(StatefulPacketFilter? filter = null)
     {
         _filter = filter ?? new StatefulPacketFilter();
