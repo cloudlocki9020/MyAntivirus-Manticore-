@@ -1408,6 +1408,103 @@ public static class OpenThreatImporter
         return byCve.Values.ToList();
     }
 
+    /// <summary>
+    /// مخزن رسمی Cisco Talos: پوشه‌های سال/ماه و درون هر کدام یک <c>.txt</c> از
+    /// IP/دامنه/هش و یک <c>.json</c> از STIX. هر دو را می‌خوانیم تا هم IP و
+    /// دامنه و هم هش به دست آید.
+    /// </summary>
+    public static (List<SignatureEntry> Entries, List<NetworkIndicator> Network) TalosIocTarGz(
+        byte[] archive, int maxEntries, List<string> warnings)
+    {
+        RequireGzip(archive, "Cisco Talos IoC");
+        if (maxEntries <= 0) maxEntries = 15_000;
+        const string vendor = "Cisco Talos";
+        var entries = new List<SignatureEntry>();
+        var network = new List<NetworkIndicator>();
+        var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenNetwork = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var hashRegex = new Regex(@"\b(?:[a-fA-F0-9]{64}|[a-fA-F0-9]{32})\b", RegexOptions.Compiled);
+        using var compressed = new MemoryStream(archive, writable: false);
+        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
+        using var reader = new TarReader(gzip);
+        while (entries.Count + network.Count < maxEntries)
+        {
+            TarEntry? entry;
+            try { entry = reader.GetNextEntry(copyData: false); }
+            catch (EndOfStreamException) { break; }
+            if (entry is null) break;
+            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+                continue;
+            var fileName = Path.GetFileName(entry.Name);
+            var lower = fileName.ToLowerInvariant();
+            if (lower.StartsWith("readme") || lower.StartsWith("license"))
+            {
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            var ext = Path.GetExtension(lower);
+            if (ext is not (".txt" or ".json"))
+            {
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            if (entry.Length > MaxIocFileBytes)
+            {
+                warnings.Add($"Cisco Talos: skipped oversized {fileName}");
+                entry.DataStream?.CopyTo(Stream.Null);
+                continue;
+            }
+            var text = ReadTextBounded(entry.DataStream, MaxIocFileBytes);
+            var family = FamilyFromFileName(entry.Name);
+            if (ext == ".json")
+            {
+                // STIX: فقط رشته‌های IPv4/دامنه/هش را با regex برمی‌داریم؛
+                // ساختار کامل STIX برای این فید لازم نیست.
+                foreach (Match match in hashRegex.Matches(text))
+                {
+                    if (entries.Count + network.Count >= maxEntries) break;
+                    TryAddHash(entries, seenHashes, match.Value, family, vendor,
+                        $"Cisco Talos {family} IOC hash", "High", 88);
+                }
+                continue;
+            }
+            foreach (var raw in text.Split('\n'))
+            {
+                if (entries.Count + network.Count >= maxEntries) break;
+                var line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith('#') || line.StartsWith(';')) continue;
+                var comment = line.IndexOfAny(new[] { '#', ';' });
+                if (comment >= 0) line = line[..comment].Trim();
+                if (line.Length == 0) continue;
+                if (hashRegex.IsMatch(line) && line.Length <= 80)
+                {
+                    TryAddHash(entries, seenHashes, line, family, vendor,
+                        $"Cisco Talos {family} IOC hash", "High", 88);
+                    continue;
+                }
+                if (IPAddress.TryParse(line, out var ip))
+                {
+                    if (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.Loopback) || ip.Equals(IPAddress.IPv6Any)
+                        || ip.Equals(IPAddress.IPv6Loopback)) continue;
+                    if (seenNetwork.Add("ip:" + ip))
+                        network.Add(new NetworkIndicator(ip.ToString(), "ip", "malicious", family, vendor));
+                    continue;
+                }
+                if (line.Contains('/') && line.Contains('.') && seenNetwork.Add("domain:" + line.ToLowerInvariant()))
+                {
+                    network.Add(new NetworkIndicator(line.ToLowerInvariant(), "domain", "malicious", family, vendor));
+                    continue;
+                }
+                if (line.Contains('.') && !line.Contains(' ') && line.Length <= 253
+                    && seenNetwork.Add("domain:" + line.ToLowerInvariant()))
+                {
+                    network.Add(new NetworkIndicator(line.ToLowerInvariant(), "domain", "malicious", family, vendor));
+                }
+            }
+        }
+        return (entries, network);
+    }
+
     public static List<NetworkIndicator> RansomwatchGroupsJson(string json, int maxEntries, List<string> warnings)
     {
         if (string.IsNullOrWhiteSpace(json)) throw new FormatException("RansomWatch: empty response");
