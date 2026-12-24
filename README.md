@@ -110,6 +110,27 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
 
+## 2.29.0 — Smart firewall on every protection level
+
+* **WFP + WinDivert on `normal`**: the smart firewall no longer waits for the
+  `full` protection level. Windows Filtering Platform rules and WinDivert inline
+  dropping are attempted on every level (`normal`/`silent`/`full`), and missing
+  elevation or a missing driver is reported as a note, never as a failure.
+* **`NetworkHardening` is always on**: TCP/IP stack hardening and packet
+  filtering run on every level.
+* **Automatic network containment uses the real layers first**: when a
+  behavioural finding requests `BlockNetworkAddress`, `AdvancedProtectionHost`
+  installs a WFP block rule and pushes the address into the WinDivert/packet
+  filter policy before falling back to `SmartFirewall` (PowerShell, UAC prompt).
+  `AdvancedProtectionHost.BlockAddress(addressOrCidr, out detail)` reports which
+  layers actually applied the block.
+* **Packet sensor exposes its policy**: `LivePacketSensor.Policy` lets the
+  containment path add the blocked address to the running raw-socket sensor too.
+* **`layers` diagnostics are explicit**: the command now states that WFP and
+  WinDivert are enabled on every protection level, and for WinDivert it lists
+  whether `WinDivert.dll` / `WinDivert64.sys` were found next to the app or in
+  System32, so an unelevated or driver-less machine is easy to tell apart.
+
 ## 2.28.0 — Lean signature indexes and fair scanning
 
 - **Compact hash keys.** `Sha256Map`/`Sha1Map`/`Md5Map`/`ImphashMap` are now backed by binary
