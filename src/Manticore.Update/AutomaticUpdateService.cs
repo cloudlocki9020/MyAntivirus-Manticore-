@@ -84,7 +84,7 @@ public sealed class AutomaticUpdateService : IDisposable
         if (signedStale)
             message = $"Signed update source offers an older database ({signed.Message}); feeds: {(feedsOk ? $"{feeds!.ImportedSignatures} indicators imported" : feeds?.Message ?? feedError)}";
         else if (signed.Success && feedsOk)
-            message = $"{signed.Message}; +{added} signatures from {feeds.Sources.Count(s => s.Success)} public feeds ({after} total)";
+            message = $"{signed.Message}; +{added} signatures from {feeds!.Sources.Count(s => s.Success)} public feeds ({after} total)";
         else if (signed.Success && feeds is not null && feeds.Warnings.Count > 0)
             message = $"{signed.Message}; public feeds partly updated ({after} total)";
         else if (signed.Success)
