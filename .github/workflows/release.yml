@@ -3,6 +3,7 @@ name: Release
 on:
   push:
     tags: [ 'v*' ]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -38,8 +39,10 @@ jobs:
           if ! command -v wixl >/dev/null 2>&1 && command -v pacman >/dev/null 2>&1; then
             pacman -S --noconfirm msitools || true
           fi
+          # نام بسته مثل نسخه‌های قبلی: Manticore-<version>-win64.msi (بدون v تگ)
+          version="${GITHUB_REF_NAME#v}"
           if command -v wixl >/dev/null 2>&1; then
-            bash installer/build-msi.sh dist/Manticore-win64 "dist/Manticore-${{ github.ref_name }}-win64.msi"
+            MANTICORE_VERSION="$version" bash installer/build-msi.sh dist/Manticore-win64 "dist/Manticore-$version-win64.msi"
           else
             echo "::warning::wixl/msitools not available on this runner; MSI skipped (the zip and setup package are still published)"
           fi
