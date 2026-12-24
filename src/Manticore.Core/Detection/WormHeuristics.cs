@@ -58,7 +58,10 @@ public static class WormHeuristics
         var finalScore = Math.Min(score, 100);
         // «کرم» یعنی چند نشانه‌ی مستقلِ تولیدمثل/انتشار. یک نشانه‌ی تنها
         // (مثلاً «for %%» در هر فایل دسته‌ای سالم) نباید تهدید اعلام شود.
-        if (findings.Count < 2) return Clean;
+        // «PE تودرتوی کامل» به‌تنهایی تصمیم‌گیرنده است (کرم‌ها همیشه دارند و
+        // نصب‌کننده‌های سالم تقریباً هیچ‌وقت). برای بقیه‌ی نشانه‌ها دو مورد لازم است.
+        var decisive = findings.Any(f => f.Contains("Embedded PE", StringComparison.Ordinal));
+        if (findings.Count < 2 && !decisive) return Clean;
         var severity = finalScore >= 55 ? ThreatSeverity.High : finalScore >= 25 ? ThreatSeverity.Medium : ThreatSeverity.Low;
         var name = finalScore >= 50 && findings.Any(f => f.Contains("Embedded PE"))
             ? "Worm.Infector.EmbeddedImage"
