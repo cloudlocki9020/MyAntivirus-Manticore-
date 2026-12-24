@@ -30,6 +30,7 @@ public sealed class ThreatResponseExecutor
     private readonly ManticoreEngine _engine;
     private readonly QuarantineManager _quarantine;
     private readonly SmartFirewall _firewall;
+    private readonly Func<string, (bool Ok, string Detail)>? _networkEnforcer;
     private readonly bool _allowProcessTermination;
     private readonly object _gate = new();
     private readonly HashSet<string> _completed = new(StringComparer.Ordinal);
@@ -39,12 +40,14 @@ public sealed class ThreatResponseExecutor
     public IReadOnlyList<ResponseOutcome> History { get { lock (_gate) return _history.ToList(); } }
 
     public ThreatResponseExecutor(ManticoreEngine engine, QuarantineManager? quarantine = null,
-        SmartFirewall? firewall = null, bool allowProcessTermination = true)
+        SmartFirewall? firewall = null, bool allowProcessTermination = true,
+        Func<string, (bool Ok, string Detail)>? networkEnforcer = null)
     {
         _engine = engine;
         _quarantine = quarantine ?? new QuarantineManager();
         _firewall = firewall ?? new SmartFirewall();
         _allowProcessTermination = allowProcessTermination;
+        _networkEnforcer = networkEnforcer;
     }
 
     public static bool IsProtectedProcess(string? processName)
@@ -175,9 +178,30 @@ public sealed class ThreatResponseExecutor
             return new ResponseOutcome(request.Action, request.Target, false, "Target is not a single valid IP address or CIDR range.");
         if (!OperatingSystem.IsWindows())
             return new ResponseOutcome(request.Action, request.Target, false, "Windows Firewall address blocking is Windows-only.");
+
+        // 1) لایه‌های درون‌پروسه‌ای (WFP kernel rules + WinDivert in-place drop) اول
+        //    امتحان می‌شوند: بی‌نیاز از PowerShell، آنی و بدون پنجرهٔ UAC.
+        var detail = string.Empty;
+        if (_networkEnforcer is not null)
+        {
+            try
+            {
+                var (enforced, enforceDetail) = _networkEnforcer(request.Target);
+                detail = enforceDetail;
+                if (enforced)
+                    return new ResponseOutcome(request.Action, request.Target, true, enforceDetail);
+            }
+            catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
+            {
+                detail = ex.Message;
+            }
+        }
+
+        // 2) در نبود لایهٔ درون‌پروسه‌ای، فایروال ویندوز (SmartFirewall) با اسکریپت PowerShell.
         var ok = _firewall.AddAddressBlock(request.Target);
-        return new ResponseOutcome(request.Action, request.Target, ok,
-            ok ? "Blocked inbound and outbound traffic for the address." : "Windows Firewall rule creation failed.");
+        if (ok) return new ResponseOutcome(request.Action, request.Target, true, "Blocked inbound and outbound traffic for the address.");
+        return new ResponseOutcome(request.Action, request.Target, false,
+            detail.Length > 0 ? "Network block failed: " + detail : "Windows Firewall rule creation failed.");
     }
 
     private IReadOnlyList<ResponseOutcome> Record(ResponseOutcome outcome)
