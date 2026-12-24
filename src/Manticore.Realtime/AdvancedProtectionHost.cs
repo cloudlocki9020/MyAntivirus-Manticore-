@@ -43,6 +43,7 @@ public sealed class AdvancedProtectionHost : IDisposable
     private Task? _minifilterPump;
     private WfpFirewall? _wfp;
     private WinDivertSensor? _winDivert;
+    private StatefulPacketFilter? _divertFilter;
     private TlsInspectionProxy? _tlsProxy;
     private bool _running;
     private bool _disposed;
@@ -171,6 +172,7 @@ public sealed class AdvancedProtectionHost : IDisposable
                     if (sensor.Start(out var divertError))
                     {
                         _winDivert = sensor;
+                        _divertFilter = packetFilter;
                     }
                     else
                     {
@@ -337,6 +339,63 @@ public sealed class AdvancedProtectionHost : IDisposable
         try { _log?.Invoke(message); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
     }
 
+    /// <summary>
+    /// مسدودسازی یک آدرس/بازهٔ شبکه در لایه‌های فعال: قاعدهٔ WFP در هسته نصب
+    /// می‌شود (اگر موتور باز باشد) و آدرس در سیاست فیلتر بسته‌ها هم می‌نشیند تا
+    /// WinDivert بسته‌های همان مقصد را درجا بیندازد. خروجی می‌گوید کدام لایه
+    /// واقعاً اعمال شد.
+    /// </summary>
+    public bool BlockAddress(string addressOrCidr, out string detail)
+    {
+        detail = string.Empty;
+        if (string.IsNullOrWhiteSpace(addressOrCidr))
+        {
+            detail = "Address is empty.";
+            return false;
+        }
+        var applied = new List<string>();
+
+        if (_wfp is { IsOpen: true })
+        {
+            try
+            {
+                var rules = new[]
+                {
+                    WfpRuleBuilder.BlockRemoteAddress(addressOrCidr, outbound: true),
+                    WfpRuleBuilder.BlockRemoteAddress(addressOrCidr, outbound: false)
+                };
+                if (_wfp.TryInstallRules(rules, out var wfpError)) applied.Add("WFP");
+                else if (!string.IsNullOrEmpty(wfpError)) detail = wfpError;
+            }
+            catch (Exception ex) when (ex is ArgumentException or FormatException)
+            {
+                detail = ex.Message;
+            }
+        }
+
+        var filter = _divertFilter;
+        if (filter is not null)
+        {
+            try
+            {
+                filter.Policy.AddBlockedAddress(addressOrCidr);
+                applied.Add("WinDivert");
+            }
+            catch (Exception ex) when (ex is ArgumentException or FormatException)
+            {
+                if (detail.Length == 0) detail = ex.Message;
+            }
+        }
+
+        if (applied.Count == 0)
+        {
+            if (detail.Length == 0) detail = "No network enforcement layer is active.";
+            return false;
+        }
+        detail = "Blocked " + addressOrCidr + " via " + string.Join(" + ", applied) + ".";
+        return true;
+    }
+
     public void Dispose()
     {
         lock (_gateLock)
@@ -353,6 +412,7 @@ public sealed class AdvancedProtectionHost : IDisposable
             _etw = null;
             try { _winDivert?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
             _winDivert = null;
+            _divertFilter = null;
             try { _wfp?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
             _wfp = null;
             try { _tlsProxy?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
