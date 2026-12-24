@@ -587,7 +587,7 @@ internal static class Program
         if (!File.Exists(manifestPath)) { Console.Error.WriteLine($"[error] manifest not found: {manifestPath}"); return 1; }
         try
         {
-            var manifest = System.Text.Json.JsonSerializer.Deserialize<Manticore.Core.Settings.SignatureManifest>(
+            var manifest = System.Text.Json.JsonSerializer.Deserialize<Manticore.Update.SignatureManifest>(
                                File.ReadAllBytes(manifestPath),
                                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             if (manifest is null) { Console.Error.WriteLine("[error] manifest is not valid JSON"); return 1; }
