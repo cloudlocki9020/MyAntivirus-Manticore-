@@ -2,7 +2,6 @@ using System;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Manticore.Core.Diagnostics;
 
 namespace Manticore.Setup;
 
