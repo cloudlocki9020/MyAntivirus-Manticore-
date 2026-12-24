@@ -256,7 +256,12 @@ public sealed class RealTimeProtector : IDisposable
             if (RansomwareCanary.IsCanaryPath(path)) { _queue.TryAdd(path); return; }
             if (_isExcluded is not null && _isExcluded(path)) return;
             var ext = Path.GetExtension(path);
-            if (ext is ".tmp" or ".log" or ".manticore" or ".aqz") return;
+            if (ext is ".tmp" or ".log" or ".manticore" or ".aqz" or ".part" or ".crdownload") return;
+            // فقط فایل‌هایی که می‌توانند کد اجرا یا اسکریپت باشند در صف لحظه‌ای جا می‌گیرند؛
+            // نوشتن صدها فایل داده/کش در Downloads و Temp هیچ ارزش امنیتی ندارد و CPU را می‌خورد.
+            if (!IsScannableExtension(ext)) return;
+            // سقف صف: اگر کارگر عقب افتاد، به‌جای انباشتن هزاران مسیر، اضافه‌ها رها می‌شوند.
+            if (_queue.Count > 512) return;
             _queue.TryAdd(path);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or ArgumentException)
@@ -265,6 +270,20 @@ public sealed class RealTimeProtector : IDisposable
             Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector.Queue", ex, path);
         }
     }
+
+    /// <summary>
+    /// پسوندهای قابل‌اجرا/اسکریپت که ارزش اسکن لحظه‌ای دارند. فایل‌های داده، تصویر،
+    /// ویدیو و کش دیگر در لحظه اسکن نمی‌شوند (سرعت و CPU به‌شدت بهتر می‌شود).
+    /// </summary>
+    private static readonly HashSet<string> ScannableExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".dll", ".sys", ".scr", ".com", ".pif", ".cpl", ".ocx", ".drv", ".msi", ".msp", ".msu",
+        ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta",
+        ".jar", ".reg", ".lnk", ".sct", ".msc", ".inf", ".xll",
+        ".zip", ".rar", ".7z", ".cab", ".iso", ".img", ".tar", ".gz", ".xz"
+    };
+
+    private static bool IsScannableExtension(string ext) => !string.IsNullOrEmpty(ext) && ScannableExtensions.Contains(ext);
 
     private async Task ProcessLoop()
     {
