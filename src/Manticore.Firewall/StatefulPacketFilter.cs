@@ -36,7 +36,9 @@ public sealed class FirewallPolicy
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private readonly List<Cidr> _blockedAddresses = new();
-    private readonly List<string> _blockedDomains = new();
+    // قبلاً List<string> بود و AddBlockedDomains هر بار یک HashSet از کل فهرست
+    // می‌ساخت (۵۰ هزار رشته) و Contains خطی بود؛ اکنون یک HashSet است.
+    private readonly HashSet<string> _blockedDomains = new(StringComparer.Ordinal);
     private readonly List<FirewallRule> _rules = new();
 
     public FilterVerdict DefaultInboundAction { get; set; } = FilterVerdict.Block;
@@ -57,6 +59,9 @@ public sealed class FirewallPolicy
 
     public IReadOnlyList<string> BlockedAddresses => _blockedAddresses.Select(c => c.ToString()).ToList();
     public IReadOnlyList<string> BlockedDomains => _blockedDomains.ToList();
+    public int BlockedDomainCount => _blockedDomains.Count;
+    // بدون کپی: همان مجموعه‌ای که برای جست‌وجوی O(1) استفاده می‌شود.
+    public IReadOnlyCollection<string> BlockedDomainSet => _blockedDomains;
     public IReadOnlyList<FirewallRule> Rules => _rules.ToList();
 
     /// <summary>
@@ -67,7 +72,6 @@ public sealed class FirewallPolicy
     public int AddBlockedDomains(IEnumerable<string>? domains, int max = 50_000)
     {
         if (domains is null || max <= 0) return 0;
-        var existing = new HashSet<string>(_blockedDomains, StringComparer.Ordinal);
         var added = 0;
         foreach (var raw in domains)
         {
@@ -75,8 +79,7 @@ public sealed class FirewallPolicy
             if (string.IsNullOrWhiteSpace(raw)) continue;
             var normalized = raw.Trim().TrimStart('.').TrimEnd('.').ToLowerInvariant();
             if (normalized.Length is 0 or > 253 || !DomainPattern.IsMatch(normalized)) continue;
-            if (!existing.Add(normalized)) continue;
-            _blockedDomains.Add(normalized);
+            if (!_blockedDomains.Add(normalized)) continue;
             added++;
         }
         return added;
@@ -97,7 +100,7 @@ public sealed class FirewallPolicy
         var normalized = domain.Trim().TrimStart('.').TrimEnd('.').ToLowerInvariant();
         if (normalized.Length > 253 || !DomainPattern.IsMatch(normalized))
             throw new ArgumentException($"Invalid blocked domain '{domain}'.", nameof(domain));
-        if (!_blockedDomains.Contains(normalized, StringComparer.Ordinal)) _blockedDomains.Add(normalized);
+        _blockedDomains.Add(normalized);
         return this;
     }
 
@@ -120,7 +123,7 @@ public sealed class FirewallPolicy
         return _blockedAddresses.Any(c => c.Contains(address));
     }
 
-    internal IReadOnlyList<string> BlockedDomainsInternal => _blockedDomains;
+    internal IReadOnlyCollection<string> BlockedDomainsInternal => _blockedDomains;
     internal IReadOnlyList<FirewallRule> RulesInternal => _rules;
 }
 
