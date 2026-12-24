@@ -77,7 +77,7 @@ public partial class MainWindow : Window
         _settings.Exclusions = _engine.Exclusions.ToList();
         _quarantine = new QuarantineManager();
         _lastCpuSample = DateTime.UtcNow;
-        try { _lastCpuTime = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime; } catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
+        try { _lastCpuTime = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime; } catch (Exception innerEx) { AppLog.Swallow("MainWindow", innerEx); }
 
         var user = Environment.UserName;
         AvatarText.Text = string.IsNullOrWhiteSpace(user) ? "M" : user.Trim()[..1].ToUpperInvariant();
@@ -259,7 +259,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                try { protector?.Dispose(); } catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
+                try { protector?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("MainWindow", innerEx); }
                 AddActivity("warn", Loc.T($"روشن‌کردن محافظت لحظه‌ای ناموفق بود: {ex.Message}",
                     $"Failed to enable real-time protection: {ex.Message}"));
             }
@@ -526,7 +526,7 @@ public partial class MainWindow : Window
                     if (string.IsNullOrWhiteSpace(name)) continue;
                     if (EdrSelfDefenseIsSystemProcess(name)) continue;
                     string? path = null;
-                    try { path = process.MainModule?.FileName; } catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
+                    try { path = process.MainModule?.FileName; } catch (Exception innerEx) { AppLog.Swallow("MainWindow", innerEx); }
                     if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
                     HuntFile(path, "process hunt");
                 }
@@ -539,7 +539,7 @@ public partial class MainWindow : Window
 
     private void StopAdvancedProtection()
     {
-        try { _advancedProtection?.Dispose(); } catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
+        try { _advancedProtection?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("MainWindow", innerEx); }
         _advancedProtection = null;
     }
 
@@ -626,7 +626,7 @@ public partial class MainWindow : Window
         AddActivity("warn", Loc.T($"خطای پایش لحظه‌ای: {message}", $"Real-time monitor error: {message}"));
         // ریکاوری خودکار: پایشگر فایل‌سیستم پس از خطا (سرریز بافر/از دست رفتن دسترسی)
         // بازسازی می‌شود تا محافظت لحظه‌ای بدون دخالت کاربر خاموش نماند.
-        try { _realtime?.EnsureWatchersAlive(); } catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
+        try { _realtime?.EnsureWatchersAlive(); } catch (Exception innerEx) { AppLog.Swallow("MainWindow", innerEx); }
     });
 
     private void BtnRealtime_Click(object sender, RoutedEventArgs e) => SetProtection(_realtime is null);
