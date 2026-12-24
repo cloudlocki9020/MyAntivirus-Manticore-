@@ -15,6 +15,9 @@ public sealed class ManticoreEngine
     public event Action<long, long>? Progress;
     public SignatureDatabase Database => Volatile.Read(ref _db);
     public int SignatureCount => Database.Count;
+
+    /// <summary>تعداد قواعد YARA بارگذاری‌شده در پایگاه امضا (برای نمایش در UI).</summary>
+    public int YaraRuleCount => Database.Rules.Count;
     public int ThreatIntelCount => Volatile.Read(ref _intel).Count;
 
     public ManticoreEngine(SignatureDatabase db)
