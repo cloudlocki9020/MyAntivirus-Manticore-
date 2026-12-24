@@ -64,6 +64,7 @@ internal static class Program
         Console.WriteLine("  manticore quarantine list | restore <id> | restore-all | restore-folder <folder> | delete <id>");
         Console.WriteLine("  manticore update [auto|<source-folder-or-url>]");
         Console.WriteLine("  manticore sign-manifest <private-key.pem> <key-id> [data-dir]");
+        Console.WriteLine("  manticore check-manifest [data-dir]");
         Console.WriteLine("  manticore layers [all|amsi|etw|wfp|minifilter|rawsocket|windivert]");
         Console.WriteLine("  manticore firewall status | on | off | secure | block <exe> | unblock <exe>");
         Console.WriteLine("  manticore threat posture | harden");
