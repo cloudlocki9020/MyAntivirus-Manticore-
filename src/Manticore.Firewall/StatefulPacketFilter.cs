@@ -614,10 +614,33 @@ public sealed class StatefulPacketFilter
     /// </summary>
     private DateTimeOffset _lastCleanup = DateTimeOffset.MinValue;
 
+    /// <summary>
+    /// سقف جدول اتصالات و جدول‌های کمکی. اسکنر می‌تواند با هزاران SYN نیمه‌باز
+    /// جدول را پر کند؛ بدون سقف حافظهٔ فرآیند بی‌دلیل بالا می‌رفت.
+    /// </summary>
+    private const int MaxTrackedConnections = 4096;
+    private const int MaxTrackedSources = 2048;
+
     private void Cleanup(DateTimeOffset now)
     {
         if (now - _lastCleanup < TimeSpan.FromMilliseconds(500)) return;
         _lastCleanup = now;
+        if (_connections.Count > MaxTrackedConnections)
+        {
+            foreach (var staleKey in _connections.OrderBy(kv => kv.Value.LastSeen)
+                         .Take(_connections.Count - MaxTrackedConnections).Select(kv => kv.Key).ToList())
+            {
+                if (_connections.TryGetValue(staleKey, out var staleEntry))
+                    RemoveConnection(staleKey, staleEntry);
+            }
+        }
+        if (_synTimes.Count > MaxTrackedSources) _synTimes.Clear();
+        if (_icmpTimes.Count > MaxTrackedSources) _icmpTimes.Clear();
+        if (_sourcePorts.Count > MaxTrackedSources) _sourcePorts.Clear();
+        if (_autoBlocked.Count > MaxTrackedSources)
+            foreach (var staleAddress in _autoBlocked.OrderBy(kv => kv.Value)
+                         .Take(_autoBlocked.Count - MaxTrackedSources).Select(kv => kv.Key).ToList())
+                _autoBlocked.Remove(staleAddress);
         foreach (var key in _connections.Keys.ToList())
         {
             var entry = _connections[key];
