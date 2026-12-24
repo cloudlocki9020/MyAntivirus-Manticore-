@@ -176,7 +176,7 @@ public sealed class MinifilterClient : IDisposable
         _disposed = true;
         if (_port != IntPtr.Zero && _port != new IntPtr(-1))
         {
-            try { CloseHandle(_port); } catch (Exception ex) { AppLog.Swallow("MinifilterClient", ex); }
+            try { CloseHandle(_port); } catch (Exception innerEx) { AppLog.Swallow("MinifilterClient", innerEx); }
         }
         _port = IntPtr.Zero;
     }
