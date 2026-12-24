@@ -151,13 +151,11 @@ public static class EtwEventDecoder
             return new EtwEvent(timestampTicks, EtwEventKind.DnsQuery, fallbackProcessId, string.Empty, queryName, fields);
         }
 
-        if (providerId == EtwProviders.KernelFile)
-        {
-            var path = ExtractUtf16(payload.Length > 8 ? payload[8..] : payload);
-            if (string.IsNullOrWhiteSpace(path)) return null;
-            var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Path"] = path };
-            return new EtwEvent(timestampTicks, EtwEventKind.Unknown, fallbackProcessId, string.Empty, path, fields);
-        }
+        // Kernel-File در هر خواندن/نوشتنِ کل سیستم یک رویداد می‌سازد؛ اگر آن را به
+        // لایهٔ بالاتر بفرستیم، صدها هزار شیء EtwEvent + Dictionary در ثانیه ساخته
+        // می‌شود و CPU/GC را می‌خورد بی‌آنکه هیچ مصرف‌کننده‌ای از آن‌ها استفاده کند
+        // (رویدادهای Unknown در MainWindow نادیده گرفته می‌شوند). پس اینجا رهایش می‌کنیم.
+        if (providerId == EtwProviders.KernelFile) return null;
 
         return null;
     }
