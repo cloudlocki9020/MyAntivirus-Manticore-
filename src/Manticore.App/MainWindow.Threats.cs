@@ -185,7 +185,8 @@ public partial class MainWindow
     private void BtnAssessPosture_Click(object sender, RoutedEventArgs e) =>
         RunHandlerAsync(nameof(BtnAssessPosture_Click), () => AssessPostureAsync(announce: true));
 
-    private void BtnHardenSystem_Click(object sender, RoutedEventArgs e) => RunHandlerAsync(nameof(BtnHardenSystem_Click), async () =>
+    private void BtnHardenSystem_Click(object sender, RoutedEventArgs e) =>
+        RunHandlerAsync(nameof(BtnHardenSystem_Click), async () =>
     {
         if (_postureBusy) return;
         _postureBusy = true;
