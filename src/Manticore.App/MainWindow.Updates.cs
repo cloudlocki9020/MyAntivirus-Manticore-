@@ -23,6 +23,7 @@ using Manticore.Realtime;
 using Manticore.Realtime.Etw;
 using Manticore.Update;
 using IOPath = System.IO.Path;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.App;
 
@@ -96,7 +97,7 @@ public partial class MainWindow
                 if (doc.RootElement.TryGetProperty("signing_key_id", out var k)) return k.GetString() ?? "";
             }
         }
-        catch (Exception) { }
+        catch (Exception ex) { AppLog.Swallow("MainWindow.Updates", ex); }
         return "";
     }
 
