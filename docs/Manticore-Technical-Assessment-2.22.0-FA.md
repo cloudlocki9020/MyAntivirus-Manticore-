@@ -17,6 +17,7 @@
 | تعداد تست | ۳۶۰ (همه سبز) |
 | مجموعه تست تازه | ۱۰ (QuarantineBulkRestoreTests) |
 | بیلد Release اپ | ۰ هشدار، ۰ خطا |
+| بسته‌های انتشار | `Manticore-2.22.0-win64.msi` (۷۱ مگابایت) · `Manticore-2.22.0-win64.zip` (۱۰۹ مگابایت) |
 | API تازه | `RestoreAll`، `RestoreFolder`، `IsUnderFolder`، `QuarantineRestoreResult` |
 
 ---
