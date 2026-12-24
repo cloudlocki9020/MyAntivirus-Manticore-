@@ -230,7 +230,8 @@ public sealed class RealTimeProtector : IDisposable
             Watch(Path.Combine(home, "Desktop"));
             Watch(Path.Combine(home, "Documents"));
         }
-        Watch(Path.GetTempPath());
+        // پوشهٔ Temp عمداً پایش نمی‌شود: مرورگرها، نصب‌کننده‌ها و کامپایلرها هزاران فایل
+        // در آن می‌نویسند و اسکن لحظه‌ای آن‌ها CPU را به‌شدت بالا می‌برد.
         CommitWatchers();
     }
 
