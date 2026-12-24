@@ -9,6 +9,8 @@ public partial class UninstallWindow : Window
 {
     private readonly string _directory;
     private bool _busy;
+    private bool _removed;
+    private bool _loaded;
 
     public UninstallWindow(string directory, bool removeData)
     {
@@ -29,8 +31,79 @@ public partial class UninstallWindow : Window
             LogoImage.Source = bmp;
         }
         catch (Exception) { }
-        if (!InstallerEngine.IsElevated())
-            StatusText.Text = "برای حذف دسترسی مدیر لازم است؛ با کلیک روی «حذف» پنجرهٔ UAC نمایش داده می‌شود.";
+
+        // زبان از آرگومان --lang (که نصاب هنگام بازکردن این پنجره می‌فرستد) وگرنه زبان ویندوز
+        var forced = Array.Find(Environment.GetCommandLineArgs(),
+            a => a.StartsWith("--lang", StringComparison.OrdinalIgnoreCase));
+        SetupLanguages.Current = forced != null
+            ? SetupLanguages.Detect(forced.Replace("--lang", "").TrimStart('=', ':'))
+            : SetupLanguages.Detect(null);
+        SetupLanguages.LanguageChanged += (_, _) => ApplyLanguage();
+
+        _loaded = true;
+        ApplyLanguage();
+    }
+
+    private void ApplyLanguage()
+    {
+        if (!_loaded) return;
+        FlowDirection = SetupLanguages.Direction;
+        Title = SetupLanguages.T("Window.Uninstall.Title");
+        HeadingText.Text = SetupLanguages.T("Uninstall.Heading");
+        BodyText1.Text = SetupLanguages.T("Uninstall.Body1");
+        BodyText2.Text = SetupLanguages.T("Uninstall.Body2");
+        ChkRemoveData.Content = SetupLanguages.T("Chk.RemoveData");
+        LblLanguage.Text = SetupLanguages.T("Language");
+        LangFa.Content = SetupLanguages.T("Language.Fa");
+        LangEn.Content = SetupLanguages.T("Language.En");
+        BtnCancel.Content = SetupLanguages.T("Btn.Cancel");
+        BtnUninstall.Content = SetupLanguages.T("Btn.Uninstall");
+        if (_removed)
+        {
+            BtnUninstall.Content = SetupLanguages.T("Btn.Finish");
+            BtnCancel.Visibility = Visibility.Collapsed;
+        }
+        else if (!_busy)
+        {
+            StatusText.Text = InstallerEngine.IsElevated()
+                ? SetupLanguages.T("Status.UninstallReady")
+                : SetupLanguages.T("Status.UninstallElevationNeeded");
+        }
+        LangFa.IsChecked = SetupLanguages.Current == SetupLanguage.Persian;
+        LangEn.IsChecked = SetupLanguages.Current == SetupLanguage.English;
+        MirrorHeader(FlowDirection);
+    }
+
+    /// <summary>چیدمان سرصفحه را با جهت زبان هم‌راستا می‌کند (لوگو در انگلیسی چپ، در فارسی راست).</summary>
+    private void MirrorHeader(FlowDirection direction)
+    {
+        if (HeaderGrid == null) return;
+        var auto = HeaderGrid.ColumnDefinitions[0];
+        var star = HeaderGrid.ColumnDefinitions[1];
+        if (direction == FlowDirection.LeftToRight)
+        {
+            auto.Width = new GridLength(1, GridUnitType.Star);
+            star.Width = GridLength.Auto;
+            System.Windows.Controls.Grid.SetColumn(LogoBox, 1);
+            System.Windows.Controls.Grid.SetColumn(HeaderTextPanel, 0);
+        }
+        else
+        {
+            auto.Width = GridLength.Auto;
+            star.Width = new GridLength(1, GridUnitType.Star);
+            System.Windows.Controls.Grid.SetColumn(LogoBox, 0);
+            System.Windows.Controls.Grid.SetColumn(HeaderTextPanel, 1);
+        }
+    }
+
+    private void LangFa_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_loaded) SetupLanguages.Current = SetupLanguage.Persian;
+    }
+
+    private void LangEn_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_loaded) SetupLanguages.Current = SetupLanguage.English;
     }
 
     private void BtnCancel_Click(object sender, RoutedEventArgs e)
@@ -44,13 +117,15 @@ public partial class UninstallWindow : Window
         if (_busy) return;
         if (!InstallerEngine.IsElevated())
         {
+            var langArg = SetupLanguages.Current == SetupLanguage.English ? " --lang=en" : " --lang=fa";
             if (InstallerEngine.RelaunchElevated($"--uninstall \"{_directory}\"" +
-                                                 (ChkRemoveData.IsChecked == true ? " --remove-data" : ""), out var err))
+                                                 (ChkRemoveData.IsChecked == true ? " --remove-data" : "") +
+                                                 langArg, out var err))
             {
                 Application.Current.Shutdown();
                 return;
             }
-            StatusText.Text = "دسترسی مدیر داده نشد: " + err;
+            StatusText.Text = SetupLanguages.T("Error.NoElevation", err);
             return;
         }
 
@@ -58,21 +133,30 @@ public partial class UninstallWindow : Window
         var progress = new Progress<InstallProgress>(p =>
         {
             ProgressBar.Value = p.Percent;
-            StatusText.Text = p.Message;
+            StatusText.Text = SetupLanguages.LocalizeEngineMessage(p.Message);
         });
-        var outcome = await InstallerEngine.UninstallAsync(_directory, ChkRemoveData.IsChecked == true, progress);
-        ProgressBar.Value = outcome.Success ? 100 : 0;
-        StatusText.Text = outcome.Message;
-        if (outcome.Success)
+        try
         {
-            BtnUninstall.Content = "پایان";
-            BtnUninstall.Click -= BtnUninstall_Click;
-            BtnUninstall.Click += (_, _) => Close();
-            BtnCancel.Visibility = Visibility.Collapsed;
-            ChkRemoveData.IsEnabled = false;
-            _busy = false;
-            BtnUninstall.IsEnabled = true;
-            return;
+            var outcome = await InstallerEngine.UninstallAsync(_directory, ChkRemoveData.IsChecked == true, progress);
+            ProgressBar.Value = outcome.Success ? 100 : 0;
+            StatusText.Text = SetupLanguages.LocalizeEngineMessage(outcome.Message);
+            if (outcome.Success)
+            {
+                _removed = true;
+                _busy = false;
+                BtnUninstall.Content = SetupLanguages.T("Btn.Finish");
+                BtnUninstall.Click -= BtnUninstall_Click;
+                BtnUninstall.Click += (_, _) => Close();
+                BtnCancel.Visibility = Visibility.Collapsed;
+                ChkRemoveData.IsEnabled = false;
+                LangFa.IsEnabled = LangEn.IsEnabled = false;
+                BtnUninstall.IsEnabled = true;
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = SetupLanguages.T("Error.UninstallFailed", ex.Message);
         }
         SetBusy(false);
     }
@@ -83,6 +167,7 @@ public partial class UninstallWindow : Window
         BtnUninstall.IsEnabled = !busy;
         BtnCancel.IsEnabled = !busy;
         ChkRemoveData.IsEnabled = !busy;
+        LangFa.IsEnabled = LangEn.IsEnabled = !busy;
         ProgressBar.Visibility = busy || ProgressBar.Value > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }

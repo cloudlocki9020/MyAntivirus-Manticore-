@@ -114,6 +114,9 @@ public static class InstallerEngine
     }
 
     /// <summary>اجرای همین نصاب با دسترسی مدیر (UAC) برای نصب یا حذف.</summary>
+    /// <summary>پیام‌های رابط کاربری به زبان انتخاب‌شده را از این موتور بگیرد.</summary>
+    private static string L(string key, params object[] args) => SetupLanguages.T(key, args);
+
     public static bool RelaunchElevated(string arguments, out string error)
     {
         error = string.Empty;
@@ -168,11 +171,11 @@ public static class InstallerEngine
             : options.InstallDirectory.Trim().TrimEnd('\\', '/');
 
         if (string.IsNullOrWhiteSpace(target) || target.Length < 3 || !Path.IsPathFullyQualified(target))
-            return new InstallOutcome(false, "The installation folder path is not valid.");
+            return new InstallOutcome(false, L("Engine.InvalidPath"));
 
         try
         {
-            progress?.Report(new InstallProgress(2, "Preparing…"));
+            progress?.Report(new InstallProgress(2, L("Engine.Preparing")));
             var files = PayloadFiles();
             Log($"payload {PayloadDirectory} ({files.Count} files)");
             Directory.CreateDirectory(target);
@@ -194,14 +197,14 @@ public static class InstallerEngine
                     if (done % 25 == 0 || done == total)
                     {
                         var pct = 5 + (int)(80.0 * done / Math.Max(1, total));
-                        progress?.Report(new InstallProgress(pct, $"Copying files… {done}/{total}"));
+                        progress?.Report(new InstallProgress(pct, L("Engine.Copying", done, total)));
                     }
                 }
             }, ct).ConfigureAwait(false);
             Log($"copied {done} files");
 
             // --- میان‌برهای Start Menu / Desktop ---------------------------------
-            progress?.Report(new InstallProgress(88, "Creating shortcuts…"));
+            progress?.Report(new InstallProgress(88, L("Engine.Shortcuts")));
             var startMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), AppName);
             Directory.CreateDirectory(startMenu);
             var startShortcut = Path.Combine(startMenu, AppName + ".lnk");
@@ -224,7 +227,7 @@ public static class InstallerEngine
             }
 
             // --- ثبت در Programs and Features (Control Panel) --------------------
-            progress?.Report(new InstallProgress(92, "Registering the product…"));
+            progress?.Report(new InstallProgress(92, L("Engine.Registering")));
             WriteUninstallRegistration(target, options, log);
             Log("uninstall registration written");
 
@@ -232,7 +235,7 @@ public static class InstallerEngine
             ApplyStartWithWindows(options.StartWithWindows, Path.Combine(target, ExeName), log);
 
             // --- اجرای برنامه ---------------------------------------------------
-            progress?.Report(new InstallProgress(100, "Installation complete."));
+            progress?.Report(new InstallProgress(100, L("Engine.InstallComplete")));
             if (options.LaunchAfterInstall)
             {
                 var exe = Path.Combine(target, ExeName);
@@ -251,17 +254,17 @@ public static class InstallerEngine
             }
 
             var logFile = WriteLog(log);
-            return new InstallOutcome(true, $"Installed {ProductName} {ProductVersion()} to {target}.", false, logFile);
+            return new InstallOutcome(true, L("Engine.Installed", ProductName, ProductVersion(), target), false, logFile);
         }
         catch (OperationCanceledException)
         {
             Log("cancelled");
-            return new InstallOutcome(false, "Installation was cancelled.", false, WriteLog(log));
+            return new InstallOutcome(false, L("Engine.InstallCancelled"), false, WriteLog(log));
         }
         catch (Exception ex)
         {
             Log("error: " + ex);
-            return new InstallOutcome(false, "Installation failed: " + ex.Message, false, WriteLog(log));
+            return new InstallOutcome(false, L("Error.InstallFailed", ex.Message), false, WriteLog(log));
         }
     }
 
@@ -279,10 +282,10 @@ public static class InstallerEngine
             var target = string.IsNullOrWhiteSpace(installDirectory) ? InstallOptions.DefaultInstallDirectory() : installDirectory;
             Log($"uninstall from {target}");
 
-            progress?.Report(new InstallProgress(5, "Stopping Manticore…"));
+            progress?.Report(new InstallProgress(5, L("Engine.Stopping")));
             KillProcesses(target, Log);
 
-            progress?.Report(new InstallProgress(20, "Removing shortcuts…"));
+            progress?.Report(new InstallProgress(20, L("Engine.RemovingShortcuts")));
             var startMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), AppName);
             if (Directory.Exists(startMenu))
             {
@@ -297,14 +300,14 @@ public static class InstallerEngine
                 Log("desktop shortcut removed");
             }
 
-            progress?.Report(new InstallProgress(40, "Removing registry entries…"));
+            progress?.Report(new InstallProgress(40, L("Engine.RemovingRegistry")));
             Registry.LocalMachine.DeleteSubKeyTree(UninstallRegistryRoot + "\\" + UninstallKeyName, throwOnMissingSubKey: false);
             Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Manticore.exe", throwOnMissingSubKey: false);
             using (var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true))
                 run?.DeleteValue(AppName, throwOnMissingValue: false);
             Log("registry entries removed");
 
-            progress?.Report(new InstallProgress(55, "Removing program files…"));
+            progress?.Report(new InstallProgress(55, L("Engine.RemovingFiles")));
             await Task.Run(() =>
             {
                 if (!Directory.Exists(target)) return;
@@ -326,7 +329,7 @@ public static class InstallerEngine
 
             if (removeUserData)
             {
-                progress?.Report(new InstallProgress(80, "Removing user data…"));
+                progress?.Report(new InstallProgress(80, L("Engine.RemovingUserData")));
                 foreach (var folder in UserDataFolders())
                 {
                     try
@@ -337,17 +340,17 @@ public static class InstallerEngine
                 }
             }
 
-            progress?.Report(new InstallProgress(100, "Uninstall complete."));
-            return new InstallOutcome(true, $"{ProductName} was removed.", false, WriteLog(log));
+            progress?.Report(new InstallProgress(100, L("Engine.UninstallComplete")));
+            return new InstallOutcome(true, L("Engine.Uninstalled", ProductName), false, WriteLog(log));
         }
         catch (OperationCanceledException)
         {
-            return new InstallOutcome(false, "Uninstall was cancelled.", false, WriteLog(log));
+            return new InstallOutcome(false, L("Engine.UninstallCancelled"), false, WriteLog(log));
         }
         catch (Exception ex)
         {
             Log("error: " + ex);
-            return new InstallOutcome(false, "Uninstall failed: " + ex.Message, false, WriteLog(log));
+            return new InstallOutcome(false, L("Error.UninstallFailed", ex.Message), false, WriteLog(log));
         }
     }
 

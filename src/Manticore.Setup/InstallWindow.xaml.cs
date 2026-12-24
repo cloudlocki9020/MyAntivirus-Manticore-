@@ -13,6 +13,8 @@ namespace Manticore.Setup;
 public partial class InstallWindow : Window
 {
     private bool _busy;
+    private bool _installed;
+    private bool _loaded;
     private string _installedDir;
 
     public InstallWindow()
@@ -29,11 +31,104 @@ public partial class InstallWindow : Window
         ChkStartWithWindows.IsChecked = false;
         ChkLaunch.IsChecked = true;
         if (!InstallerEngine.IsElevated())
-            InfoText.Text = "برای نصب دسترسی مدیر لازم است؛ با کلیک روی «نصب» پنجرهٔ UAC نمایش داده می‌شود.";
+            InfoText.Text = SetupLanguages.T("Info.ElevationNeeded");
         if (!string.IsNullOrEmpty(_installedDir))
-            StatusText.Text = $"نسخهٔ قبلی در «{_installedDir}» پیدا شد — نصب آن را به‌روزرسانی می‌کند.";
+            StatusText.Text = SetupLanguages.T("Status.Existing", _installedDir);
         else
-            StatusText.Text = "آمادهٔ نصب";
+            StatusText.Text = SetupLanguages.T("Status.Ready");
+
+        // زبان پیش‌فرض: از آرگومان --lang، وگرنه زبان ویندوز
+        var forced = Array.Find(Environment.GetCommandLineArgs(),
+            a => a.StartsWith("--lang", StringComparison.OrdinalIgnoreCase));
+        var lang = forced != null
+            ? SetupLanguages.Detect(forced.Replace("--lang", "").TrimStart('=', ':'))
+            : SetupLanguages.Detect(null);
+        SetupLanguages.Current = lang;
+        SetupLanguages.LanguageChanged += (_, _) => ApplyLanguage();
+
+        _loaded = true;
+        ApplyLanguage();
+    }
+
+    /// <summary>همهٔ متن‌های پنجره را به زبان فعال می‌نویسد (بدون بازسازی پنجره).</summary>
+    private void ApplyLanguage()
+    {
+        if (!_loaded) return;
+        var rtl = SetupLanguages.Direction;
+        FlowDirection = rtl;
+        Title = SetupLanguages.T("Window.Install.Title");
+        SubtitleText.Text = SetupLanguages.T("Subtitle");
+        LblInstallFolder.Text = SetupLanguages.T("Label.InstallFolder");
+        BtnBrowse.Content = SetupLanguages.T("Btn.Browse");
+        LblFeatures.Text = SetupLanguages.T("Label.Features");
+        ChkCli.Content = SetupLanguages.T("Chk.Cli");
+        ChkDesktop.Content = SetupLanguages.T("Chk.Desktop");
+        ChkStartWithWindows.Content = SetupLanguages.T("Chk.StartWithWindows");
+        ChkLaunch.Content = SetupLanguages.T("Chk.Launch");
+        LblLanguage.Text = SetupLanguages.T("Language");
+        LangFa.Content = SetupLanguages.T("Language.Fa");
+        LangEn.Content = SetupLanguages.T("Language.En");
+        InfoText.Text = InstallerEngine.IsElevated()
+            ? SetupLanguages.T("Info.Elevation")
+            : SetupLanguages.T("Info.ElevationNeeded");
+        if (_installed)
+        {
+            // پس از نصب، متن‌ها را دست نمی‌زنیم جز دکمهٔ پایان
+            BtnInstall.Content = SetupLanguages.T("Btn.Finish");
+            BtnCancel.Visibility = Visibility.Collapsed;
+        }
+        else if (_busy)
+        {
+            BtnInstall.Content = SetupLanguages.T("Btn.Install");
+            BtnCancel.Content = SetupLanguages.T("Btn.Cancel");
+        }
+        else
+        {
+            BtnInstall.Content = SetupLanguages.T("Btn.Install");
+            BtnCancel.Content = SetupLanguages.T("Btn.Cancel");
+            StatusText.Text = string.IsNullOrEmpty(_installedDir)
+                ? SetupLanguages.T("Status.Ready")
+                : SetupLanguages.T("Status.Existing", _installedDir);
+        }
+        LangFa.IsChecked = SetupLanguages.Current == SetupLanguage.Persian;
+        LangEn.IsChecked = SetupLanguages.Current == SetupLanguage.English;
+        MirrorHeader(rtl);
+    }
+
+    /// <summary>
+    /// چیدمان سرصفحه (لوگو + متن) را با جهت زبان هم‌راستا می‌کند:
+    /// فارسی → لوگو راست، انگلیسی → لوگو چپ.
+    /// </summary>
+    private void MirrorHeader(FlowDirection direction)
+    {
+        if (HeaderGrid == null) return;
+        // ستون‌ها: در RTL ستون اول راست است. برای انگلیسی ستون اول را به سمت چپ می‌بریم.
+        var auto = HeaderGrid.ColumnDefinitions[0];
+        var star = HeaderGrid.ColumnDefinitions[1];
+        if (direction == FlowDirection.LeftToRight)
+        {
+            auto.Width = new GridLength(1, GridUnitType.Star);
+            star.Width = GridLength.Auto;
+            System.Windows.Controls.Grid.SetColumn(LogoBox, 1);
+            System.Windows.Controls.Grid.SetColumn(HeaderTextPanel, 0);
+        }
+        else
+        {
+            auto.Width = GridLength.Auto;
+            star.Width = new GridLength(1, GridUnitType.Star);
+            System.Windows.Controls.Grid.SetColumn(LogoBox, 0);
+            System.Windows.Controls.Grid.SetColumn(HeaderTextPanel, 1);
+        }
+    }
+
+    private void LangFa_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_loaded) SetupLanguages.Current = SetupLanguage.Persian;
+    }
+
+    private void LangEn_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_loaded) SetupLanguages.Current = SetupLanguage.English;
     }
 
     private static ImageSource? LoadLogo()
@@ -58,7 +153,7 @@ public partial class InstallWindow : Window
     private void BtnBrowse_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
-        var dlg = new OpenFolderDialog { Title = "Select the installation folder" };
+        var dlg = new OpenFolderDialog { Title = SetupLanguages.T("Dialog.SelectFolder") };
         var current = InstallPathBox.Text;
         if (Directory.Exists(current)) dlg.InitialDirectory = current;
         if (dlg.ShowDialog(this) == true)
@@ -77,7 +172,7 @@ public partial class InstallWindow : Window
         var target = InstallPathBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(target) || target.Length < 3 || !Path.IsPathFullyQualified(target))
         {
-            StatusText.Text = "مسیر نصب معتبر نیست.";
+            StatusText.Text = SetupLanguages.T("Error.InvalidPath");
             return;
         }
 
@@ -85,12 +180,13 @@ public partial class InstallWindow : Window
         // همان نصاب با UAC دوباره اجرا می‌شود و این پنجره بسته می‌شود.
         if (!InstallerEngine.IsElevated())
         {
-            if (InstallerEngine.RelaunchElevated("--elevated", out var err))
+            var langArg = SetupLanguages.Current == SetupLanguage.English ? " --lang=en" : " --lang=fa";
+            if (InstallerEngine.RelaunchElevated("--elevated" + langArg, out var err))
             {
                 Application.Current.Shutdown();
                 return;
             }
-            StatusText.Text = "دسترسی مدیر داده نشد: " + err;
+            StatusText.Text = SetupLanguages.T("Error.NoElevation", err);
             return;
         }
 
@@ -107,30 +203,32 @@ public partial class InstallWindow : Window
         var progress = new Progress<InstallProgress>(p =>
         {
             ProgressBar.Value = p.Percent;
-            StatusText.Text = p.Message;
+            StatusText.Text = SetupLanguages.LocalizeEngineMessage(p.Message);
         });
         try
         {
             var outcome = await InstallerEngine.InstallAsync(options, progress);
             ProgressBar.Value = outcome.Success ? 100 : 0;
-            StatusText.Text = outcome.Message;
+            StatusText.Text = SetupLanguages.LocalizeEngineMessage(outcome.Message);
             if (outcome.Success)
             {
-                BtnInstall.Content = "پایان";
+                _installed = true;
+                _busy = false;
+                BtnInstall.Content = SetupLanguages.T("Btn.Finish");
                 BtnInstall.Click -= BtnInstall_Click;
                 BtnInstall.Click += (_, _) => Close();
                 BtnCancel.Visibility = Visibility.Collapsed;
                 ChkCli.IsEnabled = ChkDesktop.IsEnabled = ChkStartWithWindows.IsEnabled = ChkLaunch.IsEnabled = false;
                 InstallPathBox.IsEnabled = false;
                 BtnBrowse.IsEnabled = false;
-                _busy = false;
+                LangFa.IsEnabled = LangEn.IsEnabled = false;
                 BtnInstall.IsEnabled = true;
                 return;
             }
         }
         catch (Exception ex)
         {
-            StatusText.Text = "نصب ناموفق بود: " + ex.Message;
+            StatusText.Text = SetupLanguages.T("Error.InstallFailed", ex.Message);
         }
         SetBusy(false);
     }
@@ -143,6 +241,7 @@ public partial class InstallWindow : Window
         BtnBrowse.IsEnabled = !busy;
         InstallPathBox.IsEnabled = !busy;
         ChkCli.IsEnabled = ChkDesktop.IsEnabled = ChkStartWithWindows.IsEnabled = ChkLaunch.IsEnabled = !busy;
+        LangFa.IsEnabled = LangEn.IsEnabled = !busy;
         ProgressBar.Visibility = busy || ProgressBar.Value > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }
