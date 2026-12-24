@@ -34,6 +34,27 @@ public partial class PidRadarView : UserControl
     private static readonly Color ExitColor = Color.FromRgb(0xF5, 0xA6, 0x23);
     private static readonly Color DimColor = Color.FromRgb(0x8D, 0x99, 0xAB);
 
+    // قلم‌موهای ثابت: هر تیک رادار برای ~۲۰۰ فرآیند یک SolidColorBrush تازه می‌ساخت
+    // و ویندوز مجبور بود هر نقطه را دوباره رسم کند؛ با کش کردن، تیک رادار تقریباً رایگان است.
+    private static SolidColorBrush Frozen(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+
+    private static readonly SolidColorBrush BrushIdle = Frozen(IdleColor);
+    private static readonly SolidColorBrush BrushBusy = Frozen(BusyColor);
+    private static readonly SolidColorBrush BrushDim = Frozen(DimColor);
+    private static readonly SolidColorBrush BrushSpawn = Frozen(SpawnColor);
+    private static readonly SolidColorBrush BrushExit = Frozen(ExitColor);
+    private static readonly SolidColorBrush BrushWarn = Frozen(Color.FromRgb(0xF5, 0xA6, 0x23));
+    private static readonly SolidColorBrush BrushDanger = Frozen(Color.FromRgb(0xF8, 0x71, 0x71));
+    private static readonly SolidColorBrush BrushViolet = Frozen(Color.FromRgb(0xA7, 0x8B, 0xFA));
+
+    private static SolidColorBrush BrushForScore(int score) =>
+        score >= 70 ? BrushDanger : score >= 45 ? BrushWarn : BrushViolet;
+
     private static FontFamily UiFont =>
         Application.Current?.TryFindResource("UiFont") as FontFamily
         ?? new FontFamily(new Uri("pack://application:,,,/"), "./fonts/#Vazirmatn");
@@ -304,9 +325,8 @@ public partial class PidRadarView : UserControl
             var delta = _prev.TryGetValue(s.Pid, out var p) ? s.Cpu - p.Cpu : TimeSpan.Zero;
             if (delta > busiestDelta) { busiestDelta = delta; busiest = s; }
             // نقطهٔ فرآیند مستثنا آبی کم‌رنگ/خاکستری می‌ماند تا در یک نگاه از بقیه جدا شود.
-            dot.Fill = new SolidColorBrush(s.Excluded
-                ? DimColor
-                : delta.TotalMilliseconds > BusyDeltaMs ? BusyColor : IdleColor);
+            dot.Fill = s.Excluded ? BrushDim
+                : delta.TotalMilliseconds > BusyDeltaMs ? BrushBusy : BrushIdle;
             dot.ToolTip = DotTooltip(s);
         }
         // freshly spawned dots keep their birth flash; still describe them
@@ -315,7 +335,7 @@ public partial class PidRadarView : UserControl
             if (_dots.TryGetValue(s.Pid, out var dot))
             {
                 dot.ToolTip = DotTooltip(s);
-                if (s.Excluded) dot.Fill = new SolidColorBrush(DimColor);
+                if (s.Excluded) dot.Fill = BrushDim;
             }
         }
 
@@ -342,7 +362,7 @@ public partial class PidRadarView : UserControl
             var delta = _prev.TryGetValue(s.Pid, out var prev) ? s.Cpu - prev.Cpu : TimeSpan.Zero;
             var (score, reason) = ProcessSuspicion.Score(s.Name, s.Path, delta, s.ParentPid);
             if (score <= 0) continue;
-            dot.Fill = new SolidColorBrush(ThreatSeverityColor(score));
+            dot.Fill = BrushForScore(score);
             dot.ToolTip = DotTooltip(s) + "\n" + reason
                 + (s.Quarantined ? "\n" + Loc.T("این مسیر در قرنطینه است", "This path is quarantined") : string.Empty);
             suspicious.Add((s, reason, score));
@@ -352,8 +372,7 @@ public partial class PidRadarView : UserControl
         _statSuspicious.ToolTip = suspicious.Count == 0
             ? Loc.T("هیچ فرآیند مشکوکی دیده نشد.", "No suspicious process seen.")
             : string.Join("\n", suspicious.Take(5).Select(x => $"{x.Proc.Name} — {x.Reason}"));
-        _statSuspicious.Foreground = new SolidColorBrush(
-            _suspiciousCount > 0 ? ThreatSeverityColor(60) : DimColor);
+        _statSuspicious.Foreground = _suspiciousCount > 0 ? BrushWarn : BrushDim;
         foreach (var (proc, reason, score) in suspicious.Take(3))
         {
             if (_warned.Add(proc.Pid))
