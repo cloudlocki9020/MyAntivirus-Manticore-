@@ -972,6 +972,25 @@
                 <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                   <StackPanel>
                     <TextBlock Text="تاریخچه اسکن‌ها" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="DeepScanHint" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="یک فایل را انتخاب کنید تا قواعد YARA محلی و (در صورت تنظیم کلید) گزارش VirusTotal روی آن بررسی شود."/>
+                    <Grid Margin="0,12,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBox x:Name="DeepScanPathBox" Style="{StaticResource DarkInput}" Margin="0,0,8,0"
+                               FlowDirection="LeftToRight" TextAlignment="Left"
+                               AutomationProperties.Name="مسیر فایل"/>
+                      <Button Grid.Column="1" x:Name="BtnDeepScanBrowse" Style="{StaticResource SecondaryButton}"
+                              Content="انتخاب فایل" Click="BtnDeepScanBrowse_Click" Margin="0,0,8,0"/>
+                      <Button Grid.Column="2" x:Name="BtnDeepScanRun" Style="{StaticResource PrimaryButton}"
+                              Content="بررسی فایل" Click="BtnDeepScanRun_Click"/>
+                    </Grid>
+                    <TextBlock x:Name="DeepScanStatus" Style="{StaticResource MutedText}" Margin="0,10,0,0" TextWrapping="Wrap"
+                               Text="فایلی انتخاب نشده است."/>
+                    <StackPanel x:Name="DeepScanResults" Margin="0,8,0,0"/>
                     <ListBox x:Name="ScanHistoryList" Background="Transparent" BorderThickness="0" Margin="0,12,0,0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
                              Foreground="{DynamicResource TextBrush}">
