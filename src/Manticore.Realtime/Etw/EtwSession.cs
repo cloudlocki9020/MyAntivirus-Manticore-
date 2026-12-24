@@ -15,6 +15,7 @@ public sealed class EtwSession : IDisposable
     private const uint WnodeFlagTracedGuid = 0x00020000;
     private const uint EventControlCodeEnableProvider = 1;
     private const byte TraceLevelVerbose = 5;
+    private const byte TraceLevelInformational = 4;
     private const int ErrorAlreadyExists = 183;
     private const int ErrorWmiInstanceNotFound = 4201;
     private const uint EventTraceControlStop = 1;
@@ -145,8 +146,11 @@ public sealed class EtwSession : IDisposable
         error = string.Empty;
         foreach (var provider in _providers)
         {
+            // سطح «اطلاعات» (4) به‌جای Verbose (5): Kernel-File در سطح Verbose هر
+            // خواندن/نوشتن فایل را رویداد می‌کند و CPU را بالا می‌برد؛ سطح 4 همان
+            // رویدادهای لازم (Process/DNS/Network) را می‌دهد.
             var hr = EnableTraceEx2(_traceHandle, provider, EventControlCodeEnableProvider,
-                TraceLevelVerbose, 0, 0, 0, IntPtr.Zero);
+                TraceLevelInformational, 0, 0, 0, IntPtr.Zero);
             if (hr != 0)
             {
                 error = $"Failed to enable ETW provider {provider}: Win32 error {hr}";
