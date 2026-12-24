@@ -28,6 +28,9 @@ public sealed class MultiPatternIndex
 
     public int PatternCount { get; private set; }
 
+    /// <summary>تعداد گره‌های خودکار (برای گزارش مصرف حافظهٔ ایندکس).</summary>
+    public int NodeCount => _head.Count;
+
     public void Add(ReadOnlySpan<byte> pattern, int value)
     {
         if (pattern.IsEmpty) throw new ArgumentException("empty pattern", nameof(pattern));

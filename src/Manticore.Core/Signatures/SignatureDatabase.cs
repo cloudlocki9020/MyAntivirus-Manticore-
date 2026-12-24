@@ -55,10 +55,68 @@ public sealed class SignatureDatabase
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public List<SignatureEntry> Entries { get; set; } = new();
 
-    [JsonIgnore] public Dictionary<string, SignatureEntry> Sha256Map { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
-    [JsonIgnore] public Dictionary<string, SignatureEntry> Sha1Map { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
-    [JsonIgnore] public Dictionary<string, SignatureEntry> Md5Map { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
-    [JsonIgnore] public Dictionary<string, SignatureEntry> ImphashMap { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// هش‌ها «فشرده» نگه‌داری می‌شوند: کلید رشته‌ی هگز نیست، بلکه ۲۴ بایت دودویی
+    /// (SHA-256 و SHA-1) یا ۱۲ بایت (MD5/imphash) است. هر کلید رشته‌ای ۶۴ کاراکتر
+    /// برای SHA-256 یعنی ۱۵۰+ بایت در هر ردیف؛ نسخهٔ دودویی یک‌سوم آن است و
+    /// جست‌وجو هم سریع‌تر است. نمای رشته‌ای (Sha256Map و…) فقط برای سازگاری و
+    /// تست‌هاست و روی همان جدول دودویی ساخته می‌شود.
+    /// </summary>
+    [JsonIgnore] public Dictionary<Hash24, SignatureEntry> Sha256Index { get; private set; } = new();
+    [JsonIgnore] public Dictionary<Hash24, SignatureEntry> Sha1Index { get; private set; } = new();
+    [JsonIgnore] public Dictionary<Hash12, SignatureEntry> Md5Index { get; private set; } = new();
+    [JsonIgnore] public Dictionary<Hash12, SignatureEntry> ImphashIndex { get; private set; } = new();
+
+    [JsonIgnore] public Dictionary<string, SignatureEntry> Sha256Map => _sha256Map ??= BuildStringMap(Sha256Index, 64);
+    [JsonIgnore] public Dictionary<string, SignatureEntry> Sha1Map => _sha1Map ??= BuildStringMap(Sha1Index, 40);
+    [JsonIgnore] public Dictionary<string, SignatureEntry> Md5Map => _md5Map ??= BuildStringMap12(Md5Index, 32);
+    [JsonIgnore] public Dictionary<string, SignatureEntry> ImphashMap => _imphashMap ??= BuildStringMap12(ImphashIndex, 32);
+    [JsonIgnore] private Dictionary<string, SignatureEntry>? _sha256Map;
+    [JsonIgnore] private Dictionary<string, SignatureEntry>? _sha1Map;
+    [JsonIgnore] private Dictionary<string, SignatureEntry>? _md5Map;
+    [JsonIgnore] private Dictionary<string, SignatureEntry>? _imphashMap;
+
+    private static Dictionary<string, SignatureEntry> BuildStringMap(Dictionary<Hash24, SignatureEntry> source, int hexLength)
+    {
+        // نمای رشته‌ای فقط برای سازگاری API ساخته می‌شود؛ کلید فشرده ۲۴ بایتی
+        // نمی‌تواند همهٔ ۶۴ رقم SHA-256 را بازساخت. برای هر ورودی، هگز اصلی از
+        // خود رکورد خوانده می‌شود تا کلید رشته‌ای دقیقاً همان چیزی باشد که
+        // فراخواننده انتظار دارد.
+        var map = new Dictionary<string, SignatureEntry>(source.Count, StringComparer.OrdinalIgnoreCase);
+        Span<byte> buffer = stackalloc byte[32];
+        foreach (var kv in source)
+        {
+            var hex = hexLength == 64 ? kv.Value.Sha256 : hexLength == 40 ? kv.Value.Sha1 : null;
+            if (!string.IsNullOrWhiteSpace(hex))
+            {
+                map[hex.Trim().ToLowerInvariant()] = kv.Value;
+                continue;
+            }
+            buffer.Clear();
+            kv.Key.CopyFull(buffer);
+            map[Convert.ToHexString(buffer[..(hexLength / 2)]).ToLowerInvariant()] = kv.Value;
+        }
+        return map;
+    }
+
+    private static Dictionary<string, SignatureEntry> BuildStringMap12(Dictionary<Hash12, SignatureEntry> source, int hexLength)
+    {
+        var map = new Dictionary<string, SignatureEntry>(source.Count, StringComparer.OrdinalIgnoreCase);
+        Span<byte> buffer = stackalloc byte[12];
+        foreach (var kv in source)
+        {
+            var hex = hexLength == 32 ? (kv.Value.Md5 ?? kv.Value.Imphash) : null;
+            if (!string.IsNullOrWhiteSpace(hex))
+            {
+                map[hex.Trim().ToLowerInvariant()] = kv.Value;
+                continue;
+            }
+            buffer.Clear();
+            kv.Key.CopyTo(buffer);
+            map[Convert.ToHexString(buffer[..(hexLength / 2)]).ToLowerInvariant()] = kv.Value;
+        }
+        return map;
+    }
     [JsonIgnore] public List<(byte[] Bytes, SignatureEntry Source)> Patterns { get; private set; } = new();
     [JsonIgnore] public List<(string Sketch, SignatureEntry Source)> FuzzyEntries { get; private set; } = new();
     [JsonIgnore] public List<(string Signature, SignatureEntry Source)> SsdeepEntries { get; private set; } = new();
@@ -77,6 +135,23 @@ public sealed class SignatureDatabase
     [JsonIgnore] private int[] _ruleSlotStart = Array.Empty<int>();
     [JsonIgnore] private int[] _ruleSlotCount = Array.Empty<int>();
     [JsonIgnore] private int _slotCount;
+    [JsonIgnore] private bool _released;
+
+    /// <summary>
+    /// ایندکس‌ها آزاد شده‌اند و با نخستین نیاز دوباره ساخته می‌شوند. اسکن
+    /// (Detect / ScanFile) پیش از استفاده این را صدا می‌زند تا فراخواننده
+    /// مجبور نباشد نگران وضعیت ایندکس باشد.
+    /// </summary>
+    public void EnsureIndexes()
+    {
+        if (_released) RebuildIndex();
+    }
+
+    /// <summary>آیا ایندکس‌ها همین حالا در حافظه هستند؟ (برای تست و پایش حافظه)</summary>
+    [JsonIgnore] public bool IndexesReleased => _released;
+
+    /// <summary>تعداد گره‌های ایندکس چندالگویی (برای گزارش مصرف حافظه).</summary>
+    [JsonIgnore] public int IndexNodeCount => _patternIndex.NodeCount + _ruleCsIndex.NodeCount + _ruleNocaseIndex.NodeCount;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -87,15 +162,81 @@ public sealed class SignatureDatabase
     };
 
     public int Count => Entries.Count;
-    [JsonIgnore] public int Sha1Count => Sha1Map.Count;
+    [JsonIgnore] public int Sha1Count => Sha1Index.Count;
+
+    /// <summary>جست‌وجوی هش SHA-256 در جدول دودویی فشرده.</summary>
+    public bool TryGetSha256(string hex, out SignatureEntry? entry)
+    {
+        entry = null;
+        return Hash24.TryParse(hex, 64, out var key) && Sha256Index.TryGetValue(key, out entry);
+    }
+
+    /// <summary>جست‌وجوی هش SHA-1 در جدول دودویی فشرده.</summary>
+    public bool TryGetSha1(string hex, out SignatureEntry? entry)
+    {
+        entry = null;
+        return Hash24.TryParse(hex, 40, out var key) && Sha1Index.TryGetValue(key, out entry);
+    }
+
+    /// <summary>جست‌وجوی هش MD5 در جدول دودویی فشرده.</summary>
+    public bool TryGetMd5(string hex, out SignatureEntry? entry)
+    {
+        entry = null;
+        return Hash12.TryParse(hex, 32, out var key) && Md5Index.TryGetValue(key, out entry);
+    }
+
+    /// <summary>جست‌وجوی imphash در جدول دودویی فشرده.</summary>
+    public bool TryGetImphash(string hex, out SignatureEntry? entry)
+    {
+        entry = null;
+        return Hash12.TryParse(hex, 32, out var key) && ImphashIndex.TryGetValue(key, out entry);
+    }
+
+    /// <summary>
+    /// آزادکردن ایندکس‌ها و کش‌های مشتق‌شده (الگو، قاعده، هش). پس از آن
+    /// <see cref="RebuildIndex"/> دوباره می‌سازد؛ برای رهاسازی حافظه پس از
+    /// جایگزینی پایگاه یا در حالت بی‌کاری سنگین به کار می‌رود.
+    /// </summary>
+    public void ReleaseIndexes()
+    {
+        _released = true;
+        _patternIndex = new MultiPatternIndex();
+        _ruleCsIndex = new MultiPatternIndex();
+        _ruleNocaseIndex = new MultiPatternIndex();
+        _slotPatterns = Array.Empty<YaraPattern>();
+        _slotRule = Array.Empty<int>();
+        _ruleSlotStart = Array.Empty<int>();
+        _ruleSlotCount = Array.Empty<int>();
+        _slotCount = 0;
+        Patterns = new();
+        FuzzyEntries = new();
+        SsdeepEntries = new();
+        Rules = new();
+        _released = false;
+        Sha256Index = new();
+        Sha1Index = new();
+        Md5Index = new();
+        ImphashIndex = new();
+        _sha256Map = null;
+        _sha1Map = null;
+        _md5Map = null;
+        _imphashMap = null;
+        IndexedRuleCount = 0;
+        FallbackRuleCount = 0;
+        IndexedPatternCount = 0;
+    }
 
     /// <summary>ساخت ایندکس‌های جست‌وجوی سریع با اعتبارسنجی هر ورودی.</summary>
     public void RebuildIndex()
     {
-        Sha256Map = new(StringComparer.OrdinalIgnoreCase);
-        Sha1Map = new(StringComparer.OrdinalIgnoreCase);
-        Md5Map = new(StringComparer.OrdinalIgnoreCase);
-        ImphashMap = new(StringComparer.OrdinalIgnoreCase);
+        Sha256Index = new();
+        Sha1Index = new();
+        Md5Index = new();
+        ImphashIndex = new();
+        _sha256Map = null;
+        _sha1Map = null;
+        _md5Map = null;
+        _imphashMap = null;
         Patterns = new();
         FuzzyEntries = new();
         SsdeepEntries = new();
@@ -109,16 +250,16 @@ public sealed class SignatureDatabase
         foreach (var e in Entries)
         {
             if (string.IsNullOrWhiteSpace(e.Name)) continue;
-            if (IsHex(e.Sha256, 64)) Sha256Map[e.Sha256!.Trim()] = e;
+            if (Hash24.TryParse(e.Sha256, 64, out var sha256Key)) Sha256Index[sha256Key] = e;
             else if (!string.IsNullOrWhiteSpace(e.Sha256)) LoadWarnings.Add($"{e.Name}: invalid sha256");
 
-            if (IsHex(e.Sha1, 40)) Sha1Map[e.Sha1!.Trim()] = e;
+            if (Hash24.TryParse(e.Sha1, 40, out var sha1Key)) Sha1Index[sha1Key] = e;
             else if (!string.IsNullOrWhiteSpace(e.Sha1)) LoadWarnings.Add($"{e.Name}: invalid sha1");
 
-            if (IsHex(e.Md5, 32)) Md5Map[e.Md5!.Trim()] = e;
+            if (Hash12.TryParse(e.Md5, 32, out var md5Key)) Md5Index[md5Key] = e;
             else if (!string.IsNullOrWhiteSpace(e.Md5)) LoadWarnings.Add($"{e.Name}: invalid md5");
 
-            if (IsHex(e.Imphash, 32)) ImphashMap[e.Imphash!.Trim()] = e;
+            if (Hash12.TryParse(e.Imphash, 32, out var imphashKey)) ImphashIndex[imphashKey] = e;
             else if (!string.IsNullOrWhiteSpace(e.Imphash)) LoadWarnings.Add($"{e.Name}: invalid imphash");
 
             if (!string.IsNullOrWhiteSpace(e.Pattern))
@@ -223,9 +364,14 @@ public sealed class SignatureDatabase
                 var matched = slotMatched!;
                 var hits = ruleHit;
                 var regexCache = new RegexWindowCache();
+                var yieldEvery = 1 << 15;
+                var hitsSeen = 0;
                 void OnHit(int slot, int anchorPosition)
                 {
                     if (matched[slot]) return;
+                    // هر چند هزار تطبیق، سهمیهٔ انصاف بررسی می‌شود تا اسکن یک فایل
+                    // بزرگ پنجره/ماوس را قفل نکند.
+                    if ((++hitsSeen & yieldEvery) == 0) Scheduling.ScanFairness.Shared.Yield(ct);
                     var pattern = _slotPatterns[slot];
                     if (!pattern.VerifyAnchorHit(data, upper, anchorPosition, regexCache)) return;
                     matched[slot] = true;
@@ -263,7 +409,12 @@ public sealed class SignatureDatabase
     {
         if (Patterns.Count == 0) return null;
         var best = int.MaxValue;
-        _patternIndex.Scan(data, false, (index, _) => { if (index < best) best = index; }, ct);
+        var hits = 0;
+        _patternIndex.Scan(data, false, (index, _) =>
+        {
+            if (index < best) best = index;
+            if ((++hits & 0x7FFF) == 0) Scheduling.ScanFairness.Shared.Yield(ct);
+        }, ct);
         return best == int.MaxValue ? null : Patterns[best].Source;
     }
 
@@ -278,10 +429,15 @@ public sealed class SignatureDatabase
 
     public static SignatureDatabase LoadFromFile(string path) => LoadFromFile(path, MaxFileBytes);
 
+    /// <summary>
+    /// بارگذاری پایگاه از هر دو قالب: JSON (<c>signatures.json</c>) و فشرده
+    /// (<c>signatures.mcd</c>). قالب فشرده چند برابر کوچک‌تر و سریع‌تر بار می‌شود.
+    /// </summary>
     public static SignatureDatabase LoadFromFile(string path, int maxBytes)
     {
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException("signature database not found", path);
+        if (CompactDb.IsCompactFile(path)) return CompactDb.Load(path);
         if (info.Length > maxBytes) throw new InvalidDataException($"signature database exceeds {maxBytes} bytes");
 
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -290,6 +446,15 @@ public sealed class SignatureDatabase
         db.RebuildIndex();
         return db;
     }
+
+    /// <summary>خواندن پایگاه فشردهٔ <c>.mcd</c> (بدون حدس قالب).</summary>
+    public static SignatureDatabase LoadCompact(string path) => CompactDb.Load(path);
+
+    /// <summary>ذخیره به فرمت فشرده در مسیر داده‌شده.</summary>
+    public void SaveCompact(string path) => CompactDb.Save(this, path);
+
+    /// <summary>آیا مسیر یک پایگاه فشرده است؟</summary>
+    public static bool IsCompactFile(string path) => CompactDb.IsCompactFile(path);
 
     public static SignatureDatabase Parse(string json)
     {
@@ -304,6 +469,12 @@ public sealed class SignatureDatabase
     public void SaveToFile(string path)
     {
         UpdatedAt = DateTime.UtcNow;
+        // اگر پسوند فشرده باشد، قالب ستونی نوشته می‌شود؛ وگرنه JSON مثل قبل.
+        if (path.EndsWith(".mcd", StringComparison.OrdinalIgnoreCase))
+        {
+            CompactDb.Save(this, path);
+            return;
+        }
         File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOpts));
     }
 
@@ -311,22 +482,24 @@ public sealed class SignatureDatabase
     public SignatureDatabase Merge(IEnumerable<SignatureEntry> incoming, string version, int maxEntries = MaxEntries)
     {
         var merged = new SignatureDatabase { Version = version, UpdatedAt = DateTime.UtcNow, Entries = new List<SignatureEntry>(Entries) };
-        var seenSha = new HashSet<string>(
-            Entries.Where(e => IsHex(e.Sha256, 64)).Select(e => e.Sha256!.Trim()), StringComparer.OrdinalIgnoreCase);
-        var seenMd5 = new HashSet<string>(
-            Entries.Where(e => IsHex(e.Md5, 32)).Select(e => e.Md5!.Trim()), StringComparer.OrdinalIgnoreCase);
-        // SHA-1 هم باید در تکراری‌گیری باشد، وگرنه فیدهایی که فقط SHA-1 می‌دهند
-        // (یا نمونه‌ای که با همان فایل دوباره می‌آید) پایگاه را با ردیف‌های تکراری پر می‌کنند.
-        var seenSha1 = new HashSet<string>(
-            Entries.Where(e => IsHex(e.Sha1, 40)).Select(e => e.Sha1!.Trim()), StringComparer.OrdinalIgnoreCase);
+        // تکراری‌گیری با کلیدهای دودویی فشرده (نه رشتهٔ هگز) تا حافظهٔ موقت هم کمتر شود.
+        var seenSha = new HashSet<Hash24>();
+        var seenSha1 = new HashSet<Hash24>();
+        var seenMd5 = new HashSet<Hash12>();
+        foreach (var e in Entries)
+        {
+            if (Hash24.TryParse(e.Sha256, 64, out var k)) seenSha.Add(k);
+            if (Hash24.TryParse(e.Sha1, 40, out var k1)) seenSha1.Add(k1);
+            if (Hash12.TryParse(e.Md5, 32, out var k2)) seenMd5.Add(k2);
+        }
         var seenNames = new HashSet<string>(Entries.Select(e => e.Name), StringComparer.OrdinalIgnoreCase);
         foreach (var entry in incoming)
         {
             if (merged.Entries.Count >= maxEntries) break;
             if (string.IsNullOrWhiteSpace(entry.Name) || !seenNames.Add(entry.Name)) continue;
-            if (IsHex(entry.Sha256, 64) && !seenSha.Add(entry.Sha256!.Trim())) continue;
-            if (IsHex(entry.Md5, 32) && !seenMd5.Add(entry.Md5!.Trim())) continue;
-            if (IsHex(entry.Sha1, 40) && !seenSha1.Add(entry.Sha1!.Trim())) continue;
+            if (Hash24.TryParse(entry.Sha256, 64, out var s256) && !seenSha.Add(s256)) continue;
+            if (Hash12.TryParse(entry.Md5, 32, out var m5) && !seenMd5.Add(m5)) continue;
+            if (Hash24.TryParse(entry.Sha1, 40, out var s1) && !seenSha1.Add(s1)) continue;
             merged.Entries.Add(entry);
         }
         merged.RebuildIndex();

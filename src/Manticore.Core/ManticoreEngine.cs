@@ -12,6 +12,20 @@ public sealed class ManticoreEngine
     public const int MaxFileBytes = 128 * 1024 * 1024;
     private SignatureDatabase _db;
     private Detection.ThreatIntelIndex _intel = Detection.ThreatIntelIndex.Empty;
+
+    /// <summary>
+    /// سهم پردازنده‌ای که اسکن اجازه دارد مصرف کند (۵..۹۰ درصد از کل هسته‌ها).
+    /// پیش‌فرض محافظه‌کارانه است تا پنجره، نشانگر ماوس و برنامه‌های کاربر روان
+    /// بمانند؛ مقدار را می‌توان از تنظیمات یا کد عوض کرد.
+    /// </summary>
+    public static int CpuBudgetPercent
+    {
+        get => Scheduling.ScanFairness.CpuBudgetPercent;
+        set => Scheduling.ScanFairness.Reconfigure(value);
+    }
+
+    /// <summary>زمان‌بند انصاف مشترک برای کارهای پس‌زمینه.</summary>
+    public Scheduling.ScanFairness Fairness => Scheduling.ScanFairness.Shared;
     public event Action<long, long>? Progress;
     public SignatureDatabase Database => Volatile.Read(ref _db);
     public int SignatureCount => Database.Count;
@@ -67,7 +81,10 @@ public sealed class ManticoreEngine
     public void ReplaceDatabase(SignatureDatabase db)
     {
         db.RebuildIndex();
-        Interlocked.Exchange(ref _db, db);
+        var previous = Interlocked.Exchange(ref _db, db);
+        // ایندکس‌های پایگاه قبلی (الگو، قاعده، هش) آزاد می‌شوند تا حافظهٔ هر دو
+        // پایگاه هم‌زمان نگه داشته نشود؛ اگر دوباره لازم شد خودش بازسازی می‌کند.
+        if (!ReferenceEquals(previous, db)) previous?.ReleaseIndexes();
     }
 
     /// <summary>
@@ -79,7 +96,7 @@ public sealed class ManticoreEngine
         var entry = Detection.QuarantineSignatureMemory.FromHashes(sha256, sha1, md5, threatName, severity);
         if (entry is null) return false;
         var current = Database;
-        if (current.Sha256Map.ContainsKey(entry.Sha256!)) return false;
+        if (current.TryGetSha256(entry.Sha256!, out _)) return false;
         var merged = current.Merge(new[] { entry }, current.Version);
         ReplaceDatabase(merged);
         return merged.Count > current.Count;
@@ -114,6 +131,7 @@ public sealed class ManticoreEngine
             // پیمایش درختی روی reparse point را رد می‌کند (CollectFiles) تا حلقه ایجاد نشود.
             if (!File.Exists(path))
                 throw new InvalidDataException("Path is not a regular file.");
+            Scheduling.ScanFairness.Shared.Yield(ct);
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
                 bufferSize: 1 << 16, FileOptions.SequentialScan);
             if (stream.Length > MaxFileBytes)
@@ -173,13 +191,13 @@ public sealed class ManticoreEngine
 
             // ۱) هش‌ها: SHA-256 کل فایل روی نمای نگاشت‌شده (بدون کپی در heap).
             var sha256 = HashMapped(view, length, SHA256.Create());
-            if (db.Sha256Map.TryGetValue(sha256, out var bySha))
+            if (db.TryGetSha256(sha256, out var bySha) && bySha is not null)
                 return ThreatFromEntry(bySha, path, length, "sha256");
             var sha1 = HashMapped(view, length, SHA1.Create());
-            if (db.Sha1Map.TryGetValue(sha1, out var bySha1))
+            if (db.TryGetSha1(sha1, out var bySha1) && bySha1 is not null)
                 return ThreatFromEntry(bySha1, path, length, "sha1");
             var md5 = HashMapped(view, length, MD5.Create());
-            if (db.Md5Map.TryGetValue(md5, out var byMd5))
+            if (db.TryGetMd5(md5, out var byMd5) && byMd5 is not null)
                 return ThreatFromEntry(byMd5, path, length, "md5");
 
             // ۲) امضاهای بایتی و قواعد متنی روی پنجره‌های ۴ مگابایتی با هم‌پوشانی
@@ -308,6 +326,11 @@ public sealed class ManticoreEngine
         SignatureDatabase db, int depth, ref int budget, ref int entries, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        // اگر ایندکس‌ها آزاد شده بودند، همین‌جا بازسازی می‌شوند (هزینه یک بار).
+        db.EnsureIndexes();
+        // انصاف: پیش از پردازش هر فایل، اگر این کارگر بیش از سهمش از زمان دیوار
+        // مصرف کرده باشد یک نفس کوتاه می‌گیرد تا UI و ماوس روان بماند.
+        Scheduling.ScanFairness.Shared.Yield(ct);
         var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         var md5 = Convert.ToHexString(MD5.HashData(bytes)).ToLowerInvariant();
         SignatureEntry? match = null;
@@ -316,18 +339,19 @@ public sealed class ManticoreEngine
 
         // ترتیب: sha256 → sha1 → md5. هش‌های ۴۰ رقمی فقط وقتی محاسبه می‌شوند که
         // پایگاه واقعاً مدخل sha1 داشته باشد تا هزینه‌ی اضافه به هر اسکن تحمیل نشود.
-        if (!db.Sha256Map.TryGetValue(sha, out match))
+        if (!db.TryGetSha256(sha, out match) || match is null)
         {
-            if (db.Sha1Map.Count > 0)
+            match = null;
+            if (db.Sha1Index.Count > 0)
             {
                 var sha1 = Convert.ToHexString(SHA1.HashData(bytes)).ToLowerInvariant();
-                if (db.Sha1Map.TryGetValue(sha1, out match)) evidence = $"sha1 {sha1}";
+                if (db.TryGetSha1(sha1, out match)) evidence = $"sha1 {sha1}";
             }
-            if (match is null) db.Md5Map.TryGetValue(md5, out match);
+            if (match is null) db.TryGetMd5(md5, out match);
         }
 
         var analysis = match is null ? PeAnalyzer.Analyze(bytes) : PeAnalysis.NotPe;
-        if (match is null && analysis.Imphash is { } imphash && db.ImphashMap.TryGetValue(imphash, out var byImphash))
+        if (match is null && analysis.Imphash is { } imphash && db.TryGetImphash(imphash, out var byImphash))
         {
             match = byImphash;
             kind = DetectionType.SignatureImphash;
@@ -727,12 +751,21 @@ public sealed class ManticoreEngine
         // روی report در حلقهٔ موازی، فایل‌ها را عملاً سریال می‌کرد.
         var results = System.Threading.Channels.Channel.CreateUnbounded<(string File, FileScanResult Result)>(
             new System.Threading.Channels.UnboundedChannelOptions { SingleReader = true });
-        var maxParallel = Math.Clamp(Environment.ProcessorCount, 1, 8);
+        // سقف موازی‌بودن بر اساس سهم پردازنده تعیین می‌شود تا اسکن پنجره و
+        // ماوس را قفل نکند: با سهم ۴۰٪ روی ۸ هسته حداکثر ۳ کارگر، و هیچ‌وقت
+        // بیشتر از هسته‌های موجود.
+        var maxParallel = Math.Clamp(
+            (int)Math.Ceiling(Environment.ProcessorCount * (Scheduling.ScanFairness.CpuBudgetPercent / 100.0)),
+            1, Math.Max(1, Environment.ProcessorCount));
+        var workerIndex = 0;
         var scanTask = Parallel.ForEachAsync(files, new ParallelOptions
         {
             CancellationToken = ct, MaxDegreeOfParallelism = maxParallel
         }, async (file, token) =>
         {
+            // نوبت‌دهی: کارگرها با فاصلهٔ کوتاه شروع می‌کنند تا فشار هم‌زمان
+            // روی دیسک/CPU پخش شود.
+            Scheduling.ScanFairness.TakeTurn(Interlocked.Increment(ref workerIndex), maxParallel);
             var result = ScanFile(file, token);
             await results.Writer.WriteAsync((file, result), token).ConfigureAwait(false);
         });
