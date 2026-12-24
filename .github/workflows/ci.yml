@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore Manticore.sln
+
+      - name: Build (Release)
+        run: dotnet build Manticore.sln -c Release --no-restore -warnaserror:false
+
+      - name: Test
+        run: dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --no-build -v minimal
+
+  windows-layers:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build CLI
+        run: dotnet build src/Manticore.Cli/Manticore.Cli.csproj -c Release
+
+      - name: Probe Windows layers (informational)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          dotnet run --project src/Manticore.Cli/Manticore.Cli.csproj -c Release -- layers amsi
+          dotnet run --project src/Manticore.Cli/Manticore.Cli.csproj -c Release -- layers etw
