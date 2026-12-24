@@ -32,7 +32,9 @@ public partial class MainWindow : Window
     private string _dataDir;
     private readonly string? _dbNote;
     private readonly Dictionary<string, int> _history = new();
-    private readonly DispatcherTimer _perfTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+        // ۲ ثانیه برای یک نمایشگر «مصرف» لازم نیست؛ ۵ ثانیه همان اطلاعات را با یک‌سوم
+    // کار UI می‌دهد (هر تیک چند متن و شش نوار دوباره چیده می‌شوند).
+    private readonly DispatcherTimer _perfTimer = new() { Interval = TimeSpan.FromSeconds(5) };
 
     private RealTimeProtector? _realtime;
     private AdvancedProtectionHost? _advancedProtection;
