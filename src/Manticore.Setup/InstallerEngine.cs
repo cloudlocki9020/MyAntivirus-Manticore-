@@ -29,6 +29,12 @@ public sealed class InstallOptions
     /// <summary>میان‌بر روی دسکتاپ ساخته شود؟</summary>
     public bool DesktopShortcut { get; set; } = true;
 
+    /// <summary>تم انتخاب‌شدهٔ نصاب روی تنظیمات برنامه هم اعمال شود؟</summary>
+    public bool ApplyTheme { get; set; } = true;
+
+    /// <summary>تم انتخاب‌شده در نصاب: "light" یا "dark".</summary>
+    public string Theme { get; set; } = "dark";
+
     /// <summary>برنامه پس از نصب اجرا شود؟</summary>
     public bool LaunchAfterInstall { get; set; } = true;
 
@@ -234,6 +240,17 @@ public static class InstallerEngine
             // --- اجرای خودکار در شروع ویندوز -------------------------------------
             ApplyStartWithWindows(options.StartWithWindows, Path.Combine(target, ExeName), log);
 
+            // --- تم انتخاب‌شدهٔ نصاب روی تنظیمات برنامه ---------------------------
+            if (options.ApplyTheme)
+            {
+                // نوشتن تم روی settings.json برنامه (فقط کلید LightTheme عوض می‌شود)
+                var themeLight = string.Equals(options.Theme, "light", StringComparison.OrdinalIgnoreCase);
+                if (ApplySetupThemeToAppSettings(themeLight))
+                    Log($"app theme set to {(themeLight ? "light" : "dark")}");
+                else
+                    Log("app theme could not be written");
+            }
+
             // --- اجرای برنامه ---------------------------------------------------
             progress?.Report(new InstallProgress(100, L("Engine.InstallComplete")));
             if (options.LaunchAfterInstall)
@@ -388,6 +405,52 @@ public static class InstallerEngine
             var file = SetupLanguageFile();
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllText(file, language);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>فایل تنظیمات خود برنامه (همان مسیر Manticore.App) تا تم انتخاب‌شدهٔ نصاب روی آن اعمال شود.</summary>
+    public static string AppSettingsFile()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return Path.Combine(local, "Manticore", "settings.json");
+    }
+
+    /// <summary>
+    /// تم انتخاب‌شده در نصاب را در settings.json برنامه می‌نویسد تا برنامهٔ اصلی با همان تم باز شود.
+    /// بقیهٔ تنظیمات کاربر دست‌نخورده می‌ماند (فقط کلید "LightTheme" عوض می‌شود).
+    /// </summary>
+    /// <summary>برای تست: مسیر جایگزین settings.json (اگر خالی باشد از مسیر واقعی استفاده می‌شود).</summary>
+    public static string? AppSettingsOverride { get; set; }
+
+    public static bool ApplySetupThemeToAppSettings(bool light)
+    {
+        try
+        {
+            var file = AppSettingsOverride ?? AppSettingsFile();
+            var dir = Path.GetDirectoryName(file);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            System.Text.Json.Nodes.JsonObject root;
+            if (File.Exists(file))
+            {
+                var text = File.ReadAllText(file);
+                root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject
+                       ?? new System.Text.Json.Nodes.JsonObject();
+            }
+            else
+            {
+                root = new System.Text.Json.Nodes.JsonObject();
+            }
+
+            root["LightTheme"] = light;
+            var temp = file + ".tmp";
+            File.WriteAllText(temp, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temp, file, overwrite: true);
             return true;
         }
         catch (Exception)

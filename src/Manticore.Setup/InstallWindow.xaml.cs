@@ -272,6 +272,8 @@ public partial class InstallWindow : Window
             DesktopShortcut = ChkDesktop.IsChecked == true,
             StartWithWindows = ChkStartWithWindows.IsChecked == true,
             LaunchAfterInstall = ChkLaunch.IsChecked == true,
+            ApplyTheme = true,
+            Theme = SetupTheme.IsLight ? "light" : "dark",
         };
 
         SetBusy(true);

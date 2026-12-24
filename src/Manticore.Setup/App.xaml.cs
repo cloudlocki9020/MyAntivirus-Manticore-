@@ -12,6 +12,11 @@ public partial class App : Application
     {
         base.OnStartup(e);
         var args = e.Args ?? Array.Empty<string>();
+        // مسیر جایگزین settings.json برای تست (--settings-file=...)
+        var settingsArg = args.FirstOrDefault(a => a.StartsWith("--settings-file", StringComparison.OrdinalIgnoreCase));
+        if (settingsArg != null)
+            InstallerEngine.AppSettingsOverride = settingsArg.Substring("--settings-file".Length).TrimStart('=', ':');
+
         bool uninstall = args.Any(a => string.Equals(a, "--uninstall", StringComparison.OrdinalIgnoreCase));
         bool removeData = args.Any(a => string.Equals(a, "--remove-data", StringComparison.OrdinalIgnoreCase));
 
