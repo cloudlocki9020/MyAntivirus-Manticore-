@@ -654,8 +654,12 @@ public class ClassifierAndScriptTests : IDisposable
         var v = HeuristicClassifier.Score(pe);
         Assert.Contains(v.Findings, f => f.Contains("UPX1"));
         Assert.Contains(v.Findings, f => f.Contains("TLS callback"));
-        Assert.Contains(v.Findings, f => f.Contains("overlay"));
-        Assert.Contains(v.Findings, f => f.Contains("section count"));
+        // اورلی ۸ کیلوبایتی و ۱۴ بخش برای برنامه‌های سالم عادی‌اند؛ آستانه‌ها
+        // بالا رفتند تا فقط اورلی بزرگ و بخش‌های واقعاً غیرعادی شمرده شوند.
+        var big = pe with { OverlaySize = 512 * 1024, SectionCount = 20 };
+        var vb = HeuristicClassifier.Score(big);
+        Assert.Contains(vb.Findings, f => f.Contains("overlay"));
+        Assert.Contains(vb.Findings, f => f.Contains("section count"));
         Assert.True(v.Score > 0.45, $"score {v.Score}");
     }
 
