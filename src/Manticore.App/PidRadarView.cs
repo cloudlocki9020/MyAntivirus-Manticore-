@@ -183,7 +183,9 @@ public partial class PidRadarView : UserControl
             {
                 if (_suspended)
                 {
-                    await Task.Delay(1500);
+                    // صفحهٔ داشبورد دیده نمی‌شود: رادار خاموش است و هیچ نمونه‌گیری‌ای
+                    // (Process.GetProcesses + خواندن ماژول‌ها) انجام نمی‌شود.
+                    await Task.Delay(4000);
                     continue;
                 }
                 var snapshot = await Task.Run(() =>
