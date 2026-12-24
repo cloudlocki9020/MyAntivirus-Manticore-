@@ -164,6 +164,10 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
   rebuilt manifest cannot be signed here and would be rejected by the pinned-key check. The manifest
   and database are consistent as shipped — verify with `manticore check-manifest`; re-sign only on a
   machine holding the private key: `manticore sign-manifest <private-key.pem> manticore-release-2026q4 data`.
+- **`MainWindow` split into partial files.** The 2032-line `MainWindow.xaml.cs` now keeps only the
+  shell/protection/dashboard code; performance, quarantine, firewall, updates and state/formatting
+  live in `MainWindow.Performance.cs`, `.Quarantine.cs`, `.Firewall.cs`, `.Updates.cs` and
+  `.StateFormatting.cs` — same class, same behavior, far easier to review.
 - **`manticore check-manifest`.** Verifies that the shipped `data/manifest.json` still matches
   `data/signatures.json`: database SHA-256, entry count, version, and the ECDSA signature against a
   pinned key. Exits 0 when consistent, 1 otherwise — handy as a release gate before publishing a
