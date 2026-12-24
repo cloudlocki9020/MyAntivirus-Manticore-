@@ -11,7 +11,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 payload="${1:-$root/dist/Manticore-win64}"
 version="${MANTICORE_VERSION:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$root/Directory.Build.props" 2>/dev/null | head -1)}"
-version="${version:-2.27.0}"
+version="${version:-2.28.0}"
 out="${2:-$root/dist/Manticore-$version-win64.msi}"
 wxs="$(mktemp -t manticore-XXXXXX.wxs)"
 
