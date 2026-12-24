@@ -95,7 +95,10 @@ public static class ScriptDeobfuscator
         // مدیریتی سالم هم هست. «مخرب» یعنی چند نشانه‌ی مستقل، یا یک نشانه‌ی
         // منحصراً مخرب (بارگذاری داده، دامپ اعتبارنامه، دورزدن دفاع).
         var strong = all.Any(f => IsUniquelyMalicious(f.Marker));
-        var malicious = strong || all.Count >= 2;
+        // نشانه‌ای که فقط پس از بازگشایی یک لایه (base64/Chr()/hex) آشکار شد،
+        // خودش مدرکِ مبهم‌سازی است — حتی اگر یک نشانه باشد.
+        var revealed = all.Any(f => f.Layer >= 1);
+        var malicious = strong || revealed || all.Count >= 2;
         return new Result(malicious, all, decoded);
     }
 
