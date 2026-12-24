@@ -184,7 +184,7 @@ public partial class MainWindow
 
     private async void BtnAssessPosture_Click(object sender, RoutedEventArgs e) => await AssessPostureAsync(announce: true);
 
-    private async void BtnHardenSystem_Click(object sender, RoutedEventArgs e)
+    private void BtnHardenSystem_Click(object sender, RoutedEventArgs e) => RunHandlerAsync(nameof(BtnHardenSystem_Click), async () =>
     {
         if (_postureBusy) return;
         _postureBusy = true;
@@ -222,4 +222,4 @@ public partial class MainWindow
         _connectionMonitor = null;
         _packetSensor = null;
     }
-}
+});
