@@ -53,9 +53,10 @@ jobs:
           $candle = Get-Command candle.exe -ErrorAction SilentlyContinue
           $light = Get-Command light.exe -ErrorAction SilentlyContinue
           if (-not $candle -or -not $light) {
-            $found = Get-ChildItem "${env:ProgramFiles(x86)}\WiX Toolset*\bin\candle.exe","${env:ProgramFiles}\WiX Toolset*\bin\candle.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+            $found = Get-ChildItem -Path C:\ -Filter candle.exe -Recurse -ErrorAction SilentlyContinue |
+              Select-Object -First 1
             if ($found) {
-              $candle = Get-Item (Join-Path $found.DirectoryName "candle.exe")
+              $candle = Get-Item $found.FullName
               $light = Get-Item (Join-Path $found.DirectoryName "light.exe")
             }
           }
@@ -63,6 +64,7 @@ jobs:
             Write-Host "::warning title=wix::WiX toolset (candle/light) not available on this runner; MSI skipped"
             exit 0
           }
+          Write-Host "::warning title=wix-path::using $($candle.FullName)"
           Write-Host "::warning title=candle-path::$($candle.FullName)"
           $candleOut = & $candle.FullName -arch x64 -out $obj $gen 2>&1 | Out-String
           $candleRc = $LASTEXITCODE
