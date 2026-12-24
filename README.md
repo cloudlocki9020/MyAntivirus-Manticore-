@@ -164,6 +164,12 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
   rebuilt manifest cannot be signed here and would be rejected by the pinned-key check. The manifest
   and database are consistent as shipped — verify with `manticore check-manifest`; re-sign only on a
   machine holding the private key: `manticore sign-manifest <private-key.pem> manticore-release-2026q4 data`.
+- **ETW-driven process UI.** The PID radar and the firewall process list no longer wait for their
+  timers to notice a spawn or an exit: `EtwEventKind.ProcessCreate/ProcessTerminate` from the kernel
+  ETW session now nudge both (`PidRadarView.NotifyProcessChange`, `OnEtwProcessListChanged`), so a new
+  process appears within a quarter second. The 1s radar tick stays for CPU/memory sampling, and the
+  4s firewall tick is now a no-op unless the firewall page is open. `PidRadarView` was also split into
+  `PidRadarView.cs` (snapshot/render) and `PidRadarView.Layout.cs` (dial, layout, theme).
 - **`MainWindow` split into partial files.** The 2032-line `MainWindow.xaml.cs` now keeps only the
   shell/protection/dashboard code; performance, quarantine, firewall, updates and state/formatting
   live in `MainWindow.Performance.cs`, `.Quarantine.cs`, `.Firewall.cs`, `.Updates.cs` and
