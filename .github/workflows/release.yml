@@ -28,23 +28,38 @@ jobs:
       - name: Publish setup UI (for the MSI uninstaller entry)
         run: dotnet publish src/Manticore.Setup/Manticore.Setup.csproj -c Release -r win-x64 --self-contained true -o dist/ManticoreSetup-publish
 
-      - name: Install WiX toolset (dotnet tool)
+      - name: Install WiX toolset (v3, via Chocolatey)
         shell: pwsh
         run: |
-          dotnet tool install --global wix --version 4.* 2>&1 | Write-Host
-          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          wix --version 2>&1 | Write-Host
+          choco install -y wixtoolset --no-progress 2>&1 | Write-Host
+          $dirs = @(
+            "C:\Program Files (x86)\WiX Toolset v3.11\bin",
+            "C:\Program Files (x86)\WiX Toolset v3.14\bin",
+            "C:\Program Files\WiX Toolset v3.11\bin"
+          )
+          $found = $dirs | Where-Object { Test-Path (Join-Path $_ "candle.exe") } | Select-Object -First 1
+          if (-not $found) {
+            $found = (Get-ChildItem -Path C:\ -Filter candle.exe -Recurse -ErrorAction SilentlyContinue |
+                      Select-Object -First 1).DirectoryName
+          }
+          if (-not $found) { throw "candle.exe not found after installing WiX" }
+          Write-Host "WiX bin: $found"
+          $found | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
-      - name: Build MSI installer (WiX v4)
+      - name: Build MSI installer (WiX v3)
         shell: pwsh
         run: |
           $version = "${{ github.ref_name }}".TrimStart('v')
           $gen = Join-Path $env:RUNNER_TEMP "manticore.wxs"
-          $msi = "dist\Manticore-$version-win64.msi"
+          $obj = Join-Path $env:RUNNER_TEMP "manticore.wixobj"
+          $msi = Join-Path (Get-Location) "dist\Manticore-$version-win64.msi"
           python installer/gen-wxs.py dist/Manticore-win64 $gen $version
           if ($LASTEXITCODE -ne 0) { throw "gen-wxs.py failed with $LASTEXITCODE" }
-          wix build -arch x64 -o $msi $gen
-          if ($LASTEXITCODE -ne 0) { throw "wix build failed with $LASTEXITCODE" }
+          candle.exe -arch x64 -out $obj $gen
+          if ($LASTEXITCODE -ne 0) { throw "candle failed with $LASTEXITCODE" }
+          light.exe -sval -out $msi $obj
+          if ($LASTEXITCODE -ne 0) { throw "light failed with $LASTEXITCODE" }
+          if (-not (Test-Path $msi)) { throw "MSI was not produced at $msi" }
           Get-Item $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host
 
       - name: Assemble setup package
