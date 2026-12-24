@@ -12,11 +12,61 @@ public partial class App : Application
 {
     private const string InstanceMutexName = "Local\\ManticoreSecuritySuite.SingleInstance";
     private const string ShowEventName = "Local\\ManticoreSecuritySuite.ShowWindow";
+    private const string RequestEventName = "Local\\ManticoreSecuritySuite.CommandRequest";
     private TrayService? _tray;
     private MainWindow? _window;
     private bool _fatalShown;
     private Mutex? _instanceMutex;
     private EventWaitHandle? _showEvent;
+    private EventWaitHandle? _requestEvent;
+
+    private static string RequestFilePath()
+    {
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore");
+            Directory.CreateDirectory(dir);
+            return Path.Combine(dir, "instance-request.txt");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return "";
+        }
+    }
+
+    private static void WriteRequestFile(string request)
+    {
+        var path = RequestFilePath();
+        if (string.IsNullOrEmpty(path)) return;
+        try { File.WriteAllText(path, request); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
+    }
+
+    private static string? ReadRequestFile()
+    {
+        var path = RequestFilePath();
+        if (string.IsNullOrEmpty(path)) return null;
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var value = File.ReadAllText(path).Trim();
+            File.Delete(path);
+            return value.Length == 0 ? null : value;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>سوئیچ خط فرمان را به یک درخواست قابل‌حمل تبدیل می‌کند (null = فقط نمایش پنجره).</summary>
+    private static string? CommandRequest(string[] args)
+    {
+        if (args.Contains("--quick-scan", StringComparer.OrdinalIgnoreCase)) return "quick";
+        if (args.Contains("--full-scan", StringComparer.OrdinalIgnoreCase)) return "full";
+        if (args.Contains("--quarantine", StringComparer.OrdinalIgnoreCase)) return "quarantine";
+        return null;
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -32,10 +82,25 @@ public partial class App : Application
             try
             {
                 using var existing = EventWaitHandle.OpenExisting(ShowEventName);
+                // سوئیچ‌های خط فرمان (--quick-scan/--full-scan) را به نمونهٔ در حال
+                // اجرا بده؛ قبلاً نادیده گرفته می‌شدند و «اسکن سریع» از میان‌بر یا
+                // Jump List در عمل هیچ کاری نمی‌کرد.
+                var request = CommandRequest(e.Args);
+                if (!string.IsNullOrEmpty(request))
+                {
+                    // درخواست را در یک رویداد جدا و نام‌دار می‌گذاریم تا نمونهٔ در حال
+                    // اجرا بتواند «اسکن سریع» را از «فقط نمایش پنجره» تشخیص دهد.
+                    WriteRequestFile(request);
+                    using var channel = new EventWaitHandle(false, EventResetMode.AutoReset, RequestEventName);
+                    channel.Set();
+                }
                 existing.Set();
             }
             catch (Exception ex) when (ex is WaitHandleCannotBeOpenedException or UnauthorizedAccessException or IOException) { }
-            Shutdown();
+            // اینجا پنجره‌ای ساخته نشده، پس Shutdown() رویداد OnExit را اجرا نمی‌کند و
+            // فرایند دوم تا ابد زنده می‌ماند (در لاگ واقعی چند pid گیر کرده بودند).
+            // خروج صریح با کد ۰ تا «--quick-scan»/«بازکردن مجدد» فوراً تمام شود.
+            Environment.Exit(0);
             return;
         }
 
@@ -207,17 +272,32 @@ public partial class App : Application
             _instanceMutex = mutex;
             var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
             _showEvent = showEvent;
+            var requestEvent = new EventWaitHandle(false, EventResetMode.AutoReset, RequestEventName);
+            _requestEvent = requestEvent;
             var listener = new Thread(() =>
             {
+                var waitHandles = new WaitHandle[] { showEvent, requestEvent };
                 while (true)
                 {
+                    int which;
                     try
                     {
-                        if (!showEvent.WaitOne()) continue;
+                        which = WaitHandle.WaitAny(waitHandles);
                     }
                     catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or NullReferenceException)
                     {
                         break;
+                    }
+                    // رویداد درخواست: «--quick-scan» از یک نمونهٔ دوم. رویداد نمایش:
+                    // فقط پنجره را بیاور (بدون اسکن).
+                    if (which == 1)
+                    {
+                        // «اسکن سریع/کامل/قرنطینه» را از نمونهٔ دوم اجرا کن؛ نام درخواست
+                        // در یک فایل کوچک کنار لاگ نوشته می‌شود چون رویداد نام‌دار
+                        // payload ندارد.
+                        var request = ReadRequestFile();
+                        OnUi(() => _window?.ApplyCommandRequest(request ?? "show"));
+                        continue;
                     }
                     OnUi(() => _window?.ShowFromTray());
                 }
