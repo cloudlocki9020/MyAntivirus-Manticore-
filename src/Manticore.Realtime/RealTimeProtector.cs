@@ -357,6 +357,12 @@ public sealed class RealTimeProtector : IDisposable
         var attempts = 0;
         while (true)
         {
+            // در پایش لحظه‌ای فایل‌های بزرگ (نصب‌کننده‌ها، آرشیوها) را کامل در حافظه نمی‌خوانیم؛
+            // 20MB هم در هر نوشتن حافظه و CPU زیادی می‌گیرد. سقف لحظه‌ای 32MiB است و
+            // بقیه را اسکن کامل می‌بیند.
+            long len = 0;
+            try { len = new FileInfo(path).Length; } catch (Exception) { }
+            if (len > 32L * 1024 * 1024) return new FileScanResult { FilePath = path, Status = FileScanStatus.Skipped };
             var result = _engine.ScanFile(path, _cts.Token);
             if (result.Status == FileScanStatus.Completed || ++attempts >= 5) return result;
             await Task.Delay(200, _cts.Token).ConfigureAwait(false);
