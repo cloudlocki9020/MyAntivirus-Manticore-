@@ -85,13 +85,13 @@ public sealed class NetworkConnectionBehaviorMonitor : IDisposable
             _activeKeys = currentKeys;
             if (newFindings.Count > 0)
             {
-                try { Findings?.Invoke(newFindings); } catch (Exception ex) { AppLog.Swallow("NetworkConnectionBehaviorMonitor", ex); }
+                try { Findings?.Invoke(newFindings); } catch (Exception innerEx) { AppLog.Swallow("NetworkConnectionBehaviorMonitor", innerEx); }
             }
             return newFindings;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            try { Error?.Invoke($"Connection monitor error: {ex.Message}"); } catch (Exception ex) { AppLog.Swallow("NetworkConnectionBehaviorMonitor", ex); }
+            try { Error?.Invoke($"Connection monitor error: {ex.Message}"); } catch (Exception innerEx) { AppLog.Swallow("NetworkConnectionBehaviorMonitor", innerEx); }
             return Array.Empty<AnomalyFinding>();
         }
         finally
