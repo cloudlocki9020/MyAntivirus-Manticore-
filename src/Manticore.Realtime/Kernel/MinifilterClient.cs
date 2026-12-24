@@ -19,6 +19,9 @@ public sealed class MinifilterClient : IDisposable
     private readonly string _portName;
     private IntPtr _port;
     private bool _disposed;
+    // بافر بومی خواندن پیام: قبلاً برای هر پیام ۶۴ کیلوبایت AllocHGlobal/FreeHGlobal
+    // می‌شد؛ روی فایل‌سیستمی با هزاران رویداد در ثانیه خودِ همین تخصیص CPU می‌خورد.
+    private IntPtr _readBuffer;
 
     public MinifilterClient(string portName = MinifilterProtocol.DefaultPortName)
     {
@@ -101,8 +104,8 @@ public sealed class MinifilterClient : IDisposable
             return false;
         }
         var bufferSize = FilterMessageHeaderSize + MaxMessageSize;
-        var buffer = Marshal.AllocHGlobal(bufferSize);
-        try
+        if (_readBuffer == IntPtr.Zero) _readBuffer = Marshal.AllocHGlobal(bufferSize);
+        var buffer = _readBuffer;
         {
             var status = FilterGetMessage(_port, buffer, (uint)bufferSize, IntPtr.Zero);
             if (status != 0)
@@ -122,10 +125,6 @@ public sealed class MinifilterClient : IDisposable
             if (!MinifilterProtocol.TryParse(payload, out message, out error))
                 return false;
             return true;
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
         }
     }
 
@@ -179,6 +178,11 @@ public sealed class MinifilterClient : IDisposable
             try { CloseHandle(_port); } catch (Exception innerEx) { AppLog.Swallow("MinifilterClient", innerEx); }
         }
         _port = IntPtr.Zero;
+        if (_readBuffer != IntPtr.Zero)
+        {
+            try { Marshal.FreeHGlobal(_readBuffer); } catch (Exception innerEx) { AppLog.Swallow("MinifilterClient", innerEx); }
+            _readBuffer = IntPtr.Zero;
+        }
     }
 
     [DllImport("fltlib.dll", CharSet = CharSet.Unicode)]
