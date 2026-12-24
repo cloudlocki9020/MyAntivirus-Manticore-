@@ -63,6 +63,7 @@ jobs:
             Write-Host "::warning title=wix::WiX toolset (candle/light) not available on this runner; MSI skipped"
             exit 0
           }
+          Write-Host "::warning title=candle-path::$($candle.FullName)"
           $candleOut = & $candle.FullName -arch x64 -out $obj $gen 2>&1 | Out-String
           $candleRc = $LASTEXITCODE
           Write-Host $candleOut
@@ -77,6 +78,7 @@ jobs:
             if ($line -match "error|warning") { Write-Host "::warning title=light::$($line.Trim())" }
           }
           if ($LASTEXITCODE -ne 0) { Write-Host "::error title=light::light failed ($LASTEXITCODE)"; exit 1 }
+          Write-Host "::warning title=obj-exists::obj=$(Test-Path $obj) msi=$(Test-Path $msi) cwd=$(Get-Location)"
           Write-Host "::warning title=wxs-size::wxs bytes=$((Get-Item $gen).Length)"
           Write-Host "::warning title=wxs-head::$(((Get-Content $gen -TotalCount 6) -join ' ~ '))"
           Write-Host "::warning title=candle-rc::candle=$candleRc light=$lightRc"
