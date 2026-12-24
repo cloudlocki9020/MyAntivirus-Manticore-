@@ -21,16 +21,6 @@ namespace Manticore.App;
 /// </summary>
 public partial class PidRadarView : UserControl
 {
-    private bool _suspended;
-    private bool _etwHintPending;
-
-    /// <summary>توقف موقت رادار وقتی صفحهٔ داشبورد دیده نمی‌شود.</summary>
-    public void SetSuspended(bool suspended) => _suspended = suspended;
-
-    /// <summary>
-    /// نشانهٔ ETW: به‌جای انتظار برای تیک بعدی، همان لحظه یک نمونه‌گیری تازه انجام می‌شود.
-    /// </summary>
-    public void NotifyProcessChange() => Volatile.Write(ref _etwHintPending, true);
     private sealed record ProcInfo(int Pid, string Name, int Threads, long Mem, TimeSpan Cpu,
         int ParentPid = 0, string Path = "", bool Excluded = false, bool Quarantined = false);
 
