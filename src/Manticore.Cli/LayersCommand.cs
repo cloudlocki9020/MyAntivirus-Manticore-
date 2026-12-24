@@ -171,7 +171,7 @@ internal static class LayersCommand
         }
         finally
         {
-            try { session.Dispose(); } catch (Exception ex) { AppLog.Swallow("LayersCommand", ex); }
+            try { session.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("LayersCommand", innerEx); }
         }
     }
 
