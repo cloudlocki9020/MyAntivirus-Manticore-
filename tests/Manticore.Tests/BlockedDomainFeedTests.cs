@@ -1,3 +1,4 @@
+using Manticore.Core.Detection;
 using Manticore.Firewall;
 using Manticore.Firewall.Packets;
 using Xunit;
@@ -95,5 +96,51 @@ public class BlockedDomainFeedTests
         bytes.Add(0);
         bytes.AddRange(new byte[] { 0x00, 0x01, 0x00, 0x01 });
         return bytes.ToArray();
+    }
+}
+
+/// <summary>
+/// رگرسیون‌های تست زنده: فیدهای تهدید دامنه‌های مشروع را مسدود می‌کردند و
+/// استخراج متن UTF-16 دامنه‌ها را آلوده می‌کرد.
+/// </summary>
+public class LiveScanFalsePositiveTests
+{
+    [Fact]
+    public void ThreatIntel_DoesNotBlockTrustedVendorDomains()
+    {
+        var json = """
+        { "Network": [
+          { "Value": "microsoft.design", "Kind": "domain", "Threat": "malicious", "Source": "feed" },
+          { "Value": "www.microsoft.com", "Kind": "domain", "Threat": "malicious", "Source": "feed" },
+          { "Value": "api.github.com", "Kind": "domain", "Threat": "malicious", "Source": "feed" },
+          { "Value": "real-bad.example", "Kind": "domain", "Threat": "malicious", "Source": "feed" }
+        ] }
+        """;
+        var idx = ThreatIntelIndex.FromJson(json);
+        Assert.Null(idx.Match(System.Text.Encoding.ASCII.GetBytes("see www.microsoft.com and api.github.com"), ""));
+        Assert.Null(idx.Match(System.Text.Encoding.ASCII.GetBytes("http://microsoft.design/xaml"), ""));
+        Assert.Null(idx.Match(System.Text.Encoding.ASCII.GetBytes("https://api.github.com/repos"), ""));
+        Assert.NotNull(idx.Match(System.Text.Encoding.ASCII.GetBytes("connect real-bad.example"), ""));
+        Assert.DoesNotContain("microsoft.design", idx.BlockedDomains);
+    }
+
+    [Fact]
+    public void PhishingDetector_IgnoresDigitPollutedHostFromUtf16Extraction()
+    {
+        var html = "<html><body><a href=\"https://www.microsoft.com0/x\">x</a></body></html>";
+        var verdict = PhishingDetector.Analyze("page.html", System.Text.Encoding.ASCII.GetBytes(html));
+        Assert.False(verdict.IsPhishing);
+    }
+
+    [Fact]
+    public void ThreatIntel_MatchesUtf16Indicator()
+    {
+        var json = """
+        { "Network": [ { "Value": "wide-bad.example", "Kind": "domain", "Threat": "malicious", "Source": "feed" } ] }
+        """;
+        var idx = ThreatIntelIndex.FromJson(json);
+        var text = "connect to wide-bad.example now and keep this connection open for a while";
+        var wide = System.Text.Encoding.Unicode.GetBytes(text);
+        Assert.NotNull(idx.Match(wide, ""));
     }
 }
