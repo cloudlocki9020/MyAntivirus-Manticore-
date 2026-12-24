@@ -332,7 +332,7 @@ public static class InstallerEngine
                 foreach (var file in Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories))
                 {
                     ct.ThrowIfCancellationRequested();
-                    try { File.SetAttributes(file, FileAttributes.Normal); } catch (Exception ex) { AppLog.Swallow("InstallerEngine", ex); }
+                    try { File.SetAttributes(file, FileAttributes.Normal); } catch (Exception innerEx) { AppLog.Swallow("InstallerEngine", innerEx); }
                     File.Delete(file);
                 }
                 foreach (var dir in Directory.EnumerateDirectories(target, "*", SearchOption.AllDirectories)
