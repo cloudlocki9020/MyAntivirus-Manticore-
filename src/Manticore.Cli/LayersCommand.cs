@@ -189,9 +189,13 @@ internal static class LayersCommand
         using var firewall = new WfpFirewall();
         if (!firewall.TryOpen(out var openError))
         {
+            // از ۲.۲۹ لایهٔ WFP روی همهٔ سطوح حفاظت (از جمله normal) تلاش می‌شود؛
+            // ولی موتور WFP در ویندوز فقط با توکن مدیر باز می‌شود. پس این خطا
+            // «سطح حفاظت» نیست، «دسترسی» است و باید صریح گفته شود.
             Console.WriteLine($"  [fail] WFP open: {openError}");
             if (!IsAdministrator())
                 Console.WriteLine("  [hint] opening the WFP engine and installing rules requires an elevated (administrator) console");
+            Console.WriteLine("  [hint] the app runs WFP on every protection level (normal/silent/full); only the elevation is missing here");
             return 1;
         }
 
@@ -273,6 +277,17 @@ internal static class LayersCommand
         {
             Console.WriteLine("  [skip] WinDivert is Windows-only");
             return 0;
+        }
+
+        // لایهٔ WinDivert روی همهٔ سطوح حفاظت (از جمله normal) فعال است؛
+        // اگر درایور کنار برنامه نباشد، جست‌وجوی مسیرهای رایج درایور نشان داده می‌شود.
+        Console.WriteLine("  [i] WinDivert is enabled on every protection level (normal/silent/full)");
+        var baseDir = AppContext.BaseDirectory;
+        var systemDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        foreach (var probe in new[] { "WinDivert.dll", "WinDivert64.sys" })
+        {
+            var found = File.Exists(Path.Combine(baseDir, probe)) || File.Exists(Path.Combine(systemDir, probe));
+            Console.WriteLine($"  [i] {probe}: {(found ? "found" : "missing")}");
         }
 
         try
