@@ -28,74 +28,24 @@ jobs:
       - name: Publish setup UI (for the MSI uninstaller entry)
         run: dotnet publish src/Manticore.Setup/Manticore.Setup.csproj -c Release -r win-x64 --self-contained true -o dist/ManticoreSetup-publish
 
-      - name: Install WiX toolset
+      - name: Install WiX toolset (dotnet tool)
         shell: pwsh
         run: |
-          # WiX v3 (candle/light) از Chocolatey نصب می‌شود؛ wixl (msitools) روی
-          # runner ویندوزی موجود نیست. اگر نصب نشد، مرحلهٔ MSI با هشدار رد می‌شود.
-          choco install -y wixtoolset --no-progress || echo "::warning::WiX install failed"
-          $wix = Join-Path $env:ProgramFiles "WiX Toolset v3.14\bin"
-          if (Test-Path $wix) { $wix | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
-          elseif (Test-Path "C:\Program Files (x86)\WiX Toolset v3.11\bin") { "C:\Program Files (x86)\WiX Toolset v3.11\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+          dotnet tool install --global wix --version 4.* 2>&1 | Write-Host
+          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          wix --version 2>&1 | Write-Host
 
-      - name: Build MSI installer (WiX v3)
-        # اگر WiX روی runner نبود یا ساخت MSI شکست خورد، انتشار zip و بستهٔ نصب
-        # همچنان انجام می‌شود؛ خطا فقط به‌صورت هشدار/annotation ثبت می‌شود.
-        continue-on-error: true
+      - name: Build MSI installer (WiX v4)
         shell: pwsh
         run: |
           $version = "${{ github.ref_name }}".TrimStart('v')
           $gen = Join-Path $env:RUNNER_TEMP "manticore.wxs"
-          $obj = Join-Path $env:RUNNER_TEMP "manticore.wixobj"
           $msi = "dist\Manticore-$version-win64.msi"
           python installer/gen-wxs.py dist/Manticore-win64 $gen $version
-          if ($LASTEXITCODE -ne 0) { Write-Host "::warning title=gen-wxs::gen-wxs.py failed ($LASTEXITCODE)"; exit 0 }
-          $candle = Get-Command candle.exe -ErrorAction SilentlyContinue
-          $light = Get-Command light.exe -ErrorAction SilentlyContinue
-          if (-not $candle -or -not $light) {
-            $found = Get-ChildItem -Path C:\ -Filter candle.exe -Recurse -ErrorAction SilentlyContinue |
-              Select-Object -First 1
-            if ($found) {
-              $candle = Get-Item $found.FullName
-              $light = Get-Item (Join-Path $found.DirectoryName "light.exe")
-            }
-          }
-          if (-not $candle -or -not $light) {
-            Write-Host "::warning title=wix::WiX toolset (candle/light) not available on this runner; MSI skipped"
-            exit 0
-          }
-          Write-Host "::warning title=wix-path::using $($candle.FullName)"
-          Write-Host "::warning title=candle-path::$($candle.FullName)"
-          $candleOut = & $candle.FullName -arch x64 -out $obj $gen 2>&1 | Out-String
-          $candleRc = $LASTEXITCODE
-          Write-Host $candleOut
-          foreach ($line in ($candleOut -split "`n")) {
-            if ($line -match "error|warning") { Write-Host "::warning title=candle::$($line.Trim())" }
-          }
-          if ($LASTEXITCODE -ne 0) { Write-Host "::error title=candle::candle failed ($LASTEXITCODE)"; exit 1 }
-          $lightOut = & $light.FullName -sval -out $msi $obj 2>&1 | Out-String
-          $lightRc = $LASTEXITCODE
-          Write-Host $lightOut
-          foreach ($line in ($lightOut -split "`n")) {
-            if ($line -match "error|warning") { Write-Host "::warning title=light::$($line.Trim())" }
-          }
-          if ($LASTEXITCODE -ne 0) { Write-Host "::error title=light::light failed ($LASTEXITCODE)"; exit 1 }
-          Write-Host "::warning title=obj-exists::obj=$(Test-Path $obj) msi=$(Test-Path $msi) cwd=$(Get-Location)"
-          Write-Host "::warning title=wxs-size::wxs bytes=$((Get-Item $gen).Length)"
-          Write-Host "::warning title=wxs-head::$(((Get-Content $gen -TotalCount 6) -join ' ~ '))"
-          Write-Host "::warning title=candle-rc::candle=$candleRc light=$lightRc"
-          Write-Host "candle/light exit codes recorded above"
-          if (Test-Path $msi) { Get-Item $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host }
-          else {
-            Write-Host "::warning title=msi::MSI was not produced"
-            Write-Host "--- candle exit: $LASTEXITCODE"
-            Write-Host "--- wxs head:"
-            Get-Content $gen -TotalCount 12 | ForEach-Object { Write-Host $_ }
-            $missing = Select-String -Path $gen -Pattern 'Source="([^"]+)"' -AllMatches |
-              ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } |
-              Where-Object { $_ -notmatch '^[A-Za-z]:' -and -not (Test-Path $_) } | Select-Object -First 5
-            if ($missing) { Write-Host "::warning title=msi-paths::missing sources: $($missing -join '; ')" }
-          }
+          if ($LASTEXITCODE -ne 0) { throw "gen-wxs.py failed with $LASTEXITCODE" }
+          wix build -arch x64 -o $msi $gen
+          if ($LASTEXITCODE -ne 0) { throw "wix build failed with $LASTEXITCODE" }
+          Get-Item $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host
 
       - name: Assemble setup package
         shell: bash
@@ -125,17 +75,6 @@ jobs:
           $files = Get-ChildItem dist/Manticore-win64 -Recurse -Include *.exe,*.dll | Where-Object { $_.Name -match '^Manticore' }
           foreach ($f in $files) {
             & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $f.FullName
-          }
-
-      - name: Verify MSI exists (diagnostic)
-        shell: pwsh
-        run: |
-          $msi = Get-ChildItem dist -Filter *.msi -ErrorAction SilentlyContinue
-          Get-ChildItem dist | Select-Object Name, Length | Format-Table | Out-String | Write-Host
-          if ($msi) { $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host }
-          else {
-            $any = Get-ChildItem -Path . -Filter *.msi -Recurse -ErrorAction SilentlyContinue | Select-Object -First 3 -ExpandProperty FullName
-            Write-Host "::warning title=msi-missing::no .msi in dist; found elsewhere: $($any -join '; ')"
           }
 
       - name: Create release
