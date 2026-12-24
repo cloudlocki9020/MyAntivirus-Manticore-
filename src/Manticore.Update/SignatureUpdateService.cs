@@ -337,15 +337,13 @@ public sealed class SignatureUpdateService : IDisposable
 
     private static byte[]? DefaultVerifier(string keyId, string? dataDir)
     {
-        var fromEnvironment = Environment.GetEnvironmentVariable("MANTICORE_SIGNING_PUBKEY");
-        if (!string.IsNullOrWhiteSpace(fromEnvironment)) return Convert.FromBase64String(fromEnvironment.Trim());
-        // کلید pin‌شده در خود برنامه همیشه برنده است؛ فایل کلید فقط برای کلیدهای
-        // شناخته‌شده و با محتوای یکسان خوانده می‌شود (نه برای هر کلیدی که در پوشه
-        // داده نوشته شود).
+        // کلید pin‌شده در خود برنامه همیشه برنده است. کلید تزریق‌شده در پوشهٔ داده
+        // هرگز پذیرفته نمی‌شود: پوشهٔ داده قابل‌نوشتن است و مهاجم می‌توانست با
+        // نوشتن کلید خودش و امضای manifest، پایگاه امضا را جعل کند.
         if (PinnedKeys.TryGetValue(keyId, out var pinned))
             return Convert.FromBase64String(pinned);
-        var path = Path.Combine(dataDir ?? "data", "keys", keyId + ".pub");
-        if (File.Exists(path)) return Convert.FromBase64String(File.ReadAllText(path).Trim());
+        var fromEnvironment = Environment.GetEnvironmentVariable("MANTICORE_SIGNING_PUBKEY");
+        if (!string.IsNullOrWhiteSpace(fromEnvironment)) return Convert.FromBase64String(fromEnvironment.Trim());
         return null;
     }
 
