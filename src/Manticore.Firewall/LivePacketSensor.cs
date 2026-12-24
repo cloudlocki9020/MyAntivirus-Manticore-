@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using Manticore.Firewall.Packets;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Firewall;
 
@@ -76,7 +77,7 @@ public sealed class LivePacketSensor : IDisposable
     {
         _cts?.Cancel();
         DisposeSocket();
-        try { _loop?.Wait(TimeSpan.FromSeconds(2)); } catch (Exception) { }
+        try { _loop?.Wait(TimeSpan.FromSeconds(2)); } catch (Exception ex) { AppLog.Swallow("LivePacketSensor", ex); }
         _loop = null;
     }
 
@@ -98,10 +99,10 @@ public sealed class LivePacketSensor : IDisposable
                     ? PacketDirection.Outbound
                     : PacketDirection.Inbound;
                 var decision = _filter.Evaluate(packet, direction);
-                try { PacketInspected?.Invoke(packet, decision, direction); } catch (Exception) { }
+                try { PacketInspected?.Invoke(packet, decision, direction); } catch (Exception ex) { AppLog.Swallow("LivePacketSensor", ex); }
                 if (decision.IsBlocked)
                 {
-                    try { ThreatDetected?.Invoke(decision, packet); } catch (Exception) { }
+                    try { ThreatDetected?.Invoke(decision, packet); } catch (Exception ex) { AppLog.Swallow("LivePacketSensor", ex); }
                 }
             }
             catch (SocketException ex)
@@ -135,8 +136,8 @@ public sealed class LivePacketSensor : IDisposable
     {
         var socket = Interlocked.Exchange(ref _socket, null);
         if (socket is null) return;
-        try { socket.IOControl(SioRcvAll, BitConverter.GetBytes(0), null); } catch (Exception) { }
-        try { socket.Close(); } catch (Exception) { }
+        try { socket.IOControl(SioRcvAll, BitConverter.GetBytes(0), null); } catch (Exception ex) { AppLog.Swallow("LivePacketSensor", ex); }
+        try { socket.Close(); } catch (Exception ex) { AppLog.Swallow("LivePacketSensor", ex); }
         socket.Dispose();
     }
 
