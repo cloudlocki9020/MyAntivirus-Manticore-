@@ -16,6 +16,9 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Fixtures/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- پایگاه امضا و کلیدهایش کنار تست‌ها کپی می‌شوند تا مسیر داده در CI (لینوکس)
+         هم مثل ویندوز در دسترس باشد. -->
+    <Content Include="../../data/**/*" Link="data/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
