@@ -20,6 +20,7 @@ using Manticore.Realtime.Etw;
 using Manticore.Update;
 using IOPath = System.IO.Path;
 using Manticore.Core.Diagnostics;
+using System.Threading;
 
 namespace Manticore.App;
 
@@ -524,6 +525,11 @@ public partial class MainWindow : Window
         try
         {
             if (_realtime is null) return;
+            // اگر پیمایش قبلی هنوز تمام نشده، این تیک را رد کن تا دو پیمایش روی هم نیفتند.
+            if (Interlocked.Exchange(ref _huntBusy, 1) == 1) return;
+            try
+            {
+            PruneProcessPathCache();
             foreach (var process in Process.GetProcesses())
             {
                 try
@@ -560,9 +566,13 @@ public partial class MainWindow : Window
                 catch (Exception ex) { AppLog.Swallow("MainWindow.HuntProcess", ex); }
                 finally { try { process.Dispose(); } catch (Exception) { } }
             }
+            }
+            finally { Interlocked.Exchange(ref _huntBusy, 0); }
         }
         catch (Exception ex) { AppLog.Swallow("MainWindow.HuntProcess", ex); }
     }
+
+    private int _huntBusy;
 
     /// <summary>کش مسیر اجرایی هر PID تا ۵ دقیقه — تا هر تیک ۱۵ ثانیه‌ای MainModule دوباره خوانده نشود.</summary>
     private readonly Dictionary<int, (string Path, DateTime At)> _processPathCache = new();
