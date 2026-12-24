@@ -139,12 +139,23 @@ public partial class PidRadarView : UserControl
     {
         try
         {
+            // نتیجه برای یک ثانیه کش می‌شود: هر تیک رادار یک QuarantineManager تازه
+            // می‌ساخت و index.json را از نو می‌خواند؛ با صدها رکورد این یعنی خواندن
+            // و تجزیهٔ مکرر همان فایل در حافظه.
+            var now = DateTime.UtcNow;
+            if (now - _quarantineCacheAt < TimeSpan.FromSeconds(1) && _quarantineCache is not null)
+                return _quarantineCache;
             var manager = new Manticore.Core.Quarantine.QuarantineManager();
-            return manager.Records.Select(r => r.OriginalPath)
+            _quarantineCache = manager.Records.Select(r => r.OriginalPath)
                 .Where(p => !string.IsNullOrWhiteSpace(p)).ToArray();
+            _quarantineCacheAt = now;
+            return _quarantineCache;
         }
         catch (Exception) { return Array.Empty<string>(); }
     }
+
+    private static string[]? _quarantineCache;
+    private static DateTime _quarantineCacheAt = DateTime.MinValue;
 
     /// <summary>آیا مسیر این فرآیند در قرنطینه است؟ (پس از قرنطینه، فایل اصلی از سر جایش برداشته
     /// می‌شود، ولی اگر نسخه‌ای در همان مسیر دوباره ظاهر شود باید علامت بخورد.)</summary>
