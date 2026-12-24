@@ -10,7 +10,7 @@
     <RootNamespace>Manticore.Setup</RootNamespace>
     <AssemblyName>ManticoreSetup</AssemblyName>
     <ApplicationIcon>..\Manticore.App\brand\Manticore.ico</ApplicationIcon>
-    <Version>2.24.0</Version>
+    <Version>2.25.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="..\Manticore.App\brand\Manticore.ico" Link="brand\Manticore.ico" />

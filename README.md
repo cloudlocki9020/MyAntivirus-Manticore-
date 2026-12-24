@@ -111,6 +111,27 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
 
+## 2.25.0 — Light theme for the app and the setup UI
+
+- **Light theme in the app.** Settings → «تم روشن رابط کاربری» switches the whole window to a
+  light palette at runtime (no restart). The choice is stored as `LightTheme` in
+  `%LOCALAPPDATA%\Manticore\settings.json`. `ThemeManager` rewrites the brush resources of
+  `Application.Current.Resources` and every style/control now uses `DynamicResource`, so the
+  dashboard, quarantine, firewall, settings, the About window and the process radar all follow
+  the theme (the radar repaints its rings and ticker through `PidRadarView.ApplyTheme`).
+- **Light theme in the setup wizard.** Two chips — تیره / روشن — next to the language chips in
+  `InstallWindow` and `UninstallWindow`; `SetupTheme` swaps the setup brushes at runtime and the
+  wizard's `App.xaml` uses `DynamicResource` throughout.
+- **The setup theme is remembered.** `%LOCALAPPDATA%\Manticore\setup-theme.txt` (`light` or
+  `dark`) is written when the «حفظ زبان انتخاب‌شده» checkbox is on, so the next run of
+  `ManticoreSetup.exe` (install or `--uninstall`) opens in the same theme. `--theme=light` /
+  `--theme=dark` overrides it and is passed on when the wizard relaunches itself elevated.
+- **The wizard hands its theme to the app.** After a successful install, `InstallerEngine`
+  writes only the `LightTheme` key into `%LOCALAPPDATA%\Manticore\settings.json` (the rest of
+  the user's settings are kept), so a fresh install of the app starts in the theme chosen in the
+  wizard. `--settings-file=<path>` exists for testing with a scratch settings file.
+- **Package:** `Manticore-Setup-2.25.0-win64.zip` — `ManticoreSetup.exe` next to `payload\`.
+
 ## 2.24.0 — Setup wizard, Web Doctor and a UI freeze fix
 
 ### Setup wizard (`ManticoreSetup.exe`) and a real Control Panel uninstaller
