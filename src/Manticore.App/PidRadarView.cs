@@ -27,6 +27,8 @@ public partial class PidRadarView : UserControl
 
     private const int BusyDeltaMs = 80; // ≈8% of one core between 1s ticks
     private const int MaxTickerLines = 7;
+    /// <summary>حداقل امتیاز برای اینکه فرآیندی «مشکوک» شمرده شود.</summary>
+    private const int SuspiciousThreshold = 30;
 
     private static readonly Color SpawnColor = Color.FromRgb(0x3D, 0xDC, 0x97);
     private static readonly Color IdleColor = Color.FromRgb(0x4D, 0x8B, 0xFF);
@@ -417,7 +419,9 @@ public partial class PidRadarView : UserControl
             }
             var delta = _prev.TryGetValue(s.Pid, out var prev) ? s.Cpu - prev.Cpu : TimeSpan.Zero;
             var (score, reason) = ProcessSuspicion.Score(s.Name, s.Path, delta, s.ParentPid);
-            if (score <= 0) continue;
+            // آستانهٔ «مشکوک»: امتیازهای خیلی کم (مثل اجرا از پوشهٔ کاربر به‌تنهایی)
+            // فقط نشانه‌اند و نباید فرآیند سالم را در فهرست مشکوک‌ها بگذارند.
+            if (score < SuspiciousThreshold) continue;
             dot.Fill = BrushForScore(score);
             dot.ToolTip = DotTooltip(s) + "\n" + reason
                 + (s.Quarantined ? "\n" + Loc.T("این مسیر در قرنطینه است", "This path is quarantined") : string.Empty);
