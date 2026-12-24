@@ -31,8 +31,8 @@
       <Setter Property="Foreground" Value="{StaticResource AccentInkBrush}"/>
       <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="FontSize" Value="12.5"/>
-      <Setter Property="Padding" Value="18,11"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="Padding" Value="20,12"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
@@ -60,25 +60,26 @@
       <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
       <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="14,10"/>
+      <Setter Property="Padding" Value="16,11"/>
+      <Setter Property="FontSize" Value="13"/>
     </Style>
     <Style x:Key="SetupCheckBox" TargetType="CheckBox">
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
       <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-      <Setter Property="FontSize" Value="12.5"/>
-      <Setter Property="Margin" Value="0,0,0,10"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="Margin" Value="0,0,0,14"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
             <StackPanel Orientation="Horizontal">
-              <Border x:Name="Box" Width="18" Height="18" CornerRadius="5" VerticalAlignment="Center"
+              <Border x:Name="Box" Width="20" Height="20" CornerRadius="6" VerticalAlignment="Center"
                       Background="#0E141C" BorderBrush="{StaticResource LineBrush}" BorderThickness="1.5">
                 <Path x:Name="Tick" Data="M4,9 L8,13 L14,5" Stroke="{StaticResource AccentInkBrush}" StrokeThickness="2"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                       Visibility="Collapsed" Stretch="Uniform" Margin="3"/>
               </Border>
-              <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
+              <ContentPresenter Margin="12,0,0,0" VerticalAlignment="Center"/>
             </StackPanel>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
@@ -99,9 +100,9 @@
       <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
       <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="10,9"/>
+      <Setter Property="Padding" Value="12,10"/>
       <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}"/>
     </Style>
   </Application.Resources>
