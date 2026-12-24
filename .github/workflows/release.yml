@@ -30,12 +30,14 @@ jobs:
         run: Compress-Archive -Path dist/Manticore-win64 -DestinationPath "Manticore-${{ github.ref_name }}-win64.zip"
 
       - name: Sign binaries (optional)
-        if: ${{ secrets.SIGNING_CERT_PFX != '' }}
+        # امضا فقط وقتی اعمال می‌شود که راز امضا تنظیم شده باشد؛ شرط در خود اسکریپت بررسی می‌شود
+        continue-on-error: true
         shell: pwsh
         env:
           SIGNING_CERT_PFX: ${{ secrets.SIGNING_CERT_PFX }}
           SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
         run: |
+          if (-not $env:SIGNING_CERT_PFX) { Write-Host 'no signing cert configured; skipping signing'; exit 0 }
           $pfx = Join-Path $env:RUNNER_TEMP 'manticore.pfx'
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_PFX))
           $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter signtool.exe |
