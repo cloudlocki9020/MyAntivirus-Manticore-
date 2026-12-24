@@ -148,7 +148,8 @@ public partial class MainWindow
         RunHandlerAsync(nameof(BtnFirewallSecure_Click), () =>
             FirewallActionAsync(Loc.T("اعمال تنظیمات امن", "Apply secure settings"), () => _firewall.ApplySecureDefaults()));
 
-    private async void BtnFirewallBlockApp_Click(object sender, RoutedEventArgs e)
+    private void BtnFirewallBlockApp_Click(object sender, RoutedEventArgs e) =>
+        RunHandlerAsync(nameof(BtnFirewallBlockApp_Click), async () =>
     {
         var dialog = new OpenFileDialog
         {
@@ -159,9 +160,10 @@ public partial class MainWindow
         var path = dialog.FileName;
         var name = IOPath.GetFileName(path);
         await FirewallActionAsync(Loc.T($"مسدود کردن {name}", $"Block {name}"), () => _firewall.BlockApplication(path));
-    }
+    });
 
-    private async void BtnFirewallUnblockApp_Click(object sender, RoutedEventArgs e)
+    private void BtnFirewallUnblockApp_Click(object sender, RoutedEventArgs e) =>
+        RunHandlerAsync(nameof(BtnFirewallUnblockApp_Click), async () =>
     {
         var dialog = new OpenFileDialog
         {
@@ -172,7 +174,7 @@ public partial class MainWindow
         var path = dialog.FileName;
         var name = IOPath.GetFileName(path);
         await FirewallActionAsync(Loc.T($"رفع مسدودی {name}", $"Unblock {name}"), () => _firewall.UnblockApplication(path));
-    }
+    });
 
     private async Task FirewallActionAsync(string label, Func<bool> action)
     {
