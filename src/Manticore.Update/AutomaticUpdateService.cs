@@ -40,6 +40,7 @@ public sealed class AutomaticUpdateService : IDisposable
     {
         if (engine is null) throw new ArgumentNullException(nameof(engine));
         var before = engine.SignatureCount;
+        var beforeDbCount = engine.Database.Entries.Count;
         UpdateResult signed;
         using (var signedService = new SignatureUpdateService(_dataDir, _http, _verifier, _policy))
         {
@@ -66,7 +67,9 @@ public sealed class AutomaticUpdateService : IDisposable
 
         engine.ReplaceIntel(Manticore.Core.Detection.ThreatIntelIndex.Load(_dataDir));
         var after = engine.SignatureCount;
-        var added = Math.Max(0, after - before);
+        // برای گزارش به کاربر، «افزوده» یعنی امضاهایی که در پایان در پایگاه هستند
+        // و قبلاً نبودند — نه اختلاف لحظه‌ای که تحت تأثیر جای‌گزینی پایگاه قرار می‌گیرد.
+        var added = Math.Max(0, engine.Database.Entries.Count - beforeDbCount);
         var feedsOk = feeds?.Success == true;
         var version = engine.Database.Version;
         // «به‌روزرسانی موفق» فقط وقتی که پایگاه امضاها واقعاً به نسخه‌ای جدیدتر
@@ -81,7 +84,7 @@ public sealed class AutomaticUpdateService : IDisposable
         if (signedStale)
             message = $"Signed update source offers an older database ({signed.Message}); feeds: {(feedsOk ? $"{feeds!.ImportedSignatures} indicators imported" : feeds?.Message ?? feedError)}";
         else if (signed.Success && feedsOk)
-            message = $"{signed.Message}; +{feeds!.ImportedSignatures} signatures from {feeds.Sources.Count(s => s.Success)} public feeds ({after} total)";
+            message = $"{signed.Message}; +{added} signatures from {feeds.Sources.Count(s => s.Success)} public feeds ({after} total)";
         else if (signed.Success && feeds is not null && feeds.Warnings.Count > 0)
             message = $"{signed.Message}; public feeds partly updated ({after} total)";
         else if (signed.Success)
