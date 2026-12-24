@@ -20,11 +20,23 @@
     <SolidColorBrush x:Key="RedBrush" Color="#FF6B6B"/>
 
     <LinearGradientBrush x:Key="HeroBrush" StartPoint="0,0" EndPoint="1,1">
-      <GradientStop Color="#15231F" Offset="0"/>
-      <GradientStop Color="#131A21" Offset="0.6"/>
-      <GradientStop Color="#11161C" Offset="1"/>
+      <GradientStop Color="#16302A" Offset="0"/>
+      <GradientStop Color="#131E25" Offset="0.55"/>
+      <GradientStop Color="#10151B" Offset="1"/>
     </LinearGradientBrush>
-    <SolidColorBrush x:Key="IconAccentBg" Color="#1B4438"/>
+    <LinearGradientBrush x:Key="HeroLineBrush" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#2C5C4F" Offset="0"/>
+      <GradientStop Color="#1F2A35" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="BrandBrush" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#3CCFA3" Offset="0"/>
+      <GradientStop Color="#5B9DFF" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="IconAccentBg" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#1D4A3D" Offset="0"/>
+      <GradientStop Color="#153129" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="HeroAccentLine" Color="#3CCFA3"/>
 
     <Style x:Key="PrimaryButton" TargetType="Button">
       <Setter Property="Background" Value="{StaticResource AccentBrush}"/>

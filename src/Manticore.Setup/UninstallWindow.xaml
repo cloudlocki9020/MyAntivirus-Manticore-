@@ -17,17 +17,21 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <Border Grid.Row="0" Background="{StaticResource HeroBrush}" BorderBrush="{StaticResource LineBrush}"
-            BorderThickness="1" CornerRadius="18" Padding="22,18">
+    <Border Grid.Row="0" Background="{StaticResource HeroBrush}" BorderBrush="{StaticResource HeroLineBrush}"
+            BorderThickness="1" CornerRadius="18" Padding="24,20">
       <StackPanel Orientation="Horizontal">
-        <Border Width="64" Height="64" CornerRadius="16" Background="{StaticResource IconAccentBg}">
-          <Image x:Name="LogoImage" Width="40" Height="40" Stretch="Uniform"
+        <Border Width="68" Height="68" CornerRadius="18" Background="{StaticResource IconAccentBg}"
+                BorderBrush="#2C5C4F" BorderThickness="1">
+          <Image x:Name="LogoImage" Width="42" Height="42" Stretch="Uniform"
                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
-        <StackPanel Margin="18,0,0,0" VerticalAlignment="Center">
-          <TextBlock Text="حذف Manticore" FontSize="22" FontWeight="Bold" Foreground="{StaticResource HeadingBrush}"/>
-          <TextBlock x:Name="DirText" FontSize="11.5" Foreground="{StaticResource DimBrush}" FlowDirection="LeftToRight"
-                     Margin="0,6,0,0"/>
+        <StackPanel Margin="20,0,0,0" VerticalAlignment="Center">
+          <TextBlock Text="حذف Manticore" FontSize="23" FontWeight="Bold" Foreground="{StaticResource HeadingBrush}"/>
+          <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+            <Border Width="22" Height="2" CornerRadius="1" Background="{StaticResource HeroAccentLine}"
+                    VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBlock x:Name="DirText" FontSize="11.5" Foreground="{StaticResource DimBrush}" FlowDirection="LeftToRight"/>
+          </StackPanel>
         </StackPanel>
       </StackPanel>
     </Border>
