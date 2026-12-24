@@ -155,6 +155,10 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
   `manticore.scan-report/1` document (mode, timestamps, files scanned/skipped, and one entry per
   threat with name, severity, detection type, path, SHA-256 and details) so scans can be fed into
   dashboards or CI instead of being scraped from console output.
+- **Deep single-file check in the UI.** The Scans page now has a *deep check* row: pick a file and the
+  app runs the loaded YARA rules against its content, shows the SHA-256, and — only when
+  `MANTICORE_VT_API_KEY` is set — looks the hash up on VirusTotal (hash only, never the file) and
+  lists the vendor verdicts. Nothing is quarantined from this path; it is a read-only report.
 - **Scheduled scan in Task Scheduler.** New `ScheduledScanTask` (Core) builds and applies a
   `schtasks` task named `Manticore\ManticoreScheduledScan` running `manticore scan <path> --quick|--full`
   daily, so the self-scan still happens when the app is closed. Driven from the CLI:
