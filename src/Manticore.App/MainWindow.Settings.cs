@@ -577,6 +577,10 @@ public partial class MainWindow
             var now = DateTime.UtcNow;
             var rows = new List<ProcessRow>();
             var seen = new HashSet<int>();
+            // PIDهایی که دیگر وجود ندارند از کش‌ها بیرون می‌روند؛ وگرنه هر بار که
+            // یک برنامه باز و بسته می‌شود یک ردیف تازه در دو دیکشنری جا می‌ماند.
+            _procCpuBaseline.Clear();
+            _procPathCache.Clear();
             foreach (var p in Process.GetProcesses())
             {
                 try
