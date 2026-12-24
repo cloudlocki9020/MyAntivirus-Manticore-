@@ -23,6 +23,7 @@ using Manticore.Realtime;
 using Manticore.Realtime.Etw;
 using Manticore.Update;
 using IOPath = System.IO.Path;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.App;
 
@@ -45,7 +46,7 @@ public partial class MainWindow
                 var sys = SystemDiagnostics.GetSystemCpuPercent();
                 if (sys >= 0) sysCpuPct = sys;
             }
-            catch (Exception) { }
+            catch (Exception ex) { AppLog.Swallow("MainWindow.Performance", ex); }
             double cpuPct = Math.Clamp((cpuTime - _lastCpuTime).TotalSeconds / elapsed / Math.Max(1, Environment.ProcessorCount) * 100.0, 0, 100);
             _lastCpuSample = now;
             _lastCpuTime = cpuTime;
@@ -62,7 +63,7 @@ public partial class MainWindow
                         diskPct = 100.0 * (drive.TotalSize - drive.AvailableFreeSpace) / drive.TotalSize;
                 }
             }
-            catch (Exception) { }
+            catch (Exception ex) { AppLog.Swallow("MainWindow.Performance", ex); }
 
             PerfCpuText.Text = $"{cpuPct:0.0}%";
             if (SystemCpuText is not null)
@@ -75,7 +76,7 @@ public partial class MainWindow
             SetFill(PerfDiskTrack, PerfDiskFill, diskPct);
             RefreshThreatCenter();
         }
-        catch (Exception) { }
+        catch (Exception ex) { AppLog.Swallow("MainWindow.Performance", ex); }
     }
 
     private static void SetFill(FrameworkElement track, FrameworkElement fill, double pct)
