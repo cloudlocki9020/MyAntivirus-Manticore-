@@ -24,7 +24,14 @@ jobs:
         run: dotnet build Manticore.sln -c Release --no-restore -warnaserror:false
 
       - name: Test
-        run: dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --no-build -v minimal
+        run: dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --no-build -v minimal --logger "trx;LogFileName=results.trx" --logger "console;verbosity=normal"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: '**/results.trx'
 
   windows-layers:
     runs-on: windows-latest
