@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Manticore.Core;
+using Manticore.Core.Models;
 using Manticore.Core.Quarantine;
 using Manticore.Core.Signatures;
 using Manticore.Core.ThreatManagement;
