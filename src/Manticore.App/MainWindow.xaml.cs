@@ -341,7 +341,7 @@ public partial class MainWindow : Window
                     or System.ComponentModel.Win32Exception or System.IO.IOException) { }
                 finally { proc.Dispose(); }
             }
-        }, null, TimeSpan.FromSeconds(45), TimeSpan.FromMinutes(5));
+        }, null, TimeSpan.FromSeconds(45), TimeSpan.FromMinutes(15));
     }
 
     private void StopEdrLoop()
