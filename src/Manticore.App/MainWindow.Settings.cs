@@ -612,7 +612,13 @@ public partial class MainWindow
                     }
                     else
                     {
-                        try { path = p.MainModule?.FileName ?? ""; } catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); }
+                        // فرآیندهای محافظت‌شده (سیستم/AV) خواندن Modules را با
+                        // «Access is denied» رد می‌کنند؛ این خطای مورد انتظار است و
+                        // نباید هر ۸ ثانیه در لاگ ثبت شود (۲۸ بار در لاگ واقعی).
+                        try { path = p.MainModule?.FileName ?? ""; }
+                        catch (System.ComponentModel.Win32Exception) { path = ""; }
+                        catch (InvalidOperationException) { path = ""; }
+                        catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); }
                         _procPathCache[p.Id] = (path, now);
                     }
                     double cpuPercent = 0;
