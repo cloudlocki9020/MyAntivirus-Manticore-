@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.App;
 
@@ -92,19 +93,30 @@ public partial class AboutWindow : Window
         desc.Text = descText;
     }
 
-    private async void BtnCopy_Click(object sender, RoutedEventArgs e)
+    private void BtnCopy_Click(object sender, RoutedEventArgs e) => CopySummaryAsync();
+
+    private async void CopySummaryAsync()
     {
         try
         {
             Clipboard.SetText(_summary);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Clipboard can be locked by another process; ignore and keep the window usable.
+            // Clipboard can be locked by another process; keep the window usable but say so in the log.
+            AppLog.Swallow("AboutWindow.Clipboard", ex);
         }
 
         BtnCopy.Content = Loc.T("کپی شد", "Copied");
-        await Task.Delay(1400);
+        try
+        {
+            await Task.Delay(1400);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Swallow("AboutWindow.CopyDelay", ex);
+            return;
+        }
         if (IsLoaded) BtnCopy.Content = Loc.T("کپی اطلاعات فنی", "Copy diagnostics");
     }
 
