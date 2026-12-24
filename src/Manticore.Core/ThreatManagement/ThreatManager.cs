@@ -150,7 +150,8 @@ public sealed class ThreatManager
 
         if (response is not null)
         {
-            try { ResponseRequested?.Invoke(response); } catch (Exception) { }
+            try { ResponseRequested?.Invoke(response); }
+            catch (Exception ex) { Manticore.Core.Diagnostics.AppLog.Swallow("ThreatManager.ResponseRequested", ex); }
         }
         return incident;
     }
