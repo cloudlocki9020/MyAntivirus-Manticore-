@@ -9,7 +9,25 @@ namespace Manticore.Tests;
 public class RootkitSignatureTests
 {
     private static string DatabasePath([CallerFilePath] string origin = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(origin)!, "..", "..", "data", "signatures.json"));
+        DataFile("signatures.json");
+
+    /// <summary>
+    /// پوشهٔ data مخزن. در ویندوز مسیر فایل منبع به‌صورت مطلق در CallerFilePath
+    /// جاسازی می‌شود؛ در CI لینوکسی مسیر runner متفاوت است، پس اول از ریشهٔ
+    /// خروجی تست‌ها (که data کنارش کپی می‌شود) و بعد از CallerFilePath استفاده می‌کنیم.
+    /// </summary>
+    private static string DataFile(string name, [CallerFilePath] string origin = "")
+    {
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "data", name),
+            Path.GetFullPath(Path.Combine(Path.GetDirectoryName(origin)!, "..", "..", "data", name)),
+            Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "data", name)),
+        };
+        foreach (var candidate in candidates)
+            if (File.Exists(candidate)) return candidate;
+        return candidates[1];
+    }
 
     [Fact]
     public void Database_LoadsRootkitHashesAndRules_WithoutWarnings()
@@ -102,7 +120,7 @@ public class RootkitSignatureTests
     {
         var dataDir = Path.GetDirectoryName(DatabasePath())!;
         var manifest = System.Text.Json.JsonSerializer.Deserialize<Manticore.Update.SignatureManifest>(
-            File.ReadAllText(Path.Combine(dataDir, "manifest.json")))!;
+            File.ReadAllText(DataFile("manifest.json")))!;
         var dbBytes = File.ReadAllBytes(DatabasePath());
         var db = SignatureDatabase.LoadFromFile(DatabasePath());
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(dbBytes)).ToLowerInvariant();
