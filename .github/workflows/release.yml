@@ -113,8 +113,12 @@ jobs:
         shell: pwsh
         run: |
           $msi = Get-ChildItem dist -Filter *.msi -ErrorAction SilentlyContinue
+          Get-ChildItem dist | Select-Object Name, Length | Format-Table | Out-String | Write-Host
           if ($msi) { $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host }
-          else { Write-Host "::warning title=msi-missing::no .msi in dist; release will not include an MSI" }
+          else {
+            $any = Get-ChildItem -Path . -Filter *.msi -Recurse -ErrorAction SilentlyContinue | Select-Object -First 3 -ExpandProperty FullName
+            Write-Host "::warning title=msi-missing::no .msi in dist; found elsewhere: $($any -join '; ')"
+          }
 
       - name: Create release
         uses: softprops/action-gh-release@v2
