@@ -512,6 +512,13 @@ public partial class MainWindow : Window
 
     private System.Threading.Timer? _huntTimer;
 
+    /// <summary>
+    /// پیمایش فرآیندهای در حال اجرا برای شکار بلادرنگ.
+    /// هر ۱۵ ثانیه کل فرآیندها پیمایش می‌شوند ولی مسیر اجرایی فقط یک بار برای هر PID
+    /// خوانده می‌شود (نه در هر تیک) و فرآیندهای سیستمی/بدون‌دسترسی بی‌صدا رد می‌شوند؛
+    /// خواندن MainModule برای فرآیندهای محافظت‌شده خطای دسترسی می‌دهد و نباید در لاگ
+    /// ۲۰۰+ خط در دقیقه تولید کند.
+    /// </summary>
     private void HuntRunningProcesses()
     {
         try
@@ -525,16 +532,46 @@ public partial class MainWindow : Window
                     var name = process.ProcessName;
                     if (string.IsNullOrWhiteSpace(name)) continue;
                     if (EdrSelfDefenseIsSystemProcess(name)) continue;
+                    // فقط فرآیندی که مسیرش را نمی‌دانیم یا تازه‌تر از ۵ دقیقه عوض شده را دوباره بررسی کن.
                     string? path = null;
-                    try { path = process.MainModule?.FileName; } catch (Exception innerEx) { AppLog.Swallow("MainWindow", innerEx); }
+                    try
+                    {
+                        if (_processPathCache.TryGetValue(process.Id, out var cached)
+                            && DateTime.UtcNow - cached.At < TimeSpan.FromMinutes(5))
+                        {
+                            path = cached.Path;
+                        }
+                        else
+                        {
+                            path = process.MainModule?.FileName;
+                            if (!string.IsNullOrEmpty(path))
+                                _processPathCache[process.Id] = (path, DateTime.UtcNow);
+                        }
+                    }
+                    catch (Exception) when (true)
+                    {
+                        // فرآیند محافظت‌شده/سیستمی: دسترسی به ماژول‌ها ممکن نیست — بی‌صدا رد شود.
+                        // (این حالت هر تیک برای ده‌ها فرآیند تکرار می‌شود و لاگ کردنش فقط CPU می‌خورد.)
+                        continue;
+                    }
                     if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
                     HuntFile(path, "process hunt");
                 }
-                catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
-                finally { try { process.Dispose(); } catch (Exception ex) { AppLog.Swallow("MainWindow", ex); } }
+                catch (Exception ex) { AppLog.Swallow("MainWindow.HuntProcess", ex); }
+                finally { try { process.Dispose(); } catch (Exception) { } }
             }
         }
-        catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
+        catch (Exception ex) { AppLog.Swallow("MainWindow.HuntProcess", ex); }
+    }
+
+    /// <summary>کش مسیر اجرایی هر PID تا ۵ دقیقه — تا هر تیک ۱۵ ثانیه‌ای MainModule دوباره خوانده نشود.</summary>
+    private readonly Dictionary<int, (string Path, DateTime At)> _processPathCache = new();
+
+    private void PruneProcessPathCache()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var stale in _processPathCache.Where(kv => now - kv.Value.At > TimeSpan.FromMinutes(5)).Select(kv => kv.Key).ToList())
+            _processPathCache.Remove(stale);
     }
 
     private void StopAdvancedProtection()
