@@ -596,11 +596,19 @@ public partial class MainWindow : Window
     /// <summary>کش مسیر اجرایی هر PID تا ۵ دقیقه — تا هر تیک ۱۵ ثانیه‌ای MainModule دوباره خوانده نشود.</summary>
     private readonly Dictionary<int, (string Path, DateTime At)> _processPathCache = new();
 
+    /// <summary>
+    /// کش مسیر فرآیندها سقف دارد: اگر برای مدت طولانی صدها PID آمده و رفته باشند،
+    /// بی‌سقف بودن دیکشنری یعنی هزاران رشتهٔ مسیر تا ابد در حافظه می‌مانند.
+    /// </summary>
+    private const int ProcessPathCacheLimit = 512;
+
     private void PruneProcessPathCache()
     {
         var now = DateTime.UtcNow;
         foreach (var stale in _processPathCache.Where(kv => now - kv.Value.At > TimeSpan.FromMinutes(5)).Select(kv => kv.Key).ToList())
             _processPathCache.Remove(stale);
+        if (_processPathCache.Count > ProcessPathCacheLimit)
+            _processPathCache.Clear();
     }
 
     private void StopAdvancedProtection()
