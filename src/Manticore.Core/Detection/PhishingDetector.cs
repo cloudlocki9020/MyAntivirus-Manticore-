@@ -38,6 +38,13 @@ public static class PhishingDetector
         "binance.com", "dhl.com", "fedex.com", "usps.com", "chase.com",
         "wellsfargo.com", "bankofamerica.com", "hsbc.com", "steampowered.com",
         "roblox.com", "discord.com", "spotify.com",
+        // دامنه‌های رسمیِ جاافتاده که نبودشان باعث می‌شد لینک‌های واقعیِ همین
+        // سرویس‌ها «جعل برند» شمرده شوند.
+        "steamcommunity.com", "discord.gg", "discordapp.com", "spotify.link",
+        "apple.co", "amzn.to", "paypal.me", "roblox.com", "rbx.com",
+        "microsoftonline.com", "office365.com", "sharepoint.com", "onedrive.com",
+        "googleusercontent.com", "gstatic.com", "youtube.com", "youtu.be",
+        "icloud-content.com", "mzstatic.com", "fbcdn.net", "cdninstagram.com",
     };
 
     private static readonly string[] SuspiciousTlds =
