@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Firewall.Wfp;
 
@@ -299,7 +300,7 @@ public sealed class WfpFirewall : IDisposable
         {
             if (_engine != IntPtr.Zero)
             {
-                try { FwpmEngineClose0(_engine); } catch (Exception) { }
+                try { FwpmEngineClose0(_engine); } catch (Exception ex) { AppLog.Swallow("WfpFirewall", ex); }
                 _engine = IntPtr.Zero;
             }
         }
