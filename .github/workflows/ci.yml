@@ -50,6 +50,7 @@ jobs:
                   text=(msg.text if msg is not None else '')
                   text += ' | ' + (st.text if st is not None else '')[:600]
                   print(f"::error title={r.get('testName')}::{text[:1500]}")
+                  print(f"::error file=tests/Manticore.Tests::{r.get('testName')}")
           EOF
 
   windows-layers:
