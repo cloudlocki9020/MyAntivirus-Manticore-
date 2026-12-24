@@ -20,8 +20,13 @@ public sealed class SignatureCoverageTests : IDisposable
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 
-    private static string DatabasePath([CallerFilePath] string origin = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(origin)!, "..", "..", "data", "signatures.json"));
+    private static string DatabasePath([CallerFilePath] string origin = "")
+    {
+        // اول پوشهٔ data کنار خروجی تست‌ها (در CI همیشه موجود است)، بعد مسیر منبع.
+        var beside = Path.Combine(AppContext.BaseDirectory, "data", "signatures.json");
+        if (File.Exists(beside)) return beside;
+        return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(origin)!, "..", "..", "data", "signatures.json"));
+    }
 
     private ManticoreEngine Engine() => new(SignatureDatabase.LoadFromFile(DatabasePath()));
 
