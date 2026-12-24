@@ -167,8 +167,8 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 - **ETW-driven process UI.** The PID radar and the firewall process list no longer wait for their
   timers to notice a spawn or an exit: `EtwEventKind.ProcessCreate/ProcessTerminate` from the kernel
   ETW session now nudge both (`PidRadarView.NotifyProcessChange`, `OnEtwProcessListChanged`), so a new
-  process appears within a quarter second. The 1s radar tick stays for CPU/memory sampling, and the
-  4s firewall tick is now a no-op unless the firewall page is open. `PidRadarView` was also split into
+  process appears within a quarter second. The radar keeps a 4 s tick for CPU/memory sampling
+  (2.5 s before this release), and the 8 s firewall tick is a no-op unless the firewall page is open. `PidRadarView` was also split into
   `PidRadarView.cs` (snapshot/render) and `PidRadarView.Layout.cs` (dial, layout, theme).
 - **Every UI handler is crash-proof.** The remaining `async void` handlers (settings scan-now,
   process block, posture assess, Windows hardening, network doctor scan/repair, update check,
