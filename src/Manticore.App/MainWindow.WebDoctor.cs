@@ -16,7 +16,7 @@ public partial class MainWindow
 
     private NetworkDoctorService WebDoctor => _webDoctor ??= new NetworkDoctorService();
 
-    private async void BtnWebDoctorScan_Click(object sender, RoutedEventArgs e)
+    private void BtnWebDoctorScan_Click(object sender, RoutedEventArgs e) => RunHandlerAsync(nameof(BtnWebDoctorScan_Click), async () =>
     {
         if (_webDoctorBusy) return;
         _webDoctorBusy = true;
@@ -38,9 +38,9 @@ public partial class MainWindow
         {
             _webDoctorBusy = false;
         }
-    }
+    });
 
-    private async void BtnWebDoctorFix_Click(object sender, RoutedEventArgs e)
+    private void BtnWebDoctorFix_Click(object sender, RoutedEventArgs e) => RunHandlerAsync(nameof(BtnWebDoctorFix_Click), async () =>
     {
         if (_webDoctorBusy) return;
         _webDoctorBusy = true;
@@ -61,7 +61,7 @@ public partial class MainWindow
         {
             _webDoctorBusy = false;
         }
-    }
+    });
 
     private void RenderWebDoctor(NetworkDiagnosis diagnosis)
     {
