@@ -69,7 +69,7 @@ public static class ProcessSuspicion
 
         // جعل نام فرآیند سیستمی قوی‌ترین نشانه است؛ با مسیر کاربر وزن کامل می‌گیرد.
         if (fromUserWritable && SystemNames.Contains(lowerName) && lowerPath.Length > 0
-            && !lowerPath.StartsWith("c:\\\\windows\\\\", StringComparison.Ordinal)) score += 20;
+            && !lowerPath.StartsWith("c:\\windows\\", StringComparison.Ordinal)) score += 20;
 
         // فقط پسوندهای واقعاً غیرمعمول برای یک «فرآیند در حال اجرا»؛ .js و .vbs را
         // ابزارهای سالم (node، اسکریپت‌های ویندوز) هم اجرا می‌کنند و دیگر به‌تنهایی
