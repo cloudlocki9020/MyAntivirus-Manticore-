@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Manticore.Core.ThreatManagement;
+
+namespace Manticore.App;
+
+public partial class MainWindow
+{
+    private NetworkDoctorService? _webDoctor;
+    private bool _webDoctorBusy;
+
+    private NetworkDoctorService WebDoctor => _webDoctor ??= new NetworkDoctorService();
+
+    private async void BtnWebDoctorScan_Click(object sender, RoutedEventArgs e)
+    {
+        if (_webDoctorBusy) return;
+        _webDoctorBusy = true;
+        try
+        {
+            WebDoctorStatus.Text = Loc.T("در حال بررسی وضعیت شبکه…", "Checking network status…");
+            WebDoctorSummary.Visibility = Visibility.Collapsed;
+            WebDoctorFindings.Children.Clear();
+            WebDoctorFixes.Children.Clear();
+
+            var diagnosis = await Task.Run(() => WebDoctor.RunFull(repair: false));
+            RenderWebDoctor(diagnosis);
+        }
+        catch (Exception ex)
+        {
+            WebDoctorStatus.Text = Loc.T($"عیب‌یابی ناموفق بود: {ex.Message}", $"Diagnosis failed: {ex.Message}");
+        }
+        finally
+        {
+            _webDoctorBusy = false;
+        }
+    }
+
+    private async void BtnWebDoctorFix_Click(object sender, RoutedEventArgs e)
+    {
+        if (_webDoctorBusy) return;
+        _webDoctorBusy = true;
+        try
+        {
+            WebDoctorStatus.Text = Loc.T("در حال ترمیم خودکار شبکه… (چند ثانیه طول می‌کشد)", "Repairing the network automatically… (this takes a few seconds)");
+            WebDoctorFixes.Children.Clear();
+
+            var diagnosis = await Task.Run(() => WebDoctor.RunFull(repair: true));
+            RenderWebDoctor(diagnosis);
+            AddActivity("info", Loc.T($"دکتر وب: {diagnosis.Summary}", $"Web Doctor: {diagnosis.Summary}"));
+        }
+        catch (Exception ex)
+        {
+            WebDoctorStatus.Text = Loc.T($"ترمیم ناموفق بود: {ex.Message}", $"Repair failed: {ex.Message}");
+        }
+        finally
+        {
+            _webDoctorBusy = false;
+        }
+    }
+
+    private void RenderWebDoctor(NetworkDiagnosis diagnosis)
+    {
+        WebDoctorSummary.Visibility = Visibility.Visible;
+        WebDoctorSummary.Text = diagnosis.Summary;
+        WebDoctorSummary.Foreground = diagnosis.InternetReachable
+            ? (Brush)FindResource("AccentBrush")
+            : new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71));
+
+        WebDoctorFindings.Children.Clear();
+        foreach (var finding in diagnosis.Findings)
+            WebDoctorFindings.Children.Add(FindingCard(finding));
+
+        WebDoctorFixes.Children.Clear();
+        foreach (var fix in diagnosis.Fixes)
+            WebDoctorFixes.Children.Add(FixRow(fix));
+
+        WebDoctorStatus.Text = diagnosis.InternetReachable
+            ? Loc.T("اتصال به اینترنت برقرار است.", "Internet connection is up.")
+            : Loc.T("اتصال به اینترنت هنوز برقرار نیست.", "Internet connection is still down.");
+    }
+
+    private Border FindingCard(NetworkFinding finding)
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock
+        {
+            Text = finding.Title,
+            FontWeight = FontWeights.SemiBold,
+            FontSize = 12.5,
+            Foreground = (Brush)FindResource("TextBrush"),
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = finding.Detail,
+            FontSize = 11.5,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 2, 0, 0),
+            Foreground = (Brush)FindResource("MutedBrush"),
+        });
+        return new Border
+        {
+            Background = (Brush)FindResource("CardAltBrush"),
+            BorderBrush = (Brush)FindResource("LineSoftBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(12, 9, 12, 9),
+            Margin = new Thickness(0, 0, 0, 6),
+            Child = panel,
+        };
+    }
+
+    private Border FixRow(NetworkFixResult fix)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var text = new StackPanel();
+        text.Children.Add(new TextBlock
+        {
+            Text = fix.Title,
+            FontSize = 12,
+            Foreground = (Brush)FindResource("TextBrush"),
+        });
+        if (!string.IsNullOrWhiteSpace(fix.Detail))
+            text.Children.Add(new TextBlock
+            {
+                Text = fix.Detail,
+                FontSize = 11,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = (Brush)FindResource("MutedBrush"),
+            });
+        grid.Children.Add(text);
+
+        var state = new TextBlock
+        {
+            Text = fix.Success ? Loc.T("انجام شد", "Done") : Loc.T("ناموفق", "Failed"),
+            FontSize = 11,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = fix.Success
+                ? new SolidColorBrush(Color.FromRgb(0x3D, 0xDC, 0x97))
+                : new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71)),
+        };
+        Grid.SetColumn(state, 1);
+        grid.Children.Add(state);
+
+        return new Border
+        {
+            Background = (Brush)FindResource("CardAltBrush"),
+            BorderBrush = (Brush)FindResource("LineSoftBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(12, 8, 12, 8),
+            Margin = new Thickness(0, 0, 0, 6),
+            Child = grid,
+        };
+    }
+}

@@ -102,22 +102,37 @@ public class PidRadarView : UserControl
     }
 
     /// <summary>
-    /// آیا مسیر این فرآیند در قرنطینه است؟ (پس از قرنطینه، فایل اصلی از سر جایش برداشته
-    /// می‌شود، ولی اگر نسخه‌ای در همان مسیر دوباره ظاهر شود باید علامت بخورد.)
+    /// مسیرهای قرنطینه‌شده که آخرین بار خوانده شدند. خواندنشان از دیسک (ساختن یک
+    /// QuarantineManager و پارس index.json) برای هر فرآیند در هر تیک رادار انجام
+    /// می‌شد و روی UI ترد یخ می‌زد؛ حالا یک بار در ثانیه و بیرون از ترد UI گرفته
+    /// می‌شود و Render فقط همین آرایه را می‌خواند.
     /// </summary>
-    private static bool IsQuarantinedPath(string? path)
+    private volatile string[] _quarantinedPaths = Array.Empty<string>();
+
+    /// <summary>فهرست مسیرهای اصلی موارد قرنطینه‌شده را از دیسک می‌خواند (برای ترد پس‌زمینه).</summary>
+    private static string[] LoadQuarantinedPaths()
     {
-        if (string.IsNullOrWhiteSpace(path)) return false;
         try
         {
             var manager = new Manticore.Core.Quarantine.QuarantineManager();
-            foreach (var record in manager.Records)
-            {
-                if (Manticore.Core.Quarantine.QuarantineManager.IsUnderFolder(path, record.OriginalPath))
-                    return true;
-            }
+            return manager.Records.Select(r => r.OriginalPath)
+                .Where(p => !string.IsNullOrWhiteSpace(p)).ToArray();
         }
-        catch (Exception) { }
+        catch (Exception) { return Array.Empty<string>(); }
+    }
+
+    /// <summary>آیا مسیر این فرآیند در قرنطینه است؟ (پس از قرنطینه، فایل اصلی از سر جایش برداشته
+    /// می‌شود، ولی اگر نسخه‌ای در همان مسیر دوباره ظاهر شود باید علامت بخورد.)</summary>
+    private bool IsQuarantinedPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        var list = _quarantinedPaths;
+        if (list.Length == 0) return false;
+        foreach (var record in list)
+        {
+            if (Manticore.Core.Quarantine.QuarantineManager.IsUnderFolder(path, record))
+                return true;
+        }
         return false;
     }
 
@@ -328,7 +343,12 @@ public class PidRadarView : UserControl
                     await Task.Delay(1500);
                     continue;
                 }
-                var snapshot = await Task.Run(TakeSnapshot);
+                var snapshot = await Task.Run(() =>
+                {
+                    // فهرست قرنطینه یک بار در هر تیک و بیرون از ترد UI خوانده می‌شود.
+                    _quarantinedPaths = LoadQuarantinedPaths();
+                    return TakeSnapshot();
+                });
                 if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) break;
                 Render(snapshot);
                 await Task.Delay(1000);

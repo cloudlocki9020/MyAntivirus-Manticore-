@@ -476,7 +476,9 @@ public partial class MainWindow
             _processTimer.Tick += ProcessMonitorTick;
         }
         _processTimer.Start();
-        RefreshProcessMonitor();
+        // فهرست فرآیندها فقط وقتی خوانده می‌شود که صفحهٔ فایروال باز باشد؛ خواندن آن
+        // هنگام راه‌اندازی (که صفحهٔ داشبورد دیده می‌شود) فقط بار اضافه بود.
+        if (_currentView == "firewall") RefreshProcessMonitor();
     }
 
     private void ProcessMonitorTick(object? sender, EventArgs e)

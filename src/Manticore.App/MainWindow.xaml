@@ -111,6 +111,18 @@
                 <TextBlock Grid.Column="1" Text="به‌روزرسانی" VerticalAlignment="Center"/>
               </Grid>
             </RadioButton>
+            <RadioButton x:Name="NavWebDoctor" Style="{StaticResource NavButton}" GroupName="nav" Tag="webdoctor" Checked="Nav_Checked">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Path Data="{StaticResource IconGlobe}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.7"
+                      StrokeLineJoin="Round" Fill="Transparent" VerticalAlignment="Center" Margin="0,0,10,0"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                <TextBlock Grid.Column="1" Text="دکتر وب" VerticalAlignment="Center"/>
+              </Grid>
+            </RadioButton>
             <RadioButton x:Name="NavSettings" Style="{StaticResource NavButton}" GroupName="nav" Tag="settings" Checked="Nav_Checked">
               <Grid>
                 <Grid.ColumnDefinitions>
@@ -148,7 +160,7 @@
           </StackPanel>
         </Border>
 
-        <TextBlock Grid.Row="4" Text="Manticore 2.23.0 · Windows" FontSize="10.5" Foreground="{StaticResource DimBrush}"
+        <TextBlock Grid.Row="4" Text="Manticore 2.24.0 · Windows" FontSize="10.5" Foreground="{StaticResource DimBrush}"
                    FlowDirection="LeftToRight" TextAlignment="Center" Margin="0,14,0,0"/>
       </Grid>
     </Border>
@@ -634,6 +646,31 @@
                   </Grid>
                 </Grid>
               </Border>
+            </Grid>
+
+            <!-- ============ WEB DOCTOR ============ -->
+            <Grid x:Name="ViewWebDoctor" Visibility="Collapsed">
+              <StackPanel>
+                <Border Style="{StaticResource Card}">
+                  <StackPanel>
+                    <TextBlock Text="دکتر وب — ترمیم خودکار شبکه" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="اگر برنامه‌ای (بدافزار، VPN، پروکسی یا فایروال شخص ثالث) DNS، پروکسی، Kill Switch یا پشتهٔ شبکهٔ ویندوز را خراب کرده و اینترنت قطع است، با یک کلیک همه‌چیز به حالت سالم برمی‌گردد."/>
+                    <WrapPanel Margin="0,14,0,0">
+                      <Button x:Name="BtnWebDoctorScan" Style="{StaticResource SecondaryButton}"
+                              Content="عیب‌یابی شبکه" Click="BtnWebDoctorScan_Click" Margin="0,0,8,8"/>
+                      <Button x:Name="BtnWebDoctorFix" Style="{StaticResource PrimaryButton}"
+                              Content="ترمیم خودکار (یک کلیک)" Click="BtnWebDoctorFix_Click" Margin="0,0,8,8"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="WebDoctorStatus" Style="{StaticResource MutedText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="برای شروع «عیب‌یابی شبکه» را بزنید؛ سپس در صورت وجود مشکل «ترمیم خودکار» را."/>
+                    <TextBlock x:Name="WebDoctorSummary" Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Visibility="Collapsed"/>
+                    <StackPanel x:Name="WebDoctorFindings" Margin="0,10,0,0"/>
+                    <StackPanel x:Name="WebDoctorFixes" Margin="0,10,0,0"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
             </Grid>
 
             <!-- ============ FIREWALL ============ -->

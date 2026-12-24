@@ -745,6 +745,7 @@ public partial class MainWindow : Window
         ViewDashboard.Visibility = tag == "dashboard" ? Visibility.Visible : Visibility.Collapsed;
         ViewQuarantine.Visibility = tag == "quarantine" ? Visibility.Visible : Visibility.Collapsed;
         ViewFirewall.Visibility = tag == "firewall" ? Visibility.Visible : Visibility.Collapsed;
+        ViewWebDoctor.Visibility = tag == "webdoctor" ? Visibility.Visible : Visibility.Collapsed;
         ViewUpdate.Visibility = tag == "update" ? Visibility.Visible : Visibility.Collapsed;
         ViewScans.Visibility = tag == "scans" ? Visibility.Visible : Visibility.Collapsed;
         ViewSettings.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
@@ -769,9 +770,15 @@ public partial class MainWindow : Window
                 PageSub.Text = Loc.T("مدیریت فایل‌های ایزوله‌شده", "Manage isolated files");
                 RefreshQuarantine();
                 break;
+            case "webdoctor":
+                PageTitle.Text = Loc.T("دکتر وب", "Web Doctor");
+                PageSub.Text = Loc.T("ترمیم خودکار شبکه، DNS و پروکسی", "Automatic repair of network, DNS and proxy");
+                break;
             case "firewall":
                 PageTitle.Text = Loc.T("فایروال", "Firewall");
                 PageSub.Text = Loc.T("وضعیت و کنترل فایروال ویندوز", "Windows Firewall status and control");
+                // فهرست فرآیندها پرهزینه است (شمارش ماژول‌ها و CPU)؛ فقط با ورود به این صفحه خوانده می‌شود.
+                RefreshProcessMonitor();
                 _ = RefreshFirewallAsync();
                 break;
             case "update":

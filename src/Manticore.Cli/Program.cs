@@ -34,6 +34,7 @@ internal static class Program
                 case "selftest": return CmdSelfTest();
                 case "version": return 0;
                 case "diagnose-startup": return DiagnoseStartupCommand.Run(args[1..]);
+                case "netdoctor": return NetDoctorCommand.Run(args[1..]);
                 case "layers": return await LayersCommand.RunAsync(args[1..]);
                 default: Help(); return 1;
             }
@@ -48,7 +49,7 @@ internal static class Program
     private static void Banner()
     {
         Console.WriteLine("┌──────────────────────────────────────────────┐");
-        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.23.0   │");
+        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.24.0   │");
         Console.WriteLine("└──────────────────────────────────────────────┘");
     }
 
@@ -65,6 +66,7 @@ internal static class Program
         Console.WriteLine("  manticore threat posture | harden");
         Console.WriteLine("  manticore selftest");
         Console.WriteLine("  manticore diagnose-startup [startup-log-path]");
+        Console.WriteLine("  manticore netdoctor check | fix | run");
     }
 
     private static string FindDataDir()

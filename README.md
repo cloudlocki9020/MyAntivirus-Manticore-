@@ -9,7 +9,7 @@ Manticore is a Windows security suite (WPF app + CLI) with a signature and behav
 - `src/Manticore.Firewall` — stateful packet filter, deep packet inspector, WFP rule builder, WinDivert sensor, TLS ClientHello/proxy inspection, TCP/IP hardening and connection monitor.
 - `src/Manticore.Update` — signed manifest verification (ECDSA P-256), threat-feed updater (43 public and vendor IOC sources), ClamAV/YARA/advisory importers, automatic update service.
 - `native/minifilter/` — Windows kernel minifilter source (protocol, INF and user-mode client); built and signed separately with the WDK on Windows.
-- `src/Manticore.App` — WPF UI (dashboard, scans, firewall, quarantine, updates, settings, about).
+- `src/Manticore.App` — WPF UI (dashboard, scans, firewall, quarantine, updates, settings, about, Web Doctor).
 - `src/Manticore.Cli` — command-line scanner and administration tool.
 - `data/` — shipped signature database (`signatures.json`), signed manifest (`manifest.json`) and public signing key (`keys/`).
 - `design/index.html` — standalone web dashboard mockup (English/Persian, RTL).
@@ -41,7 +41,11 @@ bash installer/build-msi.sh
 
 ```bash
 manticore scan <path> [--mode Quick|Full|Custom] [--action Quarantine|Delete|LogOnly]
+manticore netdoctor check | fix | run
 ```
+
+`netdoctor` is the command-line form of the Web Doctor page — see
+[`manticore netdoctor`](#manticore-netdoctor) below.
 
 ## Signature database
 
@@ -106,6 +110,61 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 ```
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
+
+## 2.24.0 — Web Doctor + UI freeze fix
+
+- **UI freeze fixed.** Opening Quarantine, or clicking anywhere in the window, could make the whole
+  UI stop responding. Cause: the process radar (`PidRadarView`) built a `QuarantineManager` — which
+  reads and parses `index.json` from disk — once *per process per one-second tick*, on the UI
+  thread. The quarantined paths are now loaded once per tick inside `Task.Run` and compared from
+  memory (`volatile string[] _quarantinedPaths`).
+- **Process list read only when it is shown.** The firewall page's process list (module paths, CPU
+  time, working set for every process) was collected at startup and on every 4-second tick; it is
+  now collected only when the firewall page is actually open, and no longer at startup while the
+  dashboard is on screen.
+
+## 2.24.0 — Web Doctor: one-click network repair, in the app and in the CLI
+
+- **Web Doctor page.** A new sidebar page (and `manticore netdoctor`) diagnoses and repairs what a
+  program — malware, a VPN client, a third-party firewall — leaves behind on the network stack:
+  hijacked or empty DNS, a system proxy / PAC left enabled, an outbound **Block** firewall policy
+  (kill switch), a missing default route, a rewritten `hosts` file, and no internet at all.
+- **One click to repair.** *Diagnose network* lists the findings; *Automatic repair (one click)* runs
+  each repair step separately, reports `Done`/`Failed` per step, and re-checks the connection. A
+  failing step never stops the others.
+- **Built on `netsh` / `ipconfig` / `reg` / `ping`, not on the `NetTCPIP`/`NetSecurity` cmdlets.**
+  Those cmdlets fail with `Invalid namespace` on a machine whose WMI/network stack is the thing that
+  is broken — the exact case this tool exists for. `netsh` output is also locale-independent.
+- **No false alarms from normal setups.** The Loopback adapter has no DNS and is never reported;
+  a DNS server on the LAN gateway address (`192.168.x.1`, `10.x.x.1`, what DHCP hands out) is normal
+  and is not "hijacked" — only loopback/link-local resolvers (`127.0.0.1`, `0.0.0.0`, `169.254.x.x`)
+  are.
+- **Honest step results.** Deleting a registry value that is not there is a `reg` error but the job is
+  done; `netsh winsock reset` sometimes exits non-zero while only asking for a restart. Both are
+  treated as success (and the Winsock step is labelled as needing a restart).
+- **CLI:** `manticore netdoctor check | fix | run` — exit code `0` healthy, `2` problems found.
+- **Tests:** `NetworkDoctorTests` (22 tests) parses real `netsh` output and runs the repair steps
+  through an injected runner, so no test touches the real network. Full suite: 382 tests pass.
+
+### `manticore netdoctor`
+
+```bash
+manticore netdoctor check   # diagnose only  (exit 0 = healthy, 2 = problems found)
+manticore netdoctor fix     # run every repair step, then re-check the connection
+manticore netdoctor run     # diagnose + repair + summary
+```
+
+| Step | Command |
+| --- | --- |
+| DNS of every adapter back to automatic | `netsh interface ipv4 set dnsservers <adapter> source=dhcp` |
+| Remove system proxy and PAC | `reg add ProxyEnable=0`, `reg delete ProxyServer` / `AutoConfigURL` |
+| Firewall outbound policy back to Allow | `netsh advfirewall set allprofiles firewallpolicy blockinbound,allowoutbound` |
+| Winsock and TCP/IP stack | `netsh winsock reset`, `netsh int ip reset` |
+| Missing default route | `ipconfig /renew` |
+| `hosts` file | rewritten to the default |
+| DNS cache | `ipconfig /flushdns` |
+
+Run it from an elevated console — the firewall, Winsock and `hosts` steps need administrator rights.
 
 ## 2.23.0 — process radar honours quarantine, exclusions enforced everywhere
 
