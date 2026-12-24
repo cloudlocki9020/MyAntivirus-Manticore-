@@ -41,13 +41,17 @@ public sealed class RansomwareBehaviorGuard
     public IReadOnlyList<AnomalyFinding> RecordWrite(string path, DateTimeOffset timestamp, double? entropy = null)
     {
         if (!ShouldProcess(path, timestamp)) return Array.Empty<AnomalyFinding>();
+        // آنتروپی فقط برای فایل‌های با پسوند قابل‌اجرا/اسکریپت یا بدون پسوند محاسبه می‌شود؛
+        // نوشتن فایل‌های داده/کش در Downloads و Desktop صدها بار باز کردن فایل و خواندن
+        // ۶۴ کیلوبایت از هر کدام بود و CPU را بی‌دلیل می‌خورد.
+        var sample = entropy ?? (IsWorthEntropySample(path) ? TryComputeFileEntropy(path) : (double?)null);
         return _engine.Record(new BehavioralEvent
         {
             Timestamp = timestamp,
             Type = BehavioralEventType.FileWrite,
             FilePath = path,
             ProcessName = "filesystem-watcher",
-            Entropy = entropy ?? TryComputeFileEntropy(path),
+            Entropy = sample,
             IsSigned = true,
         });
     }
@@ -124,6 +128,28 @@ public sealed class RansomwareBehaviorGuard
             return 0;
         }
     }
+
+    /// <summary>
+    /// آیا ارزش دارد آنتروپی این مسیر نمونه‌برداری شود؟ فقط فایل‌های اجرایی/اسکریپت
+    /// یا بدون پسوند (که ممکن است فایل رمزشده باشند).
+    /// </summary>
+    private static bool IsWorthEntropySample(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        var ext = Path.GetExtension(path);
+        if (string.IsNullOrEmpty(ext)) return true;
+        foreach (var candidate in ScannableExtensions)
+            if (string.Equals(ext, candidate, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    private static readonly string[] ScannableExtensions =
+    {
+        ".exe", ".dll", ".sys", ".scr", ".com", ".pif", ".cpl", ".ocx", ".drv", ".msi", ".msp", ".msu",
+        ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta",
+        ".jar", ".reg", ".lnk", ".sct", ".msc", ".inf", ".xll",
+        ".zip", ".rar", ".7z", ".cab", ".iso", ".img", ".tar", ".gz", ".xz"
+    };
 
     private bool ShouldProcess(string key, DateTimeOffset timestamp)
     {
