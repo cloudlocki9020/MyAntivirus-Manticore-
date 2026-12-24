@@ -515,7 +515,7 @@ public partial class MainWindow : Window
     private void StartProcessHunt()
     {
         _huntTimer ??= new System.Threading.Timer(_ => HuntRunningProcesses(), null,
-            TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
+            TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
     }
 
     private void StopProcessHunt()
