@@ -180,7 +180,12 @@ public static class PeAnalyzer
             reasons.Add("keystroke capture API set");
         if (names.Contains("CryptEncrypt") && names.Overlaps(RansomwareNames))
             reasons.Add("mass file encryption API set");
-        if (names.Contains("IsDebuggerPresent") && names.Contains("LoadLibraryA") && names.Contains("GetProcAddress"))
+        // LoadLibraryA + GetProcAddress + IsDebuggerPresent تقریباً در هر برنامه‌ی
+        // واقعی هست (بارگذاری کتابخانه‌های پلاگین، delay-load، JIT). قبلاً همین
+        // یک نشانه‌ی «مجموعه API مشکوک» می‌ساخت و فایل‌های سالم را تهدید می‌کرد.
+        // فقط وقتی می‌شماریم که یک نشانه‌ی واقعیِ تزریق هم همراهش باشد.
+        if (names.Contains("IsDebuggerPresent") && names.Contains("LoadLibraryA") && names.Contains("GetProcAddress")
+            && reasons.Count > 0)
             reasons.Add("runtime API resolution with anti-debug checks");
         return reasons;
     }
