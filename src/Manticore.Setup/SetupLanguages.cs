@@ -31,6 +31,8 @@ public static class SetupLanguages
         ["Chk.Desktop"] = ("میان‌بر روی دسکتاپ ساخته شود", "Create a desktop shortcut"),
         ["Chk.StartWithWindows"] = ("برنامه هنگام روشن شدن ویندوز اجرا شود", "Start Manticore when Windows starts"),
         ["Chk.Launch"] = ("برنامه پس از نصب اجرا شود", "Launch Manticore after installation"),
+        ["Chk.RememberLanguage"] = ("زبان انتخاب‌شده برای بارهای بعد حفظ شود",
+            "Remember the selected language for next time"),
         ["Info.Elevation"] = (
             "برای نصب نیاز به دسترسی مدیر (Administrator) است. برنامه در Control Panel → Programs and Features قابل حذف است.",
             "Administrator rights are required to install. Manticore can be removed from Control Panel → Programs and Features."),
@@ -67,6 +69,7 @@ public static class SetupLanguages
         ["Language.Fa"] = ("فارسی", "فارسی"),
         ["Language.En"] = ("English", "English"),
         ["Dialog.SelectFolder"] = ("انتخاب پوشهٔ نصب", "Select the installation folder"),
+        ["Chk.UninstallRememberLanguage"] = ("زبان انتخاب‌شده حفظ شود", "Remember the selected language"),
 
         // --- پیام‌های موتور (کلیدهای Engine.*) ---------------------------------
         ["Engine.Preparing"] = ("در حال آماده‌سازی…", "Preparing…"),

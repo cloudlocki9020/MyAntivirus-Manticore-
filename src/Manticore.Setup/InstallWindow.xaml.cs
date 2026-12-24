@@ -37,12 +37,19 @@ public partial class InstallWindow : Window
         else
             StatusText.Text = SetupLanguages.T("Status.Ready");
 
-        // زبان پیش‌فرض: از آرگومان --lang، وگرنه زبان ویندوز
+        ChkRememberLanguage.IsChecked = true;
+
+        // زبان پیش‌فرض: --lang روی خط فرمان → زبان ذخیره‌شده → زبان ویندوز
         var forced = Array.Find(Environment.GetCommandLineArgs(),
             a => a.StartsWith("--lang", StringComparison.OrdinalIgnoreCase));
-        var lang = forced != null
-            ? SetupLanguages.Detect(forced.Replace("--lang", "").TrimStart('=', ':'))
-            : SetupLanguages.Detect(null);
+        var saved = InstallerEngine.ReadSavedSetupLanguage();
+        SetupLanguage lang;
+        if (forced != null)
+            lang = SetupLanguages.Detect(forced.Replace("--lang", "").TrimStart('=', ':'));
+        else if (saved != null)
+            lang = saved == "en" ? SetupLanguage.English : SetupLanguage.Persian;
+        else
+            lang = SetupLanguages.Detect(null);
         SetupLanguages.Current = lang;
         SetupLanguages.LanguageChanged += (_, _) => ApplyLanguage();
 
@@ -65,6 +72,7 @@ public partial class InstallWindow : Window
         ChkDesktop.Content = SetupLanguages.T("Chk.Desktop");
         ChkStartWithWindows.Content = SetupLanguages.T("Chk.StartWithWindows");
         ChkLaunch.Content = SetupLanguages.T("Chk.Launch");
+        ChkRememberLanguage.Content = SetupLanguages.T("Chk.RememberLanguage");
         LblLanguage.Text = SetupLanguages.T("Language");
         LangFa.Content = SetupLanguages.T("Language.Fa");
         LangEn.Content = SetupLanguages.T("Language.En");
@@ -124,12 +132,26 @@ public partial class InstallWindow : Window
     private void LangFa_Checked(object sender, RoutedEventArgs e)
     {
         if (_loaded) SetupLanguages.Current = SetupLanguage.Persian;
+        PersistLanguage();
     }
 
     private void LangEn_Checked(object sender, RoutedEventArgs e)
     {
         if (_loaded) SetupLanguages.Current = SetupLanguage.English;
+        PersistLanguage();
     }
+
+    /// <summary>زبان انتخاب‌شده را اگر چک‌باکس «حفظ زبان» روشن است ذخیره می‌کند.</summary>
+    private void PersistLanguage()
+    {
+        if (!_loaded) return;
+        if (ChkRememberLanguage.IsChecked == true)
+            InstallerEngine.SaveSetupLanguage(SetupLanguages.Current == SetupLanguage.English ? "en" : "fa");
+        else
+            InstallerEngine.ClearSavedSetupLanguage();
+    }
+
+    private void ChkRememberLanguage_Click(object sender, RoutedEventArgs e) => PersistLanguage();
 
     private static ImageSource? LoadLogo()
     {
@@ -219,6 +241,7 @@ public partial class InstallWindow : Window
                 BtnInstall.Click += (_, _) => Close();
                 BtnCancel.Visibility = Visibility.Collapsed;
                 ChkCli.IsEnabled = ChkDesktop.IsEnabled = ChkStartWithWindows.IsEnabled = ChkLaunch.IsEnabled = false;
+                ChkRememberLanguage.IsEnabled = false;
                 InstallPathBox.IsEnabled = false;
                 BtnBrowse.IsEnabled = false;
                 LangFa.IsEnabled = LangEn.IsEnabled = false;
@@ -241,6 +264,7 @@ public partial class InstallWindow : Window
         BtnBrowse.IsEnabled = !busy;
         InstallPathBox.IsEnabled = !busy;
         ChkCli.IsEnabled = ChkDesktop.IsEnabled = ChkStartWithWindows.IsEnabled = ChkLaunch.IsEnabled = !busy;
+        ChkRememberLanguage.IsEnabled = !busy;
         LangFa.IsEnabled = LangEn.IsEnabled = !busy;
         ProgressBar.Visibility = busy || ProgressBar.Value > 0 ? Visibility.Visible : Visibility.Collapsed;
     }

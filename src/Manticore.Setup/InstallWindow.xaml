@@ -80,6 +80,9 @@
                     Content="برنامه هنگام روشن شدن ویندوز اجرا شود"/>
           <CheckBox x:Name="ChkLaunch" Style="{StaticResource SetupCheckBox}"
                     Content="برنامه پس از نصب اجرا شود"/>
+          <CheckBox x:Name="ChkRememberLanguage" Style="{StaticResource SetupCheckBox}"
+                    Click="ChkRememberLanguage_Click"
+                    Content="زبان انتخاب‌شده برای بارهای بعد حفظ شود"/>
 
           <Border Background="#0E141C" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
                   CornerRadius="12" Padding="14,12" Margin="0,10,0,0">

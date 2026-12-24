@@ -57,6 +57,9 @@
                    LineHeight="19" Margin="0,7,0,16"/>
         <CheckBox x:Name="ChkRemoveData" Style="{StaticResource SetupCheckBox}"
                   Content="داده‌های کاربر هم حذف شوند (قرنطینه، تنظیمات، پایگاه امضا)"/>
+        <CheckBox x:Name="ChkRememberLanguage" Style="{StaticResource SetupCheckBox}"
+                  Click="ChkRememberLanguage_Click"
+                  Content="زبان انتخاب‌شده حفظ شود"/>
         <TextBlock x:Name="StatusText" Text="آمادهٔ حذف" FontSize="12.5" Foreground="{StaticResource MutedBrush}"
                    TextWrapping="Wrap" Margin="0,4,0,0"/>
         <ProgressBar x:Name="ProgressBar" Height="8" Margin="0,12,0,0" Minimum="0" Maximum="100"

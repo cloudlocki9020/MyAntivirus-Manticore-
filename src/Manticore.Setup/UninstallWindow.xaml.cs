@@ -32,12 +32,18 @@ public partial class UninstallWindow : Window
         }
         catch (Exception) { }
 
-        // زبان از آرگومان --lang (که نصاب هنگام بازکردن این پنجره می‌فرستد) وگرنه زبان ویندوز
+        ChkRememberLanguage.IsChecked = true;
+
+        // زبان: --lang روی خط فرمان → زبان ذخیره‌شده → زبان ویندوز
         var forced = Array.Find(Environment.GetCommandLineArgs(),
             a => a.StartsWith("--lang", StringComparison.OrdinalIgnoreCase));
-        SetupLanguages.Current = forced != null
-            ? SetupLanguages.Detect(forced.Replace("--lang", "").TrimStart('=', ':'))
-            : SetupLanguages.Detect(null);
+        var saved = InstallerEngine.ReadSavedSetupLanguage();
+        if (forced != null)
+            SetupLanguages.Current = SetupLanguages.Detect(forced.Replace("--lang", "").TrimStart('=', ':'));
+        else if (saved != null)
+            SetupLanguages.Current = saved == "en" ? SetupLanguage.English : SetupLanguage.Persian;
+        else
+            SetupLanguages.Current = SetupLanguages.Detect(null);
         SetupLanguages.LanguageChanged += (_, _) => ApplyLanguage();
 
         _loaded = true;
@@ -53,6 +59,7 @@ public partial class UninstallWindow : Window
         BodyText1.Text = SetupLanguages.T("Uninstall.Body1");
         BodyText2.Text = SetupLanguages.T("Uninstall.Body2");
         ChkRemoveData.Content = SetupLanguages.T("Chk.RemoveData");
+        ChkRememberLanguage.Content = SetupLanguages.T("Chk.UninstallRememberLanguage");
         LblLanguage.Text = SetupLanguages.T("Language");
         LangFa.Content = SetupLanguages.T("Language.Fa");
         LangEn.Content = SetupLanguages.T("Language.En");
@@ -99,12 +106,25 @@ public partial class UninstallWindow : Window
     private void LangFa_Checked(object sender, RoutedEventArgs e)
     {
         if (_loaded) SetupLanguages.Current = SetupLanguage.Persian;
+        PersistLanguage();
     }
 
     private void LangEn_Checked(object sender, RoutedEventArgs e)
     {
         if (_loaded) SetupLanguages.Current = SetupLanguage.English;
+        PersistLanguage();
     }
+
+    private void PersistLanguage()
+    {
+        if (!_loaded) return;
+        if (ChkRememberLanguage.IsChecked == true)
+            InstallerEngine.SaveSetupLanguage(SetupLanguages.Current == SetupLanguage.English ? "en" : "fa");
+        else
+            InstallerEngine.ClearSavedSetupLanguage();
+    }
+
+    private void ChkRememberLanguage_Click(object sender, RoutedEventArgs e) => PersistLanguage();
 
     private void BtnCancel_Click(object sender, RoutedEventArgs e)
     {
@@ -149,6 +169,7 @@ public partial class UninstallWindow : Window
                 BtnUninstall.Click += (_, _) => Close();
                 BtnCancel.Visibility = Visibility.Collapsed;
                 ChkRemoveData.IsEnabled = false;
+                ChkRememberLanguage.IsEnabled = false;
                 LangFa.IsEnabled = LangEn.IsEnabled = false;
                 BtnUninstall.IsEnabled = true;
                 return;
@@ -167,6 +188,7 @@ public partial class UninstallWindow : Window
         BtnUninstall.IsEnabled = !busy;
         BtnCancel.IsEnabled = !busy;
         ChkRemoveData.IsEnabled = !busy;
+        ChkRememberLanguage.IsEnabled = !busy;
         LangFa.IsEnabled = LangEn.IsEnabled = !busy;
         ProgressBar.Visibility = busy || ProgressBar.Value > 0 ? Visibility.Visible : Visibility.Collapsed;
     }

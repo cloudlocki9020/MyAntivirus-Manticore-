@@ -354,6 +354,59 @@ public static class InstallerEngine
         }
     }
 
+    /// <summary>
+    /// فایل نگه‌دارندهٔ زبان رابط کاربری نصاب در داده‌های کاربر
+    /// (<c>%LOCALAPPDATA%\Manticore\setup-language.txt</c>).
+    /// </summary>
+    public static string SetupLanguageFile()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return Path.Combine(local, "Manticore", "setup-language.txt");
+    }
+
+    /// <summary>زبان ذخیره‌شده (fa/en) یا null اگر چیزی ذخیره نشده باشد.</summary>
+    public static string? ReadSavedSetupLanguage()
+    {
+        try
+        {
+            var file = SetupLanguageFile();
+            if (!File.Exists(file)) return null;
+            var text = File.ReadAllText(file).Trim().ToLowerInvariant();
+            return text is "fa" or "en" ? text : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>ذخیرهٔ زبان انتخاب‌شده برای اجراهای بعدی نصاب/حذف‌کننده.</summary>
+    public static bool SaveSetupLanguage(string language)
+    {
+        try
+        {
+            var file = SetupLanguageFile();
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, language);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>پاک کردن زبان ذخیره‌شده (وقتی کاربر «حفظ زبان» را برمی‌دارد).</summary>
+    public static void ClearSavedSetupLanguage()
+    {
+        try
+        {
+            var file = SetupLanguageFile();
+            if (File.Exists(file)) File.Delete(file);
+        }
+        catch (Exception) { }
+    }
+
     public static IEnumerable<string> UserDataFolders()
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
