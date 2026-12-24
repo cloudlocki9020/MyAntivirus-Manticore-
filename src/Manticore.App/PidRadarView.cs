@@ -11,6 +11,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using Manticore.Core.Detection;
 using Path = System.Windows.Shapes.Path;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.App;
 
@@ -356,7 +357,7 @@ public partial class PidRadarView : UserControl
             if (_warned.Add(proc.Pid))
             {
                 _recentSuspicious.Insert(0, (proc.Name, proc.Pid, score, reason));
-                try { SuspiciousObserved?.Invoke(proc.Name, proc.Pid, reason); } catch (Exception) { }
+                try { SuspiciousObserved?.Invoke(proc.Name, proc.Pid, reason); } catch (Exception ex) { AppLog.Swallow("PidRadarView", ex); }
                 while (_recentSuspicious.Count > 20) _recentSuspicious.RemoveAt(_recentSuspicious.Count - 1);
                 AddTicker(proc.Name, proc.Pid, spawned: true, note: reason);
             }
