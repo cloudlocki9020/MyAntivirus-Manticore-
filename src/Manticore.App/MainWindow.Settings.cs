@@ -509,6 +509,9 @@ public partial class MainWindow
     private void ProcessMonitorTick(object? sender, EventArgs e)
     {
         if (_processMonitorPaused) return;
+        // انصاف: اگر اسکن یا کار سنگین دیگری در جریان است، این تیک کوتاه صبر
+        // می‌کند تا فهرست پردازش‌ها روی نخ UI فشار نیاورد.
+        Manticore.Core.Scheduling.ScanFairness.Shared.Yield();
         // تایمر فقط وقتی صفحهٔ فایروال دیده می‌شود کار می‌کند؛ در بقیهٔ صفحه‌ها
         // خاموش می‌ماند تا هر ۴ ثانیه یک تیک بی‌کار نزند.
         if (_currentView != "firewall") return;
@@ -581,10 +584,15 @@ public partial class MainWindow
             // یک برنامه باز و بسته می‌شود یک ردیف تازه در دو دیکشنری جا می‌ماند.
             _procCpuBaseline.Clear();
             _procPathCache.Clear();
+            var watched = 0;
             foreach (var p in Process.GetProcesses())
             {
                 try
                 {
+                    // انصاف: این تابع هر ۸ ثانیه روی نخ UI اجرا می‌شود؛ هر ۱۶ فرآیند
+                    // یک نفس کوتاه تا فهرست پردازش‌ها پنجره را کند نکند.
+                    if ((++watched & 0xF) == 0)
+                        Manticore.Core.Scheduling.ScanFairness.Shared.Yield();
                     var name = p.ProcessName;
                     if (string.IsNullOrWhiteSpace(name)) continue;
                     seen.Add(p.Id);

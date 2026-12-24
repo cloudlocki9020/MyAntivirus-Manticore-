@@ -549,10 +549,15 @@ public partial class MainWindow : Window
             try
             {
             PruneProcessPathCache();
+            var hunter = 0;
             foreach (var process in Process.GetProcesses())
             {
                 try
                 {
+                    // انصاف: پیمایش فرآیندها هر چند ثانیه اجرا می‌شود؛ بین فرآیندها
+                    // یک نفس کوتاه می‌گیریم تا حلقه روی UI و ماوس فشار نیاورد.
+                    if ((++hunter & 0xF) == 0)
+                        Manticore.Core.Scheduling.ScanFairness.Shared.Yield();
                     if (process.Id == Environment.ProcessId) continue;
                     var name = process.ProcessName;
                     if (string.IsNullOrWhiteSpace(name)) continue;
