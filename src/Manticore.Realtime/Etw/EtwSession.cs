@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Realtime.Etw;
 
@@ -228,7 +229,7 @@ public sealed class EtwSession : IDisposable
                 (int)header.ProcessId,
                 header.TimeStamp);
             if (decoded is null) return;
-            try { EventReceived?.Invoke(decoded); } catch (Exception) { }
+            try { EventReceived?.Invoke(decoded); } catch (Exception ex) { AppLog.Swallow("EtwSession", ex); }
         }
         catch (Exception ex) when (ex is ArgumentException or AccessViolationException or InvalidOperationException)
         {
@@ -238,7 +239,7 @@ public sealed class EtwSession : IDisposable
 
     private void SafeError(string message)
     {
-        try { Error?.Invoke(message); } catch (Exception) { }
+        try { Error?.Invoke(message); } catch (Exception ex) { AppLog.Swallow("EtwSession", ex); }
     }
 
     public void Dispose()
@@ -256,13 +257,13 @@ public sealed class EtwSession : IDisposable
     {
         if (_consumerHandle != 0 && _consumerHandle != ulong.MaxValue)
         {
-            try { CloseTrace(_consumerHandle); } catch (Exception) { }
+            try { CloseTrace(_consumerHandle); } catch (Exception ex) { AppLog.Swallow("EtwSession", ex); }
             _consumerHandle = 0;
         }
         // بعد از CloseTrace دیگر کسی به نام لاگر اشاره نمی‌کند.
         if (_loggerNameBuffer != IntPtr.Zero)
         {
-            try { Marshal.FreeHGlobal(_loggerNameBuffer); } catch (Exception) { }
+            try { Marshal.FreeHGlobal(_loggerNameBuffer); } catch (Exception ex) { AppLog.Swallow("EtwSession", ex); }
             _loggerNameBuffer = IntPtr.Zero;
         }
         if (_traceHandle != 0)
@@ -276,7 +277,7 @@ public sealed class EtwSession : IDisposable
                         ControlTraceW(0, _sessionName, _propertiesBuffer, EventTraceControlStop);
                 }
             }
-            catch (Exception) { }
+            catch (Exception ex) { AppLog.Swallow("EtwSession", ex); }
             _traceHandle = 0;
         }
         unsafeFree();
