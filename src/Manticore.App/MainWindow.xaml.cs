@@ -482,7 +482,11 @@ public partial class MainWindow : Window
                     {
                         try
                         {
-                            if ((threat.DetectionType != DetectionType.Heuristic || threat.Severity >= ThreatSeverity.High)
+                            // قرنطینه فقط برای تشخیص قطعی (امضا/هش/قاعده/الگو) یا هیوریستیکِ
+                            // بحرانی. هیوریستیک با شدت High (مثل Phishing.Heuristic یا
+                            // MLClassifier) فقط گزارش می‌شود؛ قبلاً همین باعث می‌شد فایل‌های
+                            // سالمِ برنامه‌های نصب‌شده قرنطینه شوند.
+                            if ((threat.DetectionType != DetectionType.Heuristic || threat.Severity >= ThreatSeverity.Critical)
                                 && !_engine.IsExcluded(threat.FilePath))
                             {
                                 var record = _quarantine.Quarantine(threat);
