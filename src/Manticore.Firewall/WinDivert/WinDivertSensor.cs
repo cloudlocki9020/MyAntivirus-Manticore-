@@ -27,6 +27,7 @@ public sealed class WinDivertSensor : IDisposable
     private CancellationTokenSource? _cts;
     private Task? _loop;
     private bool _disposed;
+    private long _lastInspectedTicks;
 
     public WinDivertSensor(
         string filter,
@@ -114,7 +115,14 @@ public sealed class WinDivertSensor : IDisposable
                 // bit fields in the uint at offset 8; Outbound is bit 24 => byte 11 bit 0.
                 var direction = (address[11] & 0x01) != 0 ? PacketDirection.Outbound : PacketDirection.Inbound;
                 var result = _packetFilter.Evaluate(decoded, direction);
-                try { PacketInspected?.Invoke(result); } catch (Exception innerEx) { AppLog.Swallow("WinDivertSensor", innerEx); }
+                // رویداد PacketInspected مصرف‌کنندهٔ UI دارد و برای هر بسته (هزاران در ثانیه)
+                // یک marshal به رشتهٔ UI می‌ساخت. حداکثر ۱۰ بار در ثانیه اعلام می‌شود.
+                var nowTicks = Environment.TickCount64;
+                if (nowTicks - _lastInspectedTicks >= 100)
+                {
+                    _lastInspectedTicks = nowTicks;
+                    try { PacketInspected?.Invoke(result); } catch (Exception innerEx) { AppLog.Swallow("WinDivertSensor", innerEx); }
+                }
 
                 var drop = _dropBlocked && result.IsBlocked;
                 if (!drop)
