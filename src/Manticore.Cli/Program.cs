@@ -57,7 +57,8 @@ internal static class Program
     private static void Help()
     {
         Console.WriteLine("usage:");
-        Console.WriteLine("  manticore scan <path> [--quick|--full] [--quarantine]");
+        Console.WriteLine("  manticore scan <path> [--quick|--full] [--quarantine] [--engines] [--report <file.json>]");
+        Console.WriteLine("  manticore schedule on <path> [--interval <hours>] [--full] | off");
         Console.WriteLine("  manticore monitor");
         Console.WriteLine("  manticore quarantine list | restore <id> | restore-all | restore-folder <folder> | delete <id>");
         Console.WriteLine("  manticore update [auto|<source-folder-or-url>]");
