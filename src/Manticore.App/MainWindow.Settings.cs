@@ -198,7 +198,8 @@ public partial class MainWindow
         _ = CheckScheduledSelfScanAsync();
     }
 
-    private async void SelfScanTick(object? sender, EventArgs e) => await CheckScheduledSelfScanAsync();
+    private void SelfScanTick(object? sender, EventArgs e) =>
+        RunHandlerAsync(nameof(SelfScanTick), () => CheckScheduledSelfScanAsync());
 
     private async Task CheckScheduledSelfScanAsync()
     {
@@ -229,11 +230,11 @@ public partial class MainWindow
         }
     }
 
-    private async void BtnSettingsScanNow_Click(object sender, RoutedEventArgs e)
+    private void BtnSettingsScanNow_Click(object sender, RoutedEventArgs e) => RunHandlerAsync(nameof(BtnSettingsScanNow_Click), async () =>
     {
         if (_scanCts is not null || _selfScanRunning) return;
         await RunScheduledSelfScanNowAsync();
-    }
+    });
 
     private void BtnOpenSchedule_Click(object sender, RoutedEventArgs e)
     {
