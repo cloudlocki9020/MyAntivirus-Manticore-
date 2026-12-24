@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -370,6 +371,14 @@ public class PidRadarView : UserControl
     }
 
     private bool _suspended;
+    private bool _etwHintPending;
+
+    /// <summary>
+    /// نشانهٔ ETW: به‌جای انتظار برای تیک بعدی، همان لحظه یک نمونه‌گیری تازه انجام می‌شود.
+    /// (تایمر ۱ ثانیه‌ای همچنان می‌ماند چون CPU/حافظه را باید هر تیک از پروسه‌ها خواند،
+    /// ولی «فرآیند جدید/بسته‌شده» حالا تقریباً بلافاصله روی رادار دیده می‌شود.)
+    /// </summary>
+    public void NotifyProcessChange() => Volatile.Write(ref _etwHintPending, true);
 
     /// <summary>وقتی داشبورد پنهان است، رادار را متوقف/ادامه می‌دهد تا CPU هدر نرود.</summary>
     public void SetSuspended(bool suspended) => _suspended = suspended;
@@ -393,7 +402,18 @@ public class PidRadarView : UserControl
                 });
                 if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) break;
                 Render(snapshot);
-                await Task.Delay(1000);
+                // اگر ETW رویداد spawn/exit گزارش کند، تیک بعدی را طولانی‌تر از ۲۵۰ms منتظر نمی‌مانیم.
+                var waited = 0;
+                while (waited < 1000)
+                {
+                    await Task.Delay(250);
+                    waited += 250;
+                    if (Volatile.Read(ref _etwHintPending))
+                    {
+                        Volatile.Write(ref _etwHintPending, false);
+                        break;
+                    }
+                }
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex) when (ex is TaskCanceledException or InvalidOperationException) { break; }
