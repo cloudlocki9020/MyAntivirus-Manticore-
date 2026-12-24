@@ -503,7 +503,23 @@ public partial class MainWindow
     private void ProcessMonitorTick(object? sender, EventArgs e)
     {
         if (_processMonitorPaused) return;
-        if (_currentView == "firewall") RefreshProcessMonitor();
+        // تایمر فقط وقتی صفحهٔ فایروال دیده می‌شود کار می‌کند؛ در بقیهٔ صفحه‌ها
+        // خاموش می‌ماند تا هر ۴ ثانیه یک تیک بی‌کار نزند.
+        if (_currentView != "firewall") return;
+        if (_etwProcessHintPending)
+        {
+            _etwProcessHintPending = false;
+        }
+        RefreshProcessMonitor();
+    }
+
+    /// <summary>نشانهٔ ETW: فهرست فرآیندها را همان لحظه (نه در تیک بعدی) تازه کن.</summary>
+    private bool _etwProcessHintPending;
+
+    private void OnEtwProcessListChanged()
+    {
+        _etwProcessHintPending = true;
+        if (_currentView == "firewall" && !_processMonitorPaused) RefreshProcessMonitor();
     }
 
     private readonly Dictionary<int, (TimeSpan Cpu, DateTime At)> _procCpuBaseline = new();
