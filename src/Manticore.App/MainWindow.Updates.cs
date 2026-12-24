@@ -144,10 +144,10 @@ public partial class MainWindow
         UpdateProgressFill.Width = width * _updateProgressPct / 100.0;
     }
 
-    private async void BtnCheckUpdate_Click(object sender, RoutedEventArgs e)
+    private void BtnCheckUpdate_Click(object sender, RoutedEventArgs e) => RunHandlerAsync(nameof(BtnCheckUpdate_Click), async () =>
     {
         await RunUpdateAsync(UpdateSourceUrl, allowFallback: true);
-    }
+    });
 
     private async Task RunUpdateAsync(string source, bool allowFallback = false, bool background = false)
     {
