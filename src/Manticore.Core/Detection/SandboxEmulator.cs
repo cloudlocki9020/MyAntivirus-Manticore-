@@ -206,8 +206,9 @@ public static class SandboxEmulator
     public static bool Is64BitPe(byte[] pe)
     {
         if (pe is null || pe.Length < 0x40 || pe[0] != 'M' || pe[1] != 'Z') return false;
+        if (pe.Length < 0x40) return false;
         var peOff = ReadU32(pe, 0x3C);
-        if (peOff is null || peOff + 0x18 > pe.Length) return false;
+        if (peOff > pe.Length - 0x18) return false;
         var off = (int)peOff;
         if (pe[off] != 'P' || pe[off + 1] != 'E' || pe[off + 2] != 0 || pe[off + 3] != 0) return false;
         var magic = ReadU16(pe, off + 0x18);
