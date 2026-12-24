@@ -664,9 +664,33 @@ public partial class MainWindow : Window
         AddHistoryToday(1);
         AddActivity("bad", Loc.T($"محافظت لحظه‌ای مسدود کرد: {t.ThreatName} — {IOPath.GetFileName(t.FilePath)}",
             $"Real-time protection blocked: {t.ThreatName} — {IOPath.GetFileName(t.FilePath)}"));
-        RefreshQuarantine();
-        RefreshDashboard();
+        ScheduleQuarantineRefresh();
     });
+
+    private bool _quarantineRefreshPending;
+
+    /// <summary>
+    /// تازه‌سازی فهرست قرنطینه/داشبورد را یکی‌کرده و با تاخیر کوتاه انجام می‌دهد: وقتی چند
+    /// تهدید پشت سر هم کشف می‌شوند، بازسازی UI برای هر کدام پنجره را قفل می‌کرد.
+    /// </summary>
+    private void ScheduleQuarantineRefresh()
+    {
+        if (_quarantineRefreshPending) return;
+        _quarantineRefreshPending = true;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            _quarantineRefreshPending = false;
+            try
+            {
+                RefreshQuarantine();
+                RefreshDashboard();
+            }
+            catch (Exception ex) { AppLog.Swallow("MainWindow.QuarantineRefresh", ex); }
+        };
+        timer.Start();
+    }
 
     private void OnRealtimeError(string message) => OnUi(() =>
     {
