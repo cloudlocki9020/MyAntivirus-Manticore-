@@ -159,6 +159,10 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
   app runs the loaded YARA rules against its content, shows the SHA-256, and — only when
   `MANTICORE_VT_API_KEY` is set — looks the hash up on VirusTotal (hash only, never the file) and
   lists the vendor verdicts. Nothing is quarantined from this path; it is a read-only report.
+- **`manticore check-manifest`.** Verifies that the shipped `data/manifest.json` still matches
+  `data/signatures.json`: database SHA-256, entry count, version, and the ECDSA signature against a
+  pinned key. Exits 0 when consistent, 1 otherwise — handy as a release gate before publishing a
+  signature pack (and it proves a manifest cannot be re-signed without the private key).
 - **Scheduled scan in Task Scheduler.** New `ScheduledScanTask` (Core) builds and applies a
   `schtasks` task named `Manticore\ManticoreScheduledScan` running `manticore scan <path> --quick|--full`
   daily, so the self-scan still happens when the app is closed. Driven from the CLI:
