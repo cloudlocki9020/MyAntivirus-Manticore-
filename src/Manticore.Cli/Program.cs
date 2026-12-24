@@ -207,7 +207,6 @@ internal static class Program
             started_at = report.StartedAt.ToString("O"),
             finished_at = (report.FinishedAt ?? DateTime.UtcNow).ToString("O"),
             mode = report.Mode.ToString(),
-            root = report.RootPath,
             files_scanned = report.FilesScanned,
             files_skipped = report.FilesSkipped,
             threats_found = report.ThreatsFound,
