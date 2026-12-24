@@ -19,6 +19,7 @@ using Manticore.Realtime;
 using Manticore.Realtime.Etw;
 using Manticore.Update;
 using IOPath = System.IO.Path;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.App;
 
@@ -68,7 +69,7 @@ public partial class MainWindow : Window
             var saved = SettingsStore.Load(SettingsFile);
             ThemeManager.Apply(saved.LightTheme);
         }
-        catch (Exception) { }
+        catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
         DbProgressTrack.SizeChanged += (_, _) => UpdateDbProgress();
 
         _engine = LoadEngine(out _dataDir, out _dbNote);
@@ -76,7 +77,7 @@ public partial class MainWindow : Window
         _settings.Exclusions = _engine.Exclusions.ToList();
         _quarantine = new QuarantineManager();
         _lastCpuSample = DateTime.UtcNow;
-        try { _lastCpuTime = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime; } catch (Exception) { }
+        try { _lastCpuTime = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime; } catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
 
         var user = Environment.UserName;
         AvatarText.Text = string.IsNullOrWhiteSpace(user) ? "M" : user.Trim()[..1].ToUpperInvariant();
@@ -114,7 +115,7 @@ public partial class MainWindow : Window
             {
                 if (_realtime is not null) _realtime.EnsureWatchersAlive();
             }
-            catch (Exception) { }
+            catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
         };
         _watchdogTimer.Start();
         Loaded += async (_, _) =>
@@ -258,7 +259,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                try { protector?.Dispose(); } catch (Exception) { }
+                try { protector?.Dispose(); } catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
                 AddActivity("warn", Loc.T($"روشن‌کردن محافظت لحظه‌ای ناموفق بود: {ex.Message}",
                     $"Failed to enable real-time protection: {ex.Message}"));
             }
@@ -525,20 +526,20 @@ public partial class MainWindow : Window
                     if (string.IsNullOrWhiteSpace(name)) continue;
                     if (EdrSelfDefenseIsSystemProcess(name)) continue;
                     string? path = null;
-                    try { path = process.MainModule?.FileName; } catch (Exception) { }
+                    try { path = process.MainModule?.FileName; } catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
                     if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
                     HuntFile(path, "process hunt");
                 }
-                catch (Exception) { }
-                finally { try { process.Dispose(); } catch (Exception) { } }
+                catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
+                finally { try { process.Dispose(); } catch (Exception ex) { AppLog.Swallow("MainWindow", ex); } }
             }
         }
-        catch (Exception) { }
+        catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
     }
 
     private void StopAdvancedProtection()
     {
-        try { _advancedProtection?.Dispose(); } catch (Exception) { }
+        try { _advancedProtection?.Dispose(); } catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
         _advancedProtection = null;
     }
 
@@ -625,7 +626,7 @@ public partial class MainWindow : Window
         AddActivity("warn", Loc.T($"خطای پایش لحظه‌ای: {message}", $"Real-time monitor error: {message}"));
         // ریکاوری خودکار: پایشگر فایل‌سیستم پس از خطا (سرریز بافر/از دست رفتن دسترسی)
         // بازسازی می‌شود تا محافظت لحظه‌ای بدون دخالت کاربر خاموش نماند.
-        try { _realtime?.EnsureWatchersAlive(); } catch (Exception) { }
+        try { _realtime?.EnsureWatchersAlive(); } catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
     });
 
     private void BtnRealtime_Click(object sender, RoutedEventArgs e) => SetProtection(_realtime is null);
@@ -916,7 +917,7 @@ public partial class MainWindow : Window
                 var dbPath = IOPath.Combine(_dataDir, "signatures.json");
                 if (File.Exists(dbPath)) sync = File.GetLastWriteTimeUtc(dbPath);
             }
-            catch (Exception) { }
+            catch (Exception ex) { AppLog.Swallow("MainWindow", ex); }
         }
         DbLastSyncText.Text = Loc.T($"آخرین همگام‌سازی: {RelativeFa(sync)}", $"Last sync: {RelativeFa(sync)}");
         UpdateDbProgress();
