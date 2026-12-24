@@ -47,8 +47,9 @@ jobs:
       - name: Assemble setup package
         shell: bash
         run: |
+          # zip روی runner ویندوزی نیست؛ همان Compress-Archive پاورشل استفاده می‌شود.
           python3 installer/make-setup-package.py dist/Manticore-win64 dist/ManticoreSetup-publish "dist/Manticore-Setup-${{ github.ref_name }}-win64" "${GITHUB_REF_NAME#v}"
-          cd dist && zip -qr "Manticore-Setup-${{ github.ref_name }}-win64.zip" "Manticore-Setup-${{ github.ref_name }}-win64"
+          powershell -NoProfile -Command "Compress-Archive -Path 'dist/Manticore-Setup-${{ github.ref_name }}-win64' -DestinationPath 'dist/Manticore-Setup-${{ github.ref_name }}-win64.zip' -Force"
 
       - name: Zip payload
         shell: pwsh
