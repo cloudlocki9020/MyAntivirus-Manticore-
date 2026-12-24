@@ -12,7 +12,9 @@ public class CliLayersExitTests
     [Fact]
     public void LayersCommand_ExitsZeroWhenUnelevated()
     {
-        if (OperatingSystem.IsWindows()) return; // روی ویندوز باید از کنسول ادمین اجرا شود
+        // لایه‌های ETW/AMSI/فیلتر کرنل فقط روی ویندوز معنا دارند؛ اجرای این تست
+        // روی runner لینوکسی همیشه شکست می‌خورد چون پروب‌ها پلتفرم را پشتیبانی نمی‌کنند.
+        if (!OperatingSystem.IsWindows()) return;
         var cli = Path.Combine(AppContext.BaseDirectory, "manticore.dll");
         Assert.True(File.Exists(cli), cli);
         var psi = new ProcessStartInfo("dotnet", $"\"{cli}\" layers etw")
