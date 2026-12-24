@@ -75,6 +75,9 @@ jobs:
             if ($line -match "error|warning") { Write-Host "::warning title=light::$($line.Trim())" }
           }
           if ($LASTEXITCODE -ne 0) { Write-Host "::error title=light::light failed ($LASTEXITCODE)"; exit 1 }
+          Write-Host "=== wxs preview ==="
+          (Get-Content $gen -TotalCount 40) | ForEach-Object { Write-Host $_ }
+          Write-Host "=== wxs size: $((Get-Item $gen).Length) ==="
           if (Test-Path $msi) { Get-Item $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host }
           else {
             Write-Host "::warning title=msi::MSI was not produced"
