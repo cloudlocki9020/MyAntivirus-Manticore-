@@ -95,8 +95,10 @@ static BOOLEAN ManticoreSendEvent(
     message->ProcessId = ProcessId;
     if (pathBytes > 0) RtlCopyMemory(message->Path, Path->Buffer, pathBytes);
 
+    /* مهلت ۲۵۰ms (۱۰۰نانوثانیه‌ای) به‌جای ۲ ثانیه: اگر حلقهٔ کاربری کند باشد،
+       سیستم‌عامل بیش از این منتظر نمی‌ماند و عملیات را مجاز می‌کند. */
     status = FltSendMessage(g_Filter, &g_ClientPort, message, messageBytes, replyBuffer, &replyBytes,
-                            (PLARGE_INTEGER)&(LONGLONG){ -10 * 1000 * 1000 });
+                            (PLARGE_INTEGER)&(LONGLONG){ -250 * 1000 * 10 });
     ExFreePoolWithTag(message, 'MCMF');
 
     if (NT_SUCCESS(status) && replyBytes >= sizeof(MANTICORE_MESSAGE)) {
@@ -131,11 +133,13 @@ static FLT_PREOP_CALLBACK_STATUS ManticorePreOperation(
 
     switch (Data->Iopb->MajorFunction) {
     case IRP_MJ_CREATE: type = 2; break;
-    case IRP_MJ_WRITE: type = 3; break;
     case IRP_MJ_SET_INFORMATION: type = 4; break;
     default: type = 0; break;
     }
 
+    /* IRP_MJ_WRITE عمداً گزارش نمی‌شود: برای هر تکهٔ ۶۴ کیلوبایتی هر نوشتن فایل در کل
+       سیستم یک پیام هسته‌ای-کاربری می‌فرستاد و I/O را پشت حلقهٔ کاربری قفل می‌کرد.
+       ایجاد فایل و تغییر نام/حذف برای تشخیص کافی است. */
     if (type != 0) {
         ManticoreSendEvent(type, 0, (UINT32)FltGetRequestorProcessId(Data), &nameInfo->Name, &block);
     }
@@ -151,7 +155,6 @@ static FLT_PREOP_CALLBACK_STATUS ManticorePreOperation(
 
 static const FLT_OPERATION_REGISTRATION Callbacks[] = {
     { IRP_MJ_CREATE, 0, ManticorePreOperation, NULL },
-    { IRP_MJ_WRITE, 0, ManticorePreOperation, NULL },
     { IRP_MJ_SET_INFORMATION, 0, ManticorePreOperation, NULL },
     { IRP_MJ_OPERATION_END }
 };
