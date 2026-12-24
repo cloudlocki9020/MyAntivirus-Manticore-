@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Core.ThreatManagement;
 
@@ -232,7 +233,7 @@ public sealed class WindowsHardeningService
             var error = process.StandardError.ReadToEnd();
             if (!process.WaitForExit(90_000))
             {
-                try { process.Kill(true); } catch (Exception) { }
+                try { process.Kill(true); } catch (Exception ex) { AppLog.Swallow("WindowsHardeningService", ex); }
                 return new HardeningResult(false, -2, output, "Hardening timed out after 90 seconds.");
             }
             return new HardeningResult(process.ExitCode == 0, process.ExitCode, output.Trim(), error.Trim());
