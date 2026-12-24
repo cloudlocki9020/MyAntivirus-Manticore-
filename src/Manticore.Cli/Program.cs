@@ -135,6 +135,9 @@ internal static class Program
                  : args.Contains("--quick") ? ScanMode.Quick : ScanMode.Custom;
         var act = args.Contains("--quarantine") ? ThreatAction.Quarantine : ThreatAction.LogOnly;
         var useEngines = args.Contains("--engines");
+        // گزارش ماشین‌خوان اسکن برای اتوماسیون: --report <file.json>
+        var reportIndex = Array.IndexOf(args, "--report");
+        var reportPath = reportIndex >= 0 && reportIndex + 1 < args.Length ? args[reportIndex + 1] : null;
 
         if (!File.Exists(path) && !Directory.Exists(path))
         {
@@ -177,8 +180,50 @@ internal static class Program
             ? $"\nresult: {report.ThreatsFound} THREAT(S) FOUND — {report.FilesScanned} files scanned in {seconds:F1}s"
             : $"result: no threats found — {report.FilesScanned} files scanned, {report.FilesSkipped} skipped in {seconds:F1}s");
 
+        if (reportPath is not null)
+        {
+            try
+            {
+                WriteScanReport(reportPath, report);
+                Console.WriteLine($"[i] report written: {reportPath}");
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[warn] could not write report: {ex.Message}");
+            }
+        }
+
         if (useEngines) RunEngineConsensus(engine, path, act, quarantine, cts.Token);
         return report.ThreatsFound > 0 ? 2 : 0;
+    }
+
+    /// <summary>گزارش JSON نتیجهٔ اسکن (خلاصه + فهرست تهدیدها) برای اسکریپت‌ها و گزارش‌گیری.</summary>
+    private static void WriteScanReport(string reportPath, ScanReport report)
+    {
+        var payload = new
+        {
+            schema = "manticore.scan-report/1",
+            generated_at = DateTime.UtcNow.ToString("O"),
+            started_at = report.StartedAt.ToString("O"),
+            finished_at = (report.FinishedAt ?? DateTime.UtcNow).ToString("O"),
+            mode = report.Mode.ToString(),
+            root = report.RootPath,
+            files_scanned = report.FilesScanned,
+            files_skipped = report.FilesSkipped,
+            threats_found = report.ThreatsFound,
+            threats = report.Threats.Select(t => new
+            {
+                name = t.ThreatName,
+                severity = t.Severity.ToString(),
+                detection = t.DetectionType.ToString(),
+                path = t.FilePath,
+                sha256 = t.Sha256,
+                details = t.Details,
+            }).ToArray(),
+        };
+        var json = System.Text.Json.JsonSerializer.Serialize(payload,
+            new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(reportPath, json);
     }
 
     /// <summary>تأیید چندموتوره روی یک فایل: رأی موتور محلی + گزارش فروشنده‌ها از VirusTotal.</summary>
