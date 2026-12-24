@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Setup;
 
@@ -30,7 +31,7 @@ public partial class UninstallWindow : Window
             bmp.Freeze();
             LogoImage.Source = bmp;
         }
-        catch (Exception) { }
+        catch (Exception ex) { AppLog.Swallow("UninstallWindow.xaml", ex); }
 
         ChkRememberLanguage.IsChecked = true;
         SetupTheme.Apply(false);
