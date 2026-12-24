@@ -33,6 +33,11 @@ def dir_id(d):
 def main():
     payload, out = sys.argv[1], sys.argv[2]
     payload = os.path.abspath(payload)
+    # مسیر نسبی exe نصاب (ManticoreSetup.exe) نسبت به پوشهٔ فایل wxs خروجی
+    setup_publish = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                 "..", "dist", "ManticoreSetup-publish"))
+    setup_exe = os.path.relpath(os.path.join(setup_publish, "ManticoreSetup.exe"),
+                                os.path.dirname(os.path.abspath(out))).replace(os.sep, "/")
 
     files = []
     for root, dnames, fnames in os.walk(payload):
@@ -74,6 +79,8 @@ def main():
              '    <Property Id="ARPNOREPAIR" Value="1" />',
              '    <Property Id="ARPREADME" Value="[INSTALLDIR]README.txt" />',
              '    <Property Id="ARPPRODUCTICON" Value="ManticoreIcon" />',
+             '    <Property Id="ARPUNINSTALLER" Value="[INSTALLDIR]ManticoreSetup.exe" />',
+             '    <Property Id="ARPCOMMENTS" Value="Manticore antivirus for Windows" />',
              f'    <Icon Id="ManticoreIcon" SourceFile="{esc(os.path.relpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "Manticore.App", "brand", "Manticore.ico"), os.path.dirname(os.path.abspath(out))).replace(os.sep, "/"))}" />',
              '    <Property Id="ARPHELPLINK" Value="https://github.com/cloudlocki9020/MyAntivirus-Manticore-" />',
              '    <Directory Id="TARGETDIR" Name="SourceDir">',
@@ -130,6 +137,13 @@ def main():
     lines.append('      </Component>')
     lines.append('    </DirectoryRef>')
     lines.append('    <DirectoryRef Id="INSTALLDIR">')
+    # The uninstaller UI (ManticoreSetup.exe) is shipped next to the app so the
+    # Control Panel entry can launch it, and so a later uninstall can show the
+    # same options UI instead of a bare MSI removal.
+    lines.append(f'      <Component Id="Uninstaller" Guid="{gid("file:uninstaller")}" Win64="yes">')
+    lines.append('        <File Id="f_ManticoreSetup_exe" Name="ManticoreSetup.exe" '
+                 'Source="' + setup_exe + '" KeyPath="yes" />')
+    lines.append('      </Component>')
     lines.append(f'      <Component Id="AppPaths" Guid="{gid("registry:apppaths")}" Win64="yes">')
     lines.append('        <RegistryKey Root="HKLM" Key="SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\Manticore.exe">')
     lines.append('          <RegistryValue Type="string" Name="Path" Value="[INSTALLDIR]" />')
@@ -140,7 +154,7 @@ def main():
 
     lines.append('    <Feature Id="Main" Title="Manticore Security Suite" Level="1" Display="expand" '
                  'Description="Manticore antivirus engine and Windows interface.">')
-    for c in main_comps + ["StartMenuShortcut", "DesktopShortcut", "AppPaths"]:
+    for c in main_comps + ["StartMenuShortcut", "DesktopShortcut", "AppPaths", "Uninstaller"]:
         lines.append(f'      <ComponentRef Id="{c}" />')
     lines.append('      <Feature Id="Cli" Title="Command line tool" Level="1" '
                  'Description="manticore.exe command line scanner.">')
@@ -158,7 +172,7 @@ def main():
 
     with open(out, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
-    print(f"files={len(files)} components={len(files) + 3} -> {out}")
+    print(f"files={len(files)} components={len(files) + 4} -> {out}")
 
 
 if __name__ == "__main__":

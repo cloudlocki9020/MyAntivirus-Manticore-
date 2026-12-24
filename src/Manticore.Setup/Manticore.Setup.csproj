@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Manticore.Setup</RootNamespace>
+    <AssemblyName>ManticoreSetup</AssemblyName>
+    <ApplicationIcon>..\Manticore.App\brand\Manticore.ico</ApplicationIcon>
+    <Version>2.24.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="..\Manticore.App\brand\Manticore.ico" Link="brand\Manticore.ico" />
+    <Resource Include="..\Manticore.App\brand\manticore-logo-light.png" Link="brand\manticore-logo-light.png" />
+    <Resource Include="..\Manticore.App\fonts\*.ttf" Link="fonts\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

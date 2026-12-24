@@ -111,6 +111,26 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
 
+## 2.24.0 — Setup wizard, Web Doctor and a UI freeze fix
+
+### Setup wizard (`ManticoreSetup.exe`) and a real Control Panel uninstaller
+
+- **A setup UI of its own.** `ManticoreSetup.exe` (project `src/Manticore.Setup`) is a WPF
+  wizard: choose the installation folder, tick what to install (command line tool, desktop
+  shortcut, start with Windows, launch after install), then watch the copy with a progress bar.
+  It requests elevation itself (UAC) when it is not running as administrator.
+- **Registered in Control Panel → Programs and Features** under *Manticore Security Suite*
+  (`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Manticore`: DisplayName,
+  DisplayVersion, Publisher, DisplayIcon, InstallLocation, EstimatedSize, UninstallString).
+  Removing it runs the same UI in uninstall mode — or from a terminal:
+  `ManticoreSetup.exe --uninstall "C:\Program Files\Manticore" [--remove-data]` — and removes
+  the shortcuts, the registry keys and the program folder, optionally the user data
+  (quarantine, settings, signature database).
+- **The MSI ships the uninstaller too.** `ARPUNINSTALLER` points at
+  `[INSTALLDIR]ManticoreSetup.exe`, so an MSI install also gets the wizard for its removal.
+- **Package:** `Manticore-Setup-2.24.0-win64.zip` — `ManticoreSetup.exe` next to `payload\`
+  (the app tree that gets copied). Built by `installer/make-setup-package.py`.
+
 ## 2.24.0 — Web Doctor + UI freeze fix
 
 - **UI freeze fixed.** Opening Quarantine, or clicking anywhere in the window, could make the whole

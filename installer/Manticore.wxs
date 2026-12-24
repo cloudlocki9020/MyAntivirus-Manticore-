@@ -8,6 +8,8 @@
     <Property Id="ARPNOREPAIR" Value="1" />
     <Property Id="ARPREADME" Value="[INSTALLDIR]README.txt" />
     <Property Id="ARPPRODUCTICON" Value="ManticoreIcon" />
+    <Property Id="ARPUNINSTALLER" Value="[INSTALLDIR]ManticoreSetup.exe" />
+    <Property Id="ARPCOMMENTS" Value="Manticore antivirus for Windows" />
     <Icon Id="ManticoreIcon" SourceFile="../src/Manticore.App/brand/Manticore.ico" />
     <Property Id="ARPHELPLINK" Value="https://github.com/cloudlocki9020/MyAntivirus-Manticore-" />
     <Directory Id="TARGETDIR" Name="SourceDir">
@@ -2063,6 +2065,9 @@
       </Component>
     </DirectoryRef>
     <DirectoryRef Id="INSTALLDIR">
+      <Component Id="Uninstaller" Guid="A9265E6A-DBC8-50B4-AE2E-63CB487F732E" Win64="yes">
+        <File Id="f_ManticoreSetup_exe" Name="ManticoreSetup.exe" Source="../dist/ManticoreSetup-publish/ManticoreSetup.exe" KeyPath="yes" />
+      </Component>
       <Component Id="AppPaths" Guid="3A44F642-90DB-59D2-854A-90FBFEC99BDC" Win64="yes">
         <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Manticore.exe">
           <RegistryValue Type="string" Name="Path" Value="[INSTALLDIR]" />
@@ -2541,6 +2546,7 @@
       <ComponentRef Id="StartMenuShortcut" />
       <ComponentRef Id="DesktopShortcut" />
       <ComponentRef Id="AppPaths" />
+      <ComponentRef Id="Uninstaller" />
       <Feature Id="Cli" Title="Command line tool" Level="1" Description="manticore.exe command line scanner.">
         <ComponentRef Id="c_cli_Manticore_Core_dll" />
         <ComponentRef Id="c_cli_Manticore_Firewall_dll" />

@@ -1,0 +1,57 @@
+<Window x:Class="Manticore.Setup.UninstallWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Manticore Uninstall"
+        Width="560" Height="420" MinWidth="500" MinHeight="380"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Background="{StaticResource BgBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="{StaticResource UiFont}"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+  <Grid Margin="26,22,26,20">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <Border Grid.Row="0" Background="{StaticResource HeroBrush}" BorderBrush="{StaticResource LineBrush}"
+            BorderThickness="1" CornerRadius="18" Padding="20,16">
+      <StackPanel Orientation="Horizontal">
+        <Border Width="56" Height="56" CornerRadius="14" Background="{StaticResource IconAccentBg}">
+          <Image x:Name="LogoImage" Width="34" Height="34" Stretch="Uniform"
+                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+          <TextBlock Text="حذف Manticore" FontSize="20" FontWeight="Bold" Foreground="{StaticResource HeadingBrush}"/>
+          <TextBlock x:Name="DirText" FontSize="11" Foreground="{StaticResource DimBrush}" FlowDirection="LeftToRight"
+                     Margin="0,4,0,0"/>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="1" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource LineBrush}"
+            BorderThickness="1" CornerRadius="16" Padding="20,16" Margin="0,14,0,0">
+      <StackPanel>
+        <TextBlock Text="این برنامه از رایانه حذف می‌شود." FontSize="13" Foreground="{StaticResource TextBrush}"/>
+        <TextBlock Text="میان‌برها، فایل‌های برنامه و ورودی Control Panel پاک می‌شوند."
+                   FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,12"/>
+        <CheckBox x:Name="ChkRemoveData" Style="{StaticResource SetupCheckBox}"
+                  Content="داده‌های کاربر هم حذف شوند (قرنطینه، تنظیمات، پایگاه امضا)"/>
+        <TextBlock x:Name="StatusText" Text="آمادهٔ حذف" FontSize="12" Foreground="{StaticResource MutedBrush}"/>
+        <ProgressBar x:Name="ProgressBar" Height="6" Margin="0,10,0,0" Minimum="0" Maximum="100"
+                     Background="{StaticResource TrackBrush}" Foreground="{StaticResource AccentBrush}"
+                     BorderThickness="0" Visibility="Collapsed"/>
+      </StackPanel>
+    </Border>
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+      <Button x:Name="BtnCancel" Content="انصراف" Style="{StaticResource SecondaryButton}"
+              Click="BtnCancel_Click" Margin="0,0,8,0"/>
+      <Button x:Name="BtnUninstall" Content="حذف" Style="{StaticResource PrimaryButton}"
+              Click="BtnUninstall_Click"/>
+    </StackPanel>
+  </Grid>
+</Window>
