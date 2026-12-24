@@ -64,9 +64,9 @@ jobs:
             exit 0
           }
           & $candle.FullName -arch x64 -out $obj $gen 2>&1 | ForEach-Object { Write-Host $_ }
-          if ($LASTEXITCODE -ne 0) { Write-Host "::warning title=candle::candle failed ($LASTEXITCODE)"; exit 0 }
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error title=candle::candle failed ($LASTEXITCODE)"; exit 1 }
           & $light.FullName -out $msi $obj 2>&1 | ForEach-Object { Write-Host $_ }
-          if ($LASTEXITCODE -ne 0) { Write-Host "::warning title=light::light failed ($LASTEXITCODE)"; exit 0 }
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error title=light::light failed ($LASTEXITCODE)"; exit 1 }
           if (Test-Path $msi) { Get-Item $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host }
           else {
             Write-Host "::warning title=msi::MSI was not produced"
