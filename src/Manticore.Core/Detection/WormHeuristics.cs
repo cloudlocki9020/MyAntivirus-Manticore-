@@ -33,7 +33,7 @@ public static class WormHeuristics
         if (isPe && HasEmbeddedPe(bytes, out var embedOffset))
         {
             findings.Add($"Embedded PE image inside the host executable at offset 0x{embedOffset:X} (file-infector / worm dropper).");
-            score += 50;
+            score += 60;
         }
         if (IsDoubleExtension(Path.GetFileName(label)))
         {
