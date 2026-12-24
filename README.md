@@ -153,12 +153,18 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 - **CI and release workflows.** `.github/workflows/ci.yml` builds and runs the test suite on
   every push/PR (plus an informational Windows layer probe); `release.yml` publishes the
-  win-x64 payload, zips it, signs when `SIGNING_CERT_PFX` is configured and attaches it to the
-  GitHub release for `v*` tags.
+  win-x64 payload, builds the MSI with WiX v3 (`candle.exe`/`light.exe`), assembles the
+  `Manticore-Setup-<version>-win64` package, zips both, signs when `SIGNING_CERT_PFX` is
+  configured and attaches all three assets (`Manticore-<version>-win64.msi`,
+  `Manticore-<version>-win64.zip`, `Manticore-Setup-<version>-win64.zip`) to the GitHub
+  release for `v*` tags.
 - **Single source of truth for the version.** `Directory.Build.props` sets `2.26.0` for every
   project; `installer/build-msi.sh` and the About/Main/Setup/CLI strings were synced to match.
 - **License and ignore rules.** Added `LICENSE` (MIT) and a `.gitignore` that keeps compiled
-  `dist/` payloads and installers out of git history.
+  `dist/` payloads and installers out of git history. The 681 previously committed files under
+  `dist/Manticore-win64/` (~248 MB) were removed from the tree in the same release, together
+  with the third-party brand images under `public/brand/` and the unused `Kablammo.ttf` font;
+  the compiled payload now ships only as a release asset.
 
 ## 2.25.0 — Light theme for the app and the setup UI
 
