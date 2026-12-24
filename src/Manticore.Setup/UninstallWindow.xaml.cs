@@ -50,13 +50,25 @@ public partial class UninstallWindow : Window
 
         var themeArg = Array.Find(Environment.GetCommandLineArgs(),
             a => a.StartsWith("--theme", StringComparison.OrdinalIgnoreCase));
+        var savedTheme = InstallerEngine.ReadSavedSetupTheme();
         if (themeArg != null && themeArg.Contains("light", StringComparison.OrdinalIgnoreCase))
         {
             ThemeLight.IsChecked = true;
             SetupTheme.Apply(true);
         }
+        else if (themeArg == null && savedTheme == "light")
+        {
+            ThemeLight.IsChecked = true;
+            SetupTheme.Apply(true);
+        }
+        else if (themeArg != null && themeArg.Contains("dark", StringComparison.OrdinalIgnoreCase))
+        {
+            ThemeDark.IsChecked = true;
+            SetupTheme.Apply(false);
+        }
 
         _loaded = true;
+        PersistTheme();
         ApplyLanguage();
     }
 
@@ -119,11 +131,22 @@ public partial class UninstallWindow : Window
     private void ThemeDark_Checked(object sender, RoutedEventArgs e)
     {
         if (_loaded) SetupTheme.Apply(false);
+        PersistTheme();
     }
 
     private void ThemeLight_Checked(object sender, RoutedEventArgs e)
     {
         if (_loaded) SetupTheme.Apply(true);
+        PersistTheme();
+    }
+
+    private void PersistTheme()
+    {
+        if (!_loaded) return;
+        if (ChkRememberLanguage.IsChecked == true)
+            InstallerEngine.SaveSetupTheme(SetupTheme.IsLight ? "light" : "dark");
+        else
+            InstallerEngine.ClearSavedSetupTheme();
     }
 
     private void LangFa_Checked(object sender, RoutedEventArgs e)
@@ -147,7 +170,11 @@ public partial class UninstallWindow : Window
             InstallerEngine.ClearSavedSetupLanguage();
     }
 
-    private void ChkRememberLanguage_Click(object sender, RoutedEventArgs e) => PersistLanguage();
+    private void ChkRememberLanguage_Click(object sender, RoutedEventArgs e)
+    {
+        PersistLanguage();
+        PersistTheme();
+    }
 
     private void BtnCancel_Click(object sender, RoutedEventArgs e)
     {
@@ -213,6 +240,7 @@ public partial class UninstallWindow : Window
         BtnCancel.IsEnabled = !busy;
         ChkRemoveData.IsEnabled = !busy;
         ChkRememberLanguage.IsEnabled = !busy;
+        ThemeDark.IsEnabled = ThemeLight.IsEnabled = !busy;
         LangFa.IsEnabled = LangEn.IsEnabled = !busy;
         ProgressBar.Visibility = busy || ProgressBar.Value > 0 ? Visibility.Visible : Visibility.Collapsed;
     }

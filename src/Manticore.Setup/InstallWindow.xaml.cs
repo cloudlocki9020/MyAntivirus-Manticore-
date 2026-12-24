@@ -55,16 +55,28 @@ public partial class InstallWindow : Window
         SetupLanguages.Current = lang;
         SetupLanguages.LanguageChanged += (_, _) => ApplyLanguage();
 
-        // تم: --theme=light روی خط فرمان (ارتقای دسترسی آن را منتقل می‌کند)
+        // تم: --theme روی خط فرمان (ارتقای دسترسی آن را منتقل می‌کند) → تم ذخیره‌شده → تیره
         var themeArg = Array.Find(Environment.GetCommandLineArgs(),
             a => a.StartsWith("--theme", StringComparison.OrdinalIgnoreCase));
+        var savedTheme = InstallerEngine.ReadSavedSetupTheme();
         if (themeArg != null && themeArg.Contains("light", StringComparison.OrdinalIgnoreCase))
         {
             ThemeLight.IsChecked = true;
             SetupTheme.Apply(true);
         }
+        else if (themeArg == null && savedTheme == "light")
+        {
+            ThemeLight.IsChecked = true;
+            SetupTheme.Apply(true);
+        }
+        else if (themeArg != null && themeArg.Contains("dark", StringComparison.OrdinalIgnoreCase))
+        {
+            ThemeDark.IsChecked = true;
+            SetupTheme.Apply(false);
+        }
 
         _loaded = true;
+        PersistTheme();
         ApplyLanguage();
     }
 
@@ -146,11 +158,23 @@ public partial class InstallWindow : Window
     private void ThemeDark_Checked(object sender, RoutedEventArgs e)
     {
         if (_loaded) SetupTheme.Apply(false);
+        PersistTheme();
     }
 
     private void ThemeLight_Checked(object sender, RoutedEventArgs e)
     {
         if (_loaded) SetupTheme.Apply(true);
+        PersistTheme();
+    }
+
+    /// <summary>تم انتخاب‌شده را اگر چک‌باکس «حفظ» روشن است ذخیره می‌کند.</summary>
+    private void PersistTheme()
+    {
+        if (!_loaded) return;
+        if (ChkRememberLanguage.IsChecked == true)
+            InstallerEngine.SaveSetupTheme(SetupTheme.IsLight ? "light" : "dark");
+        else
+            InstallerEngine.ClearSavedSetupTheme();
     }
 
     private void LangFa_Checked(object sender, RoutedEventArgs e)
@@ -175,7 +199,11 @@ public partial class InstallWindow : Window
             InstallerEngine.ClearSavedSetupLanguage();
     }
 
-    private void ChkRememberLanguage_Click(object sender, RoutedEventArgs e) => PersistLanguage();
+    private void ChkRememberLanguage_Click(object sender, RoutedEventArgs e)
+    {
+        PersistLanguage();
+        PersistTheme();
+    }
 
     private static ImageSource? LoadLogo()
     {
@@ -267,6 +295,7 @@ public partial class InstallWindow : Window
                 BtnCancel.Visibility = Visibility.Collapsed;
                 ChkCli.IsEnabled = ChkDesktop.IsEnabled = ChkStartWithWindows.IsEnabled = ChkLaunch.IsEnabled = false;
                 ChkRememberLanguage.IsEnabled = false;
+                ThemeDark.IsEnabled = ThemeLight.IsEnabled = false;
                 InstallPathBox.IsEnabled = false;
                 BtnBrowse.IsEnabled = false;
                 LangFa.IsEnabled = LangEn.IsEnabled = false;
@@ -291,6 +320,7 @@ public partial class InstallWindow : Window
         ChkCli.IsEnabled = ChkDesktop.IsEnabled = ChkStartWithWindows.IsEnabled = ChkLaunch.IsEnabled = !busy;
         ChkRememberLanguage.IsEnabled = !busy;
         LangFa.IsEnabled = LangEn.IsEnabled = !busy;
+        ThemeDark.IsEnabled = ThemeLight.IsEnabled = !busy;
         ProgressBar.Visibility = busy || ProgressBar.Value > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }

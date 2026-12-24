@@ -396,6 +396,56 @@ public static class InstallerEngine
         }
     }
 
+    /// <summary>فایل ذخیرهٔ تم نصاب (light/dark) در کنار فایل زبان.</summary>
+    public static string SetupThemeFile()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return Path.Combine(local, "Manticore", "setup-theme.txt");
+    }
+
+    /// <summary>تم ذخیره‌شده (light/dark) یا null اگر چیزی ذخیره نشده باشد.</summary>
+    public static string? ReadSavedSetupTheme()
+    {
+        try
+        {
+            var file = SetupThemeFile();
+            if (!File.Exists(file)) return null;
+            var text = File.ReadAllText(file).Trim().ToLowerInvariant();
+            return text is "light" or "dark" ? text : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>ذخیرهٔ تم انتخاب‌شده برای اجراهای بعدی نصاب/حذف‌کننده.</summary>
+    public static bool SaveSetupTheme(string theme)
+    {
+        try
+        {
+            var file = SetupThemeFile();
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, theme);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>پاک کردن تم ذخیره‌شده (وقتی کاربر «حفظ زبان» را برمی‌دارد).</summary>
+    public static void ClearSavedSetupTheme()
+    {
+        try
+        {
+            var file = SetupThemeFile();
+            if (File.Exists(file)) File.Delete(file);
+        }
+        catch (Exception) { }
+    }
+
     /// <summary>پاک کردن زبان ذخیره‌شده (وقتی کاربر «حفظ زبان» را برمی‌دارد).</summary>
     public static void ClearSavedSetupLanguage()
     {
