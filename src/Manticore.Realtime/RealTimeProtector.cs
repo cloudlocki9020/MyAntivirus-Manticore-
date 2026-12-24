@@ -296,7 +296,7 @@ public sealed class RealTimeProtector : IDisposable
                     // فایل تازه‌ساخته‌شده معمولاً هنوز در حال نوشته‌شدن است؛ یک تأخیر کوتاه
                     // (۸۰ms) از اسکن ناقص/قفل‌شده جلوگیری می‌کند. حلقهٔ تلاش مجدد در
                     // ScanWithRetryAsync باقی است.
-                    await Task.Delay(80, _cts.Token);
+                    await Task.Delay(250, _cts.Token);
 
                     // canary hit: raise the critical alert before anything else runs
                     if (RansomwareCanary.IsCanaryPath(path))
