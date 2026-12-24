@@ -84,7 +84,11 @@ public sealed class NetworkConnectionBehaviorMonitor : IDisposable
                 });
                 if (findings.Count > 0) newFindings.AddRange(findings);
             }
-            _activeKeys = currentKeys;
+            // فهرست اتصالات فعال هر پیمایش با فهرست واقعی سیستم عوض می‌شود؛ اگر
+            // پیمایش چیزی ندید (یا فقط اتصالات loopback بودند) فهرست را پاک کن، وگرنه
+            // مجموعه‌ای از کلیدهای قدیمی بی‌صاحب در حافظه می‌ماند.
+            if (currentKeys.Count == 0 && _activeKeys.Count > 0) _activeKeys.Clear();
+            else _activeKeys = currentKeys;
             if (newFindings.Count > 0)
             {
                 try { Findings?.Invoke(newFindings); } catch (Exception innerEx) { AppLog.Swallow("NetworkConnectionBehaviorMonitor", innerEx); }
