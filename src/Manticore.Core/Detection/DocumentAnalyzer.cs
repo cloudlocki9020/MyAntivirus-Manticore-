@@ -347,21 +347,31 @@ public static class DocumentAnalyzer
         var text = Strings(bytes).ToLowerInvariant();
         var hits = ShortcutPayload.Where(text.Contains).ToList();
         if (hits.Count == 0) return null;
-        var score = 0;
-        var findings = new List<string>();
-        if (hits.Any(h => h is "powershell" or "cmd.exe" or "mshta" or "wscript" or "cscript"
-                or "rundll32" or "certutil" or "bitsadmin" or "regsvr32"))
-        {
-            score += 40;
-            findings.Add($"Shortcut launches a script interpreter or LOLBin ({string.Join(", ", hits.Take(4))}).");
-        }
-        if (hits.Any(h => h.StartsWith("http", StringComparison.Ordinal)))
-        {
-            score += 20;
-            findings.Add("Shortcut references a remote URL.");
-        }
-        if (score == 0) return null;
-        return Verdict(score + 10, "Trojan.Shortcut.LnkPayload", findings);
+        // «هدف» میان‌بر مهم است، نه هر رشته‌ای در فایل. توضیح یا مسیر آیکونِ یک
+        // میان‌بر سالم هم می‌تواند نام cmd.exe یا یک نشانی اینترنتی داشته باشد.
+        var interpreter = hits.Any(h => h is "powershell" or "cmd.exe" or "mshta" or "wscript" or "cscript"
+            or "rundll32" or "certutil" or "bitsadmin" or "regsvr32");
+        var remote = hits.Any(h => h.StartsWith("http", StringComparison.Ordinal));
+        var scriptArg = text.Contains(".ps1") || text.Contains(".vbs") || text.Contains(".js")
+            || text.Contains(".bat") || text.Contains(".hta") || text.Contains("-enc")
+            || text.Contains(" -w hidden") || text.Contains("bypass");
+
+        if (interpreter && (remote || scriptArg))
+            return Verdict(60, "Trojan.Shortcut.LnkPayload", new List<string>
+            {
+                $"Shortcut launches a script interpreter ({string.Join(", ", hits.Take(4))}) with a script or remote payload.",
+            });
+        if (interpreter)
+            return Verdict(25, "Trojan.Shortcut.LnkPayload", new List<string>
+            {
+                $"Shortcut launches a script interpreter ({string.Join(", ", hits.Take(4))}).",
+            });
+        if (remote)
+            return Verdict(25, "Trojan.Shortcut.LnkPayload", new List<string>
+            {
+                "Shortcut references a remote URL.",
+            });
+        return null;
     }
 
     private static DocumentVerdict? AnalyzeReg(byte[] bytes)
