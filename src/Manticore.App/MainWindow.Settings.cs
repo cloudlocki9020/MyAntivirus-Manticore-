@@ -530,6 +530,9 @@ public partial class MainWindow
 
     private readonly Dictionary<int, (TimeSpan Cpu, DateTime At)> _procCpuBaseline = new();
 
+    /// <summary>کش مسیر اجرایی هر PID تا ۵ دقیقه برای جدول پایش فرآیندها.</summary>
+    private readonly Dictionary<int, (string Path, DateTime At)> _procPathCache = new();
+
     private bool _processRefreshBusy;
 
     private void RefreshProcessMonitor()
@@ -586,7 +589,18 @@ public partial class MainWindow
                     TimeSpan cpu = TimeSpan.Zero;
                     try { cpu = p.TotalProcessorTime; } catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); }
                     string path = "";
-                    try { path = p.MainModule?.FileName ?? ""; } catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); }
+                    // مسیر اجرایی هر فرآیند تا ۵ دقیقه کش می‌شود؛ خواندن MainModule برای
+                    // همهٔ فرآیندها در هر تیک گران‌ترین بخش این تابع است.
+                    if (_procPathCache.TryGetValue(p.Id, out var cachedPath)
+                        && now - cachedPath.At < TimeSpan.FromMinutes(5))
+                    {
+                        path = cachedPath.Path;
+                    }
+                    else
+                    {
+                        try { path = p.MainModule?.FileName ?? ""; } catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); }
+                        _procPathCache[p.Id] = (path, now);
+                    }
                     double cpuPercent = 0;
                     if (_procCpuBaseline.TryGetValue(p.Id, out var baseInfo))
                     {
