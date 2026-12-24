@@ -920,6 +920,8 @@ public partial class MainWindow : Window
     {
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        // پنجره دوباره دیده می‌شود: حسگر بسته‌ها برگردد.
+        SetPacketSensorActive(true);
         Activate();
         Topmost = true;
         Topmost = false;
@@ -972,6 +974,8 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
             Hide();
+            // در سینی سیستم چیزی برای دیدن نیست؛ حسگر بسته‌ها تا برگشتن پنجره خاموش می‌ماند.
+            SetPacketSensorActive(false);
             if (!_trayHintShown)
             {
                 _trayHintShown = true;
