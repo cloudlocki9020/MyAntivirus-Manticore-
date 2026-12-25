@@ -121,6 +121,9 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
   `OpenThreatImporter.TalosIocTarGz`).
 * **Result on a live run**: 35/45 feeds answered and the database grew from
   94,965 to 101,716 signatures.
+* **Installer**: the MSI is now built in CI by `.github/workflows/package.yml`
+  (tag `v2.31.0` → `Manticore-2.31.0-win64.msi` and
+  `Manticore-Setup-2.31.0-win64.zip` attached to the release).
 
 ## 2.30.0 — Feed updates that actually finish
 
