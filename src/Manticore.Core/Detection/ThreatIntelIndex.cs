@@ -174,6 +174,12 @@ public sealed class ThreatIntelIndex
                     break;
             }
         }
+        // آیا فید هش کوتاه (MD5/SHA-1) دارد؟ اگر نه، Match لازم نیست دو هش
+        // اضافه را روی هر فایل محاسبه کند.
+        foreach (var key in index._hashes.Keys)
+        {
+            if (key.Length < 64) { index._hasShortHashes = true; break; }
+        }
         return index;
     }
 
@@ -243,6 +249,11 @@ public sealed class ThreatIntelIndex
         return result;
     }
 
+    // طول هش‌های موجود در فید: اگر فید فقط sha256 دارد، محاسبهٔ MD5/SHA-1
+    // (دو عبور کامل دیگر روی بایت‌های فایل) هدر است. این پرچم‌ها در پایان
+    // بارگذاری فید محاسبه می‌شوند.
+    private bool _hasShortHashes;
+
     public ThreatIntelHit? Match(byte[] bytes, string sha256)
     {
         if (Count == 0 || bytes.Length == 0) return null;
@@ -250,7 +261,9 @@ public sealed class ThreatIntelIndex
         // هش‌های MD5/SHA-1 فیدها (۳۲ یا ۴۰ رقم) هم باید در برخورد مستقیم فایل
         // دیده شوند؛ قبلاً فقط sha256 بررسی می‌شد و هش‌های کوتاه‌تر فقط با
         // جست‌وجوی متنی (که هگز ۴۰ رقمی را پیدا نمی‌کند) کشف می‌شدند.
-        if (_hashes.Count > 0)
+        // اگر فید هیچ هش کوتاهی ندارد، این دو هش (هر کدام یک عبور کامل) محاسبه
+        // نمی‌شوند.
+        if (_hashes.Count > 0 && _hasShortHashes)
         {
             var md5 = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(bytes)).ToLowerInvariant();
             if (_hashes.TryGetValue(md5, out var byMd5)) return byMd5;
@@ -286,9 +299,10 @@ public sealed class ThreatIntelIndex
             var hits = 0;
             foreach (Match m in UrlRegex.Matches(text))
             {
-                if (_urls.TryGetValue(m.Value.ToLowerInvariant().TrimEnd('/', '.', ','), out var hit)) return hit;
-                var trimmed = m.Value.ToLowerInvariant().TrimEnd('/', '.', ',');
-                if (_urls.TryGetValue(trimmed, out hit)) return hit;
+                // یک بار نرمال‌سازی (پیش‌تر دو بار ToLowerInvariant/TrimEnd و دو
+                // جست‌وجوی واژه‌نامه‌ای روی همان مقدار بود).
+                var value = m.Value.ToLowerInvariant().TrimEnd('/', '.', ',');
+                if (_urls.TryGetValue(value, out var hit)) return hit;
                 if (++hits >= MaxMatchesPerKind) break;
             }
         }
@@ -318,11 +332,14 @@ public sealed class ThreatIntelIndex
 
     private static bool HasUtf16Text(byte[] bytes)
     {
+        // نسخهٔ span: هر بایت یک بازبینی محدوده داشت. این تابع برای هر فایل
+        // (حتی باینری‌های تصادفی) اجرا می‌شود، پس باید ارزان باشد.
         var limit = Math.Min(bytes.Length, 2 * 1024 * 1024);
+        var span = bytes.AsSpan();
         var pairs = 0;
         for (var i = 0; i + 1 < limit; i += 2)
         {
-            if (bytes[i + 1] == 0 && bytes[i] >= 0x20 && bytes[i] <= 0x7E) pairs++;
+            if (span[i + 1] == 0 && span[i] >= 0x20 && span[i] <= 0x7E) pairs++;
         }
         return pairs >= 64;
     }
@@ -331,11 +348,12 @@ public sealed class ThreatIntelIndex
     {
         var sb = new StringBuilder(Math.Min(count / 2, 1024 * 1024) + 64);
         var run = new StringBuilder();
+        var span = bytes.AsSpan();
         var end = Math.Min(bytes.Length, start + count);
         for (var i = start; i + 1 < end; i += 2)
         {
-            var lo = bytes[i];
-            var hi = bytes[i + 1];
+            var lo = span[i];
+            var hi = span[i + 1];
             if (hi == 0 && lo >= 0x20 && lo <= 0x7E) run.Append((char)lo);
             else
             {
@@ -350,13 +368,15 @@ public sealed class ThreatIntelIndex
 
     private static string ExtractText(byte[] bytes, int start, int count)
     {
-        // ASCII/UTF-8 plus UTF-16LE printable runs (macro/script strings)
+        // ASCII/UTF-8 printable runs. پیمایش با span به‌جای foreach/آرایه‌ای
+        // (حذف بازبینی محدوده در هر بایت روی فایل‌های چندمگابایتی).
         var sb = new StringBuilder(Math.Min(count, 1024 * 1024) + 64);
-        var end = start + count;
+        var span = bytes.AsSpan();
+        var end = Math.Min(bytes.Length, start + count);
         var run = new StringBuilder();
         for (var i = start; i < end; i++)
         {
-            var b = bytes[i];
+            var b = span[i];
             if (b >= 0x20 && b <= 0x7E) run.Append((char)b);
             else
             {

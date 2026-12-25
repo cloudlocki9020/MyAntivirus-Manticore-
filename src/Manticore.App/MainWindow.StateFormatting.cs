@@ -136,11 +136,8 @@ public partial class MainWindow
     {
         var s = n.ToString(CultureInfo.InvariantCulture);
         if (Loc.IsEnglish) return s;
-        var chars = s.ToCharArray();
-        for (int i = 0; i < chars.Length; i++)
-            if (chars[i] >= '0' && chars[i] <= '9')
-                chars[i] = FaDigitChars[chars[i] - '0'][0];
-        return new string(chars);
+        // همان مسیر سریع Loc.ToPersianDigits: بدون کپی/تخصیص اضافه وقتی رقمی نباشد.
+        return Loc.ToPersianDigits(s);
     }
 
     private static string PersianDate(DateTime dt)
@@ -151,5 +148,23 @@ public partial class MainWindow
         return $"{DayNames[(int)dt.DayOfWeek]} {Fa(pc.GetDayOfMonth(dt))} {MonthNames[pc.GetMonth(dt) - 1]} {Fa(pc.GetYear(dt))}";
     }
 
-    private static SolidColorBrush B(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
+    /// <summary>
+    /// براش ثابت برای رنگ‌های hex ثابت UI. قبلاً هر فراخوانی یک SolidColorBrush تازه
+    /// می‌ساخت و هر ردیف فهرست/نمودار در هر بازسازی چند براش تازه به درخت بصری می‌داد؛
+    /// اکنون براش یخ‌زده یک بار ساخته می‌شود و بین همهٔ ردیف‌ها مشترک است.
+    /// </summary>
+    private static SolidColorBrush B(string hex)
+    {
+        lock (BrushCacheGate)
+        {
+            if (BrushCache.TryGetValue(hex, out var cached)) return cached;
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            brush.Freeze();
+            BrushCache[hex] = brush;
+            return brush;
+        }
+    }
+
+    private static readonly Dictionary<string, SolidColorBrush> BrushCache = new(StringComparer.Ordinal);
+    private static readonly object BrushCacheGate = new();
 }

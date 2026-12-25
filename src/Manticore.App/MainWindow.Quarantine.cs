@@ -36,16 +36,33 @@ public partial class MainWindow
 
     private void RefreshQuarantine()
     {
-        var all = _quarantine.Records.OrderByDescending(r => r.QuarantinedAt).ToList();
-        // تیک‌های مربوط به مواردی که دیگر در قرنطینه نیستند پاک می‌شوند.
-        _quarantineChecked.RemoveWhere(id => !all.Any(r => r.Id == id));
+        var records = _quarantine.Records;
+        var all = new List<QuarantineRecord>(records.Count);
+        foreach (var r in records) all.Add(r);
+        all.Sort(static (a, b) => b.QuarantinedAt.CompareTo(a.QuarantinedAt));
+        // تیک‌های مربوط به مواردی که دیگر در قرنطینه نیستند پاک می‌شوند. قبلاً این
+        // بررسی برای هر شناسهٔ تیک‌خورده یک پیمایش کامل all.Any(...) بود (O(n·m))؛
+        // اکنون یک عبور روی all و مقایسهٔ O(1).
+        if (_quarantineChecked.Count > 0)
+        {
+            var present = new HashSet<string>(all.Count, StringComparer.Ordinal);
+            foreach (var r in all) present.Add(r.Id);
+            _quarantineChecked.RemoveWhere(id => !present.Contains(id));
+        }
         var folder = _quarantineFolderFilter;
-        var visible = string.IsNullOrWhiteSpace(folder)
-            ? all
-            : all.Where(r => QuarantineManager.IsUnderFolder(r.OriginalPath, folder)).ToList();
+        List<QuarantineRecord> visible;
+        if (string.IsNullOrWhiteSpace(folder)) visible = all;
+        else
+        {
+            visible = new List<QuarantineRecord>(all.Count);
+            foreach (var r in all)
+                if (QuarantineManager.IsUnderFolder(r.OriginalPath, folder)) visible.Add(r);
+        }
 
-        var rows = visible
-            .Select(r => new QuarantineRow
+        var rows = new List<QuarantineRow>(visible.Count);
+        foreach (var r in visible)
+        {
+            var row = new QuarantineRow
             {
                 Id = r.Id,
                 ThreatName = r.ThreatName,
@@ -56,10 +73,10 @@ public partial class MainWindow
                 CanRestore = File.Exists(r.EncryptedFile),
                 // تیک‌های کاربر با هر بازسازی فهرست (مثلاً پس از بازیابی یک مورد) حفظ می‌شوند.
                 IsChecked = _quarantineChecked.Contains(r.Id)
-            })
-            .ToList();
-        foreach (var row in rows)
+            };
             row.PropertyChanged += QuarantineRow_PropertyChanged;
+            rows.Add(row);
+        }
 
         QuarantineList.ItemsSource = rows;
         QuarantineEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

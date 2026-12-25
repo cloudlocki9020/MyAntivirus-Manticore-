@@ -94,6 +94,8 @@ public sealed class RansomwareBehaviorGuard
         _engine.Reset();
     }
 
+    [ThreadStatic] private static byte[]? _entropyBuffer;
+
     public static double TryComputeFileEntropy(string path)
     {
         try
@@ -102,17 +104,22 @@ public sealed class RansomwareBehaviorGuard
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.SequentialScan);
             if (stream.Length < 32) return 0;
-            var buffer = new byte[(int)Math.Min(MaxEntropySampleBytes, stream.Length)];
+            // بافر thread-static: قبلاً هر نمونه‌برداری یک آرایهٔ ۶۴KiB تازه
+            // می‌ساخت (و روی نوشتن فایل‌های اجرایی در Downloads این کار
+            // هزار بار در دقیقه رخ می‌دهد).
+            var buffer = _entropyBuffer ??= new byte[MaxEntropySampleBytes];
+            var want = (int)Math.Min(MaxEntropySampleBytes, stream.Length);
             var read = 0;
-            while (read < buffer.Length)
+            while (read < want)
             {
-                var n = stream.Read(buffer, read, buffer.Length - read);
+                var n = stream.Read(buffer, read, want - read);
                 if (n <= 0) break;
                 read += n;
             }
             if (read < 32) return 0;
-            var counts = new long[256];
-            for (var i = 0; i < read; i++) counts[buffer[i]]++;
+            Span<long> counts = stackalloc long[256];
+            var sample = buffer.AsSpan(0, read);
+            foreach (var b in sample) counts[b]++;
             double entropy = 0;
             for (var i = 0; i < 256; i++)
             {
@@ -138,18 +145,19 @@ public sealed class RansomwareBehaviorGuard
         if (string.IsNullOrWhiteSpace(path)) return false;
         var ext = Path.GetExtension(path);
         if (string.IsNullOrEmpty(ext)) return true;
-        foreach (var candidate in ScannableExtensions)
-            if (string.Equals(ext, candidate, StringComparison.OrdinalIgnoreCase)) return true;
-        return false;
+        return ScannableExtensions.Contains(ext);
     }
 
-    private static readonly string[] ScannableExtensions =
+    // جدول هش به‌جای جست‌وجوی خطی روی آرایهٔ ۴۲ عنصری در هر رخداد فایل.
+    private static readonly HashSet<string> ScannableExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".exe", ".dll", ".sys", ".scr", ".com", ".pif", ".cpl", ".ocx", ".drv", ".msi", ".msp", ".msu",
         ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta",
         ".jar", ".reg", ".lnk", ".sct", ".msc", ".inf", ".xll",
         ".zip", ".rar", ".7z", ".cab", ".iso", ".img", ".tar", ".gz", ".xz"
     };
+
+    private long _shouldProcessCalls;
 
     private bool ShouldProcess(string key, DateTimeOffset timestamp)
     {
@@ -158,7 +166,20 @@ public sealed class RansomwareBehaviorGuard
             if (_lastPathEvent.TryGetValue(key, out var last) && timestamp >= last && timestamp - last < TimeSpan.FromMilliseconds(250))
                 return false;
             _lastPathEvent[key] = timestamp;
-            if (_lastPathEvent.Count > 4096) _lastPathEvent.Clear();
+            // پاک‌سازی ورودی‌های کهنه (بیش از ۱ دقیقه) به‌جای Clear کامل در سقف:
+            // Clear کل جدول، پنجرهٔ ضدتکرار همهٔ مسیرها را یک‌جا از دست می‌داد.
+            if (_lastPathEvent.Count > 4096 && (++_shouldProcessCalls & 0xFF) == 0)
+            {
+                var cutoff = timestamp - TimeSpan.FromMinutes(1);
+                List<string>? stale = null;
+                foreach (var kv in _lastPathEvent)
+                {
+                    if (kv.Value >= cutoff) continue;
+                    (stale ??= new List<string>()).Add(kv.Key);
+                }
+                if (stale is not null)
+                    foreach (var k in stale) _lastPathEvent.Remove(k);
+            }
             return true;
         }
     }

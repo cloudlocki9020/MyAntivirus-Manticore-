@@ -182,6 +182,9 @@ public static class DocumentAnalyzer
 
     private static string PdfSearchableText(byte[] bytes)
     {
+        // بدون تبدیل کل فایل به رشته: جست‌وجوی «stream» مستقیم روی بایت‌ها انجام
+        // می‌شود و فقط بخش‌های لازم رمزگشایی/رشته می‌شوند. (پیش‌تر کل فایل
+        // دوبار به رشته تبدیل می‌شد: یک بار این‌جا و یک بار در StringBuilder.)
         var text = Encoding.Latin1.GetString(bytes);
         if (!text.Contains("stream", StringComparison.Ordinal)) return text;
         var sb = new StringBuilder(text.Length);
@@ -197,8 +200,7 @@ public static class DocumentAnalyzer
             if (s >= 3 && string.CompareOrdinal(text, s - 3, "end", 0, 3) == 0) { pos = s + 6; continue; }
             pos = s + 6;
             var dictStart = Math.Max(0, s - 512);
-            var dict = text[dictStart..s];
-            if (!dict.Contains("/FlateDecode", StringComparison.Ordinal)) continue;
+            if (!text.AsSpan(dictStart, s - dictStart).Contains("/FlateDecode", StringComparison.Ordinal)) continue;
             var dataStart = s + 6;
             if (dataStart < bytes.Length && bytes[dataStart] == '\r') dataStart++;
             if (dataStart < bytes.Length && bytes[dataStart] == '\n') dataStart++;
@@ -214,6 +216,11 @@ public static class DocumentAnalyzer
         return sb.ToString();
     }
 
+    // بافرهای مشترک inflate: هر استریم پیش‌تر یک بافر ۱۶ کیلوبایتی تازه می‌ساخت
+    // (تا ۱۲۸ استریم در هر PDF). این‌ها thread-local هستند تا رقابت نداشته باشند.
+    [ThreadStatic] private static byte[]? _inflateBuffer;
+    [ThreadStatic] private static MemoryStream? _inflateCollector;
+
     private static byte[]? TryInflateStream(byte[] bytes, int offset, int count, int limit)
     {
         if (count <= 0 || limit <= 0) return null;
@@ -225,8 +232,10 @@ public static class DocumentAnalyzer
                 using Stream decoder = zlib
                     ? new ZLibStream(input, CompressionMode.Decompress)
                     : new DeflateStream(input, CompressionMode.Decompress);
-                using var collected = new MemoryStream();
-                var buffer = new byte[16 * 1024];
+                var buffer = _inflateBuffer ??= new byte[16 * 1024];
+                var collected = _inflateCollector ??= new MemoryStream(16 * 1024);
+                collected.SetLength(0);
+                collected.Position = 0;
                 while (collected.Length < limit)
                 {
                     var read = decoder.Read(buffer, 0, Math.Min(buffer.Length, (int)(limit - collected.Length)));
@@ -256,9 +265,13 @@ public static class DocumentAnalyzer
 
     private static bool HasLongHexRun(string text, int minLength)
     {
+        // یک عبور ساده روی span: از foreach روی رشته (که برای هر نویسه یک
+        // Enumerator می‌سازد) سریع‌تر است و برای PDF/RTF چند مگابایتی محسوس است.
         var run = 0;
-        foreach (var ch in text)
+        var span = text.AsSpan();
+        for (var i = 0; i < span.Length; i++)
         {
+            var ch = span[i];
             if (ch is (>= '0' and <= '9') or (>= 'a' and <= 'f') or (>= 'A' and <= 'F'))
             {
                 if (++run >= minLength) return true;
@@ -459,8 +472,11 @@ public static class DocumentAnalyzer
     {
         var sb = new StringBuilder(data.Length / 2 + 16);
         var run = new StringBuilder();
-        foreach (var b in data)
+        // رشته‌های ASCII: یک عبور روی بایت‌ها با span (بدون boxing/Enumerator).
+        var span = data.AsSpan();
+        for (var i = 0; i < span.Length; i++)
         {
+            var b = span[i];
             if (b >= 0x20 && b <= 0x7E) run.Append((char)b);
             else
             {

@@ -120,7 +120,11 @@ public sealed class FirewallPolicy
     internal bool IsAddressBlocked(IPAddress address)
     {
         if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
-        return _blockedAddresses.Any(c => c.Contains(address));
+        // بدون LINQ: این متد برای هر بسته دو بار (مبدأ و مقصد) صدا زده می‌شود.
+        var list = _blockedAddresses;
+        for (var i = 0; i < list.Count; i++)
+            if (list[i].Contains(address)) return true;
+        return false;
     }
 
     internal IReadOnlyCollection<string> BlockedDomainsInternal => _blockedDomains;
@@ -223,7 +227,7 @@ public sealed class StatefulPacketFilter
     }
 
     private readonly object _gate = new();
-    private readonly Dictionary<string, ConnectionEntry> _connections = new(StringComparer.Ordinal);
+    private readonly Dictionary<ConnectionKeyValue, ConnectionEntry> _connections = new();
     private readonly Dictionary<string, DateTimeOffset> _autoBlocked = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Queue<DateTimeOffset>> _synTimes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (DateTimeOffset WindowStart, HashSet<int> Ports)> _sourcePorts = new(StringComparer.Ordinal);
@@ -313,7 +317,7 @@ public sealed class StatefulPacketFilter
             {
                 var q = GetQueue(_synTimes, packet.SourceAddress);
                 q.Enqueue(now);
-                while (q.Count > 0 && now - q.Peek() > TimeSpan.FromSeconds(1)) q.Dequeue();
+                while (q.Count > 0 && now - q.Peek() > OneSecond) q.Dequeue();
                 if (q.Count > Policy.MaxSynPerSecondPerSource)
                 {
                     AutoBlock(packet.SourceAddress, now, Policy.AutoBlockDuration);
@@ -324,7 +328,7 @@ public sealed class StatefulPacketFilter
             }
             if (Policy.MaxUniquePortsPerSource > 0)
             {
-                if (!_sourcePorts.TryGetValue(packet.SourceAddress, out var portState) || now - portState.WindowStart > TimeSpan.FromSeconds(10))
+                if (!_sourcePorts.TryGetValue(packet.SourceAddress, out var portState) || now - portState.WindowStart > TenSeconds)
                 {
                     portState = (now, new HashSet<int>());
                     _sourcePorts[packet.SourceAddress] = portState;
@@ -346,7 +350,7 @@ public sealed class StatefulPacketFilter
             {
                 var q = GetQueue(_icmpTimes, packet.SourceAddress);
                 q.Enqueue(now);
-                while (q.Count > 0 && now - q.Peek() > TimeSpan.FromSeconds(1)) q.Dequeue();
+                while (q.Count > 0 && now - q.Peek() > OneSecond) q.Dequeue();
                 if (q.Count > Policy.MaxIcmpPerSecondPerSource)
                 {
                     AutoBlock(packet.SourceAddress, now, Policy.AutoBlockDuration);
@@ -357,7 +361,7 @@ public sealed class StatefulPacketFilter
             }
         }
 
-        var key = ConnectionKey(packet);
+        var key = new ConnectionKeyValue(packet);
         _connections.TryGetValue(key, out var connection);
         FirewallRule? matchedRule = null;
         ConnectionState state;
@@ -463,7 +467,7 @@ public sealed class StatefulPacketFilter
             state, matchedRule, findings);
     }
 
-    private FilterDecision? EvaluateTcp(DecodedPacket packet, PacketDirection direction, string key,
+    private FilterDecision? EvaluateTcp(DecodedPacket packet, PacketDirection direction, ConnectionKeyValue key,
         ConnectionEntry? connection, string remoteAddress, IPAddress remoteIp, DateTimeOffset now,
         out FirewallRule? matchedRule, out ConnectionState state)
     {
@@ -581,13 +585,26 @@ public sealed class StatefulPacketFilter
             if (rule.LocalPort is { } lp && localPort != lp) continue;
             if (rule.RemoteCidr is not null)
             {
+                // Cidr.TryParse برای هر بسته و هر قاعده CIDR دوباره تجزیه می‌شد؛
+                // اکنون به ازای رشتهٔ CIDR یک‌بار تجزیه و کش می‌شود.
                 remoteIp ??= IPAddress.TryParse(remoteAddressText, out var parsed) ? parsed : null;
-                if (remoteIp is null || !Cidr.TryParse(rule.RemoteCidr, out var cidr, out _) || !cidr!.Contains(remoteIp))
-                    continue;
+                if (remoteIp is null) continue;
+                var cidr = GetCidr(rule.RemoteCidr);
+                if (cidr is null || !cidr.Contains(remoteIp)) continue;
             }
             return rule;
         }
         return null;
+    }
+
+    private readonly Dictionary<string, Cidr?> _cidrCache = new(StringComparer.Ordinal);
+
+    private Cidr? GetCidr(string text)
+    {
+        if (_cidrCache.TryGetValue(text, out var cached)) return cached;
+        Cidr.TryParse(text, out var cidr, out _);
+        if (_cidrCache.Count < 4096) _cidrCache[text] = cidr;
+        return cidr;
     }
 
     private FilterVerdict DefaultAction(PacketDirection direction) =>
@@ -595,7 +612,7 @@ public sealed class StatefulPacketFilter
 
     private int ConnectionsForSource(string address) => _connectionsPerSource.TryGetValue(address, out var count) ? count : 0;
 
-    private void RemoveConnection(string key, ConnectionEntry entry)
+    private void RemoveConnection(ConnectionKeyValue key, ConnectionEntry entry)
     {
         if (!_connections.Remove(key)) return;
         if (entry.Counted)
@@ -617,6 +634,10 @@ public sealed class StatefulPacketFilter
     /// </summary>
     private DateTimeOffset _lastCleanup = DateTimeOffset.MinValue;
 
+    private static readonly TimeSpan OneSecond = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan TenSeconds = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan CleanupInterval = TimeSpan.FromMilliseconds(500);
+
     /// <summary>
     /// سقف جدول اتصالات و جدول‌های کمکی. اسکنر می‌تواند با هزاران SYN نیمه‌باز
     /// جدول را پر کند؛ بدون سقف حافظهٔ فرآیند بی‌دلیل بالا می‌رفت.
@@ -626,46 +647,59 @@ public sealed class StatefulPacketFilter
 
     private void Cleanup(DateTimeOffset now)
     {
-        if (now - _lastCleanup < TimeSpan.FromMilliseconds(500)) return;
+        if (now - _lastCleanup < CleanupInterval) return;
         _lastCleanup = now;
         if (_connections.Count > MaxTrackedConnections)
         {
-            foreach (var staleKey in _connections.OrderBy(kv => kv.Value.LastSeen)
-                         .Take(_connections.Count - MaxTrackedConnections).Select(kv => kv.Key).ToList())
-            {
-                if (_connections.TryGetValue(staleKey, out var staleEntry))
-                    RemoveConnection(staleKey, staleEntry);
-            }
+            // قدیمی‌ترین‌ها را با یک پیمایش و انتخاب کمترین‌ها حذف کن (بدون OrderBy/ToList).
+            var excess = _connections.Count - MaxTrackedConnections;
+            var stale = new List<(ConnectionKeyValue Key, DateTimeOffset LastSeen)>(excess + 16);
+            foreach (var kv in _connections)
+                stale.Add((kv.Key, kv.Value.LastSeen));
+            stale.Sort(static (x, y) => x.LastSeen.CompareTo(y.LastSeen));
+            for (var i = 0; i < stale.Count && excess > 0; i++, excess--)
+                if (_connections.TryGetValue(stale[i].Key, out var staleEntry))
+                    RemoveConnection(stale[i].Key, staleEntry);
         }
         if (_synTimes.Count > MaxTrackedSources) _synTimes.Clear();
         if (_icmpTimes.Count > MaxTrackedSources) _icmpTimes.Clear();
         if (_sourcePorts.Count > MaxTrackedSources) _sourcePorts.Clear();
         if (_autoBlocked.Count > MaxTrackedSources)
-            foreach (var staleAddress in _autoBlocked.OrderBy(kv => kv.Value)
-                         .Take(_autoBlocked.Count - MaxTrackedSources).Select(kv => kv.Key).ToList())
-                _autoBlocked.Remove(staleAddress);
-        foreach (var key in _connections.Keys.ToList())
         {
-            var entry = _connections[key];
-            if (now - entry.LastSeen > Policy.ConnectionIdleTimeout)
-                RemoveConnection(key, entry);
+            var excess = _autoBlocked.Count - MaxTrackedSources;
+            var stale = new List<(string Key, DateTimeOffset Until)>(excess + 16);
+            foreach (var kv in _autoBlocked) stale.Add((kv.Key, kv.Value));
+            stale.Sort(static (x, y) => x.Until.CompareTo(y.Until));
+            for (var i = 0; i < stale.Count && excess > 0; i++, excess--)
+                _autoBlocked.Remove(stale[i].Key);
         }
-        foreach (var address in _autoBlocked.Where(kv => kv.Value <= now).Select(kv => kv.Key).ToList())
-            _autoBlocked.Remove(address);
+        // پیمایش روی snapshot نیست؛ ابتدا کلیدهای منقضی جمع می‌شوند تا تغییر
+        // مجموعه در حین پیمایش رخ ندهد (بدون ToList از کلیدهای سالم).
+        var expired = new List<ConnectionKeyValue>();
+        foreach (var kv in _connections)
+            if (now - kv.Value.LastSeen > Policy.ConnectionIdleTimeout)
+                expired.Add(kv.Key);
+        foreach (var key in expired)
+            if (_connections.TryGetValue(key, out var entry))
+                RemoveConnection(key, entry);
+        var unblocked = new List<string>();
+        foreach (var kv in _autoBlocked)
+            if (kv.Value <= now) unblocked.Add(kv.Key);
+        foreach (var address in unblocked) _autoBlocked.Remove(address);
         foreach (var address in _synTimes.Keys.ToList())
         {
             var q = _synTimes[address];
-            while (q.Count > 0 && now - q.Peek() > TimeSpan.FromSeconds(1)) q.Dequeue();
+            while (q.Count > 0 && now - q.Peek() > OneSecond) q.Dequeue();
             if (q.Count == 0) _synTimes.Remove(address);
         }
         foreach (var address in _icmpTimes.Keys.ToList())
         {
             var q = _icmpTimes[address];
-            while (q.Count > 0 && now - q.Peek() > TimeSpan.FromSeconds(1)) q.Dequeue();
+            while (q.Count > 0 && now - q.Peek() > OneSecond) q.Dequeue();
             if (q.Count == 0) _icmpTimes.Remove(address);
         }
         foreach (var address in _sourcePorts.Keys.ToList())
-            if (now - _sourcePorts[address].WindowStart > TimeSpan.FromSeconds(10)) _sourcePorts.Remove(address);
+            if (now - _sourcePorts[address].WindowStart > TenSeconds) _sourcePorts.Remove(address);
     }
 
     private static Queue<DateTimeOffset> GetQueue(Dictionary<string, Queue<DateTimeOffset>> map, string key)
@@ -678,13 +712,61 @@ public sealed class StatefulPacketFilter
         return q;
     }
 
-    private static string ConnectionKey(DecodedPacket packet)
+    /// <summary>
+    /// کلید اتصال بدون تخصیص رشته: قبلاً برای هر بسته (هزاران در ثانیه) چهار
+    /// رشتهٔ درون‌یابی‌شده («ip:port») و دو مقایسهٔ رشته‌ای و یک رشتهٔ نهایی
+    /// ساخته می‌شد. اکنون یک مقدار چگال (struct) در دیکشنری درج می‌شود.
+    /// </summary>
+    private readonly struct ConnectionKeyValue : IEquatable<ConnectionKeyValue>
     {
-        var a = $"{packet.SourceAddress}:{packet.SourcePort}";
-        var b = $"{packet.DestinationAddress}:{packet.DestinationPort}";
-        var first = string.CompareOrdinal(a, b) <= 0 ? a : b;
-        var second = string.CompareOrdinal(a, b) <= 0 ? b : a;
-        return $"{packet.Protocol}|{first}|{second}";
+        private readonly long _firstIp;
+        private readonly long _secondIp;
+        private readonly int _firstPort;
+        private readonly int _secondPort;
+        private readonly int _protocol;
+
+        public ConnectionKeyValue(DecodedPacket packet)
+        {
+            _protocol = (int)packet.Protocol;
+            var a = AddressValue(packet.SourceAddress);
+            var b = AddressValue(packet.DestinationAddress);
+            var aPort = packet.SourcePort;
+            var bPort = packet.DestinationPort;
+            // ترتیب متقارن: (a, aPort) و (b, bPort) بر اساس آدرس سپس پورت
+            var swap = a > b || (a == b && aPort > bPort);
+            if (swap)
+            {
+                _firstIp = b; _firstPort = bPort;
+                _secondIp = a; _secondPort = aPort;
+            }
+            else
+            {
+                _firstIp = a; _firstPort = aPort;
+                _secondIp = b; _secondPort = bPort;
+            }
+        }
+
+        private static long AddressValue(string address)
+        {
+            // آدرس‌ها در جدول اتصالات همیشه به شکل متنی یکسان می‌آیند؛ هش پایدار
+            // (FNV-1a 64) بدون تجزیهٔ IP کافی است و برخورد آن با Equals کامل
+            // (مقایسهٔ رشته‌ها) گرفته می‌شود.
+            ulong hash = 1469598103934665603UL;
+            foreach (var ch in address)
+            {
+                hash ^= ch;
+                hash *= 1099511628211UL;
+            }
+            return unchecked((long)hash);
+        }
+
+        public bool Equals(ConnectionKeyValue other) =>
+            _protocol == other._protocol && _firstPort == other._firstPort &&
+            _secondPort == other._secondPort && _firstIp == other._firstIp && _secondIp == other._secondIp;
+
+        public override bool Equals(object? obj) => obj is ConnectionKeyValue other && Equals(other);
+
+        public override int GetHashCode() => HashCode.Combine(_protocol, _firstIp, _secondIp, _firstPort, _secondPort);
     }
 
     private static FilterDecision Block(string reason, ConnectionState state, FirewallRule? rule, List<InspectionFinding> findings) =>

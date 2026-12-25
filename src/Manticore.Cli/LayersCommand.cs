@@ -154,16 +154,53 @@ internal static class LayersCommand
 
             await Task.Delay(1200);
 
-            List<EtwEvent> snapshot;
-            lock (events) snapshot = events.ToList();
+            // یک عکس لحظه‌ای از رویدادها (قبلاً ToList داخل قفل + GroupBy/OrderByDescending/Count/Take).
+            EtwEvent[] snapshot;
+            lock (events) snapshot = events.ToArray();
             Console.WriteLine($"  [i] session: {sessionName} running={session.IsRunning}");
-            Console.WriteLine($"  [i] events received: {snapshot.Count}");
-            foreach (var kind in snapshot.GroupBy(e => e.Kind).OrderByDescending(g => g.Count()).Take(6))
-                Console.WriteLine($"      {kind.Key}: {kind.Count()}");
-            foreach (var sample in snapshot.Where(e => e.Kind is EtwEventKind.ProcessCreate or EtwEventKind.DnsQuery).Take(3))
-                Console.WriteLine($"      sample {sample.Kind}: pid={sample.ProcessId} {sample.ProcessName} {sample.Details}");
+            Console.WriteLine($"  [i] events received: {snapshot.Length}");
 
-            var ok = session.IsRunning && snapshot.Count > 0;
+            // شمارش نوع‌ها با یک آرایهٔ شمارنده (تعداد اعضای EtwEventKind کم است).
+            var kindCounts = new int[Enum.GetValues<EtwEventKind>().Length];
+            foreach (var e in snapshot)
+            {
+                var k = (int)e.Kind;
+                if ((uint)k < (uint)kindCounts.Length) kindCounts[k]++;
+            }
+            // شش نوع پرتکرار: مرتب‌سازی درجی روی حداکثر ۶ خانه، بدون LINQ.
+            // (در متد async نمی‌توان stackalloc کرد؛ آرایهٔ کوچک روی heap.)
+            var topKinds = new int[6];
+            var topCounts = new int[6];
+            var topLen = 0;
+            for (int k = 0; k < kindCounts.Length; k++)
+            {
+                var c = kindCounts[k];
+                if (c == 0) continue;
+                var pos = topLen < topKinds.Length ? topLen++ : topKinds.Length - 1;
+                if (pos == topKinds.Length - 1 && topLen == topKinds.Length && c <= topCounts[pos]) continue;
+                while (pos > 0 && topCounts[pos - 1] < c)
+                {
+                    topCounts[pos] = topCounts[pos - 1];
+                    topKinds[pos] = topKinds[pos - 1];
+                    pos--;
+                }
+                topCounts[pos] = c;
+                topKinds[pos] = k;
+            }
+            for (int i = 0; i < topLen; i++)
+                Console.WriteLine($"      {(EtwEventKind)topKinds[i]}: {topCounts[i]}");
+
+            // سه نمونهٔ ProcessCreate/DnsQuery با یک پیمایش.
+            var samples = 0;
+            foreach (var sample in snapshot)
+            {
+                if (samples >= 3) break;
+                if (sample.Kind is not (EtwEventKind.ProcessCreate or EtwEventKind.DnsQuery)) continue;
+                Console.WriteLine($"      sample {sample.Kind}: pid={sample.ProcessId} {sample.ProcessName} {sample.Details}");
+                samples++;
+            }
+
+            var ok = session.IsRunning && snapshot.Length > 0;
             Console.WriteLine(ok
                 ? "  [ok] ETW: real-time session delivered events"
                 : "  [fail] ETW: session started but no events arrived (check that the providers are enabled)");
@@ -310,8 +347,14 @@ internal static class LayersCommand
         }
     }
 
-    private static bool IsAdministrator()
+    // نقش مدیر در طول عمر همین پردازه عوض نمی‌شود؛ یک بار پرسیده و کش می‌شود.
+    private static readonly Lazy<bool> AdministratorProbe = new(ProbeAdministrator);
+
+    private static bool IsAdministrator() => AdministratorProbe.Value;
+
+    private static bool ProbeAdministrator()
     {
+        if (!OperatingSystem.IsWindows()) return false;
         try
         {
             using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();

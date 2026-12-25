@@ -16,7 +16,13 @@ public static class OpenThreatImporter
     private const int MaxYaraFileBytes = 2 * 1024 * 1024;
     private const int MaxNameLength = 180;
 
-    private static readonly Regex CvePattern = new(@"CVE-\d{4}-\d{4,}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex CvePattern = new(@"CVE-\d{4}-\d{4,}", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    // این چهار الگو قبلاً درون متد و برای هر آرشیو دوباره ساخته (و کامپایل) می‌شدند.
+    private static readonly Regex HashRegex = new(@"\b(?:[a-fA-F0-9]{64}|[a-fA-F0-9]{32})\b", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex TokenSplitRegex = new(@"[\s<>""'`|]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex ChaitinNameRegex = new(@"(?m)^\s*name\s*:\s*([^\r\n#]+)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex LeadingDateRegex = new(@"^\d{4}(?:[\s_\-]\d{1,2}){0,2}[\s_\-]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
 
     /// <summary>
@@ -43,11 +49,11 @@ public static class OpenThreatImporter
                 var name = item.Name;
                 var dot = name.IndexOf('.');
                 var stem = dot > 0 ? name[..dot] : name;
-                if (stem.Length != 64 || !stem.All(Uri.IsHexDigit)) continue;
+                if (stem.Length != 64 || !AllHex(stem)) continue;
                 var hash = stem.ToLowerInvariant();
                 if (!seen.Add(hash)) continue;
                 var ext = dot > 0 && dot + 1 < name.Length ? name[(dot + 1)..].ToLowerInvariant() : "bin";
-                if (ext.Length > 16 || !ext.All(c => char.IsLetterOrDigit(c))) ext = "bin";
+                if (ext.Length > 16 || !AllAlphaNumeric(ext)) ext = "bin";
                 entries.Add(new SignatureEntry
                 {
                     Name = Clip($"abuse.ch.MalwareBazaar.{hash[..12]}"),
@@ -136,11 +142,11 @@ public static class OpenThreatImporter
                 if (parts.Length < 3) continue;
                 var hash = (sizeFirst ? parts[1] : parts[0]).Trim();
                 var size = (sizeFirst ? parts[0] : parts[1]).Trim();
-                if (size.Length == 0 || !(size == "*" || size.All(char.IsDigit))) continue;
+                if (size.Length == 0 || !(size == "*" || AllDigits(size))) continue;
                 string? sha256 = null;
                 string? md5 = null;
-                if (hash.Length == 64 && hash.All(Uri.IsHexDigit)) sha256 = hash.ToLowerInvariant();
-                else if (hash.Length == 32 && hash.All(Uri.IsHexDigit)) md5 = hash.ToLowerInvariant();
+                if (hash.Length == 64 && AllHex(hash)) sha256 = hash.ToLowerInvariant();
+                else if (hash.Length == 32 && AllHex(hash)) md5 = hash.ToLowerInvariant();
                 else continue;
                 var threat = Clip(StripTypeSuffix(parts[2]));
                 if (threat.Length == 0) continue;
@@ -170,7 +176,8 @@ public static class OpenThreatImporter
         if (line.Length == 0 || line.StartsWith('#')) return null;
         var parts = line.Split(':');
         if (parts.Length is < 4 or > 6) return null;
-        if (parts.Skip(4).Any(p => !string.IsNullOrWhiteSpace(p))) return null;
+        for (var i = 4; i < parts.Length; i++)
+            if (!string.IsNullOrWhiteSpace(parts[i])) return null;
         var threat = Clip(parts[0].Trim());
         if (threat.Length == 0) return null;
         var magic = parts[1].Trim() switch
@@ -193,7 +200,7 @@ public static class OpenThreatImporter
             offsetClause = "$a at " + offsetValue;
         }
 
-        var hex = Regex.Replace(parts[3], @"\s+", string.Empty);
+        var hex = WhitespaceRegex.Replace(parts[3], string.Empty);
         if (hex.Length is < 8 or > 4096) return null;
         var regex = new StringBuilder();
         var fixedBytes = 0;
@@ -997,7 +1004,6 @@ public static class OpenThreatImporter
         var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenNetwork = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = 0;
-        var hashRegex = new Regex(@"\b(?:[a-fA-F0-9]{64}|[a-fA-F0-9]{32})\b", RegexOptions.Compiled);
         using var compressed = new MemoryStream(archive, writable: false);
         using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
         using var reader = new TarReader(gzip);
@@ -1032,13 +1038,13 @@ public static class OpenThreatImporter
             var text = ReadTextBounded(entry.DataStream, MaxIocFileBytes);
             files++;
             var family = FamilyFromFileName(name);
-            foreach (Match match in hashRegex.Matches(text))
+            foreach (Match match in HashRegex.Matches(text))
             {
                 if (entries.Count + network.Count >= maxEntries) break;
                 TryAddHash(entries, seenHashes, match.Value, family, source,
                     $"Unit 42 {family} IOC hash", "High", 88);
             }
-            foreach (var rawToken in Regex.Split(text, @"[\s<>""'`|]+"))
+            foreach (var rawToken in TokenSplitRegex.Split(text))
             {
                 if (entries.Count + network.Count >= maxEntries) break;
                 var token = rawToken.Trim().TrimStart('(', '[', '{', '"', '\'', '`', '*')
@@ -1358,7 +1364,6 @@ public static class OpenThreatImporter
     {
         RequireGzip(archive, "Chaitin xray POC");
         if (maxEntries <= 0) maxEntries = 500;
-        var nameRegex = new Regex(@"(?m)^\s*name\s*:\s*([^\r\n#]+)", RegexOptions.Compiled);
         var byCve = new Dictionary<string, KnownExploitedVulnerability>(StringComparer.OrdinalIgnoreCase);
         var files = 0;
         using var compressed = new MemoryStream(archive, writable: false);
@@ -1390,7 +1395,7 @@ public static class OpenThreatImporter
             }
             var text = ReadTextBounded(entry.DataStream, 512 * 1024);
             files++;
-            var match = nameRegex.Match(text);
+            var match = ChaitinNameRegex.Match(text);
             var title = match.Success ? match.Groups[1].Value.Trim().Trim('"', '\'') : Path.GetFileNameWithoutExtension(fileName);
             var matches = CvePattern.Matches(fileName + " " + title);
             if (matches.Count == 0) matches = CvePattern.Matches(title + " " + text);
@@ -1423,7 +1428,6 @@ public static class OpenThreatImporter
         var network = new List<NetworkIndicator>();
         var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenNetwork = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var hashRegex = new Regex(@"\b(?:[a-fA-F0-9]{64}|[a-fA-F0-9]{32})\b", RegexOptions.Compiled);
         using var compressed = new MemoryStream(archive, writable: false);
         using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
         using var reader = new TarReader(gzip);
@@ -1460,7 +1464,7 @@ public static class OpenThreatImporter
             {
                 // STIX: فقط رشته‌های IPv4/دامنه/هش را با regex برمی‌داریم؛
                 // ساختار کامل STIX برای این فید لازم نیست.
-                foreach (Match match in hashRegex.Matches(text))
+                foreach (Match match in HashRegex.Matches(text))
                 {
                     if (entries.Count + network.Count >= maxEntries) break;
                     TryAddHash(entries, seenHashes, match.Value, family, vendor,
@@ -1476,7 +1480,7 @@ public static class OpenThreatImporter
                 var comment = line.IndexOfAny(new[] { '#', ';' });
                 if (comment >= 0) line = line[..comment].Trim();
                 if (line.Length == 0) continue;
-                if (hashRegex.IsMatch(line) && line.Length <= 80)
+                if (HashRegex.IsMatch(line) && line.Length <= 80)
                 {
                     TryAddHash(entries, seenHashes, line, family, vendor,
                         $"Cisco Talos {family} IOC hash", "High", 88);
@@ -1573,6 +1577,27 @@ public static class OpenThreatImporter
         return s.Trim();
     }
 
+    private static bool AllDigits(string value)
+    {
+        foreach (var c in value)
+            if (!char.IsDigit(c)) return false;
+        return value.Length > 0;
+    }
+
+    private static bool AllHex(string value)
+    {
+        foreach (var c in value)
+            if (!Uri.IsHexDigit(c)) return false;
+        return value.Length > 0;
+    }
+
+    private static bool AllAlphaNumeric(string value)
+    {
+        foreach (var c in value)
+            if (!char.IsLetterOrDigit(c)) return false;
+        return value.Length > 0;
+    }
+
     private static bool IsHostLike(string host)
     {
         if (host.Length < 4 || host.Length > 253 || !host.Contains('.')) return false;
@@ -1590,7 +1615,7 @@ public static class OpenThreatImporter
     {
         var v = value.Trim();
         var colon = v.LastIndexOf(':');
-        if (colon > 0 && colon < v.Length - 1 && v[(colon + 1)..].All(char.IsDigit) && !v.Contains("::"))
+        if (colon > 0 && colon < v.Length - 1 && AllDigits(v[(colon + 1)..]) && !v.Contains("::"))
             return v[..colon];
         return v;
     }
@@ -1610,7 +1635,7 @@ public static class OpenThreatImporter
             {
                 var prefix = cleaned[..slash];
                 var suffix = cleaned[(slash + 1)..];
-                if (IPAddress.TryParse(prefix, out _) && suffix.Length > 0 && suffix.Length <= 3 && suffix.All(char.IsDigit))
+                if (IPAddress.TryParse(prefix, out _) && suffix.Length > 0 && suffix.Length <= 3 && AllDigits(suffix))
                     return new NetworkIndicator(cleaned.ToLowerInvariant(), "cidr", threat, clippedFamily, source);
                 return null;
             }
@@ -1638,7 +1663,7 @@ public static class OpenThreatImporter
         if (colon >= 0) hash = hash[(colon + 1)..].Trim();
         if (hash.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) hash = hash[2..];
         hash = hash.ToLowerInvariant();
-        if (hash.Length is not (32 or 64) || !hash.All(Uri.IsHexDigit)) return false;
+        if (hash.Length is not (32 or 64) || !AllHex(hash)) return false;
         if (!seenHashes.Add(hash)) return false;
         var entry = new SignatureEntry
         {
@@ -1709,7 +1734,7 @@ public static class OpenThreatImporter
 
     private static string NormalizeFamily(string value)
     {
-        var stem = Regex.Replace(value, @"^\d{4}(?:[\s_\-]\d{1,2}){0,2}[\s_\-]+", "");
+        var stem = LeadingDateRegex.Replace(value, "");
         stem = stem.Replace('_', ' ').Replace('-', ' ').Trim();
         return stem.Length == 0 ? "unknown" : Clip(stem);
     }
@@ -1718,12 +1743,21 @@ public static class OpenThreatImporter
     {
         if (stream is null) return string.Empty;
         using var buffer = new MemoryStream();
-        var chunk = new byte[16 * 1024];
-        int read;
-        while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
+        // بافر موقت از ArrayPool و بازگرداندن آن در finally (قبلاً هر فراخوانی یک
+        // byte[16384] تازه می‌ساخت و هرگز بازگردانده نمی‌شد).
+        var chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(16 * 1024);
+        try
         {
-            if (buffer.Length + read > maxBytes) break;
-            buffer.Write(chunk, 0, read);
+            int read;
+            while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
+            {
+                if (buffer.Length + read > maxBytes) break;
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(chunk);
         }
         return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }

@@ -34,7 +34,7 @@ public static class TlsClientHelloParser
             error = "Not a TLS handshake record.";
             return false;
         }
-        var recordLength = BinaryPrimitives.ReadUInt16BigEndian(record.Slice(3, 2));
+        var recordLength = (record[3] << 8) | record[4];
         if (recordLength == 0 || recordLength > MaxRecordLength || record.Length < 5 + recordLength)
         {
             error = "TLS record is truncated or exceeds the maximum length.";
@@ -64,7 +64,7 @@ public static class TlsClientHelloParser
             offset += 1 + sessionIdLength;
             if (offset + 2 > body.Length) { error = "Missing cipher suites."; return false; }
 
-            var cipherLength = BinaryPrimitives.ReadUInt16BigEndian(body.Slice(offset, 2));
+            var cipherLength = (body[offset] << 8) | body[offset + 1];
             offset += 2;
             if (cipherLength == 0 || cipherLength % 2 != 0 || offset + cipherLength > body.Length)
             {
@@ -73,7 +73,7 @@ public static class TlsClientHelloParser
             }
             var ciphers = new List<ushort>(cipherLength / 2);
             for (var i = 0; i < cipherLength; i += 2)
-                ciphers.Add(BinaryPrimitives.ReadUInt16BigEndian(body.Slice(offset + i, 2)));
+                ciphers.Add((ushort)((body[offset + i] << 8) | body[offset + i + 1]));
             offset += cipherLength;
 
             if (offset + 1 > body.Length) { error = "Missing compression methods."; return false; }
@@ -91,7 +91,7 @@ public static class TlsClientHelloParser
             if (offset < body.Length)
             {
                 if (offset + 2 > body.Length) { error = "Missing extensions length."; return false; }
-                var extensionsLength = BinaryPrimitives.ReadUInt16BigEndian(body.Slice(offset, 2));
+                var extensionsLength = (body[offset] << 8) | body[offset + 1];
                 offset += 2;
                 var extensionsEnd = offset + extensionsLength;
                 if (extensionsEnd > body.Length)
@@ -101,8 +101,8 @@ public static class TlsClientHelloParser
                 }
                 while (offset + 4 <= extensionsEnd)
                 {
-                    var extensionType = BinaryPrimitives.ReadUInt16BigEndian(body.Slice(offset, 2));
-                    var extensionLength = BinaryPrimitives.ReadUInt16BigEndian(body.Slice(offset + 2, 2));
+                    var extensionType = (ushort)((body[offset] << 8) | body[offset + 1]);
+                    var extensionLength = (body[offset + 2] << 8) | body[offset + 3];
                     offset += 4;
                     if (offset + extensionLength > extensionsEnd)
                     {
@@ -135,18 +135,12 @@ public static class TlsClientHelloParser
                 }
             }
 
-            var cleanCiphers = ciphers.Where(c => !IsGrease(c)).ToList();
-            var cleanExtensions = extensions.Where(e => !IsGrease(e)).ToList();
-            var cleanGroups = groups.Where(g => !IsGrease(g)).ToList();
-            var cleanPointFormats = pointFormats;
-            var ja3 = string.Join(",", new[]
-            {
-                clientVersion.ToString(CultureInfo.InvariantCulture),
-                string.Join("-", cleanCiphers.Select(c => c.ToString(CultureInfo.InvariantCulture))),
-                string.Join("-", cleanExtensions.Select(e => e.ToString(CultureInfo.InvariantCulture))),
-                string.Join("-", cleanGroups.Select(g => g.ToString(CultureInfo.InvariantCulture))),
-                string.Join("-", cleanPointFormats.Select(p => p.ToString(CultureInfo.InvariantCulture)))
-            });
+            // حذف GREASE با حلقه: قبلاً سه Where().ToList() و بعد چهار Select().Join() و
+            // یک آرایهٔ پنج‌عضوی برای string.Join ساخته می‌شد.
+            var cleanCiphers = FilterGrease(ciphers);
+            var cleanExtensions = FilterGrease(extensions);
+            var cleanGroups = FilterGrease(groups);
+            var ja3 = BuildJa3(clientVersion, cleanCiphers, cleanExtensions, cleanGroups, pointFormats);
             var hash = Convert.ToHexString(SHA1.HashData(Encoding.ASCII.GetBytes(ja3))).ToLowerInvariant();
 
             info = new TlsClientHelloInfo(sni, ja3, hash, clientVersion, cleanCiphers, cleanExtensions, supportedVersions, alpn);
@@ -174,7 +168,8 @@ public static class TlsClientHelloParser
             if (offset + nameLength > data.Length) return false;
             if (nameType == 0)
             {
-                sni = Encoding.ASCII.GetString(data.Slice(offset, nameLength)).Trim().ToLowerInvariant();
+                var name = Encoding.ASCII.GetString(data.Slice(offset, nameLength)).Trim();
+                sni = name.ToLowerInvariant();
                 return sni.Length > 0;
             }
             offset += nameLength;
@@ -191,7 +186,7 @@ public static class TlsClientHelloParser
         var end = offset + length;
         while (offset + 2 <= end)
         {
-            output.Add(BinaryPrimitives.ReadUInt16BigEndian(data.Slice(offset, 2)));
+            output.Add((ushort)((data[offset] << 8) | data[offset + 1]));
             offset += 2;
         }
     }
@@ -209,6 +204,43 @@ public static class TlsClientHelloParser
             if (offset + length > end) break;
             output.Add(Encoding.ASCII.GetString(data.Slice(offset, length)));
             offset += length;
+        }
+    }
+
+    private static List<ushort> FilterGrease(List<ushort> values)
+    {
+        var result = new List<ushort>(values.Count);
+        foreach (var value in values)
+            if (!IsGrease(value)) result.Add(value);
+        return result;
+    }
+
+    private static string BuildJa3(ushort clientVersion, List<ushort> ciphers, List<ushort> extensions,
+        List<ushort> groups, List<byte> pointFormats)
+    {
+        var sb = new StringBuilder(96);
+        sb.Append(clientVersion.ToString(CultureInfo.InvariantCulture));
+        sb.Append(',');
+        AppendUInt16List(sb, ciphers);
+        sb.Append(',');
+        AppendUInt16List(sb, extensions);
+        sb.Append(',');
+        AppendUInt16List(sb, groups);
+        sb.Append(',');
+        for (var i = 0; i < pointFormats.Count; i++)
+        {
+            if (i > 0) sb.Append('-');
+            sb.Append(pointFormats[i].ToString(CultureInfo.InvariantCulture));
+        }
+        return sb.ToString();
+    }
+
+    private static void AppendUInt16List(StringBuilder sb, List<ushort> values)
+    {
+        for (var i = 0; i < values.Count; i++)
+        {
+            if (i > 0) sb.Append('-');
+            sb.Append(values[i].ToString(CultureInfo.InvariantCulture));
         }
     }
 

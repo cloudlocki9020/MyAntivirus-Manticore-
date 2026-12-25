@@ -43,12 +43,18 @@ public sealed record TlsBlockedRecord(string? Sni, string Reason);
 /// </summary>
 public sealed class TlsInspectionProxy : IDisposable
 {
+    private static readonly byte[] ForbiddenResponse =
+        Encoding.ASCII.GetBytes("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+    private static readonly byte[] AlertBytes = { 0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28 };
+    private static readonly IReadOnlyList<InspectionFinding> NoFindings = Array.Empty<InspectionFinding>();
+
     private readonly TlsInspectorOptions _options;
     private readonly TlsCertificateAuthority _authority = new();
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
     private Task? _acceptLoop;
     private bool _disposed;
+    private int _disposedFlag;
 
     public TlsInspectionProxy(TlsInspectorOptions? options = null)
     {
@@ -162,7 +168,7 @@ public sealed class TlsInspectionProxy : IDisposable
                     if (blockedPayload)
                     {
                         RaiseBlocked(new TlsBlockedRecord(sni, "Blocked HTTP payload or host policy"));
-                        var response = Encoding.ASCII.GetBytes("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+                        var response = ForbiddenResponse;
                         await serverSsl.WriteAsync(response, token).ConfigureAwait(false);
                         await serverSsl.FlushAsync(token).ConfigureAwait(false);
                         return;
@@ -172,7 +178,7 @@ public sealed class TlsInspectionProxy : IDisposable
                 {
                     try
                     {
-                        Inspected?.Invoke(new TlsInspectionRecord(sni, helloInfo.Ja3, helloInfo.Ja3Hash, null, null, Array.Empty<InspectionFinding>()));
+                        Inspected?.Invoke(new TlsInspectionRecord(sni, helloInfo.Ja3, helloInfo.Ja3Hash, null, null, NoFindings));
                     }
                     catch (Exception ex) { AppLog.Swallow("TlsInspectionProxy", ex); }
                 }
@@ -186,8 +192,12 @@ public sealed class TlsInspectionProxy : IDisposable
                 var clientToUpstream = RelayAsync(serverSsl, upstreamSsl, token);
                 var upstreamToClient = RelayAsync(upstreamSsl, serverSsl, token);
                 await Task.WhenAny(clientToUpstream, upstreamToClient).ConfigureAwait(false);
+                // بستن جریان‌ها تا حلقهٔ دیگر هم سریع پایان یابد؛ Dispose دوبارهٔ using
+                // بی‌اثر است و SslStream آن را تحمل می‌کند.
                 try { upstreamSsl.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("TlsInspectionProxy", innerEx); }
                 try { serverSsl.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("TlsInspectionProxy", innerEx); }
+                try { await Task.WhenAll(clientToUpstream, upstreamToClient).ConfigureAwait(false); }
+                catch (Exception innerEx) { AppLog.Swallow("TlsInspectionProxy", innerEx); }
             }
             catch (Exception ex) when (ex is IOException or SocketException or AuthenticationException or OperationCanceledException or ObjectDisposedException or CryptographicException)
             {
@@ -284,13 +294,10 @@ public sealed class TlsInspectionProxy : IDisposable
                 if (read <= 0) break;
                 buffer.Write(chunk, 0, read);
                 var length = (int)buffer.Length;
+                // جست‌وجوی درجا در آرایهٔ داخلی بافر، از سه بایت قبل‌تر (مرز «\r\n\r\n»)
+                // تا آخر؛ بدون ساخت پنجرهٔ موقت در هر تکه.
                 var from = Math.Max(0, searched - 3);
-                // unsafe داخل متد async مجاز نیست (C# 12)؛ پس با آرایهٔ موقت و
-                // Array.IndexOf جست‌وجو می‌کنیم که همان O(n) را می‌دهد.
-                var tail = buffer.GetBuffer();
-                var window = new byte[length - from];
-                Array.Copy(tail, from, window, 0, window.Length);
-                if (window.AsSpan().IndexOf("\r\n\r\n"u8) >= 0) break;
+                if (buffer.GetBuffer().AsSpan(from, length - from).IndexOf("\r\n\r\n"u8) >= 0) break;
                 searched = length;
             }
         }
@@ -323,8 +330,7 @@ public sealed class TlsInspectionProxy : IDisposable
     {
         try
         {
-            var alert = new byte[] { 0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28 };
-            await stream.WriteAsync(alert, token).ConfigureAwait(false);
+            await stream.WriteAsync(AlertBytes, token).ConfigureAwait(false);
             await stream.FlushAsync(token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException) { }
@@ -337,14 +343,17 @@ public sealed class TlsInspectionProxy : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (Interlocked.Exchange(ref _disposedFlag, 1) != 0) return;
         _disposed = true;
         try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
         try { _listener?.Stop(); } catch (Exception innerEx) { AppLog.Swallow("TlsInspectionProxy", innerEx); }
         _listener = null;
         _cts?.Dispose();
         _cts = null;
+        try { _acceptLoop?.Wait(TimeSpan.FromSeconds(2)); } catch (Exception innerEx) { AppLog.Swallow("TlsInspectionProxy", innerEx); }
+        _acceptLoop = null;
         _authority.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     private sealed class PrefixStream : Stream
@@ -413,6 +422,10 @@ public sealed class TlsCertificateAuthority : IDisposable
     private readonly object _gate = new();
     private readonly Dictionary<string, X509Certificate2> _leafCache = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
+    private int _disposedFlag;
+
+    /// <summary>سقف گواهی‌های برگ در حافظه تا فهرست با دامنه‌های زیاد بی‌کران نشود.</summary>
+    private const int MaxCachedLeaves = 1024;
 
     public TlsCertificateAuthority()
     {
@@ -433,6 +446,22 @@ public sealed class TlsCertificateAuthority : IDisposable
         lock (_gate)
         {
             if (_leafCache.TryGetValue(normalized, out var cached)) return cached;
+            if (_leafCache.Count >= MaxCachedLeaves)
+            {
+                // قدیمی‌ترین‌ها را یک‌جا رها می‌کنیم (نیمهٔ کش) تا هرگز بی‌کران رشد نکند.
+                var drop = _leafCache.Count / 2;
+                var victims = new List<string>(drop);
+                foreach (var key in _leafCache.Keys)
+                {
+                    if (victims.Count >= drop) break;
+                    victims.Add(key);
+                }
+                foreach (var key in victims)
+                {
+                    _leafCache[key].Dispose();
+                    _leafCache.Remove(key);
+                }
+            }
 
             using var leafKey = RSA.Create(2048);
             var request = new CertificateRequest($"CN={normalized}", leafKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -461,7 +490,7 @@ public sealed class TlsCertificateAuthority : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (Interlocked.Exchange(ref _disposedFlag, 1) != 0) return;
         _disposed = true;
         lock (_gate)
         {

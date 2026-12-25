@@ -21,19 +21,30 @@ public static class Loc
     {
         var s = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (IsEnglish) return s;
-        var chars = s.ToCharArray();
-        for (int i = 0; i < chars.Length; i++)
-            if (chars[i] >= '0' && chars[i] <= '9')
-                chars[i] = FaDigits[chars[i] - '0'];
-        return new string(chars);
+        return ToPersianDigits(s);
     }
 
     public static string Num(double n, string format = "0")
     {
         var s = n.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
         if (IsEnglish) return s;
+        return ToPersianDigits(s);
+    }
+
+    /// <summary>
+    /// تبدیل ارقام لاتین به فارسی. اگر رشته هیچ رقم لاتینی نداشت همان رشتهٔ ورودی
+    /// برگردانده می‌شود تا تخصیص حافظهٔ اضافه (و کپی کاراکتر‌ها) بی‌دلیل انجام نشود.
+    /// </summary>
+    internal static string ToPersianDigits(string s)
+    {
+        int first = -1;
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] >= '0' && s[i] <= '9') { first = i; break; }
+        }
+        if (first < 0) return s;
         var chars = s.ToCharArray();
-        for (int i = 0; i < chars.Length; i++)
+        for (int i = first; i < chars.Length; i++)
             if (chars[i] >= '0' && chars[i] <= '9')
                 chars[i] = FaDigits[chars[i] - '0'];
         return new string(chars);
@@ -220,6 +231,12 @@ public static class Loc
         ["بازنشانی تنظیمات"] = "Reset to defaults",
     };
 
+    /// <summary>الگوی ثابت آخرین بررسی پیام به‌روزرسانی؛ هر بار کامپایل دوباره لازم نیست.</summary>
+    private static readonly Regex SchemeNotAllowedRegex = new(
+        @"^update source scheme '(.+)' is not allowed$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(200));
+
     private sealed class Originals
     {
         public string? Text;
@@ -232,8 +249,17 @@ public static class Loc
     {
         if (root is FrameworkElement fe)
             fe.FlowDirection = IsEnglish ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
-        Walk(root, new HashSet<DependencyObject>());
+        // پیمایش کل درخت برای هر عنصر یک HashSet می‌ساخت و LogicalTreeHelper.GetChildren
+        // هر بار یک شمارندهٔ تازه (و یک IEnumerator) تخصیص می‌داد. یک بافر مشترک روی
+        // همان رشتهٔ UI و پیمایش ایندکسی، تخصیص را به صفر می‌رساند.
+        var seen = _walkSeen ??= new HashSet<DependencyObject>();
+        seen.Clear();
+        try { Walk(root, seen); }
+        finally { seen.Clear(); }
     }
+
+    [ThreadStatic]
+    private static HashSet<DependencyObject>? _walkSeen;
 
     private static void Walk(DependencyObject node, HashSet<DependencyObject> seen)
     {
@@ -242,21 +268,25 @@ public static class Loc
         if (node is TextBlock tb)
         {
             var o = Origins.GetOrCreateValue(tb);
-            o.Text ??= tb.Text;
-            if (StaticEn.TryGetValue(o.Text, out var en) && (tb.Text == o.Text || tb.Text == en))
-                tb.Text = IsEnglish ? en : o.Text;
+            var origin = o.Text ??= tb.Text;
+            if (origin is not null && StaticEn.TryGetValue(origin, out var en) && (tb.Text == origin || tb.Text == en))
+                tb.Text = IsEnglish ? en : origin;
         }
         else if (node is ContentControl cc && cc.Content is string s)
         {
             var o = Origins.GetOrCreateValue(cc);
-            o.Content ??= s;
-            if (StaticEn.TryGetValue(o.Content, out var en) && (s == o.Content || s == en))
-                cc.Content = IsEnglish ? en : o.Content;
+            var origin = o.Content ??= s;
+            if (origin is not null && StaticEn.TryGetValue(origin, out var en) && (s == origin || s == en))
+                cc.Content = IsEnglish ? en : origin;
         }
 
-        foreach (var child in LogicalTreeHelper.GetChildren(node))
-            if (child is DependencyObject d)
-                Walk(d, seen);
+        // پیمایش ایندکسی روی فرزندان منطقی: LogicalTreeHelper.GetChildren یک
+        // شمارندهٔ تازه می‌ساخت و هیچ راهی برای بازاستفاده نداشت.
+        var children = LogicalTreeHelper.GetChildren(node);
+        for (var e = children.GetEnumerator(); e.MoveNext();)
+        {
+            if (e.Current is DependencyObject d) Walk(d, seen);
+        }
     }
 
     public static string DescribeUpdateMessage(string message)
@@ -332,6 +362,6 @@ public static class Loc
             return "اتصال به سرور به‌روزرسانی برقرار نشد؛ اتصال اینترنت را بررسی کنید";
         if (m.Contains("timed out", StringComparison.OrdinalIgnoreCase))
             return "زمان اتصال به سرور به‌روزرسانی تمام شد";
-        return Regex.Replace(m, @"^update source scheme '(.+)' is not allowed$", "پروتکل منبع به‌روزرسانی «$1» مجاز نیست");
+        return SchemeNotAllowedRegex.Replace(m, "پروتکل منبع به‌روزرسانی «$1» مجاز نیست");
     }
 }

@@ -226,12 +226,32 @@ public sealed class BehavioralAnomalyEngine
             _deletes.Enqueue(evt.Timestamp);
         }
 
-        var distinctWrites = _writes.Where(w => evt.Timestamp - w.Time <= BurstWindow)
-            .Select(w => w.Path).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-        var highEntropy = _writes.Count(w => evt.Timestamp - w.Time <= BurstWindow && w.Entropy >= 7.0);
-        var encryptedExt = _writes.Count(w => evt.Timestamp - w.Time <= BurstWindow && EncryptedExtensions.Contains(Path.GetExtension(w.Path)));
-        var renames = _renames.Count(r => evt.Timestamp - r.Time <= BurstWindow);
-        var deletes = _deletes.Count(t => evt.Timestamp - t <= BurstWindow);
+        // یک پیمایش روی هر صف به‌جای پنج پیمایش LINQ جدا (Distinct/Count/Select) —
+        // این تابع روی هر نوشتن فایل در سیستم اجرا می‌شود و صف‌ها در انفجار فایل
+        // صدها ورودی دارند.
+        var distinctWrites = 0;
+        var highEntropy = 0;
+        var encryptedExt = 0;
+        var distinctPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var w in _writes)
+        {
+            if (evt.Timestamp - w.Time > BurstWindow) break;
+            if (w.Entropy >= 7.0) highEntropy++;
+            if (w.Path.Length > 0 && distinctPaths.Add(w.Path)) distinctWrites++;
+            if (w.Path.Length > 0 && EncryptedExtensions.Contains(Path.GetExtension(w.Path))) encryptedExt++;
+        }
+        var renames = 0;
+        foreach (var r in _renames)
+        {
+            if (evt.Timestamp - r.Time > BurstWindow) break;
+            renames++;
+        }
+        var deletes = 0;
+        foreach (var t in _deletes)
+        {
+            if (evt.Timestamp - t > BurstWindow) break;
+            deletes++;
+        }
 
         if ((highEntropy >= 8 && distinctWrites >= 8) || renames >= 12 || encryptedExt >= 5)
         {
@@ -261,7 +281,12 @@ public sealed class BehavioralAnomalyEngine
         _processStarts.Enqueue(new ProcessTouch(evt.Timestamp, evt.ProcessName, evt.ParentProcessName,
             evt.CommandLine, evt.ProcessPath, evt.ProcessId, evt.IsSigned));
 
-        var burst = _processStarts.Count(p => evt.Timestamp - p.Time <= TimeSpan.FromSeconds(5));
+        var burst = 0;
+        foreach (var p in _processStarts)
+        {
+            if (evt.Timestamp - p.Time > TimeSpan.FromSeconds(5)) break;
+            burst++;
+        }
         if (burst >= 60)
         {
             Emit(findings, evt, "Behavior.ProcessSpawnBurst",
@@ -312,8 +337,17 @@ public sealed class BehavioralAnomalyEngine
                 "T1048", $"process={evt.ProcessName}, remote={evt.RemoteHost}:{evt.RemotePort}, bytes={evt.Bytes}",
                 ThreatResponseAction.BlockNetworkAddress);
         }
-        var recent = list.Where(t => evt.Timestamp - t.Time <= NetworkWindow).ToList();
-        var outBytes = recent.Sum(t => t.Bytes);
+        // یک پیمایش: مجموع بایت‌ها و میزبان‌های یکتا (قبلاً دو ToList/Sum/Distinct
+        // جدا بود و در هر اتصال شبکه کپی کامل لیست ساخته می‌شد).
+        long outBytes = 0;
+        var uniqueHosts = 0;
+        var seenHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in list)
+        {
+            if (evt.Timestamp - t.Time > NetworkWindow) continue;
+            outBytes += t.Bytes;
+            if (t.Host.Length > 0 && seenHosts.Add(t.Host)) uniqueHosts++;
+        }
         if (outBytes >= 100L * 1024 * 1024)
         {
             Emit(findings, evt, "Behavior.ExfiltrationVolumeBurst",
@@ -328,7 +362,6 @@ public sealed class BehavioralAnomalyEngine
                 "T1571", $"process={evt.ProcessName}, remote={evt.RemoteHost}:{evt.RemotePort}",
                 ThreatResponseAction.BlockNetworkAddress);
         }
-        var uniqueHosts = recent.Where(t => t.Host.Length > 0).Select(t => t.Host).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         if (uniqueHosts >= 30)
         {
             Emit(findings, evt, "Behavior.ConnectionSpray",
@@ -339,20 +372,34 @@ public sealed class BehavioralAnomalyEngine
 
         if (evt.RemoteHost.Length > 0)
         {
-            var sameHost = list.Where(t => string.Equals(t.Host, evt.RemoteHost, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (sameHost.Count >= 4)
+            // یک پیمایش روی همان لیست (بدون Where/ToList/List<double> اضافه).
+            var sameCount = 0;
+            var intervalSum = 0.0;
+            var intervalSumSq = 0.0;
+            DateTimeOffset previous = default;
+            foreach (var t in list)
             {
-                var intervals = new List<double>();
-                for (var i = 1; i < sameHost.Count; i++)
-                    intervals.Add((sameHost[i].Time - sameHost[i - 1].Time).TotalSeconds);
-                var mean = intervals.Average();
-                var variance = intervals.Sum(x => (x - mean) * (x - mean)) / intervals.Count;
+                if (!string.Equals(t.Host, evt.RemoteHost, StringComparison.OrdinalIgnoreCase)) continue;
+                if (sameCount > 0)
+                {
+                    var interval = (t.Time - previous).TotalSeconds;
+                    intervalSum += interval;
+                    intervalSumSq += interval * interval;
+                }
+                previous = t.Time;
+                sameCount++;
+            }
+            if (sameCount >= 4)
+            {
+                var n = sameCount - 1;
+                var mean = intervalSum / n;
+                var variance = Math.Max(0, intervalSumSq / n - mean * mean);
                 var cv = mean > 0 ? Math.Sqrt(variance) / mean : 1;
                 if (mean >= 1 && mean <= 600 && cv <= 0.25)
                 {
                     Emit(findings, evt, "Behavior.BeaconingC2",
                         "Periodic beacon-like callback pattern (C2)", ThreatSeverity.High, 0.86,
-                        "T1071", $"process={evt.ProcessName}, host={evt.RemoteHost}, samples={sameHost.Count}, meanInterval={mean:0.##}s, cv={cv:0.00}",
+                        "T1071", $"process={evt.ProcessName}, host={evt.RemoteHost}, samples={sameCount}, meanInterval={mean:0.##}s, cv={cv:0.00}",
                         ThreatResponseAction.BlockNetworkAddress);
                 }
             }
@@ -499,20 +546,34 @@ public sealed class BehavioralAnomalyEngine
         });
     }
 
+    private long _emitCalls;
+
     private bool ReadyToEmit(string code, string key, DateTimeOffset timestamp)
     {
         var fullKey = $"{code}|{key}";
         if (_lastEmitted.TryGetValue(fullKey, out var last) && timestamp >= last && timestamp - last < Cooldown)
             return false;
         _lastEmitted[fullKey] = timestamp;
-        if (_lastEmitted.Count > 2000)
+        // پاک‌سازی دوره‌ای (نه در هر درج پس از سقف): قبلاً هر رکورد تازه یک
+        // زنجیرهٔ LINQ (Where/Select/Take/ToList) روی ۲۰۰۰ ورودی می‌ساخت.
+        if (_lastEmitted.Count > 2000 && (++_emitCalls & 0xFF) == 0)
         {
             var cutoff = timestamp - TimeSpan.FromMinutes(10);
-            foreach (var stale in _lastEmitted.Where(kv => kv.Value < cutoff).Select(kv => kv.Key).Take(500).ToList())
-                _lastEmitted.Remove(stale);
+            List<string>? stale = null;
+            foreach (var kv in _lastEmitted)
+            {
+                if (kv.Value >= cutoff) continue;
+                (stale ??= new List<string>()).Add(kv.Key);
+            }
+            if (stale is not null)
+            {
+                foreach (var k in stale) _lastEmitted.Remove(k);
+            }
         }
         return true;
     }
+
+    private long _pruneCalls;
 
     private void Prune(DateTimeOffset now)
     {
@@ -520,11 +581,21 @@ public sealed class BehavioralAnomalyEngine
         while (_renames.Count > 0 && now - _renames.Peek().Time > BurstWindow) _renames.Dequeue();
         while (_deletes.Count > 0 && now - _deletes.Peek() > BurstWindow) _deletes.Dequeue();
         while (_processStarts.Count > 0 && now - _processStarts.Peek().Time > TimeSpan.FromSeconds(5)) _processStarts.Dequeue();
-        foreach (var key in _network.Keys.ToList())
+        // پاک‌سازی _network بدون ToList در هر رخداد: فقط وقتی لازم است (هر ۲۵۶
+        // رخداد یا وقتی تعداد کلیدها زیاد شود) و با لیست موقت از کلیدهای مرده.
+        if (_network.Count > 0 && (++_pruneCalls & 0xFF) == 0)
         {
-            var list = _network[key];
-            list.RemoveAll(t => now - t.Time > TimeSpan.FromMinutes(2));
-            if (list.Count == 0) _network.Remove(key);
+            List<string>? dead = null;
+            foreach (var kv in _network)
+            {
+                var list = kv.Value;
+                list.RemoveAll(t => now - t.Time > TimeSpan.FromMinutes(2));
+                if (list.Count == 0) (dead ??= new List<string>()).Add(kv.Key);
+            }
+            if (dead is not null)
+            {
+                foreach (var key in dead) _network.Remove(key);
+            }
         }
         while (_dns.Count > 0 && now - _dns.Peek().Time > TimeSpan.FromMinutes(2)) _dns.Dequeue();
     }
@@ -543,11 +614,32 @@ public sealed class BehavioralAnomalyEngine
     private static double ShannonEntropy(string value)
     {
         if (value.Length == 0) return 0;
-        var counts = new Dictionary<char, int>();
-        foreach (var c in value) counts[c] = counts.GetValueOrDefault(c) + 1;
-        double entropy = 0;
-        foreach (var count in counts.Values)
+        // رشته‌های کوتاه (نام دامنه/لیبل DNS) معمولاً ASCII هستند؛ شمارش با
+        // span روی پشته به‌جای Dictionary<char,int> در هر پرس‌وجو.
+        Span<int> counts = stackalloc int[128];
+        var ascii = true;
+        foreach (var c in value)
         {
+            if (c >= 128) { ascii = false; break; }
+            counts[c]++;
+        }
+        if (!ascii)
+        {
+            var dict = new Dictionary<char, int>();
+            foreach (var c in value) dict[c] = dict.GetValueOrDefault(c) + 1;
+            double entropyNonAscii = 0;
+            foreach (var count in dict.Values)
+            {
+                var p = (double)count / value.Length;
+                entropyNonAscii -= p * Math.Log2(p);
+            }
+            return entropyNonAscii;
+        }
+        double entropy = 0;
+        for (var i = 0; i < counts.Length; i++)
+        {
+            var count = counts[i];
+            if (count == 0) continue;
             var p = (double)count / value.Length;
             entropy -= p * Math.Log2(p);
         }
@@ -557,15 +649,18 @@ public sealed class BehavioralAnomalyEngine
     private static bool IsIpAddress(string value) =>
         System.Net.IPAddress.TryParse(value, out _);
 
+    private static readonly string[] ReputableDomainSuffixes =
+    {
+        "microsoft.com", "windows.com", "windowsupdate.com", "msftconnecttest.com", "msftncsi.com",
+        "google.com", "gstatic.com", "googleapis.com", "github.com", "githubusercontent.com",
+        "mozilla.org", "apple.com", "icloud.com", "cloudflare.com", "amazonaws.com",
+        "ubuntu.com", "debian.org", "digicert.com", "verisign.com", "letsencrypt.org"
+    };
+
     private static bool IsReputableDomain(string host)
     {
-        foreach (var suffix in new[]
-                 {
-                     "microsoft.com", "windows.com", "windowsupdate.com", "msftconnecttest.com", "msftncsi.com",
-                     "google.com", "gstatic.com", "googleapis.com", "github.com", "githubusercontent.com",
-                     "mozilla.org", "apple.com", "icloud.com", "cloudflare.com", "amazonaws.com",
-                     "ubuntu.com", "debian.org", "digicert.com", "verisign.com", "letsencrypt.org"
-                 })
+        // آرایهٔ ثابت: قبلاً در هر پرس‌وجوی DNS یک آرایهٔ تازه ساخته می‌شد.
+        foreach (var suffix in ReputableDomainSuffixes)
         {
             if (host.Equals(suffix, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + suffix, StringComparison.OrdinalIgnoreCase))
                 return true;

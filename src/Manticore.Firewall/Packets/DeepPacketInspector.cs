@@ -18,7 +18,17 @@ public sealed record InspectionResult(
     string? HttpPath = null,
     string? TlsSni = null)
 {
-    public bool HasBlockingFinding => Findings.Any(f => f.Severity >= ThreatSeverity.High);
+    public bool HasBlockingFinding
+    {
+        get
+        {
+            // بدون LINQ: این خاصیت در مسیر هر بستهٔ مجاز خوانده می‌شود.
+            var findings = Findings;
+            for (var i = 0; i < findings.Count; i++)
+                if (findings[i].Severity >= ThreatSeverity.High) return true;
+            return false;
+        }
+    }
     public static InspectionResult Empty { get; } = new(Array.Empty<InspectionFinding>());
 }
 
@@ -112,10 +122,17 @@ public static class DeepPacketInspector
         return new InspectionResult(findings, dnsQuery, httpHost, httpPath, sni);
     }
 
+    private static readonly byte[][] HttpMethods = new[]
+    {
+        "GET "u8.ToArray(), "POST "u8.ToArray(), "PUT "u8.ToArray(), "HEAD "u8.ToArray(),
+        "DELETE "u8.ToArray(), "OPTIONS "u8.ToArray(), "PATCH "u8.ToArray(), "CONNECT "u8.ToArray()
+    };
+
     private static bool LooksLikeHttp(ReadOnlySpan<byte> payload)
     {
-        foreach (var method in new[] { "GET ", "POST ", "PUT ", "HEAD ", "DELETE ", "OPTIONS ", "PATCH ", "CONNECT " })
-            if (payload.Length >= method.Length && payload[..method.Length].SequenceEqual(Encoding.ASCII.GetBytes(method)))
+        // پیش‌محاسبه: قبلاً در هر بستهٔ HTTP یک آرایهٔ رشته و ۸ بار GetBytes ساخته می‌شد.
+        foreach (var method in HttpMethods)
+            if (payload.Length >= method.Length && payload[..method.Length].SequenceEqual(method))
                 return true;
         return false;
     }
@@ -208,8 +225,15 @@ public static class DeepPacketInspector
                 findings.Add(new InspectionFinding("Dpi.BlockedDomain", "DNS query matches blocked domain", ThreatSeverity.High,
                     $"query={Short(name)}, type={qtype}"));
 
-            var labels = name.Split('.', StringSplitOptions.RemoveEmptyEntries);
-            var longest = labels.Length == 0 ? 0 : labels.Max(l => l.Length);
+            // طولانی‌ترین برچسب با یک پیمایش (بدون Split و Max).
+            var longest = 0;
+            var labelLen = 0;
+            foreach (var ch in name)
+            {
+                if (ch == '.') { if (labelLen > longest) longest = labelLen; labelLen = 0; }
+                else labelLen++;
+            }
+            if (labelLen > longest) longest = labelLen;
             var entropy = ShannonEntropy(name);
             if (name.Length > 100 || longest > 50 || (longest > 30 && entropy > 4.0))
             {
@@ -373,38 +397,118 @@ public static class DeepPacketInspector
 
     private static bool IsDomainBlockedFast(string normalized, HashSet<string> blocked)
     {
+        // net8.0: GetAlternateLookup در دسترس نیست، پس به‌جای ساختن رشتهٔ suffix
+        // برای هر برچسب، هش FNV-1a 64 زیردامنه‌ها در یک گذر محاسبه و با هش‌های
+        // از پیش محاسبه‌شدهٔ فهرست مقایسه می‌شود؛ برخورد (که نادر است) با
+        // Contains رشته‌ای تأیید می‌شود. نتیجه دقیقاً مثل قبل است.
         if (blocked.Contains(normalized)) return true;
-        // هر برچسب را جدا کن و زیردامنه‌ها را بساز: a.b.c -> b.c, c
-        var at = normalized.IndexOf('.');
-        while (at >= 0 && at + 1 < normalized.Length)
+        var hashes = GetDomainHashes(blocked);
+        var span = normalized.AsSpan();
+        var at = span.IndexOf('.');
+        while (at >= 0 && at + 1 < span.Length)
         {
-            var suffix = normalized[(at + 1)..];
-            if (blocked.Contains(suffix)) return true;
-            at = normalized.IndexOf('.', at + 1);
+            var suffix = span[(at + 1)..];
+            if (hashes.Contains(Fnv64(suffix)) && blocked.Contains(suffix.ToString())) return true;
+            at = span[(at + 1)..].IndexOf('.') is var next && next >= 0 ? at + 1 + next : -1;
         }
         return false;
     }
 
+    // هش‌های فهرست دامنه‌ها فقط وقتی فهرست عوض شود بازسازی می‌شود (مقایسهٔ تعداد
+    // به‌عنوان نشانهٔ ارزانِ تغییر؛ فهرست پس از بارگذاری خوراک ثابت است).
+    [ThreadStatic] private static HashSet<string>? _hashedFor;
+    [ThreadStatic] private static int _hashedCount;
+    [ThreadStatic] private static HashSet<ulong>? _domainHashes;
+
+    private static HashSet<ulong> GetDomainHashes(HashSet<string> blocked)
+    {
+        if (ReferenceEquals(_hashedFor, blocked) && _hashedCount == blocked.Count && _domainHashes is not null)
+            return _domainHashes;
+        var set = new HashSet<ulong>(blocked.Count);
+        foreach (var d in blocked) set.Add(Fnv64(d.AsSpan()));
+        _hashedFor = blocked;
+        _hashedCount = blocked.Count;
+        _domainHashes = set;
+        return set;
+    }
+
+    private static ulong Fnv64(ReadOnlySpan<char> value)
+    {
+        ulong hash = 1469598103934665603UL;
+        foreach (var ch in value)
+        {
+            hash ^= ch;
+            hash *= 1099511628211UL;
+        }
+        return hash;
+    }
+
     private static bool LooksLikeDga(string host)
     {
-        var labels = host.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        if (labels.Length < 2) return false;
-        var label = labels[^2];
+        // برچسب یکی مانده به آخر بدون Split و بدون LINQ:
+        var end = host.LastIndexOf('.');
+        if (end <= 0) return false;
+        var start = end > 1 ? host.LastIndexOf('.', end - 1) : -1;
+        var label = start >= 0 ? host.AsSpan(start + 1, end - start - 1) : host.AsSpan(0, end);
         if (label.Length < 12) return false;
         var entropy = ShannonEntropy(label);
-        var vowels = label.Count(c => "aeiou".Contains(char.ToLowerInvariant(c)));
+        var vowels = 0;
+        foreach (var c in label)
+            if (c is 'a' or 'e' or 'i' or 'o' or 'u' or 'A' or 'E' or 'I' or 'O' or 'U') vowels++;
         return entropy >= 3.7 && (double)vowels / label.Length < 0.2;
     }
 
-    private static double ShannonEntropy(string value)
+    private static double ShannonEntropy(ReadOnlySpan<char> value)
     {
         if (value.Length == 0) return 0;
-        var counts = new Dictionary<char, int>();
-        foreach (var c in value) counts[c] = counts.GetValueOrDefault(c) + 1;
-        double entropy = 0;
-        foreach (var count in counts.Values)
+        Span<int> counts = stackalloc int[128];
+        var other = 0;
+        foreach (var c in value)
         {
-            var p = (double)count / value.Length;
+            if (c < 128) counts[c]++;
+            else other++;
+        }
+        double entropy = 0;
+        var total = value.Length;
+        for (var i = 0; i < 128; i++)
+        {
+            var count = counts[i];
+            if (count == 0) continue;
+            var p = (double)count / total;
+            entropy -= p * Math.Log2(p);
+        }
+        if (other > 0)
+        {
+            var p = (double)other / total;
+            entropy -= p * Math.Log2(p);
+        }
+        return entropy;
+    }
+
+    private static double ShannonEntropyString(string value)
+    {
+        if (value.Length == 0) return 0;
+        // ASCII (نام DNS/برچسب): جدول ۱۲۸تایی روی stack به‌جای Dictionary<char,int>
+        // که برای هر نام یک درج و پیمایش تخصیص‌دار داشت.
+        Span<int> counts = stackalloc int[128];
+        var other = 0;
+        foreach (var c in value)
+        {
+            if (c < 128) counts[c]++;
+            else other++;
+        }
+        double entropy = 0;
+        var total = value.Length;
+        for (var i = 0; i < 128; i++)
+        {
+            var count = counts[i];
+            if (count == 0) continue;
+            var p = (double)count / total;
+            entropy -= p * Math.Log2(p);
+        }
+        if (other > 0)
+        {
+            var p = (double)other / total;
             entropy -= p * Math.Log2(p);
         }
         return entropy;

@@ -112,12 +112,14 @@ public static class SignatureUpdateSources
     public static IReadOnlyList<string> WithFallbacks(string source, IEnumerable<string>? extraSources = null)
     {
         var list = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Add(string? candidate)
         {
             if (string.IsNullOrWhiteSpace(candidate)) return;
             var normalized = candidate.Trim().TrimEnd('/');
             if (normalized.Length == 0) return;
-            if (list.Any(existing => string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase))) return;
+            // HashSet به‌جای list.Any(...) که برای هر منبع کل فهرست را خطی می‌گشت.
+            if (!seen.Add(normalized)) return;
             list.Add(normalized);
         }
 
@@ -172,6 +174,12 @@ public sealed class SignatureUpdateService : IDisposable
     public string CurrentVersion { get; private set; } = "";
     public DateTime? LastUpdate { get; private set; }
 
+    private static readonly JsonSerializerOptions ManifestJsonOptions = new()
+    {
+        MaxDepth = 16,
+        PropertyNameCaseInsensitive = true
+    };
+
     public async Task<UpdateResult> UpdateAsync(string source, Manticore.Core.ManticoreEngine engine, CancellationToken ct = default)
     {
         var dbReplaced = false;
@@ -180,8 +188,7 @@ public sealed class SignatureUpdateService : IDisposable
             var dbBytes = await FetchAsync(source, "signatures.json", _policy.MaxDatabaseSize, ct);
             var manifestBytes = await FetchAsync(source, "manifest.json", _policy.MaxManifestSize, ct);
 
-            var manifest = JsonSerializer.Deserialize<SignatureManifest>(manifestBytes,
-                               new JsonSerializerOptions { MaxDepth = 16, PropertyNameCaseInsensitive = true })
+            var manifest = JsonSerializer.Deserialize<SignatureManifest>(manifestBytes, ManifestJsonOptions)
                            ?? throw new InvalidDataException("Invalid update manifest");
             if (string.IsNullOrEmpty(manifest.SigningKeyId) || string.IsNullOrEmpty(manifest.SignatureBase64))
                 return new UpdateResult(false, "Update manifest is not signed; rejected.");
@@ -404,12 +411,19 @@ public sealed class SignatureUpdateService : IDisposable
     private static string NumericVersionCore(string version)
     {
         var trimmed = version.Trim().TrimStart('v', 'V');
-        var cut = trimmed.IndexOfAny(new[] { '+', '-' });
+        // IndexOfAny با span: قبلاً در هر مقایسهٔ نسخه یک char[] تازه ساخته می‌شد.
+        var cut = trimmed.AsSpan().IndexOfAny('+', '-');
         return cut >= 0 ? trimmed[..cut] : trimmed;
     }
 
-    private static bool IsHex(string? value, int length) =>
-        value is not null && value.Length == length && value.All(Uri.IsHexDigit);
+    private static bool IsHex(string? value, int length)
+    {
+        if (value is null || value.Length != length) return false;
+        // حلقه به‌جای All(Uri.IsHexDigit): بدون delegate و بدون شمارش LINQ.
+        foreach (var c in value)
+            if (!Uri.IsHexDigit(c)) return false;
+        return true;
+    }
 
     /// <summary>
     /// دریافت فایل از منبع؛ منبع محلی باید مسیر دایرکتوری باشد و منبع شبکه فقط
@@ -468,14 +482,22 @@ public sealed class SignatureUpdateService : IDisposable
 
     private static async Task<byte[]> ReadLimitedAsync(Stream stream, int maxBytes, CancellationToken ct)
     {
-        using var buffer = new MemoryStream();
-        var chunk = new byte[16 * 1024];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+        using var buffer = new MemoryStream(capacity: Math.Min(maxBytes, 1024 * 1024));
+        // بافر موقت از ArrayPool (قبلاً هر بار ۱۶KB تازه تخصیص می‌یافت).
+        var chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(16 * 1024);
+        try
         {
-            if (buffer.Length + read > maxBytes)
-                throw new InvalidDataException($"update payload exceeds {maxBytes} bytes");
-            buffer.Write(chunk, 0, read);
+            int read;
+            while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+            {
+                if (buffer.Length + read > maxBytes)
+                    throw new InvalidDataException($"update payload exceeds {maxBytes} bytes");
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(chunk);
         }
         return buffer.ToArray();
     }
@@ -489,8 +511,11 @@ public sealed class SignatureUpdateService : IDisposable
         return await ReadLimitedAsync(stream, maxBytes, ct).ConfigureAwait(false);
     }
 
+    private int _disposedFlag;
+
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposedFlag, 1) != 0) return;
         if (_ownsHttp) _http.Dispose();
     }
 }

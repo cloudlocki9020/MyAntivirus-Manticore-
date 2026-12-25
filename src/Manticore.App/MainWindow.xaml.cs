@@ -294,7 +294,10 @@ public partial class MainWindow : Window
         try
         {
             if (Dispatcher.CheckAccess()) action();
-            else Dispatcher.Invoke(action);
+            // InvokeAsync به‌جای Invoke: فراخوانی از نخ پس‌زمینه (ETW، حسگر بسته،
+            // اسکن) قبلاً تا پایان اجرای کنش روی نخ UI قفل می‌کرد و اگر UI مشغول
+            // بود، نخ پس‌زمینه (و صف رویدادها) معطل می‌ماند.
+            else Dispatcher.InvokeAsync(action);
         }
         catch (Exception ex) when (ex is TaskCanceledException or OperationCanceledException or InvalidOperationException) { }
     }
@@ -707,23 +710,31 @@ public partial class MainWindow : Window
     /// تازه‌سازی فهرست قرنطینه/داشبورد را یکی‌کرده و با تاخیر کوتاه انجام می‌دهد: وقتی چند
     /// تهدید پشت سر هم کشف می‌شوند، بازسازی UI برای هر کدام پنجره را قفل می‌کرد.
     /// </summary>
+    private DispatcherTimer? _quarantineRefreshTimer;
+
     private void ScheduleQuarantineRefresh()
     {
         if (_quarantineRefreshPending) return;
         _quarantineRefreshPending = true;
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
-        timer.Tick += (_, _) =>
+        // یک تایمر بازاستفاده‌شده به‌جای ساختن DispatcherTimer تازه برای هر موج
+        // تهدید (که هر بار هم به Dispatcher ثبت و بعد رها می‌شد).
+        if (_quarantineRefreshTimer is null)
         {
-            timer.Stop();
-            _quarantineRefreshPending = false;
-            try
+            _quarantineRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+            _quarantineRefreshTimer.Tick += (_, _) =>
             {
-                RefreshQuarantine();
-                RefreshDashboard();
-            }
-            catch (Exception ex) { AppLog.Swallow("MainWindow.QuarantineRefresh", ex); }
-        };
-        timer.Start();
+                _quarantineRefreshTimer?.Stop();
+                _quarantineRefreshPending = false;
+                try
+                {
+                    RefreshQuarantine();
+                    RefreshDashboard();
+                }
+                catch (Exception ex) { AppLog.Swallow("MainWindow.QuarantineRefresh", ex); }
+            };
+        }
+        _quarantineRefreshTimer.Stop();
+        _quarantineRefreshTimer.Start();
     }
 
     private void OnRealtimeError(string message) => OnUi(() =>
@@ -1033,6 +1044,8 @@ public partial class MainWindow : Window
         _selfScanTimer?.Stop();
         _processTimer?.Stop();
         _autoUpdateTimer?.Stop();
+        _quarantineRefreshTimer?.Stop();
+        _watchdogTimer?.Stop();
         StopThreatCenter();
         StopAdvancedProtection();
         _realtime?.Dispose();
@@ -1169,15 +1182,32 @@ public partial class MainWindow : Window
         RebuildChart();
     }
 
+    private string _scoreListSignature = string.Empty;
+
     private void BuildScoreList(bool on, bool sigOk, bool recentFull)
     {
+        var rtLabel = Loc.T("محافظت لحظه‌ای", "Real-time protection");
+        var rtValue = on ? Loc.T("روشن", "On") : Loc.T("خاموش", "Off");
+        var sigLabel = Loc.T("پایگاه امضاها", "Signature database");
+        var sigValue = sigOk ? Loc.T($"فعال (v{_engine.Database.Version})", $"Active (v{_engine.Database.Version})") : Loc.T("بارگذاری نشده", "Not loaded");
+        var fwLabel = Loc.T("فایروال ویندوز", "Windows Firewall");
+        var fwValue = _firewallOn == true ? Loc.T("روشن", "On") : _firewallOn == false ? Loc.T("خاموش", "Off") : Loc.T("نامشخص", "Unknown");
+        var scanLabel = Loc.T("آخرین اسکن کامل", "Last full scan");
+        var scanValue = RelativeFa(_lastFullScanUtc);
+
+        // این چهار ردیف در هر RefreshDashboard (هر ۵ ثانیه و هر تیک) از نو ساخته
+        // می‌شدند و چند Grid/TextBlock/Ellipse به درخت بصری اضافه و حذف می‌کردند.
+        // حالا فقط وقتی متن یا وضعیت واقعاً عوض شده باشد بازسازی می‌شوند.
+        var signature = string.Join("\u0001", rtLabel, rtValue, on ? "1" : "0", sigLabel, sigValue, sigOk ? "1" : "0",
+            fwLabel, fwValue, _firewallOn == true ? "1" : "0", scanLabel, scanValue, recentFull ? "1" : "0");
+        if (signature == _scoreListSignature) return;
+        _scoreListSignature = signature;
+
         ScoreList.Children.Clear();
-        AddScoreRow(Loc.T("محافظت لحظه‌ای", "Real-time protection"), on ? Loc.T("روشن", "On") : Loc.T("خاموش", "Off"), on);
-        AddScoreRow(Loc.T("پایگاه امضاها", "Signature database"),
-            sigOk ? Loc.T($"فعال (v{_engine.Database.Version})", $"Active (v{_engine.Database.Version})") : Loc.T("بارگذاری نشده", "Not loaded"), sigOk);
-        AddScoreRow(Loc.T("فایروال ویندوز", "Windows Firewall"),
-            _firewallOn == true ? Loc.T("روشن", "On") : _firewallOn == false ? Loc.T("خاموش", "Off") : Loc.T("نامشخص", "Unknown"), _firewallOn == true);
-        AddScoreRow(Loc.T("آخرین اسکن کامل", "Last full scan"), RelativeFa(_lastFullScanUtc), recentFull);
+        AddScoreRow(rtLabel, rtValue, on);
+        AddScoreRow(sigLabel, sigValue, sigOk);
+        AddScoreRow(fwLabel, fwValue, _firewallOn == true);
+        AddScoreRow(scanLabel, scanValue, recentFull);
     }
 
     private void AddScoreRow(string label, string value, bool ok)
@@ -1197,22 +1227,33 @@ public partial class MainWindow : Window
         ScoreList.Children.Add(grid);
     }
 
+    private string _chartSignature = string.Empty;
+    private readonly int[] _chartValues = new int[30];
+
     private void RebuildChart()
     {
-        HistoryChartHost.Children.Clear();
-        HistoryChartHost.ColumnDefinitions.Clear();
         int max = 1;
         int total = 0;
         var today = DateTime.Today;
-        var values = new int[30];
+        var values = _chartValues;
         for (int i = 0; i < 30; i++)
         {
             var d = today.AddDays(-(29 - i));
             _history.TryGetValue(d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), out values[i]);
             if (values[i] > max) max = values[i];
             total += values[i];
-            HistoryChartHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         }
+
+        // نمودار ۳۰ ستونی در هر تیک داشبورد از نو ساخته می‌شد؛ وقتی داده‌ها و
+        // زبان عوض نشده‌اند همان درخت بصری دست‌نخورده می‌ماند.
+        var signature = string.Join("|", total, max, Loc.Language, string.Join(",", values));
+        if (signature == _chartSignature) return;
+        _chartSignature = signature;
+
+        HistoryChartHost.Children.Clear();
+        HistoryChartHost.ColumnDefinitions.Clear();
+        for (int i = 0; i < 30; i++)
+            HistoryChartHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         for (int i = 0; i < 30; i++)
         {

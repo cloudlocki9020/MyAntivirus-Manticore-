@@ -84,7 +84,12 @@ public sealed class AutomaticUpdateService : IDisposable
         if (signedStale)
             message = $"Signed update source offers an older database ({signed.Message}); feeds: {(feedsOk ? $"{feeds!.ImportedSignatures} indicators imported" : feeds?.Message ?? feedError)}";
         else if (signed.Success && feedsOk)
-            message = $"{signed.Message}; +{added} signatures from {feeds!.Sources.Count(s => s.Success)} public feeds ({after} total)";
+        {
+            // شمارش دستی به‌جای Sources.Count(predicate) (بدون بسته‌بندی LINQ در مسیر گزارش).
+            var okFeedCount = 0;
+            foreach (var feedOutcome in feeds!.Sources) if (feedOutcome.Success) okFeedCount++;
+            message = $"{signed.Message}; +{added} signatures from {okFeedCount} public feeds ({after} total)";
+        }
         else if (signed.Success && feeds is not null && feeds.Warnings.Count > 0)
             message = $"{signed.Message}; public feeds partly updated ({after} total)";
         else if (signed.Success)
@@ -99,5 +104,6 @@ public sealed class AutomaticUpdateService : IDisposable
 
     public void Dispose()
     {
+        // هیچ منبعی برای آزادسازی نیست؛ کلاینت Http (در صورت وجود) متعلق به فراخوان است.
     }
 }

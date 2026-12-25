@@ -33,7 +33,10 @@ public sealed class ThreatResponseExecutor
     private readonly Func<string, (bool Ok, string Detail)>? _networkEnforcer;
     private readonly bool _allowProcessTermination;
     private readonly object _gate = new();
-    private readonly HashSet<string> _completed = new(StringComparer.Ordinal);
+    private readonly HashSet<ResponseKey> _completed = new();
+
+    /// <summary>کلید یکتای درخواست بدون تخصیص رشته.</summary>
+    private readonly record struct ResponseKey(ThreatResponseAction Action, string Target, int ProcessId);
     private readonly List<ResponseOutcome> _history = new();
 
     public event Action<ResponseOutcome>? Completed;
@@ -50,26 +53,32 @@ public sealed class ThreatResponseExecutor
         _networkEnforcer = networkEnforcer;
     }
 
+    /// <summary>نام پروسه را به شکل مقایسه‌پذیر (بدون مسیر و بدون پسوند .exe) برمی‌گرداند.</summary>
+    private static string CleanProcessName(string value)
+    {
+        var name = value.Trim();
+        // فقط وقتی مسیر است Path.GetFileName لازم است؛ برای نام ساده مسیر
+        // جداکننده‌ای نیست و این فراخوانی روی هر مقایسه تخصیص/کار اضافه داشت.
+        if (name.IndexOfAny(PathSeparators) >= 0)
+        {
+            try { name = Path.GetFileName(name); } catch (ArgumentException) { }
+        }
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        return name;
+    }
+
+    private static readonly char[] PathSeparators = { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar };
+
     public static bool IsProtectedProcess(string? processName)
     {
         if (string.IsNullOrWhiteSpace(processName)) return true;
-        var name = processName.Trim();
-        try { name = Path.GetFileName(name); } catch (ArgumentException) { }
-        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
-        return ProtectedProcesses.Contains(name);
+        return ProtectedProcesses.Contains(CleanProcessName(processName));
     }
 
     public static bool MatchesTargetProcess(string? actualName, string? target)
     {
         if (string.IsNullOrWhiteSpace(actualName) || string.IsNullOrWhiteSpace(target)) return false;
-        static string Clean(string value)
-        {
-            var name = value.Trim();
-            try { name = Path.GetFileName(name); } catch (ArgumentException) { }
-            if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
-            return name;
-        }
-        return string.Equals(Clean(actualName), Clean(target), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(CleanProcessName(actualName), CleanProcessName(target), StringComparison.OrdinalIgnoreCase);
     }
 
     public IReadOnlyList<ResponseOutcome> Handle(ThreatResponseRequest request)
@@ -81,12 +90,14 @@ public sealed class ThreatResponseExecutor
             return Record(new ResponseOutcome(request.Action, request.Target, false,
                 "Automatic containment requires High or Critical severity."));
 
-        var key = $"{request.Action}|{request.Target}|{request.ProcessId}";
+        // کلید به‌صورت مقدار (struct) در HashSet: قبلاً برای هر درخواست یک رشتهٔ
+        // درون‌یابی‌شده ساخته می‌شد (و در سقف هیچ پاک‌سازی‌ای هم نداشت).
+        var key = new ResponseKey(request.Action, request.Target, request.ProcessId);
         lock (_gate)
         {
-            if (_completed.Contains(key))
+            if (!_completed.Add(key))
                 return Array.Empty<ResponseOutcome>();
-            _completed.Add(key);
+            if (_completed.Count > 4096) _completed.Clear();
         }
 
         return request.Action switch

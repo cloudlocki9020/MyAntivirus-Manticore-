@@ -22,9 +22,15 @@ public sealed class WfpFirewall : IDisposable
     private const uint FwpActionPermit = 0x00001000;
     private const uint FwpmSessionFlagDynamic = 0x00000002;
 
+    // رشته‌های نمایشی سابلیر یک بار به حافظهٔ غیرمدیریت‌شده منتقل می‌شوند؛ قبلاً در هر
+    // TryInstallRules دو StringToHGlobalUni و دو FreeHGlobal انجام می‌شد.
+    private static readonly IntPtr SublayerNamePtr = Marshal.StringToHGlobalUni("Manticore WFP Sublayer");
+    private static readonly IntPtr SublayerDescriptionPtr = Marshal.StringToHGlobalUni("Block rules installed by Manticore");
+
     private IntPtr _engine;
     private readonly object _gate = new();
     private bool _disposed;
+    private int _disposedFlag;
 
     public bool IsOpen => _engine != IntPtr.Zero;
 
@@ -84,63 +90,51 @@ public sealed class WfpFirewall : IDisposable
         lock (_gate)
         {
             var transactionStarted = FwpmTransactionBegin0(_engine, 0) == 0;
-            try
+            if (!EnsureSublayer(out error))
             {
-                var ensure = EnsureSublayer(out error);
-                if (!ensure) { if (transactionStarted) FwpmTransactionAbort0(_engine); return false; }
+                if (transactionStarted) FwpmTransactionAbort0(_engine);
+                return false;
+            }
 
-                foreach (var rule in rules)
-                {
-                    if (!AddFilter(rule, out error))
-                    {
-                        if (transactionStarted) FwpmTransactionAbort0(_engine);
-                        return false;
-                    }
-                }
-                if (transactionStarted)
-                {
-                    var commit = FwpmTransactionCommit0(_engine);
-                    if (commit != 0)
-                    {
-                        error = $"FwpmTransactionCommit0 failed: Win32 error {commit}";
-                        return false;
-                    }
-                }
-                return true;
-            }
-            finally
+            foreach (var rule in rules)
             {
-                // Engine remains open until Dispose.
+                if (!AddFilter(rule, out error))
+                {
+                    if (transactionStarted) FwpmTransactionAbort0(_engine);
+                    return false;
+                }
             }
+            if (transactionStarted)
+            {
+                var commit = FwpmTransactionCommit0(_engine);
+                if (commit != 0)
+                {
+                    // commit ناموفق: تراکنش باید صریحاً لغو شود تا فیلترهای نیمه‌نصب باقی نمانند.
+                    FwpmTransactionAbort0(_engine);
+                    error = $"FwpmTransactionCommit0 failed: Win32 error {commit}";
+                    return false;
+                }
+            }
+            return true;
         }
     }
 
     private bool EnsureSublayer(out string error)
     {
         error = string.Empty;
-        var name = Marshal.StringToHGlobalUni("Manticore WFP Sublayer");
-        var desc = Marshal.StringToHGlobalUni("Block rules installed by Manticore");
-        try
+        var sublayer = new FwpmSublayer0
         {
-            var sublayer = new FwpmSublayer0
-            {
-                DisplayData = new FwpmDisplayData0 { Name = name, Description = desc },
-                SubLayerKey = WfpRuleBuilder.SublayerKey,
-                Flags = 0,
-                Weight = 0x8000,
-                ProviderKey = IntPtr.Zero,
-                ProviderData = IntPtr.Zero
-            };
-            var status = FwpmSubLayerAdd0(_engine, ref sublayer, IntPtr.Zero);
-            if (status == 0 || status == 0x80320009) return true; // already exists
-            error = $"FwpmSubLayerAdd0 failed: Win32 error {status}";
-            return false;
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(name);
-            Marshal.FreeHGlobal(desc);
-        }
+            DisplayData = new FwpmDisplayData0 { Name = SublayerNamePtr, Description = SublayerDescriptionPtr },
+            SubLayerKey = WfpRuleBuilder.SublayerKey,
+            Flags = 0,
+            Weight = 0x8000,
+            ProviderKey = IntPtr.Zero,
+            ProviderData = IntPtr.Zero
+        };
+        var status = FwpmSubLayerAdd0(_engine, ref sublayer, IntPtr.Zero);
+        if (status == 0 || status == 0x80320009) return true; // already exists
+        error = $"FwpmSubLayerAdd0 failed: Win32 error {status}";
+        return false;
     }
 
     private bool AddFilter(WfpRule rule, out string error)
@@ -177,10 +171,10 @@ public sealed class WfpFirewall : IDisposable
                         return false;
                     }
                     var isV6 = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6;
+                    var bytes = address.GetAddressBytes();
                     if (isV6)
                     {
                         // WFP IPv6 conditions use FWP_BYTE_BLOB of 16 bytes.
-                        var bytes = address.GetAddressBytes();
                         blobBytes = Marshal.AllocHGlobal(bytes.Length);
                         Marshal.Copy(bytes, 0, blobBytes, bytes.Length);
                         blobStruct = Marshal.AllocHGlobal(Marshal.SizeOf<FwpByteBlob>());
@@ -189,7 +183,7 @@ public sealed class WfpFirewall : IDisposable
                     }
                     else
                     {
-                        var networkOrder = BinaryPrimitives.ReadUInt32BigEndian(address.GetAddressBytes());
+                        var networkOrder = BinaryPrimitives.ReadUInt32BigEndian(bytes);
                         condition.ConditionValue = new FwpValue { Type = FwpUint32, UInt32 = networkOrder };
                     }
                     layerKey = WfpRuleBuilder.LayerForKey(rule.Outbound, address);
@@ -197,10 +191,16 @@ public sealed class WfpFirewall : IDisposable
                 }
                 case WfpRuleKind.RemotePort:
                 {
+                    if (!ushort.TryParse(rule.Value, System.Globalization.NumberStyles.None,
+                            System.Globalization.CultureInfo.InvariantCulture, out var port) || port == 0)
+                    {
+                        error = $"Invalid WFP port rule value: {rule.Value}";
+                        return false;
+                    }
                     condition.ConditionValue = new FwpValue
                     {
                         Type = FwpUint16,
-                        UInt16 = ushort.Parse(rule.Value, System.Globalization.CultureInfo.InvariantCulture)
+                        UInt16 = port
                     };
                     layerKey = rule.Outbound ? WfpRuleBuilder.LayerAleAuthConnectV4 : WfpRuleBuilder.LayerAleAuthRecvAcceptV4;
                     break;
@@ -294,7 +294,7 @@ public sealed class WfpFirewall : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (Interlocked.Exchange(ref _disposedFlag, 1) != 0) return;
         _disposed = true;
         lock (_gate)
         {
@@ -304,6 +304,7 @@ public sealed class WfpFirewall : IDisposable
                 _engine = IntPtr.Zero;
             }
         }
+        GC.SuppressFinalize(this);
     }
 
     [StructLayout(LayoutKind.Sequential)]

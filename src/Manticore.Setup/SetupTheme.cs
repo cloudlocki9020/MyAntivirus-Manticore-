@@ -45,25 +45,53 @@ public static class SetupTheme
             ["BrandBrush"] = ("#3CCFA3", "#5B9DFF", "#12A57C", "#2E6FD6"),
         };
 
+    /// <summary>
+    /// پالت‌های آماده (براش‌های یخ‌زده) برای دو تم. قبلاً هر Apply همهٔ رنگ‌های hex
+    /// را با ColorConverter تجزیه می‌کرد و برای هر کلید یک SolidColorBrush تازه
+    /// می‌ساخت؛ سوییچ تم در پنجره چند بار صدا زده می‌شود و همهٔ این تخصیص‌ها تکرار می‌شد.
+    /// </summary>
+    private sealed class Palette
+    {
+        public readonly Dictionary<string, Brush> Brushes = new(StringComparer.Ordinal);
+        public readonly Dictionary<string, Brush> GradientBrushes = new(StringComparer.Ordinal);
+    }
+
+    private static readonly Lazy<Palette> DarkPalette = new(() => BuildPalette(false));
+    private static readonly Lazy<Palette> LightPalette = new(() => BuildPalette(true));
+
+    private static Palette BuildPalette(bool light)
+    {
+        var palette = new Palette();
+        foreach (var (key, value) in Colors)
+        {
+            var brush = new SolidColorBrush(Parse(light ? value.Light : value.Dark));
+            brush.Freeze();
+            palette.Brushes[key] = brush;
+        }
+        foreach (var (key, value) in Gradients)
+        {
+            var brush = new LinearGradientBrush(
+                Parse(light ? value.LightFrom : value.DarkFrom),
+                Parse(light ? value.LightTo : value.DarkTo),
+                45);
+            brush.Freeze();
+            palette.GradientBrushes[key] = brush;
+        }
+        return palette;
+    }
+
+    private static Color Parse(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+
     public static void Apply(bool light)
     {
         IsLight = light;
         var resources = Application.Current?.Resources;
         if (resources is null) return;
 
-        foreach (var (key, value) in Colors)
-        {
-            var color = (Color)ColorConverter.ConvertFromString(light ? value.Light : value.Dark);
-            resources[key] = new SolidColorBrush(color);
-        }
-        foreach (var (key, value) in Gradients)
-        {
-            var brush = new LinearGradientBrush(
-                (Color)ColorConverter.ConvertFromString(light ? value.LightFrom : value.DarkFrom),
-                (Color)ColorConverter.ConvertFromString(light ? value.LightTo : value.DarkTo),
-                45);
-            brush.Freeze();
+        var palette = light ? LightPalette.Value : DarkPalette.Value;
+        foreach (var (key, brush) in palette.Brushes)
             resources[key] = brush;
-        }
+        foreach (var (key, brush) in palette.GradientBrushes)
+            resources[key] = brush;
     }
 }

@@ -51,31 +51,57 @@ public static class ThemeManager
         var resources = Application.Current?.Resources;
         if (resources is null) return;
 
+        // هر فراخوانی (هر تغییر تم یا بارگذاری تنظیمات) همهٔ رنگ‌ها را از نو از رشتهٔ
+        // hex تجزیه می‌کرد و ده‌ها براش تازه می‌ساخت. براش‌های یخ‌زده یک بار ساخته
+        // می‌شوند و فقط به منابع داده می‌شوند.
+        var palette = light ? LightPalette.Value : DarkPalette.Value;
+        foreach (var (key, brush) in palette.Colors) resources[key] = brush;
+        foreach (var (key, brush) in palette.Gradients) resources[key] = brush;
+        foreach (var (key, brush) in palette.Surfaces) resources[key] = brush;
+        resources["BrandBrush"] = light ? BrandLight.Value : BrandDark.Value;
+    }
+
+    private sealed class Palette
+    {
+        public Dictionary<string, SolidColorBrush> Colors { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, LinearGradientBrush> Gradients { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, SolidColorBrush> Surfaces { get; } = new(StringComparer.Ordinal);
+    }
+
+    private static Color Parse(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+
+    private static SolidColorBrush FrozenBrush(string hex)
+    {
+        var brush = new SolidColorBrush(Parse(hex));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static LinearGradientBrush FrozenGradient(string from, string to)
+    {
+        var brush = new LinearGradientBrush(Parse(from), Parse(to), 45);
+        brush.Freeze();
+        return brush;
+    }
+
+    private static readonly Lazy<Palette> DarkPalette = new(() => BuildPalette(light: false));
+    private static readonly Lazy<Palette> LightPalette = new(() => BuildPalette(light: true));
+
+    private static readonly Lazy<LinearGradientBrush> BrandDark = new(() => FrozenGradient("#3CCFA3", "#5B9DFF"));
+    private static readonly Lazy<LinearGradientBrush> BrandLight = new(() => FrozenGradient("#12A57C", "#2E6FD6"));
+
+    private static Palette BuildPalette(bool light)
+    {
+        var palette = new Palette();
         foreach (var (key, value) in Colors)
-        {
-            var color = (Color)ColorConverter.ConvertFromString(light ? value.Light : value.Dark);
-            resources[key] = new SolidColorBrush(color);
-        }
+            palette.Colors[key] = FrozenBrush(light ? value.Light : value.Dark);
         foreach (var (key, value) in Gradients)
-        {
-            var brush = new LinearGradientBrush(
-                (Color)ColorConverter.ConvertFromString(light ? value.LightFrom : value.DarkFrom),
-                (Color)ColorConverter.ConvertFromString(light ? value.LightTo : value.DarkTo),
-                45);
-            brush.Freeze();
-            resources[key] = brush;
-        }
-
-        // رنگ‌های خاص سطوح فرعی (تراشه‌ها، کارت‌های وضعیت، حلقه‌ها) هم در تم روشن روشن می‌شوند
-        ApplySurfaceResources(resources, light);
-
-        // برند همیشه گرادیان سبز-آبی است؛ در تم روشن کمی تیره‌تر تا روی سفید خوانا باشد.
-        var brand = new LinearGradientBrush(
-            (Color)ColorConverter.ConvertFromString(light ? "#12A57C" : "#3CCFA3"),
-            (Color)ColorConverter.ConvertFromString(light ? "#2E6FD6" : "#5B9DFF"),
-            45);
-        brand.Freeze();
-        resources["BrandBrush"] = brand;
+            palette.Gradients[key] = FrozenGradient(
+                light ? value.LightFrom : value.DarkFrom,
+                light ? value.LightTo : value.DarkTo);
+        foreach (var (key, value) in Surfaces)
+            palette.Surfaces[key] = FrozenBrush(light ? value.Light : value.Dark);
+        return palette;
     }
 
     /// <summary>
@@ -123,12 +149,4 @@ public static class ThemeManager
         ["ScrollThumbBrush"] = ("#2A3646", "#B9C7D7"),
     };
 
-    private static void ApplySurfaceResources(ResourceDictionary resources, bool light)
-    {
-        foreach (var (key, value) in Surfaces)
-        {
-            var color = (Color)ColorConverter.ConvertFromString(light ? value.Light : value.Dark);
-            resources[key] = new SolidColorBrush(color);
-        }
-    }
 }

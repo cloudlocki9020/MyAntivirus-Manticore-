@@ -439,8 +439,18 @@ public sealed class SignatureDatabase
                     matched[slot] = true;
                     hits[ruleIndex] = true;
                 }
-                _ruleCsIndex.Scan(data, false, OnHit, ct);
-                _ruleNocaseIndex.Scan(data, true, OnHit, ct);
+                var maxVisits = Math.Max(65_536L, data.Length * 8L);
+                var visits = 0L;
+                _ruleCsIndex.Scan(data, false, OnHit, ct, ref visits, maxVisits);
+                _ruleNocaseIndex.Scan(data, true, OnHit, ct, ref visits, maxVisits);
+                // اگر بودجهٔ بازدید تمام شد، اسکن نیمه‌کاره رها نمی‌شود: با جدول
+                // انتقال کامل (DFA) تا انتهای داده ادامه می‌یابد تا هیچ نامزدی از
+                // دست نرود و زمان هم خطی بماند.
+                if (visits >= maxVisits)
+                {
+                    _ruleCsIndex.ScanCompleteRest(data, false, OnHit, ct);
+                    _ruleNocaseIndex.ScanCompleteRest(data, true, OnHit, ct);
+                }
             }
             for (var ri = 0; ri < ruleCount; ri++)
             {
@@ -486,12 +496,25 @@ public sealed class SignatureDatabase
         }
         var best = int.MaxValue;
         var hits = 0;
-        index.Scan(data, false, (idx, _) =>
+        long visits = 0;
+        // بودجهٔ بازدید = ۲× طول داده: هر بایت حداکثر یک بازدید «عادی» دارد؛
+        // اگر الگوهای کوتاه پرتکرار چند نامزد در هر بایت بسازند (بیش از ۲ برابر)
+        // بودجه تمام می‌شود و مسیر DFA (خطی) جای اسکن با حلقهٔ failure را می‌گیرد.
+        var maxVisits = Math.Max(65_536L, data.Length * 2L);
+        void OnHit(int idx, int _)
         {
             if ((uint)idx >= (uint)patternCount) return;
-            if (idx < best) best = idx;
+            if (idx < best)
+            {
+                best = idx;
+                if (best == 0) return;
+            }
             if ((++hits & 0x7FFF) == 0) Scheduling.ScanFairness.Shared.Yield(ct);
-        }, ct);
+        }
+        index.Scan(data, false, OnHit, ct, ref visits, maxVisits);
+        // بودجهٔ بازدید تمام شد (الگوهای کوتاه پرتکرار): بقیهٔ داده با جدول انتقال
+        // کامل (DFA) خوانده می‌شود تا هیچ الگویی از دست نرود و زمان خطی بماند.
+        if (visits >= maxVisits) index.ScanCompleteRest(data, false, OnHit, ct);
         if (best == int.MaxValue) return null;
         var snapshot = Patterns;
         return best < snapshot.Count ? snapshot[best].Source : null;

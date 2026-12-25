@@ -56,8 +56,10 @@ public static class WfpRuleBuilder
         if (string.IsNullOrWhiteSpace(applicationPath))
             throw new ArgumentException("Application path is required.", nameof(applicationPath));
         var trimmed = applicationPath.Trim();
-        if (trimmed.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
-            throw new ArgumentException("Application path contains invalid characters.", nameof(applicationPath));
+        // جست‌وجوی کنترل‌کاراکترها بدون ساخت آرایه در هر فراخوانی.
+        foreach (var ch in trimmed)
+            if (ch is '\r' or '\n' or '\0')
+                throw new ArgumentException("Application path contains invalid characters.", nameof(applicationPath));
         return new WfpRule($"Manticore Block App {Path.GetFileName(trimmed)}", WfpRuleKind.Application, trimmed, true, outbound, 8);
     }
 
@@ -95,14 +97,55 @@ public static class WfpRuleBuilder
                 bytes[i] = 0;
             }
         }
-        return new IPAddress(bytes) + "/" + prefix.ToString(CultureInfo.InvariantCulture);
+        // IPv4 با قالب دستی (بدون IPAddress/ماسک اضافه)؛ IPv6 از IPAddress.
+        var masked = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+            ? FormatIpv4(bytes)
+            : new IPAddress(bytes).ToString();
+        return string.Concat(masked, "/", prefix.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private static string FormatIpv4(byte[] bytes)
+    {
+        Span<char> buffer = stackalloc char[15];
+        var length = 0;
+        for (var i = 0; i < 4; i++)
+        {
+            if (i > 0) buffer[length++] = '.';
+            var value = bytes[i];
+            if (value >= 100)
+            {
+                buffer[length++] = (char)('0' + value / 100);
+                buffer[length++] = (char)('0' + value / 10 % 10);
+                buffer[length++] = (char)('0' + value % 10);
+            }
+            else if (value >= 10)
+            {
+                buffer[length++] = (char)('0' + value / 10);
+                buffer[length++] = (char)('0' + value % 10);
+            }
+            else
+            {
+                buffer[length++] = (char)('0' + value);
+            }
+        }
+        return new string(buffer[..length]);
     }
 
     public static IPAddress? ParseBaseAddress(string addressOrCidr)
     {
-        var normalized = NormalizeAddressOrCidr(addressOrCidr);
-        var slash = normalized.IndexOf('/');
-        var addressPart = slash >= 0 ? normalized[..slash] : normalized;
-        return IPAddress.TryParse(addressPart, out var address) ? address : null;
+        // فقط اعتبارسنجی می‌کنیم (بدون ساخت رشتهٔ نرمال‌شده) چون نتیجه فقط آدرس پایه است.
+        if (string.IsNullOrWhiteSpace(addressOrCidr)) return null;
+        var text = addressOrCidr.Trim();
+        var slash = text.IndexOf('/');
+        var addressPart = slash >= 0 ? text.AsSpan(0, slash) : text.AsSpan();
+        if (!IPAddress.TryParse(addressPart, out var address)) return null;
+        if (slash >= 0)
+        {
+            if (!int.TryParse(text.AsSpan(slash + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var prefix))
+                return null;
+            var max = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128;
+            if (prefix < 0 || prefix > max) return null;
+        }
+        return address;
     }
 }

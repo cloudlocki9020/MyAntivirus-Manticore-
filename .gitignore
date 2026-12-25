@@ -10,3 +10,11 @@ dist/*.zip
 
 # Compiled payloads are release assets, never git blobs (they made the repo ~250 MB)
 dist/Manticore-win64/
+
+# Local artifacts that are never part of a release
+OPTIMIZATION-NOTES.md
+data/signatures.json.bak
+data/threat-intel.json
+--report
+livetest/
+livetest-report.json

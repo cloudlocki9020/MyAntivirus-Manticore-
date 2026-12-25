@@ -475,16 +475,20 @@ public partial class MainWindow
     private void RefreshScansUi()
     {
         if (ScanHistoryList is null) return;
-        ScanHistoryList.ItemsSource = null;
-        ScanHistoryList.ItemsSource = _scanHistory
-            .Select(h => new ScanHistoryRow
+        // یک فهرست تازه و یک انتساب ItemsSource (قبلاً با null کردن و دوباره
+        // ست کردن، WPF دو بار کل فهرست را بازسازی می‌کرد).
+        var rows = new List<ScanHistoryRow>(_scanHistory.Count);
+        foreach (var h in _scanHistory)
+        {
+            rows.Add(new ScanHistoryRow
             {
                 TimestampUtc = h.TimestampUtc,
                 Title = h.Title,
                 Detail = h.Detail,
                 WhenText = RelativeFa(h.TimestampUtc),
-            })
-            .ToList();
+            });
+        }
+        ScanHistoryList.ItemsSource = rows;
         ScanHistoryEmpty.Visibility = _scanHistory.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RefreshScheduleUi();
     }
@@ -509,12 +513,13 @@ public partial class MainWindow
     private void ProcessMonitorTick(object? sender, EventArgs e)
     {
         if (_processMonitorPaused) return;
+        // تایمر فقط وقتی صفحهٔ فایروال دیده می‌شود کار می‌کند؛ در بقیهٔ صفحه‌ها
+        // خاموش می‌ماند تا هر ۴ ثانیه یک تیک بی‌کار نزند. این بررسی پیش از
+        // Yield است تا در صفحه‌های دیگر حتی یک نوبت‌دهی هم هزینه نشود.
+        if (_currentView != "firewall") return;
         // انصاف: اگر اسکن یا کار سنگین دیگری در جریان است، این تیک کوتاه صبر
         // می‌کند تا فهرست پردازش‌ها روی نخ UI فشار نیاورد.
         Manticore.Core.Scheduling.ScanFairness.Shared.Yield();
-        // تایمر فقط وقتی صفحهٔ فایروال دیده می‌شود کار می‌کند؛ در بقیهٔ صفحه‌ها
-        // خاموش می‌ماند تا هر ۴ ثانیه یک تیک بی‌کار نزند.
-        if (_currentView != "firewall") return;
         if (_etwProcessHintPending)
         {
             _etwProcessHintPending = false;
@@ -543,6 +548,9 @@ public partial class MainWindow
         if (ProcessList is null) return;
         // اگر تیک قبلی هنوز تمام نشده، تیک جدید را رد کن تا پردازش‌ها روی هم نیفتند.
         if (_processRefreshBusy) return;
+        // وقتی پایش متوقف شده یا کاربر روی صفحهٔ فایروال نیست، فهرست فرآیندها
+        // (گران‌ترین بخش پایش: پیمایش کامل + MainModule) دوباره خوانده نمی‌شود.
+        if (_processMonitorPaused) return;
         _processRefreshBusy = true;
         // جمع‌آوری فهرست فرآیندها (شمارش ماژول‌ها و CPU) ممکن است صدها میلی‌ثانیه طول
         // بکشد؛ روی رشته‌ی UI اجرا نمی‌شود تا پنجره هنگام باز کردن صفحه‌ی فایروال یا
@@ -650,22 +658,41 @@ public partial class MainWindow
                 catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); }
                 finally { try { p.Dispose(); } catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); } }
             }
-            foreach (var pid in _procCpuBaseline.Keys.Where(k => !seen.Contains(k)).ToList())
-                _procCpuBaseline.Remove(pid);
-            foreach (var pid in _procPathCache.Keys.Where(k => !seen.Contains(k)).ToList())
-                _procPathCache.Remove(pid);
+            // پاک‌سازی ورودی‌های مرده بدون ساختن دو فهرست میانی (Where/ToList)؛
+            // پیمایش روی خود دیکشنری با شمارنده‌ها بی‌تخصیص است.
+            PruneMissing(_procCpuBaseline, seen);
+            PruneMissing(_procPathCache, seen);
 
-            // مشکوک‌ها اول، بعد بر اساس حافظه
-            return rows
-                .OrderByDescending(r => r.SuspicionScore)
-                .ThenByDescending(r => r.MemoryBytes)
-                .Take(40)
-                .ToList();
+            // مشکوک‌ها اول، بعد بر اساس حافظه. Sort + GetRange به‌جای LINQ سه‌مرحله‌ای
+            // (OrderByDescending/ThenByDescending/Take) که هر بار مقایسه‌گر و بافر
+            // میانی تخصیص می‌داد.
+            rows.Sort(static (a, b) =>
+            {
+                var byScore = b.SuspicionScore.CompareTo(a.SuspicionScore);
+                return byScore != 0 ? byScore : b.MemoryBytes.CompareTo(a.MemoryBytes);
+            });
+            const int MaxProcessRows = 40;
+            if (rows.Count > MaxProcessRows) rows.RemoveRange(MaxProcessRows, rows.Count - MaxProcessRows);
+            return rows;
         }
         catch (Exception)
         {
             return new List<ProcessRow>();
         }
+    }
+
+    /// <summary>ورودی‌های دیکشنری که PID آن‌ها دیگر وجود ندارد را حذف می‌کند.</summary>
+    private static void PruneMissing<TValue>(Dictionary<int, TValue> map, HashSet<int> alive)
+    {
+        if (map.Count == 0) return;
+        List<int>? dead = null;
+        foreach (var key in map.Keys)
+        {
+            if (alive.Contains(key)) continue;
+            (dead ??= new List<int>()).Add(key);
+        }
+        if (dead is null) return;
+        foreach (var key in dead) map.Remove(key);
     }
 
     private static string FormatMemory(long bytes)
@@ -728,9 +755,19 @@ public sealed class ProcessRow
     /// <summary>امتیاز مشکوک‌بودن ۰..۱۰۰ که با ProcessSuspicion محاسبه می‌شود.</summary>
     public int SuspicionScore { get; set; }
     /// <summary>رنگ نشان مشکوک: قرمز برای امتیاز بالا، کهربایی برای متوسط.</summary>
-    public Brush SuspicionBrush => SuspicionScore >= 70
-        ? new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71))
-        : new SolidColorBrush(Color.FromRgb(0xF5, 0xA6, 0x23));
+    // براش‌های ثابت و یخ‌زده: قبلاً برای هر ردیف جدول در هر بازسازی فهرست یک
+    // SolidColorBrush تازه ساخته می‌شد؛ اکنون همهٔ ردیف‌ها یک براش مشترک دارند.
+    private static readonly Brush HighSuspicionBrush = FrozenBrush(Color.FromRgb(0xF8, 0x71, 0x71));
+    private static readonly Brush MediumSuspicionBrush = FrozenBrush(Color.FromRgb(0xF5, 0xA6, 0x23));
+
+    private static Brush FrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    public Brush SuspicionBrush => SuspicionScore >= 70 ? HighSuspicionBrush : MediumSuspicionBrush;
     public string SuspicionText { get; set; } = "";
     public string SuspicionReason { get; set; } = "";
 }

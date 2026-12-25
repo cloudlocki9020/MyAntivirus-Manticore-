@@ -36,7 +36,10 @@ public sealed class EtwSession : IDisposable
     public EtwSession(string sessionName = "Manticore-Etw-Realtime", IEnumerable<Guid>? providers = null)
     {
         _sessionName = string.IsNullOrWhiteSpace(sessionName) ? "Manticore-Etw-Realtime" : sessionName;
-        _providers = (providers ?? EtwProviders.DefaultProviders.Select(p => p.ProviderId)).Distinct().ToList();
+        var list = new List<Guid>();
+        foreach (var provider in providers ?? EtwProviders.DefaultProviders.Select(p => p.ProviderId))
+            if (!list.Contains(provider)) list.Add(provider);
+        _providers = list;
         _callback = OnEventRecord;
     }
 
@@ -75,6 +78,7 @@ public sealed class EtwSession : IDisposable
                     StopNative();
                     return false;
                 }
+                _cts?.Dispose();
                 _cts = new CancellationTokenSource();
                 _running = true;
                 _pump = Task.Run(Pump);
@@ -94,8 +98,10 @@ public sealed class EtwSession : IDisposable
         var size = Marshal.SizeOf<EventTraceProperties>();
         var nameBytes = (_sessionName.Length + 1) * sizeof(char);
         var totalSize = size + nameBytes;
-        unsafeFree();
-        _propertiesBuffer = Marshal.AllocHGlobal(totalSize);
+        // بافر خواص یک بار برای این نشست ساخته می‌شود؛ قبلاً هر Start آن را آزاد و
+        // دوباره تخصیص می‌داد.
+        if (_propertiesBuffer == IntPtr.Zero)
+            _propertiesBuffer = Marshal.AllocHGlobal(totalSize);
 
         var props = new EventTraceProperties
         {
@@ -206,7 +212,8 @@ public sealed class EtwSession : IDisposable
     {
         try
         {
-            var result = ProcessTrace(ref _consumerHandle, 1, IntPtr.Zero, IntPtr.Zero);
+            var handle = _consumerHandle;
+            var result = ProcessTrace(ref handle, 1, IntPtr.Zero, IntPtr.Zero);
             if (result != 0 && _running)
                 SafeError($"ETW ProcessTrace ended with status {result}.");
         }
@@ -216,6 +223,11 @@ public sealed class EtwSession : IDisposable
         }
     }
 
+    // بافر بازاستفاده برای بدنهٔ رویداد: قبلاً برای هر رویداد ETW (هزاران در ثانیه)
+    // یک byte[] جدید تخصیص می‌یافت. callback روی نخ ProcessTrace اجرا می‌شود، پس
+    // thread-static کافی است و هم‌زمانی ندارد.
+    [ThreadStatic] private static byte[]? _eventBuffer;
+
     private void OnEventRecord(IntPtr recordPtr)
     {
         if (recordPtr == IntPtr.Zero) return;
@@ -223,13 +235,19 @@ public sealed class EtwSession : IDisposable
         {
             var record = Marshal.PtrToStructure<EventRecord>(recordPtr);
             if (record.UserData == IntPtr.Zero || record.UserDataLength == 0) return;
-            var bytes = new byte[record.UserDataLength];
-            Marshal.Copy(record.UserData, bytes, 0, bytes.Length);
+            var length = (int)record.UserDataLength;
+            var bytes = _eventBuffer;
+            if (bytes is null || bytes.Length < length)
+            {
+                bytes = new byte[Math.Max(length, 512)];
+                _eventBuffer = bytes;
+            }
+            Marshal.Copy(record.UserData, bytes, 0, length);
             var header = record.EventHeader;
             var decoded = EtwEventDecoder.Decode(
                 header.ProviderId,
                 header.EventDescriptor.Id,
-                bytes,
+                bytes.AsSpan(0, length),
                 (int)header.ProcessId,
                 header.TimeStamp);
             if (decoded is null) return;
@@ -248,13 +266,20 @@ public sealed class EtwSession : IDisposable
 
     public void Dispose()
     {
+        Task? pump;
         lock (_gate)
         {
             if (!_running && _traceHandle == 0) return;
             _running = false;
             try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
             StopNative();
+            pump = _pump;
+            _pump = null;
         }
+        // ProcessTrace پس از CloseTrace برمی‌گردد؛ انتظار کوتاه بیرون از قفل تا
+        // از استفادهٔ هم‌زمان callback با بافرهای آزادشده جلوگیری شود.
+        try { pump?.Wait(TimeSpan.FromSeconds(2)); } catch (Exception innerEx) { AppLog.Swallow("EtwSession", innerEx); }
+        GC.SuppressFinalize(this);
     }
 
     private void StopNative()

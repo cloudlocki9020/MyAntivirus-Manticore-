@@ -4,6 +4,38 @@ namespace Manticore.Cli;
 
 internal static class DiagnoseStartupCommand
 {
+    private const int MaxLogTailBytes = 256 * 1024;
+
+    /// <summary>
+    /// خواندن دنبالهٔ فایل لاگ: startup.log فقط افزوده می‌شود و اجرای آخر در
+    /// انتهای آن است، پس برای فایل‌های بزرگ کل محتوا در حافظه بارگذاری نمی‌شود.
+    /// اگر فایل کوچک‌تر از سقف باشد، همان کل فایل خوانده می‌شود.
+    /// </summary>
+    private static string ReadTail(string path, int maxBytes)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
+            bufferSize: 8192, FileOptions.SequentialScan);
+        var length = stream.Length;
+        if (length <= maxBytes)
+        {
+            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            return reader.ReadToEnd();
+        }
+        stream.Seek(-maxBytes, SeekOrigin.End);
+        var buffer = new byte[maxBytes];
+        var read = 0;
+        while (read < buffer.Length)
+        {
+            var n = stream.Read(buffer, read, buffer.Length - read);
+            if (n <= 0) break;
+            read += n;
+        }
+        // نخستین خط ممکن است نیمه‌بریده باشد؛ از نخستین خط کامل شروع می‌کنیم.
+        var text = System.Text.Encoding.UTF8.GetString(buffer, 0, read);
+        var firstNewline = text.IndexOf('\n');
+        return firstNewline >= 0 ? text[(firstNewline + 1)..] : text;
+    }
+
     public static int Run(string[] args)
     {
         var path = args.Length > 0
@@ -17,7 +49,7 @@ internal static class DiagnoseStartupCommand
         {
             try
             {
-                content = File.ReadAllText(path);
+                content = ReadTail(path, MaxLogTailBytes);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

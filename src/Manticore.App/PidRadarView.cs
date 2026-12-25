@@ -111,20 +111,46 @@ public partial class PidRadarView : UserControl
     {
         var list = _exclusions;
         if (list.Length == 0 || string.IsNullOrWhiteSpace(path)) return false;
+        var excludedFull = _exclusionFull;
+        if (!ReferenceEquals(excludedFull, list))
+        {
+            excludedFull = NormalizeExclusions(list);
+            _exclusionFull = excludedFull;
+        }
+        if (excludedFull.Length == 0) return false;
         string full;
         try { full = System.IO.Path.GetFullPath(path.Trim()); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or System.IO.PathTooLongException) { return false; }
-        foreach (var raw in list)
+        foreach (var excluded in excludedFull)
         {
-            string excluded;
-            try { excluded = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(raw)); }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or System.IO.PathTooLongException) { continue; }
             if (string.Equals(full, excluded, StringComparison.OrdinalIgnoreCase)) return true;
             if (full.StartsWith(excluded + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
             if (full.StartsWith(excluded + System.IO.Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
         }
         return false;
     }
+
+    /// <summary>
+    /// مسیرهای مستثنا یک بار (هنگام تغییر فهرست) به مسیر کامل و بدون جداکنندهٔ پایانی
+    /// تبدیل می‌شوند. قبلاً برای هر فرآیند در هر تیک، GetFullPath/TrimEndingDirectorySeparator
+    /// روی همهٔ ورودی‌ها دوباره اجرا می‌شد.
+    /// </summary>
+    private static string[] NormalizeExclusions(string[] list)
+    {
+        var result = new List<string>(list.Length);
+        foreach (var raw in list)
+        {
+            try
+            {
+                var full = System.IO.Path.GetFullPath(raw);
+                if (full.Length > 0) result.Add(System.IO.Path.TrimEndingDirectorySeparator(full));
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or System.IO.PathTooLongException) { }
+        }
+        return result.Count == 0 ? Array.Empty<string>() : result.ToArray();
+    }
+
+    private volatile string[] _exclusionFull = Array.Empty<string>();
 
     /// <summary>
     /// مسیرهای قرنطینه‌شده که آخرین بار خوانده شدند. خواندنشان از دیسک (ساختن یک
@@ -309,20 +335,36 @@ public partial class PidRadarView : UserControl
 
     private static void PrunePathCache(IEnumerable<ProcInfo> snapshot)
     {
-        var alive = new HashSet<int>();
+        var alive = _aliveScratch ??= new HashSet<int>();
+        alive.Clear();
         foreach (var s in snapshot) alive.Add(s.Pid);
         lock (_pathCacheGate)
         {
-            foreach (var pid in _pathCache.Keys.Where(k => !alive.Contains(k)).ToList())
-                _pathCache.Remove(pid);
+            PruneDeadKeys(_pathCache, alive);
             if (_pathCache.Count > PathCacheLimit) _pathCache.Clear();
             lock (_parentCacheGate)
             {
-                foreach (var pid in _parentCache.Keys.Where(k => !alive.Contains(k)).ToList())
-                    _parentCache.Remove(pid);
+                PruneDeadKeys(_parentCache, alive);
                 if (_parentCache.Count > PathCacheLimit) _parentCache.Clear();
             }
         }
+        alive.Clear();
+    }
+
+    [ThreadStatic]
+    private static HashSet<int>? _aliveScratch;
+
+    private static void PruneDeadKeys<TValue>(Dictionary<int, TValue> map, HashSet<int> alive)
+    {
+        if (map.Count == 0) return;
+        List<int>? dead = null;
+        foreach (var key in map.Keys)
+        {
+            if (alive.Contains(key)) continue;
+            (dead ??= new List<int>()).Add(key);
+        }
+        if (dead is null) return;
+        foreach (var key in dead) map.Remove(key);
     }
 
     private static string SafePath(Process p)
@@ -355,20 +397,31 @@ public partial class PidRadarView : UserControl
         return parent;
     }
 
+    // بافرهای بازاستفاده‌شده در Render (فقط روی نخ UI استفاده می‌شوند).
+    private readonly Dictionary<int, ProcInfo> _nowScratch = new();
+    private readonly List<ProcInfo> _uniqueScratch = new();
+    private readonly HashSet<int> _freshScratch = new();
+
     private void Render(List<ProcInfo> snapshot)
     {
         bool baseline = _prev.Count == 0 && _dots.Count == 0;
-        var now = new Dictionary<int, ProcInfo>();
+        // دیکشنری‌ها و مجموعه‌ها یک بار ساخته و در هر تیک پاک می‌شوند؛ هر تیک رادار
+        // چند دیکشنری/هش‌ست تازه می‌ساخت و فشار GC را بالا می‌برد.
+        var now = _nowScratch;
+        now.Clear();
         foreach (var s in snapshot)
         {
             // هماهنگی با قرنطینه/استثنا: مسیر مستثنا نه مشکوک حساب می‌شود و نه هشدار می‌دهد،
             // و فرآیندی که مسیرش در قرنطینه است با پرچم مشخص دیده می‌شود.
             var excluded = IsExcludedPath(s.Path);
             var quarantined = !excluded && IsQuarantinedPath(s.Path);
-            now[s.Pid] = s with { Excluded = excluded, Quarantined = quarantined };
+            now[s.Pid] = (excluded || quarantined) ? s with { Excluded = excluded, Quarantined = quarantined } : s;
         }
-        var unique = now.Values.ToList();
-        var fresh = new HashSet<int>();
+        var unique = _uniqueScratch;
+        unique.Clear();
+        foreach (var s in snapshot) if (now.ContainsKey(s.Pid)) unique.Add(now[s.Pid]);
+        var fresh = _freshScratch;
+        fresh.Clear();
 
         foreach (var s in unique)
         {
@@ -404,8 +457,9 @@ public partial class PidRadarView : UserControl
             dot.ToolTip = DotTooltip(s);
         }
         // freshly spawned dots keep their birth flash; still describe them
-        foreach (var s in unique.Where(s => fresh.Contains(s.Pid)))
+        foreach (var s in unique)
         {
+            if (!fresh.Contains(s.Pid)) continue;
             if (_dots.TryGetValue(s.Pid, out var dot))
             {
                 dot.ToolTip = DotTooltip(s);
@@ -445,12 +499,29 @@ public partial class PidRadarView : UserControl
         }
         _suspiciousCount = suspicious.Count;
         _statSuspicious.Text = Loc.Num(_suspiciousCount);
-        _statSuspicious.ToolTip = suspicious.Count == 0
-            ? Loc.T("هیچ فرآیند مشکوکی دیده نشد.", "No suspicious process seen.")
-            : string.Join("\n", suspicious.Take(5).Select(x => $"{x.Proc.Name} — {x.Reason}"));
-        _statSuspicious.Foreground = _suspiciousCount > 0 ? BrushWarn : BrushDim;
-        foreach (var (proc, reason, score) in suspicious.Take(3))
+        if (suspicious.Count == 0)
         {
+            _statSuspicious.ToolTip = Loc.T("هیچ فرآیند مشکوکی دیده نشد.", "No suspicious process seen.");
+        }
+        else
+        {
+            var tip = new System.Text.StringBuilder();
+            var shown = 0;
+            foreach (var (proc, reason, _) in suspicious)
+            {
+                if (shown == 5) break;
+                if (shown > 0) tip.Append('\n');
+                tip.Append(proc.Name).Append(" — ").Append(reason);
+                shown++;
+            }
+            _statSuspicious.ToolTip = tip.ToString();
+        }
+        _statSuspicious.Foreground = _suspiciousCount > 0 ? BrushWarn : BrushDim;
+        var warned = 0;
+        foreach (var (proc, reason, score) in suspicious)
+        {
+            if (warned == 3) break;
+            warned++;
             if (_warned.Add(proc.Pid))
             {
                 _recentSuspicious.Insert(0, (proc.Name, proc.Pid, score, reason));
@@ -487,7 +558,7 @@ public partial class PidRadarView : UserControl
             Width = size,
             Height = size,
             Opacity = 0.9,
-            Fill = new SolidColorBrush(SpawnColor)
+            Fill = BrushSpawn
         };
         (double cx, double cy) = DotCenter(s.Pid);
         Canvas.SetLeft(dot, cx - size / 2);
@@ -497,7 +568,7 @@ public partial class PidRadarView : UserControl
 
         // green birth flash, then settle to the idle blue
         var settle = new ColorAnimation(SpawnColor, IdleColor, TimeSpan.FromSeconds(1.5));
-        settle.Completed += (_, _) => dot.Fill = new SolidColorBrush(IdleColor);
+        settle.Completed += (_, _) => dot.Fill = BrushIdle;
         dot.Fill.BeginAnimation(SolidColorBrush.ColorProperty, settle);
         return dot;
     }
@@ -510,7 +581,7 @@ public partial class PidRadarView : UserControl
         {
             Width = size,
             Height = size,
-            Stroke = new SolidColorBrush(SpawnColor),
+            Stroke = BrushSpawn,
             StrokeThickness = 2,
             Opacity = 0.9
         };
@@ -534,7 +605,7 @@ public partial class PidRadarView : UserControl
     private void FadeOut(int pid)
     {
         if (!_dots.Remove(pid, out var dot)) return;
-        dot.Fill = new SolidColorBrush(ExitColor);
+        dot.Fill = BrushExit;
         var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(900));
         fade.Completed += (_, _) => _radar.Children.Remove(dot);
         dot.BeginAnimation(OpacityProperty, fade);
@@ -566,7 +637,7 @@ public partial class PidRadarView : UserControl
     {
         var clock = time.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
         var action = spawned ? Loc.T("ایجاد شد", "started") : Loc.T("بسته شد", "exited");
-        var color = note is null ? (spawned ? SpawnColor : ExitColor) : Color.FromRgb(0xF8, 0x71, 0x71);
+        var brush = note is null ? (spawned ? BrushSpawn : BrushExit) : BrushDanger;
         return new TextBlock
         {
             Text = note is null
@@ -575,7 +646,7 @@ public partial class PidRadarView : UserControl
             FontFamily = UiFont,
             FontSize = 11,
             FlowDirection = FlowDirection.LeftToRight,
-            Foreground = new SolidColorBrush(color),
+            Foreground = brush,
             TextTrimming = TextTrimming.CharacterEllipsis,
             ToolTip = note
         };

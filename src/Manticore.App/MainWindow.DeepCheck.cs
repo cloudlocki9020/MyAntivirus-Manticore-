@@ -57,7 +57,9 @@ public partial class MainWindow
         try
         {
             DeepScanStatus.Text = Loc.T("در حال بررسی فایل…", "Checking the file…");
-            var result = await Task.Run(() => RunDeepCheckAsync(path)).ConfigureAwait(true);
+            // Task.Run(Func<Task<T>>) واکشی می‌شود (Unwrap)؛ نوشتن مستقیم async lambda
+            // همان کار را می‌کند و یک لایه Task اضافه نمی‌سازد.
+            var result = await Task.Run(async () => await RunDeepCheckAsync(path)).ConfigureAwait(true);
             RenderDeepCheck(path, result);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
@@ -85,10 +87,17 @@ public partial class MainWindow
         IReadOnlyList<VendorVerdict> Verdicts,
         string? ConsensusDetails);
 
+    /// <summary>
+    /// سقف حافظهٔ «بررسی عمیق»: خواندن یک فایل ۱۲۸ مگابایتی و بعد کپی حروف‌کوچک‌شده
+    /// دو بافر بزرگ هم‌زمان را در حافظهٔ برنامه نگه می‌داشت. بالای این سقف فایل
+    /// جریانی هش می‌شود (بدون بارگذاری کامل در حافظه).
+    /// </summary>
+    private const long DeepCheckMaxInMemoryBytes = 32L * 1024 * 1024;
+
     private async Task<DeepCheckOutcome> RunDeepCheckAsync(string path)
     {
         var info = new FileInfo(path);
-        var bytes = info.Length <= Manticore.Core.ManticoreEngine.MaxFileBytes
+        var bytes = info.Length <= DeepCheckMaxInMemoryBytes
             ? await File.ReadAllBytesAsync(path).ConfigureAwait(false)
             : Array.Empty<byte>();
         var sha = bytes.Length > 0
@@ -99,19 +108,24 @@ public partial class MainWindow
         string? rule = null, family = null, threat = null, severity = null, details = null;
         if (bytes.Length > 0)
         {
-            var upper = _engine.Database.NeedsCaseFold
-                ? (byte[])bytes.Clone()
-                : Array.Empty<byte>();
-            if (upper.Length > 0)
-                for (var i = 0; i < upper.Length; i++)
-                    upper[i] = upper[i] >= (byte)'a' && upper[i] <= (byte)'z'
-                        ? (byte)(upper[i] - 32)
-                        : upper[i];
+            // نسخهٔ حروف‌کوچک‌شده فقط وقتی ساخته می‌شود که پایگاه امضا به آن نیاز داشته
+            // باشد؛ و پس از تطبیق همان لحظه رها می‌شود (یک بافر اضافه، نه دو تا).
+            byte[]? upper = null;
+            if (_engine.Database.NeedsCaseFold)
+            {
+                upper = new byte[bytes.Length];
+                for (var i = 0; i < bytes.Length; i++)
+                {
+                    var b = bytes[i];
+                    upper[i] = b >= (byte)'a' && b <= (byte)'z' ? (byte)(b - 32) : b;
+                }
+            }
             // همان گاردی که موتور اسکن دارد: ناسازگاری گذرای ایندکس نباید
             // «بررسی عمیق» را بیندازد.
             (Manticore.Core.Signatures.YaraRule Rule, Manticore.Core.Signatures.SignatureEntry Source, string? Identifier)? match = null;
-            try { match = _engine.Database.MatchRules(bytes, upper); }
+            try { match = _engine.Database.MatchRules(bytes, upper ?? Array.Empty<byte>()); }
             catch (IndexOutOfRangeException) { _engine.Database.RebuildIndex(); }
+            upper = null;
             if (match is { } m)
             {
                 rule = m.Rule.Name;
@@ -213,13 +227,23 @@ public partial class MainWindow
             $"Deep check {Path.GetFileName(path)}: {(hasThreat ? "threat indicators" : "no indicators")}"));
     }
 
+    private static readonly Lazy<Brush> DeepWarnBrush = new(() => FrozenBrush(Color.FromRgb(0xF5, 0xA6, 0x23)));
+    private static readonly Lazy<Brush> DeepBadBrush = new(() => FrozenBrush(Color.FromRgb(0xF8, 0x71, 0x71)));
+
+    private static Brush FrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
     private Border DeepCheckRow(string text, string kind)
     {
         var brush = kind switch
         {
             "ok" => (Brush)FindResource("AccentBrush"),
-            "warn" => new SolidColorBrush(Color.FromRgb(0xF5, 0xA6, 0x23)),
-            "bad" => new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71)),
+            "warn" => DeepWarnBrush.Value,
+            "bad" => DeepBadBrush.Value,
             _ => (Brush)FindResource("TextBrush"),
         };
         return new Border

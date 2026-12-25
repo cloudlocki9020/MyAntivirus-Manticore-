@@ -37,7 +37,9 @@ public sealed class AmsiScanner : IDisposable
     private readonly object _gate = new();
     private IntPtr _context;
     private bool _initialized;
+    private bool _nativeUnavailable;
     private bool _disposed;
+    private int _disposedFlag;
 
     public AmsiScanner(string applicationName = "Manticore")
     {
@@ -98,10 +100,10 @@ public sealed class AmsiScanner : IDisposable
     public AmsiScanResult ScanBuffer(ReadOnlySpan<byte> content, string contentName = "manticore-scan")
     {
         if (content.IsEmpty) return new AmsiScanResult(false, "Heuristic", AmsiResultClean, AmsiClassification.Clean);
-        var text = Encoding.UTF8.GetString(content);
-        var classification = AmsiContentClassifier.Classify(text);
-
+        // نتیجهٔ بومی اول گرفته می‌شود تا وقتی AMSI بومی در دسترس نیست، از تبدیل
+        // UTF-8 و ساخت رشتهٔ کامل صرف‌نظر نکنیم... ولی کلاس‌بند همیشه باید اجرا شود.
         var nativeResult = TryNativeScanBuffer(content, contentName);
+        var classification = AmsiContentClassifier.Classify(Encoding.UTF8.GetString(content));
         if (nativeResult is int code)
         {
             var nativeMalicious = code >= AmsiResultDetected;
@@ -128,13 +130,23 @@ public sealed class AmsiScanner : IDisposable
         }
     }
 
+    // بافر بازاستفاده برای AmsiScanBuffer (P/Invoke آرایهٔ مدیریت‌شده می‌خواهد):
+    // قبلاً برای هر اسکن یک byte[] تازه کپی می‌شد.
+    [ThreadStatic] private static byte[]? _scanBuffer;
+
     private int? TryNativeScanBuffer(ReadOnlySpan<byte> content, string contentName)
     {
         if (!TryEnsureContext(out var context)) return null;
         try
         {
-            var buffer = content.ToArray();
-            var hr = AmsiScanBuffer(context, buffer, (uint)buffer.Length, contentName, IntPtr.Zero, out var result);
+            var buffer = _scanBuffer;
+            if (buffer is null || buffer.Length < content.Length)
+            {
+                buffer = new byte[Math.Max(content.Length, 4096)];
+                _scanBuffer = buffer;
+            }
+            content.CopyTo(buffer);
+            var hr = AmsiScanBuffer(context, buffer, (uint)content.Length, contentName, IntPtr.Zero, out var result);
             return hr == S_OK ? result : null;
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
@@ -148,7 +160,7 @@ public sealed class AmsiScanner : IDisposable
         lock (_gate)
         {
             context = IntPtr.Zero;
-            if (_disposed || !OperatingSystem.IsWindows()) return false;
+            if (_disposed || _nativeUnavailable || !OperatingSystem.IsWindows()) return false;
             if (_initialized)
             {
                 context = _context;
@@ -164,6 +176,7 @@ public sealed class AmsiScanner : IDisposable
             {
                 _context = IntPtr.Zero;
             }
+            if (_context == IntPtr.Zero) _nativeUnavailable = true;
             context = _context;
             return context != IntPtr.Zero;
         }
@@ -171,9 +184,9 @@ public sealed class AmsiScanner : IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposedFlag, 1) != 0) return;
         lock (_gate)
         {
-            if (_disposed) return;
             _disposed = true;
             if (_context != IntPtr.Zero)
             {
@@ -181,6 +194,7 @@ public sealed class AmsiScanner : IDisposable
                 _context = IntPtr.Zero;
             }
         }
+        GC.SuppressFinalize(this);
     }
 
     [DllImport("amsi.dll", CharSet = CharSet.Unicode)]

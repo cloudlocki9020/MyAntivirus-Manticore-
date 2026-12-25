@@ -12,6 +12,13 @@ namespace Manticore.App;
 
 public partial class PidRadarView
 {
+    private static SolidColorBrush ThemeBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
     public void ApplyTheme()
     {
         var light = ThemeManager.IsLight;
@@ -19,20 +26,20 @@ public partial class PidRadarView
         _ringStroke = light ? Color.FromRgb(0xC5, 0xD2, 0xE0) : Color.FromRgb(0x25, 0x32, 0x41);
         _orbitStroke = light ? Color.FromRgb(0xD4, 0xDF, 0xEA) : Color.FromRgb(0x1F, 0x2A, 0x36);
         _dimColor = light ? Color.FromRgb(0x5A, 0x6B, 0x7D) : DimColor;
-        Background = new SolidColorBrush(light ? Color.FromRgb(0xF7, 0xFA, 0xFD) : Color.FromRgb(0x0E, 0x14, 0x1C));
-        BorderBrush = new SolidColorBrush(light ? Color.FromRgb(0xDD, 0xE5, 0xEE) : Color.FromRgb(0x1C, 0x25, 0x30));
+        Background = ThemeBrush(light ? Color.FromRgb(0xF7, 0xFA, 0xFD) : Color.FromRgb(0x0E, 0x14, 0x1C));
+        BorderBrush = ThemeBrush(light ? Color.FromRgb(0xDD, 0xE5, 0xEE) : Color.FromRgb(0x1C, 0x25, 0x30));
         if (_tickerHost is not null)
         {
-            _tickerHost.Background = new SolidColorBrush(_ringFill);
-            _tickerHost.BorderBrush = new SolidColorBrush(_orbitStroke);
+            _tickerHost.Background = ThemeBrush(_ringFill);
+            _tickerHost.BorderBrush = ThemeBrush(_orbitStroke);
         }
         if (_dialRings.Count > 0)
         {
             for (int i = 0; i < _dialRings.Count; i++)
             {
                 var ring = _dialRings[i];
-                ring.Fill = new SolidColorBrush(i == 0 ? _ringFill : Colors.Transparent);
-                ring.Stroke = new SolidColorBrush(i == 0 ? _ringStroke : _orbitStroke);
+                ring.Fill = i == 0 ? ThemeBrush(_ringFill) : Brushes.Transparent;
+                ring.Stroke = ThemeBrush(i == 0 ? _ringStroke : _orbitStroke);
             }
         }
     }

@@ -48,16 +48,20 @@ public static class MinifilterProtocol
     {
         ArgumentNullException.ThrowIfNull(message);
         var path = message.Path ?? string.Empty;
-        if (path.Length * 2 > MaxPathBytes) path = path[..(MaxPathBytes / 2)];
-        var pathBytes = Encoding.Unicode.GetBytes(path);
-        var buffer = new byte[HeaderSize + pathBytes.Length];
-        BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(0, 4), Magic);
-        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(4, 2), Version);
-        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(6, 2), (ushort)message.Type);
-        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(8, 2), message.Flags);
-        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(10, 2), (ushort)pathBytes.Length);
-        BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(12, 4), message.ProcessId);
-        pathBytes.CopyTo(buffer.AsSpan(HeaderSize));
+        var maxChars = MaxPathBytes / 2;
+        if (path.Length > maxChars) path = path[..maxChars];
+        // رمزگذاری مستقیم درون بافر خروجی: قبلاً یک byte[] میانی از Encoding.Unicode.GetBytes
+        // ساخته و بعد کپی می‌شد (دو تخصیص برای هر پیام).
+        var pathBytes = path.Length * 2;
+        var buffer = new byte[HeaderSize + pathBytes];
+        var span = buffer.AsSpan();
+        BinaryPrimitives.WriteUInt32LittleEndian(span[..4], Magic);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(4, 2), Version);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(6, 2), (ushort)message.Type);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(8, 2), message.Flags);
+        BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(10, 2), (ushort)pathBytes);
+        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(12, 4), message.ProcessId);
+        if (path.Length > 0) Encoding.Unicode.GetBytes(path, span.Slice(HeaderSize));
         return buffer;
     }
 
@@ -84,14 +88,14 @@ public static class MinifilterProtocol
         var version = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(4, 2));
         if (version != Version)
         {
-            error = $"Unsupported minifilter protocol version {version}.";
+            error = "Unsupported minifilter protocol version.";
             return false;
         }
         var type = (MinifilterMessageType)BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(6, 2));
         var flags = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(8, 2));
         var pathLength = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(10, 2));
         var pid = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(12, 4));
-        if (pathLength > MaxPathBytes || pathLength % 2 != 0)
+        if (pathLength > MaxPathBytes || (pathLength & 1) != 0)
         {
             error = "Invalid minifilter path length.";
             return false;
@@ -127,19 +131,33 @@ public static class MinifilterProtocol
 
         if (blockedExtensions is { Count: > 0 })
         {
-            var extension = Path.GetExtension(path);
-            if (!string.IsNullOrEmpty(extension))
+            // استخراج پسوند بدون Path.GetExtension (که روی هر پیام یک زیررشته تخصیص می‌دهد):
+            // جست‌وجوی آخرین '.' بعد از آخرین جداکنندهٔ مسیر.
+            var extension = ExtractExtension(path);
+            if (extension.Length > 0)
             {
                 foreach (var blocked in blockedExtensions)
                 {
                     if (string.IsNullOrWhiteSpace(blocked)) continue;
                     var normalized = blocked.StartsWith('.') ? blocked : "." + blocked;
-                    if (string.Equals(extension, normalized, StringComparison.OrdinalIgnoreCase))
+                    if (extension.Equals(normalized.AsSpan(), StringComparison.OrdinalIgnoreCase))
                         return new MinifilterDecision(false, $"Blocked extension {normalized}");
                 }
             }
         }
 
         return MinifilterDecision.AllowAll;
+    }
+
+    /// <summary>
+    /// پسوند فایل با نقطهٔ پیشوند، بدون تخصیص (معادل Path.GetExtension).
+    /// </summary>
+    private static ReadOnlySpan<char> ExtractExtension(string path)
+    {
+        var span = path.AsSpan();
+        var separator = span.LastIndexOfAny('\\', '/');
+        var dot = span.LastIndexOf('.');
+        if (dot < 0 || dot <= separator) return ReadOnlySpan<char>.Empty;
+        return span.Slice(dot);
     }
 }

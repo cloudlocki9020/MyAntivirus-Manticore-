@@ -47,6 +47,29 @@ public sealed class ManticoreEngine
     /// مسیرهای مستثنی (پوشه یا فایل). در اسکن فایلی و اسکن درختی اعمال می‌شود
     /// تا کاربر بتواند یک پوشه را از اسکن و قرنطینه کنار بگذارد.
     /// </summary>
+    /// <summary>
+    /// اگر نخستین عامل هیوریستیکِ PE (مثل امضای مشکوک API) تشخیص داده شود،
+    /// بقیهٔ لایه‌ها (اسکریپت، سند، کرم، فیشینگ، CVE، شبیه‌ساز) دیگر اجرا نمی‌شوند.
+    /// برای بایت‌های غیرمتنی این لایه‌ها تقریباً همیشه بی‌نتیجه‌اند و فقط متن
+    /// چندمگابایتی می‌ساختند؛ با این پرچم از آن هزینه صرف‌نظر می‌شود. پیش‌فرض
+    /// خاموش است تا رفتار «همهٔ لایه‌ها» دست‌نخورده بماند.
+    /// </summary>
+    public bool FastPathForBinaryPe { get; set; }
+
+    /// <summary>آیا محتوای غیرمتنی شبیه اسکریپت/سند است؟ (برای پرچم FastPathForBinaryPe)</summary>
+    private static bool LooksTextual(byte[] bytes)
+    {
+        var sample = Math.Min(bytes.Length, 4096);
+        if (sample < 8) return false;
+        var printable = 0;
+        for (var i = 0; i < sample; i++)
+        {
+            var b = bytes[i];
+            if (b is 0x09 or 0x0A or 0x0D or >= 0x20 and <= 0x7E or >= 0xC0) printable++;
+        }
+        return printable >= sample * 0.85;
+    }
+
     public IReadOnlyList<string> Exclusions
     {
         get => _exclusions;
@@ -111,6 +134,23 @@ public sealed class ManticoreEngine
         var engine = new ManticoreEngine(SignatureDatabase.LoadFromFile(Path.Combine(dataDir, "signatures.json")));
         engine.ReplaceIntel(Detection.ThreatIntelIndex.Load(dataDir));
         return engine;
+    }
+
+    /// <summary>
+    /// اسکن یک بافر در حافظه با همان خط لولهٔ Detect (بدون I/O دیسک). برای
+    /// تست‌ها و بنچمارک موتور تا اثر «خواندن فایل» از «تشخیص» جدا شود.
+    /// </summary>
+    internal FileScanResult ScanBuffer(byte[] bytes, string label, CancellationToken ct = default)
+    {
+        var clock = Stopwatch.StartNew();
+        var budget = MaxFileBytes;
+        var entries = 512;
+        var threat = Detect(bytes, label, label, Database, 0, ref budget, ref entries, ct);
+        return new FileScanResult
+        {
+            FilePath = label, Threat = threat, IsThreat = threat is not null,
+            FileSize = bytes.Length, ScanDurationMs = clock.ElapsedMilliseconds
+        };
     }
 
     public FileScanResult ScanFile(string path, CancellationToken ct = default)
@@ -333,13 +373,17 @@ public sealed class ManticoreEngine
         // مصرف کرده باشد یک نفس کوتاه می‌گیرد تا UI و ماوس روان بماند.
         Scheduling.ScanFairness.Shared.Yield(ct);
         var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-        var md5 = Convert.ToHexString(MD5.HashData(bytes)).ToLowerInvariant();
+        // MD5 فقط در صورت نیاز (وجود مدخل md5 در پایگاه) محاسبه می‌شود؛
+        // پیش‌تر در هر اسکن یک عبور کامل MD5 روی همه‌ی بایت‌ها اجرا می‌شد.
+        var md5 = db.Md5Index.Count > 0 ? Convert.ToHexString(MD5.HashData(bytes)).ToLowerInvariant() : string.Empty;
         SignatureEntry? match = null;
         var kind = DetectionType.SignatureHash;
         string evidence = string.Empty;
 
         // ترتیب: sha256 → sha1 → md5. هش‌های ۴۰ رقمی فقط وقتی محاسبه می‌شوند که
         // پایگاه واقعاً مدخل sha1 داشته باشد تا هزینه‌ی اضافه به هر اسکن تحمیل نشود.
+        // MD5 هم فقط وقتی محاسبه می‌شود که پایگاه مدخل md5 داشته باشد (برای فایل‌های
+        // ده‌ها مگابایتی این یک عبور کامل کمتر روی داده است).
         if (!db.TryGetSha256(sha, out match) || match is null)
         {
             match = null;
@@ -348,7 +392,7 @@ public sealed class ManticoreEngine
                 var sha1 = Convert.ToHexString(SHA1.HashData(bytes)).ToLowerInvariant();
                 if (db.TryGetSha1(sha1, out match)) evidence = $"sha1 {sha1}";
             }
-            if (match is null) db.TryGetMd5(md5, out match);
+            if (match is null && db.Md5Index.Count > 0 && db.TryGetMd5(md5, out match)) { }
         }
 
         var analysis = match is null ? PeAnalyzer.Analyze(bytes) : PeAnalysis.NotPe;
@@ -478,7 +522,8 @@ public sealed class ManticoreEngine
             };
 
         if (analysis.IsPe && analysis.SuspiciousImports.Count > 0)
-            return new ThreatInfo
+        {
+            var threat = new ThreatInfo
             {
                 FilePath = label, ThreatName = "Heuristic.PE.SuspiciousApiSet",
                 DetectionType = DetectionType.Heuristic, Severity = ThreatSeverity.Medium,
@@ -487,6 +532,10 @@ public sealed class ManticoreEngine
                 Details = Join($"Static PE behaviour: {string.Join("; ", analysis.SuspiciousImports)}",
                     $"sections={analysis.SectionCount}, entropy={analysis.MaxSectionEntropy:F2}, signed={analysis.HasAuthenticode}")
             };
+            // باینری PE با تشخیص قطعی هیوریستیک: لایه‌های متنی/سندی/شبیه‌ساز
+            // دیگر فقط هزینه‌اند؛ در حالت سریع همین‌جا برمی‌گردیم.
+            if (FastPathForBinaryPe && !LooksTextual(bytes)) return threat;
+        }
 
         if (analysis.IsPe && verdict.IsSuspicious)
             return new ThreatInfo

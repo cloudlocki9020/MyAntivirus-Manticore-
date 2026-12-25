@@ -14,6 +14,9 @@ public sealed class ThreatManager
 
     private readonly object _gate = new();
     private readonly List<ThreatIncident> _incidents = new();
+    // ایندکس شناسه: GetIncident/SetStatus/FindOpenIncidentLocked قبلاً FirstOrDefault
+    // خطی روی فهرست (تا ۱۰۰۰ پرونده) بودند.
+    private readonly Dictionary<string, ThreatIncident> _incidentsById = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _activeByAsset = new(StringComparer.OrdinalIgnoreCase);
     private readonly BehavioralAnomalyEngine _engine;
     private readonly List<ThreatResponseRequest> _responses = new();
@@ -97,6 +100,7 @@ public sealed class ThreatManager
                     Source = "manticore-analysis"
                 });
                 _incidents.Add(incident);
+                _incidentsById[incident.Id] = incident;
                 // سقف پرونده‌ها: بدون آن هر تشخیص تازه (هر فرآیند/فایل تازه) یک پروندهٔ
                 // کامل با تایم‌لاین به فهرست اضافه می‌کرد و حافظه در طول روز بالا می‌رفت.
                 if (_incidents.Count > 1000)
@@ -106,6 +110,7 @@ public sealed class ThreatManager
                     foreach (var stale in oldest)
                     {
                         _incidents.Remove(stale);
+                        _incidentsById.Remove(stale.Id);
                         _activeByAsset.Remove(stale.PrimaryAsset);
                     }
                 }
@@ -172,8 +177,7 @@ public sealed class ThreatManager
     {
         lock (_gate)
         {
-            var incident = _incidents.FirstOrDefault(i => i.Id == incidentId);
-            if (incident is null) return false;
+            if (!_incidentsById.TryGetValue(incidentId, out var incident)) return false;
             incident.Status = status;
             incident.UpdatedAt = DateTimeOffset.UtcNow;
             if (status is IncidentStatus.Resolved or IncidentStatus.FalsePositive)
@@ -197,27 +201,46 @@ public sealed class ThreatManager
     {
         lock (_gate)
         {
-            IEnumerable<ThreatIncident> query = _incidents;
-            if (status is { } s) query = query.Where(i => i.Status == s);
-            return query.OrderByDescending(i => i.UpdatedAt).Take(Math.Max(1, limit)).ToList();
+            var max = Math.Max(1, limit);
+            var result = new List<ThreatIncident>();
+            if (status is { } wanted)
+            {
+                foreach (var i in _incidents)
+                    if (i.Status == wanted) result.Add(i);
+            }
+            else
+            {
+                result.AddRange(_incidents);
+            }
+            result.Sort(static (a, b) => b.UpdatedAt.CompareTo(a.UpdatedAt));
+            if (result.Count > max) result.RemoveRange(max, result.Count - max);
+            return result;
         }
     }
 
     public ThreatIncident? GetIncident(string id)
     {
-        lock (_gate) return _incidents.FirstOrDefault(i => i.Id == id);
+        lock (_gate) return _incidentsById.TryGetValue(id, out var incident) ? incident : null;
     }
 
     public ThreatManagerSummary Summary()
     {
         lock (_gate)
         {
-            var open = _incidents.Where(i => i.Status is IncidentStatus.Open or IncidentStatus.Contained).ToList();
+            // یک پیمایش: قبلاً Where+ToList و سپس دو Count جدا و OrderBy روی همان فهرست.
+            var open = new List<ThreatIncident>();
+            var critical = 0;
+            foreach (var i in _incidents)
+            {
+                if (i.Status is not (IncidentStatus.Open or IncidentStatus.Contained)) continue;
+                open.Add(i);
+                if (i.Severity == ThreatSeverity.Critical) critical++;
+            }
             var risk = ComputeOverallRisk(open);
             var level = risk >= 70 ? "Critical" : risk >= 40 ? "High" : risk >= 20 ? "Moderate" : "Low";
             return new ThreatManagerSummary(
                 open.Count,
-                open.Count(i => i.Severity == ThreatSeverity.Critical),
+                critical,
                 risk,
                 level,
                 open.OrderByDescending(i => i.RiskScore).ThenByDescending(i => i.UpdatedAt).Take(10).ToList());
@@ -229,6 +252,7 @@ public sealed class ThreatManager
         lock (_gate)
         {
             _incidents.Clear();
+            _incidentsById.Clear();
             _activeByAsset.Clear();
             _responses.Clear();
             _engine.Reset();
@@ -239,7 +263,7 @@ public sealed class ThreatManager
     {
         if (_activeByAsset.TryGetValue(asset, out var id))
         {
-            var mapped = _incidents.FirstOrDefault(i => i.Id == id);
+            _incidentsById.TryGetValue(id, out var mapped);
             if (mapped is not null && mapped.Status is IncidentStatus.Open or IncidentStatus.Contained
                 && timestamp - mapped.UpdatedAt <= CorrelationWindow)
                 return mapped;
@@ -260,20 +284,31 @@ public sealed class ThreatManager
 
     private static void ApplyKillChainEscalation(ThreatIncident incident)
     {
-        var techniques = incident.MitreTechniques;
-        var hasExecution = techniques.Any(t => t.StartsWith("T1059", StringComparison.Ordinal) || t.StartsWith("T1204", StringComparison.Ordinal));
-        var hasEvasion = techniques.Any(t => t.StartsWith("T1562", StringComparison.Ordinal) || t.StartsWith("T1490", StringComparison.Ordinal));
-        var hasCredential = techniques.Any(t => t.StartsWith("T1003", StringComparison.Ordinal));
-        var hasImpact = techniques.Any(t => t.StartsWith("T1486", StringComparison.Ordinal) || t.StartsWith("T1485", StringComparison.Ordinal));
-        var hasPersistence = techniques.Any(t => t.StartsWith("T154", StringComparison.Ordinal) || t.StartsWith("T1053", StringComparison.Ordinal));
-        var hasC2 = techniques.Any(t => t.StartsWith("T107", StringComparison.Ordinal) || t.StartsWith("T1048", StringComparison.Ordinal));
+        // یک پیمایش روی مجموعهٔ تکنیک‌ها به‌جای شش پیمایش LINQ جدا + آرایهٔ bool
+        // تازه؛ این تابع روی هر رکورد تازه (هر سیگنال) اجرا می‌شود.
+        var hasExecution = false;
+        var hasEvasion = false;
+        var hasCredential = false;
+        var hasImpact = false;
+        var hasPersistence = false;
+        var hasC2 = false;
+        foreach (var t in incident.MitreTechniques)
+        {
+            if (t.StartsWith("T1059", StringComparison.Ordinal) || t.StartsWith("T1204", StringComparison.Ordinal)) hasExecution = true;
+            else if (t.StartsWith("T1562", StringComparison.Ordinal) || t.StartsWith("T1490", StringComparison.Ordinal)) hasEvasion = true;
+            else if (t.StartsWith("T1003", StringComparison.Ordinal)) hasCredential = true;
+            else if (t.StartsWith("T1486", StringComparison.Ordinal) || t.StartsWith("T1485", StringComparison.Ordinal)) hasImpact = true;
+            else if (t.StartsWith("T154", StringComparison.Ordinal) || t.StartsWith("T1053", StringComparison.Ordinal)) hasPersistence = true;
+            else if (t.StartsWith("T107", StringComparison.Ordinal) || t.StartsWith("T1048", StringComparison.Ordinal)) hasC2 = true;
+        }
 
-        var chainSignals = new[] { hasExecution, hasEvasion, hasCredential, hasImpact, hasPersistence, hasC2 }.Count(x => x);
+        var chainSignals = (hasExecution ? 1 : 0) + (hasEvasion ? 1 : 0) + (hasCredential ? 1 : 0)
+            + (hasImpact ? 1 : 0) + (hasPersistence ? 1 : 0) + (hasC2 ? 1 : 0);
         if (incident.Findings.Any(f => f.IsZeroDayHeuristic) && chainSignals >= 2)
         {
             incident.Severity = ThreatSeverity.Critical;
             incident.RecommendedAction = ThreatResponseAction.IsolateHost;
-            if (!incident.Findings.Any(f => f.Code == "Chain.SuspectedZeroDay"))
+            if (!HasZeroDayChainFinding(incident))
             {
                 incident.Findings.Add(new AnomalyFinding
                 {
@@ -303,10 +338,20 @@ public sealed class ThreatManager
 
     private static double ComputeRisk(ThreatIncident incident)
     {
-        var score = incident.Findings.Count == 0 ? 0 : incident.Findings.Max(f => SeverityScore(f.Severity) * 0.75 + Math.Clamp(f.Score, 0, 1) * 25);
+        // یک پیمایش روی یافته‌ها (Max + Count + Any در سه پیمایش LINQ جدا بود).
+        double score = 0;
+        var highOrAbove = 0;
+        var zeroDayChain = false;
+        foreach (var f in incident.Findings)
+        {
+            var value = SeverityScore(f.Severity) * 0.75 + Math.Clamp(f.Score, 0, 1) * 25;
+            if (value > score) score = value;
+            if (f.Severity >= ThreatSeverity.High) highOrAbove++;
+            if (f.IsZeroDayHeuristic && f.Code == "Chain.SuspectedZeroDay") zeroDayChain = true;
+        }
         score += Math.Min(15, Math.Max(0, incident.MitreTechniques.Count - 1) * 4);
-        if (incident.Findings.Count(f => f.Severity >= ThreatSeverity.High) >= 3) score += 5;
-        if (incident.Findings.Any(f => f.IsZeroDayHeuristic && f.Code == "Chain.SuspectedZeroDay")) score = Math.Max(score, 92);
+        if (highOrAbove >= 3) score += 5;
+        if (zeroDayChain) score = Math.Max(score, 92);
         if (incident.Severity == ThreatSeverity.Critical) score = Math.Max(score, 70);
         return Math.Round(Math.Clamp(score, 0, 100), 1);
     }
@@ -342,15 +387,28 @@ public sealed class ThreatManager
         };
     }
 
+    private static bool HasZeroDayChainFinding(ThreatIncident incident)
+    {
+        foreach (var f in incident.Findings)
+            if (f.Code == "Chain.SuspectedZeroDay") return true;
+        return false;
+    }
+
     private static string BuildTitle(ThreatIncident incident)
     {
-        if (incident.Findings.Any(f => f.Code == "Chain.SuspectedZeroDay"))
-            return $"Suspected zero-day behavioural chain — {incident.PrimaryProcess}";
-        if (incident.Findings.Any(f => f.Code.Contains("Ransomware", StringComparison.OrdinalIgnoreCase)))
+        // یک پیمایش برای هر دو نشانهٔ عنوان (قبلاً دو Any جدا).
+        var hasRansomware = false;
+        foreach (var f in incident.Findings)
+        {
+            if (f.Code == "Chain.SuspectedZeroDay")
+                return $"Suspected zero-day behavioural chain — {incident.PrimaryProcess}";
+            if (f.Code.Contains("Ransomware", StringComparison.OrdinalIgnoreCase)) hasRansomware = true;
+        }
+        if (hasRansomware)
             return $"Ransomware activity — {incident.PrimaryProcess}";
         return incident.Findings.Count > 1
             ? $"{incident.Findings[0].Title} (+{incident.Findings.Count - 1} correlated signals)"
-            : incident.Findings[0].Title;
+            : incident.Findings.Count == 0 ? incident.PrimaryAsset : incident.Findings[0].Title;
     }
 
     private static string BuildSummary(ThreatIncident incident)

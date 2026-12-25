@@ -56,10 +56,10 @@ public sealed class InstallOptions
 public static class InstallerEngine
 {
     public const string ProductName = "Manticore Security Suite";
-    public const string ProductKey = "Manticore Security Suite";
     public const string UninstallKeyName = "Manticore";
     private const string UninstallRegistryRoot = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
     private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+    private const string AppPathsKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Manticore.exe";
     private const string AppName = "Manticore";
     private const string ExeName = "Manticore.exe";
     private const string CliExeName = "manticore.exe";
@@ -75,8 +75,25 @@ public static class InstallerEngine
         }
     }
 
-    /// <summary>خواندن نسخهٔ محصول از فایل اجرایی بسته (در صورت نبود، نسخهٔ خود نصاب).</summary>
+    /// <summary>
+    /// خواندن نسخهٔ محصول از فایل اجرایی بسته (در صورت نبود، نسخهٔ خود نصاب).
+    /// نتیجه کش می‌شود: هر فراخوانی FileVersionInfo.GetVersionInfo روی exe (منبع
+    /// بومی) را صدا می‌زد و نسخه در طول اجرای نصاب عوض نمی‌شود.
+    /// </summary>
     public static string ProductVersion()
+    {
+        var cached = _productVersion;
+        if (cached is not null) return cached;
+        _productVersion = cached = ReadProductVersion();
+        return cached;
+    }
+
+    private static string? _productVersion;
+
+    /// <summary>برای تست: پاک کردن کش نسخه (پس از تغییر بسته).</summary>
+    internal static void ResetProductVersionCache() => _productVersion = null;
+
+    private static string ReadProductVersion()
     {
         try
         {
@@ -86,8 +103,15 @@ public static class InstallerEngine
                 var v = FileVersionInfo.GetVersionInfo(exe);
                 if (v.ProductVersion is { Length: > 0 } pv)
                 {
-                    var parts = pv.Split('.');
-                    return parts.Length >= 3 ? string.Join('.', parts.Take(3)) : pv;
+                    // "2.31.0.0" یا "2.31.0-beta" → سه بخش اول، بدون Split/string.Join.
+                    var parts = 0;
+                    for (int i = 0; i < pv.Length; i++)
+                    {
+                        if (pv[i] != '.') continue;
+                        parts++;
+                        if (parts == 3) return pv[..i];
+                    }
+                    return pv;
                 }
             }
         }
@@ -101,8 +125,15 @@ public static class InstallerEngine
     /// <summary>آیا نسخه‌ای از Manticore هم‌اکنون نصب است؟ مسیر نصب را برمی‌گرداند.</summary>
     public static string? InstalledDirectory()
     {
-        using var key = Registry.LocalMachine.OpenSubKey(UninstallRegistryRoot + "\\" + UninstallKeyName);
-        if (key?.GetValue("InstallLocation") is string dir && Directory.Exists(dir)) return dir;
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(UninstallRegistryRoot + "\\" + UninstallKeyName);
+            if (key?.GetValue("InstallLocation") is string dir && Directory.Exists(dir)) return dir;
+        }
+        catch (Exception)
+        {
+            // خواندن رجیستری نباید باز شدن نصاب را متوقف کند.
+        }
         return null;
     }
 
@@ -153,12 +184,24 @@ public static class InstallerEngine
             throw new FileNotFoundException(
                 $"Installation payload not found in '{root}'. The setup package must contain the app files next to ManticoreSetup.exe.",
                 Path.Combine(root, ExeName));
-        return Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).ToList();
+        var files = new List<string>(64);
+        foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) files.Add(f);
+        return files;
     }
 
     public static long PayloadBytes()
     {
-        try { return PayloadFiles().Sum(f => new FileInfo(f).Length); }
+        try
+        {
+            var root = PayloadDirectory;
+            if (!File.Exists(Path.Combine(root, ExeName))) return 0;
+            long total = 0;
+            foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            {
+                try { total += new FileInfo(f).Length; } catch (Exception) { }
+            }
+            return total;
+        }
         catch (Exception) { return 0; }
     }
 
@@ -188,16 +231,41 @@ public static class InstallerEngine
             Log($"target {target}");
 
             // --- کپی فایل‌ها ---------------------------------------------------
-            var total = files.Count;
+            // فایل‌ها یک بار به‌ترتیب مسیر مرتب می‌شوند تا پوشهٔ مقصد هر مسیر فقط یک
+            // بار ساخته شود و Directory.CreateDirectory برای هر فایل تکرار نشود.
+            // مسیر نسبی هم با یک بار محاسبهٔ ریشه (نه GetRelativePath در هر فایل) به‌دست می‌آید.
+            // تیک «ابزار خط فرمان هم نصب شود»: پوشهٔ cli/ بسته فقط وقتی کپی می‌شود که
+            // InstallCli روشن باشد. قبلاً این گزینه هیچ اثری نداشت و فایل‌های cli/ همیشه
+            // کپی می‌شدند.
+            var payloadRoot = PayloadDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var ordered = new List<string>(files);
+            if (!options.InstallCli)
+            {
+                for (int i = ordered.Count - 1; i >= 0; i--)
+                {
+                    if (IsCliPayloadFile(ordered[i], payloadRoot)) ordered.RemoveAt(i);
+                }
+                Log($"cli payload skipped ({files.Count - ordered.Count} files)");
+            }
+            var total = ordered.Count;
             int done = 0;
+            if (total == 0)
+                return new InstallOutcome(false, L("Error.PayloadEmpty"), false, WriteLog(log));
+            ordered.Sort(StringComparer.OrdinalIgnoreCase);
             await Task.Run(() =>
             {
-                foreach (var source in files)
+                string? lastDir = null;
+                foreach (var source in ordered)
                 {
                     ct.ThrowIfCancellationRequested();
-                    var rel = Path.GetRelativePath(PayloadDirectory, source);
+                    var rel = RelativeUnder(source, payloadRoot);
                     var dest = Path.Combine(target, rel);
-                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    var dir = Path.GetDirectoryName(dest);
+                    if (dir is not null && !string.Equals(dir, lastDir, StringComparison.Ordinal))
+                    {
+                        Directory.CreateDirectory(dir);
+                        lastDir = dir;
+                    }
                     File.Copy(source, dest, overwrite: true);
                     done++;
                     if (done % 25 == 0 || done == total)
@@ -207,38 +275,71 @@ public static class InstallerEngine
                     }
                 }
             }, ct).ConfigureAwait(false);
-            Log($"copied {done} files");
+            Log($"copied {done} files" + (options.InstallCli ? $" (cli: {CliExeName})" : " (cli skipped)"));
 
             // --- میان‌برهای Start Menu / Desktop ---------------------------------
+            // نوشتن در پوشهٔ All Users بدون دسترسی مدیر شکست می‌خورد؛ قبلاً همین
+            // استثنا کل نصب را با «نصب ناموفق» متوقف می‌کرد در حالی که همهٔ فایل‌ها
+            // کپی شده بودند. اکنون شکست میان‌بر فقط در لاگ ثبت می‌شود.
             progress?.Report(new InstallProgress(88, L("Engine.Shortcuts")));
             var startMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), AppName);
-            Directory.CreateDirectory(startMenu);
             var startShortcut = Path.Combine(startMenu, AppName + ".lnk");
-            CreateShortcut(startShortcut, Path.Combine(target, ExeName), target,
-                "Manticore Security Suite", Path.Combine(target, ExeName));
-            Log($"start menu shortcut {startShortcut}");
+            try
+            {
+                Directory.CreateDirectory(startMenu);
+                CreateShortcut(startShortcut, Path.Combine(target, ExeName), target,
+                    "Manticore Security Suite", Path.Combine(target, ExeName));
+                Log($"start menu shortcut {startShortcut}");
+            }
+            catch (Exception ex)
+            {
+                Log($"could not create start menu shortcut: {ex.Message}");
+            }
 
             var desktopShortcut = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), AppName + ".lnk");
-            if (options.DesktopShortcut)
+            try
             {
-                CreateShortcut(desktopShortcut, Path.Combine(target, ExeName), target,
-                    "Manticore Security Suite", Path.Combine(target, ExeName));
-                Log("desktop shortcut created");
+                if (options.DesktopShortcut)
+                {
+                    CreateShortcut(desktopShortcut, Path.Combine(target, ExeName), target,
+                        "Manticore Security Suite", Path.Combine(target, ExeName));
+                    Log("desktop shortcut created");
+                }
+                else if (File.Exists(desktopShortcut))
+                {
+                    File.Delete(desktopShortcut);
+                    Log("desktop shortcut removed (option off)");
+                }
             }
-            else if (File.Exists(desktopShortcut))
+            catch (Exception ex)
             {
-                File.Delete(desktopShortcut);
-                Log("desktop shortcut removed (option off)");
+                Log($"could not create desktop shortcut: {ex.Message}");
             }
 
             // --- ثبت در Programs and Features (Control Panel) --------------------
+            // نوشتن کلید HKLM و Run هم دسترسی مدیر می‌خواهد؛ شکست آن‌ها نصب را
+            // متوقف نمی‌کند و فقط در لاگ می‌نشیند (مثل میان‌برها).
             progress?.Report(new InstallProgress(92, L("Engine.Registering")));
-            WriteUninstallRegistration(target, options, log);
-            Log("uninstall registration written");
+            try
+            {
+                WriteUninstallRegistration(target, options, log);
+                Log("uninstall registration written");
+            }
+            catch (Exception ex)
+            {
+                Log($"could not write uninstall registration: {ex.Message}");
+            }
 
             // --- اجرای خودکار در شروع ویندوز -------------------------------------
-            ApplyStartWithWindows(options.StartWithWindows, Path.Combine(target, ExeName), log);
+            try
+            {
+                ApplyStartWithWindows(options.StartWithWindows, Path.Combine(target, ExeName), log);
+            }
+            catch (Exception ex)
+            {
+                Log($"could not set start-with-windows: {ex.Message}");
+            }
 
             // --- تم انتخاب‌شدهٔ نصاب روی تنظیمات برنامه ---------------------------
             if (options.ApplyTheme)
@@ -319,7 +420,7 @@ public static class InstallerEngine
 
             progress?.Report(new InstallProgress(40, L("Engine.RemovingRegistry")));
             Registry.LocalMachine.DeleteSubKeyTree(UninstallRegistryRoot + "\\" + UninstallKeyName, throwOnMissingSubKey: false);
-            Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Manticore.exe", throwOnMissingSubKey: false);
+            Registry.LocalMachine.DeleteSubKeyTree(AppPathsKey, throwOnMissingSubKey: false);
             using (var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true))
                 run?.DeleteValue(AppName, throwOnMissingValue: false);
             Log("registry entries removed");
@@ -334,8 +435,12 @@ public static class InstallerEngine
                     try { File.SetAttributes(file, FileAttributes.Normal); } catch (Exception) { }
                     File.Delete(file);
                 }
-                foreach (var dir in Directory.EnumerateDirectories(target, "*", SearchOption.AllDirectories)
-                             .OrderByDescending(d => d.Length))
+                // پوشه‌های تودرتو باید از عمیق‌ترین شروع شوند؛ مرتب‌سازی بر اساس طول
+                // مسیر با مقایسه‌گر ساده، بدون LINQ.
+                var dirs = new List<string>();
+                foreach (var d in Directory.EnumerateDirectories(target, "*", SearchOption.AllDirectories)) dirs.Add(d);
+                dirs.Sort(static (a, b) => b.Length.CompareTo(a.Length));
+                foreach (var dir in dirs)
                 {
                     ct.ThrowIfCancellationRequested();
                     Directory.Delete(dir, recursive: true);
@@ -403,7 +508,7 @@ public static class InstallerEngine
         try
         {
             var file = SetupLanguageFile();
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            EnsureParent(file);
             File.WriteAllText(file, language);
             return true;
         }
@@ -411,6 +516,22 @@ public static class InstallerEngine
         {
             return false;
         }
+    }
+
+    // پوشهٔ دادهٔ کاربر فقط یک بار ساخته می‌شود (قبلاً هر Save/ApplyTheme دوباره
+    // Directory.CreateDirectory می‌زد، یعنی یک syscall در هر تغییر رادیو-باتن).
+    private static readonly HashSet<string> CreatedDirs = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object CreatedDirsGate = new();
+
+    private static void EnsureParent(string file)
+    {
+        var dir = Path.GetDirectoryName(file);
+        if (string.IsNullOrEmpty(dir)) return;
+        lock (CreatedDirsGate)
+        {
+            if (!CreatedDirs.Add(dir)) return;
+        }
+        Directory.CreateDirectory(dir);
     }
 
     /// <summary>فایل تنظیمات خود برنامه (همان مسیر Manticore.App) تا تم انتخاب‌شدهٔ نصاب روی آن اعمال شود.</summary>
@@ -427,13 +548,15 @@ public static class InstallerEngine
     /// <summary>برای تست: مسیر جایگزین settings.json (اگر خالی باشد از مسیر واقعی استفاده می‌شود).</summary>
     public static string? AppSettingsOverride { get; set; }
 
+    private static readonly System.Text.Json.JsonSerializerOptions IndentedJson =
+        new() { WriteIndented = true };
+
     public static bool ApplySetupThemeToAppSettings(bool light)
     {
         try
         {
             var file = AppSettingsOverride ?? AppSettingsFile();
-            var dir = Path.GetDirectoryName(file);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            EnsureParent(file);
 
             System.Text.Json.Nodes.JsonObject root;
             if (File.Exists(file))
@@ -449,7 +572,7 @@ public static class InstallerEngine
 
             root["LightTheme"] = light;
             var temp = file + ".tmp";
-            File.WriteAllText(temp, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(temp, root.ToJsonString(IndentedJson));
             File.Move(temp, file, overwrite: true);
             return true;
         }
@@ -488,7 +611,7 @@ public static class InstallerEngine
         try
         {
             var file = SetupThemeFile();
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            EnsureParent(file);
             File.WriteAllText(file, theme);
             return true;
         }
@@ -528,9 +651,11 @@ public static class InstallerEngine
         yield return Path.Combine(roaming, "Manticore");
     }
 
+    private static readonly string[] ProcessNames = { "Manticore", "manticore" };
+
     private static void KillProcesses(string target, Action<string> log)
     {
-        foreach (var name in new[] { "Manticore", "manticore" })
+        foreach (var name in ProcessNames)
         {
             try
             {
@@ -563,12 +688,10 @@ public static class InstallerEngine
         if (key is null) throw new InvalidOperationException("Could not open the uninstall registry key.");
 
         var version = ProductVersion();
-        var uninstaller = Path.Combine(target, "ManticoreSetup.exe");
-        // اگر نسخه‌ای از نصابِ خودِ برنامه کپی شده باشد، از همان برای حذف استفاده می‌شود؛
-        // در غیر این صورت msiexec/نصب‌کنندهٔ کنونی جایگزین است.
-        var uninstallCommand = File.Exists(uninstaller)
-            ? $"\"{uninstaller}\" --uninstall \"{target}\"{(options.RemoveUserData ? " --remove-data" : "")}"
-            : $"\"{Environment.ProcessPath}\" --uninstall \"{target}\"";
+        // نصاب WPF خودش در پوشهٔ نصب کپی نمی‌شود، پس ثبت مسیر
+        // <target>\ManticoreSetup.exe همیشه مرده بود و فقط شاخهٔ fallback کار می‌کرد.
+        // مستقیم همان فایلی ثبت می‌شود که واقعاً در حال اجراست.
+        var uninstallCommand = $"\"{Environment.ProcessPath}\" --uninstall \"{target}\"";
         log.AppendLine($"uninstall command: {uninstallCommand}");
 
         key.SetValue("DisplayName", ProductName, RegistryValueKind.String);
@@ -584,11 +707,36 @@ public static class InstallerEngine
         key.SetValue("EstimatedSize", (int)Math.Max(1, DirectorySize(target) / 1024), RegistryValueKind.DWord);
         key.SetValue("Comments", "Manticore antivirus for Windows", RegistryValueKind.String);
         key.SetValue("HelpLink", "https://github.com/cloudlocki9020/MyAntivirus-Manticore-", RegistryValueKind.String);
+
+        // App Paths تا «manticore» در Win+R/ShellExecute پیدا شود (پیش‌تر فقط MSI
+        // این کلید را می‌ساخت ولی UninstallAsync آن را حذف می‌کرد).
+        try
+        {
+            using var appPath = Registry.LocalMachine.CreateSubKey(AppPathsKey);
+            if (appPath is not null)
+            {
+                appPath.SetValue(string.Empty, Path.Combine(target, ExeName), RegistryValueKind.String);
+                appPath.SetValue("Path", target, RegistryValueKind.String);
+            }
+            log.AppendLine($"app path registered: {AppPathsKey}");
+        }
+        catch (Exception ex)
+        {
+            log.AppendLine($"could not register app path: {ex.Message}");
+        }
     }
 
     private static long DirectorySize(string dir)
     {
-        try { return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length); }
+        try
+        {
+            long total = 0;
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+            {
+                try { total += new FileInfo(f).Length; } catch (Exception) { }
+            }
+            return total;
+        }
         catch (Exception) { return 0; }
     }
 
@@ -599,6 +747,40 @@ public static class InstallerEngine
         if (enabled) run.SetValue(AppName, $"\"{exe}\"", RegistryValueKind.String);
         else run.DeleteValue(AppName, throwOnMissingValue: false);
         log.AppendLine($"start with Windows: {enabled}");
+    }
+
+    /// <summary>
+    /// مسیر نسبی <paramref name="fullPath"/> زیر <paramref name="root"/> (هر دو کامل).
+    /// اگر زیر ریشه نبود، همان نام فایل برگردانده می‌شود تا کپی بی‌خطا انجام شود.
+    /// </summary>
+    internal static string RelativeUnder(string fullPath, string root)
+    {
+        // ریشهٔ با جداکنندهٔ انتهایی («...\payload\») هم باید کار کند؛ یکسان‌سازی
+        // جداکننده‌ها هم مسیرهای با «/» را پوشش می‌دهد.
+        var normalizedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (normalizedRoot.Length == 0 || !fullPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+            return Path.GetFileName(fullPath);
+        var start = normalizedRoot.Length;
+        // اگر ریشه به جداکننده ختم نشده بود و مسیر هم نه، «C:\abc» نباید «C:\abcd\x» را بگیرد.
+        if (start < fullPath.Length)
+        {
+            var c = fullPath[start];
+            if (c == Path.DirectorySeparatorChar || c == Path.AltDirectorySeparatorChar) start++;
+            else return Path.GetFileName(fullPath);
+        }
+        return start >= fullPath.Length ? Path.GetFileName(fullPath) : fullPath[start..];
+    }
+
+    /// <summary>
+    /// آیا این فایل از پوشهٔ <c>cli/</c> بسته است؟ (مسیر نسبی زیر ریشهٔ payload با
+    /// جداکنندهٔ اول مقایسه می‌شود تا پوشه‌ای مثل <c>client/</c> اشتباه گرفته نشود.)
+    /// </summary>
+    internal static bool IsCliPayloadFile(string fullPath, string payloadRoot)
+    {
+        var rel = RelativeUnder(fullPath, payloadRoot);
+        return rel.Length > 4
+               && rel.StartsWith("cli", StringComparison.OrdinalIgnoreCase)
+               && (rel[3] == Path.DirectorySeparatorChar || rel[3] == Path.AltDirectorySeparatorChar);
     }
 
     /// <summary>ساخت میان‌بر .lnk از طریق WScript.Shell (بدون وابستگی خارجی).</summary>

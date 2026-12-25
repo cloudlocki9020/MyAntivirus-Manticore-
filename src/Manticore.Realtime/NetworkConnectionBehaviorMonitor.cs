@@ -64,16 +64,21 @@ public sealed class NetworkConnectionBehaviorMonitor : IDisposable
             var connections = WindowsNetworkConnectionMonitor.GetConnections();
             var currentKeys = new HashSet<string>(StringComparer.Ordinal);
             var newFindings = new List<AnomalyFinding>();
+            // یک برچسب زمانی برای کل پیمایش: قبلاً برای هر اتصال تازه یک
+            // DateTimeOffset.UtcNow جداگانه صدا زده می‌شد.
+            var now = DateTimeOffset.UtcNow;
             foreach (var connection in connections)
             {
                 if (connection.State != "Established") continue;
                 if (IsLoopback(connection.RemoteAddress) || connection.RemoteAddress is "0.0.0.0" or "::") continue;
-                var key = $"{connection.ProcessId}|{connection.ProcessName}|{connection.RemoteAddress}:{connection.RemotePort}";
+                var key = string.Concat(
+                    connection.ProcessId.ToString(), "|", connection.ProcessName, "|",
+                    connection.RemoteAddress, ":", connection.RemotePort.ToString());
                 currentKeys.Add(key);
                 if (_activeKeys.Contains(key)) continue;
                 var findings = _threatManager.Ingest(new BehavioralEvent
                 {
-                    Timestamp = DateTimeOffset.UtcNow,
+                    Timestamp = now,
                     Type = BehavioralEventType.NetworkConnect,
                     ProcessName = connection.ProcessName,
                     ProcessId = connection.ProcessId,

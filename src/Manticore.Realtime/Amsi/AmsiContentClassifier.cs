@@ -20,20 +20,20 @@ public static class AmsiContentClassifier
 
     private static readonly (string Name, int Score, Regex Pattern)[] Rules =
     {
-        ("Amsi.Eicar", 100, new Regex(@"X5O!P%@AP\[4\\PZX54\(P\^\)7CC\)7\}\$EICAR-STANDARD-ANTIVIRUS-TEST-FILE", RegexOptions.Compiled)),
-        ("Amsi.AmsiBypass", 80, new Regex(@"amsiInitFailed|AmsiScanBuffer|System\.Management\.Automation\.AmsiUtils|AMSI_RESULT", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
-        ("Amsi.Mimikatz", 90, new Regex(@"\b(Invoke-Mimikatz|mimikatz|sekurlsa::|lsass\.dmp|MiniDumpWriteDump)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
-        ("Amsi.ShadowCopyDeletion", 85, new Regex(@"vssadmin(\.exe)?\s+delete\s+shadows|wmic\s+shadowcopy\s+delete|bcdedit\s+/set\s+\{default\}\s+recoveryenabled\s+no|wevtutil\s+cl\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
-        ("Amsi.DownloadCradle", 60, new Regex(@"DownloadString|DownloadFile|Net\.WebClient|Start-BitsTransfer|certutil(\.exe)?\s+-urlcache|bitsadmin\s+/transfer", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
-        ("Amsi.EncodedPayload", 55, new Regex(@"powershell(\.exe)?\s+[^\r\n]*-e(nc|ncodedcommand)?\s+[A-Za-z0-9+/=]{24,}|FromBase64String\s*\(", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
-        ("Amsi.RegistryPersistence", 65, new Regex(@"CurrentVersion\\Run|schtasks(\.exe)?\s+/create|Register-ScheduledTask|New-Service\s+-|sc(\.exe)?\s+create\s+\S+\s+binpath", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
-        ("Amsi.ScriptletExecution", 70, new Regex(@"regsvr32(\.exe)?\s+/s\s+/n\s+/u\s+/i:|mshta(\.exe)?\s+https?://|rundll32(\.exe)?\s+javascript:", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
-        ("Amsi.InvokeExpression", 30, new Regex(@"\b(Invoke-Expression|IEX)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
-        ("Amsi.ReflectionAssembly", 35, new Regex(@"\[Ref\]\.Assembly|GetType\(\s*['""]System\.Management\.Automation|VirtualProtect\s*\(|Marshal\.Copy\s*\(", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
-        ("Amsi.LolbinShell", 40, new Regex(@"\|\s*(cmd|powershell|pwsh|bash)(\.exe)?\s+-c\s+|shell_exec\s*\(|WScript\.Shell", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
+        ("Amsi.Eicar", 100, new Regex(@"X5O!P%@AP\[4\\PZX54\(P\^\)7CC\)7\}\$EICAR-STANDARD-ANTIVIRUS-TEST-FILE", RegexOptions.Compiled | RegexOptions.CultureInvariant)),
+        ("Amsi.AmsiBypass", 80, new Regex(@"amsiInitFailed|AmsiScanBuffer|System\.Management\.Automation\.AmsiUtils|AMSI_RESULT", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Amsi.Mimikatz", 90, new Regex(@"\b(Invoke-Mimikatz|mimikatz|sekurlsa::|lsass\.dmp|MiniDumpWriteDump)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Amsi.ShadowCopyDeletion", 85, new Regex(@"vssadmin(\.exe)?\s+delete\s+shadows|wmic\s+shadowcopy\s+delete|bcdedit\s+/set\s+\{default\}\s+recoveryenabled\s+no|wevtutil\s+cl\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Amsi.DownloadCradle", 60, new Regex(@"DownloadString|DownloadFile|Net\.WebClient|Start-BitsTransfer|certutil(\.exe)?\s+-urlcache|bitsadmin\s+/transfer", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Amsi.EncodedPayload", 55, new Regex(@"powershell(\.exe)?\s+[^\r\n]*-e(nc|ncodedcommand)?\s+[A-Za-z0-9+/=]{24,}|FromBase64String\s*\(", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Amsi.RegistryPersistence", 65, new Regex(@"CurrentVersion\\Run|schtasks(\.exe)?\s+/create|Register-ScheduledTask|New-Service\s+-|sc(\.exe)?\s+create\s+\S+\s+binpath", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Amsi.ScriptletExecution", 70, new Regex(@"regsvr32(\.exe)?\s+/s\s+/n\s+/u\s+/i:|mshta(\.exe)?\s+https?://|rundll32(\.exe)?\s+javascript:", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Amsi.InvokeExpression", 30, new Regex(@"\b(Invoke-Expression|IEX)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Amsi.ReflectionAssembly", 35, new Regex(@"\[Ref\]\.Assembly|GetType\(\s*['""]System\.Management\.Automation|VirtualProtect\s*\(|Marshal\.Copy\s*\(", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Amsi.LolbinShell", 40, new Regex(@"\|\s*(cmd|powershell|pwsh|bash)(\.exe)?\s+-c\s+|shell_exec\s*\(|WScript\.Shell", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
     };
 
-    private static readonly Regex Base64Blob = new(@"[A-Za-z0-9+/]{60,}={0,2}", RegexOptions.Compiled);
+    private static readonly Regex Base64Blob = new(@"[A-Za-z0-9+/]{60,}={0,2}", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     public static AmsiClassification Classify(string? content)
     {
@@ -45,7 +45,12 @@ public static class AmsiContentClassifier
     {
         var bestName = string.Empty;
         var bestScore = 0;
-        var reasons = new List<string>();
+        // حداکثر ۴ دلیل نگه داشته می‌شود؛ فهرست ثابت (بدون List + Distinct در هر فراخوانی).
+        var reasonCount = 0;
+        var reason0 = string.Empty;
+        var reason1 = string.Empty;
+        var reason2 = string.Empty;
+        var reason3 = string.Empty;
         var total = 0;
 
         foreach (var (name, score, pattern) in Rules)
@@ -57,7 +62,14 @@ public static class AmsiContentClassifier
                 bestScore = score;
                 bestName = name;
             }
-            if (reasons.Count < 4) reasons.Add(name);
+            switch (reasonCount)
+            {
+                case 0: reason0 = name; break;
+                case 1: reason1 = name; break;
+                case 2: reason2 = name; break;
+                case 3: reason3 = name; break;
+            }
+            if (reasonCount < 4) reasonCount++;
         }
 
         if (depth < 1)
@@ -69,7 +81,11 @@ public static class AmsiContentClassifier
                 try { decoded = Convert.FromBase64String(PadBase64(match.Value)); }
                 catch (FormatException) { continue; }
                 var text = Encoding.UTF8.GetString(decoded);
-                if (text.Count(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t')) > text.Length / 4) continue;
+                // شمارش کاراکترهای کنترلی با حلقه (قبلاً Count(predicate) روی کل متن دیکودشده).
+                var control = 0;
+                foreach (var ch in text)
+                    if (char.IsControl(ch) && ch is not ('\r' or '\n' or '\t')) control++;
+                if (control > text.Length / 4) continue;
                 var nested = ClassifyInternal(text, depth + 1);
                 if (!nested.IsMalicious) continue;
                 total += Math.Max(nested.RiskScore, 55);
@@ -78,7 +94,17 @@ public static class AmsiContentClassifier
                     bestScore = 60;
                     bestName = nested.ThreatName;
                 }
-                reasons.Add("Base64:" + nested.ThreatName);
+                if (reasonCount < 4)
+                {
+                    switch (reasonCount)
+                    {
+                        case 0: reason0 = "Base64:" + nested.ThreatName; break;
+                        case 1: reason1 = "Base64:" + nested.ThreatName; break;
+                        case 2: reason2 = "Base64:" + nested.ThreatName; break;
+                        case 3: reason3 = "Base64:" + nested.ThreatName; break;
+                    }
+                    reasonCount++;
+                }
                 break;
             }
         }
@@ -86,13 +112,36 @@ public static class AmsiContentClassifier
         if (total == 0) return AmsiClassification.Clean;
         var scoreValue = Math.Min(100, total);
         var malicious = total >= MaliciousThreshold;
-        return new AmsiClassification(malicious, scoreValue, bestName,
-            string.Join(", ", reasons.Distinct(StringComparer.Ordinal)));
+        return new AmsiClassification(malicious, scoreValue, bestName, BuildReason(reason0, reason1, reason2, reason3, reasonCount));
     }
 
     private static string PadBase64(string value)
     {
         var remainder = value.Length % 4;
-        return remainder == 0 ? value : value + new string('=', 4 - remainder);
+        return remainder switch
+        {
+            0 => value,
+            2 => value + "==",
+            3 => value + "=",
+            _ => value
+        };
+    }
+
+    private static string BuildReason(string r0, string r1, string r2, string r3, int count)
+    {
+        if (count == 0) return string.Empty;
+        var sb = new StringBuilder(64);
+        Append(r0);
+        if (count > 1) Append(r1);
+        if (count > 2) Append(r2);
+        if (count > 3) Append(r3);
+        return sb.ToString();
+
+        void Append(string reason)
+        {
+            if (reason.Length == 0) return;
+            if (sb.Length > 0) sb.Append(", ");
+            sb.Append(reason);
+        }
     }
 }

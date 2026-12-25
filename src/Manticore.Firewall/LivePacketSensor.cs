@@ -17,18 +17,21 @@ namespace Manticore.Firewall;
 public sealed class LivePacketSensor : IDisposable
 {
     private const int SioRcvAll = unchecked((int)0x98000001);
+    private static readonly byte[] EnableValue = BitConverter.GetBytes(1);
+    private static readonly byte[] DisableValue = BitConverter.GetBytes(0);
     private readonly StatefulPacketFilter _filter;
     private Socket? _socket;
     private CancellationTokenSource? _cts;
     private Task? _loop;
     private IPAddress? _localAddress;
+    private string _localAddressText = string.Empty;
 
     public event Action<DecodedPacket, FilterDecision, PacketDirection>? PacketInspected;
     public event Action<FilterDecision, DecodedPacket>? ThreatDetected;
     public event Action<string>? Error;
 
     public bool IsRunning => _loop is { IsCompleted: false };
-    public string LocalAddress => _localAddress?.ToString() ?? string.Empty;
+    public string LocalAddress => _localAddressText;
 
     /// <summary>
     /// سیاست فیلتر مشترک؛ پاسخ خودکار به آدرس‌های مخرب (افزودن به فهرست مسدود)
@@ -63,12 +66,15 @@ public sealed class LivePacketSensor : IDisposable
                 return false;
             }
             _localAddress = address;
-            _socket = new Socket(AddressFamily.InterNetwork, SocketType.Raw, ProtocolType.IP);
-            _socket.Bind(new IPEndPoint(address, 0));
-            _socket.IOControl(SioRcvAll, BitConverter.GetBytes(1), null);
-            _socket.ReceiveBufferSize = 4 * 1024 * 1024;
-            _cts = new CancellationTokenSource();
-            _loop = Task.Run(() => ReceiveLoop(_socket, _cts.Token));
+            _localAddressText = address.ToString();
+            var socket = new Socket(AddressFamily.InterNetwork, SocketType.Raw, ProtocolType.IP);
+            socket.Bind(new IPEndPoint(address, 0));
+            socket.IOControl(SioRcvAll, EnableValue, null);
+            socket.ReceiveBufferSize = 4 * 1024 * 1024;
+            _socket = socket;
+            var cts = new CancellationTokenSource();
+            _cts = cts;
+            _loop = Task.Run(() => ReceiveLoop(socket, cts.Token));
             return true;
         }
         catch (Exception ex) when (ex is SocketException or UnauthorizedAccessException or PlatformNotSupportedException or IOException)
@@ -85,11 +91,14 @@ public sealed class LivePacketSensor : IDisposable
         DisposeSocket();
         try { _loop?.Wait(TimeSpan.FromSeconds(2)); } catch (Exception innerEx) { AppLog.Swallow("LivePacketSensor", innerEx); }
         _loop = null;
+        var cts = Interlocked.Exchange(ref _cts, null);
+        cts?.Dispose();
     }
 
     private void ReceiveLoop(Socket socket, CancellationToken token)
     {
         var buffer = new byte[65535];
+        var localText = _localAddressText;
         while (!token.IsCancellationRequested)
         {
             try
@@ -101,9 +110,9 @@ public sealed class LivePacketSensor : IDisposable
                 {
                     continue;
                 }
-                var direction = _localAddress is not null && packet.SourceAddress == _localAddress.ToString()
-                    ? PacketDirection.Outbound
-                    : PacketDirection.Inbound;
+                // مقایسه با آدرس محلی: قبلاً در هر بسته _localAddress.ToString() دوباره
+                // ساخته می‌شد؛ اکنون رشته یک بار در TryStart کش شده و فقط مقایسه می‌شود.
+                var direction = ResolveDirection(packet, localText);
                 var decision = _filter.Evaluate(packet, direction);
                 try { PacketInspected?.Invoke(packet, decision, direction); } catch (Exception innerEx) { AppLog.Swallow("LivePacketSensor", innerEx); }
                 if (decision.IsBlocked)
@@ -121,6 +130,22 @@ public sealed class LivePacketSensor : IDisposable
                 break;
             }
         }
+    }
+
+    /// <summary>
+    /// تشخیص جهت بسته با کم‌ترین تخصیص. رشتهٔ آدرس در <see cref="DecodedPacket"/> از قبل
+    /// ساخته شده است؛ برای IPv4 یک مقایسهٔ متنی کافی است و اگر آدرس محلی نامعلوم باشد
+    /// بسته ورودی فرض می‌شود.
+    /// </summary>
+    /// <summary>جهت بسته را نسبت به آدرس محلی تعیین می‌کند (خروجی اگر مبدأ محلی باشد).</summary>
+    internal static PacketDirection ResolveDirection(DecodedPacket packet, string localAddressText) =>
+        IsLocalSource(packet, localAddressText) ? PacketDirection.Outbound : PacketDirection.Inbound;
+
+    private static bool IsLocalSource(DecodedPacket packet, string localText)
+    {
+        if (localText.Length == 0) return false;
+        // رشتهٔ SourceAddress در PacketParser از قبل ساخته شده؛ فقط با آن مقایسه می‌شود.
+        return string.Equals(packet.SourceAddress, localText, StringComparison.Ordinal);
     }
 
     private static IPAddress? SelectLocalAddress()
@@ -142,7 +167,7 @@ public sealed class LivePacketSensor : IDisposable
     {
         var socket = Interlocked.Exchange(ref _socket, null);
         if (socket is null) return;
-        try { socket.IOControl(SioRcvAll, BitConverter.GetBytes(0), null); } catch (Exception innerEx) { AppLog.Swallow("LivePacketSensor", innerEx); }
+        try { socket.IOControl(SioRcvAll, DisableValue, null); } catch (Exception innerEx) { AppLog.Swallow("LivePacketSensor", innerEx); }
         try { socket.Close(); } catch (Exception innerEx) { AppLog.Swallow("LivePacketSensor", innerEx); }
         socket.Dispose();
     }
@@ -150,8 +175,6 @@ public sealed class LivePacketSensor : IDisposable
     public void Dispose()
     {
         Stop();
-        _cts?.Dispose();
-        _cts = null;
         GC.SuppressFinalize(this);
     }
 }

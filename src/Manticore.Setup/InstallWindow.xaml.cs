@@ -16,21 +16,29 @@ public partial class InstallWindow : Window
     private bool _installed;
     private bool _loaded;
     private string _installedDir;
+    // نقش مدیر در طول عمر پردازه عوض نمی‌شود؛ قبلاً در سازنده و در هر ApplyLanguage
+    // و در BtnInstall_Click جداگانه پرسیده می‌شد (هر بار WindowsIdentity.GetCurrent).
+    private static readonly Lazy<bool> Elevated = new(InstallerEngine.IsElevated);
+    // خط فرمان یک بار خوانده می‌شود (قبلاً دو بار Array.Find روی Environment.GetCommandLineArgs).
+    private static readonly string[] CommandLineArgs = Environment.GetCommandLineArgs();
+    // لوگو یک بار بارگذاری و یخ‌زده می‌شود؛ پنجره‌های تازه همان نمونه را می‌گیرند.
+    private static readonly Lazy<ImageSource?> CachedLogo = new(LoadLogo);
 
     public InstallWindow()
     {
         InitializeComponent();
         FlowDirection = FlowDirection.RightToLeft;
         Title = "Manticore Setup";
-        LogoImage.Source = LoadLogo();
+        LogoImage.Source = CachedLogo.Value;
         VersionText.Text = $"Version {InstallerEngine.ProductVersion()}";
-        InstallPathBox.Text = InstallerEngine.InstalledDirectory() ?? InstallOptions.DefaultInstallDirectory();
-        _installedDir = InstallerEngine.InstalledDirectory() ?? string.Empty;
+        var installedDir = InstallerEngine.InstalledDirectory();
+        InstallPathBox.Text = installedDir ?? InstallOptions.DefaultInstallDirectory();
+        _installedDir = installedDir ?? string.Empty;
         ChkCli.IsChecked = true;
         ChkDesktop.IsChecked = true;
         ChkStartWithWindows.IsChecked = false;
         ChkLaunch.IsChecked = true;
-        if (!InstallerEngine.IsElevated())
+        if (!Elevated.Value)
             InfoText.Text = SetupLanguages.T("Info.ElevationNeeded");
         if (!string.IsNullOrEmpty(_installedDir))
             StatusText.Text = SetupLanguages.T("Status.Existing", _installedDir);
@@ -42,8 +50,7 @@ public partial class InstallWindow : Window
         ThemeDark.IsChecked = true;
 
         // زبان پیش‌فرض: --lang روی خط فرمان → زبان ذخیره‌شده → زبان ویندوز
-        var forced = Array.Find(Environment.GetCommandLineArgs(),
-            a => a.StartsWith("--lang", StringComparison.OrdinalIgnoreCase));
+        var forced = FindSwitch(CommandLineArgs, "--lang");
         var saved = InstallerEngine.ReadSavedSetupLanguage();
         SetupLanguage lang;
         if (forced != null)
@@ -53,11 +60,14 @@ public partial class InstallWindow : Window
         else
             lang = SetupLanguages.Detect(null);
         SetupLanguages.Current = lang;
-        SetupLanguages.LanguageChanged += (_, _) => ApplyLanguage();
+        // اشتراک یک‌بار و بازشدن با بستن پنجره: SetupLanguages.LanguageChanged رویداد
+        // استاتیک است و هر پنجرهٔ تازه یک مشترک جدید اضافه می‌کرد (نشتی و اجرای
+        // ApplyLanguage روی پنجرهٔ بسته‌شده).
+        Loaded += (_, _) => SetupLanguages.LanguageChanged += OnLanguageChanged;
+        Closed += (_, _) => SetupLanguages.LanguageChanged -= OnLanguageChanged;
 
         // تم: --theme روی خط فرمان (ارتقای دسترسی آن را منتقل می‌کند) → تم ذخیره‌شده → تیره
-        var themeArg = Array.Find(Environment.GetCommandLineArgs(),
-            a => a.StartsWith("--theme", StringComparison.OrdinalIgnoreCase));
+        var themeArg = FindSwitch(CommandLineArgs, "--theme");
         var savedTheme = InstallerEngine.ReadSavedSetupTheme();
         if (themeArg != null && themeArg.Contains("light", StringComparison.OrdinalIgnoreCase))
         {
@@ -79,6 +89,16 @@ public partial class InstallWindow : Window
         PersistTheme();
         ApplyLanguage();
     }
+
+    /// <summary>یافتن یک سوییچ خط فرمان (بدون Array.Find و delegate).</summary>
+    internal static string? FindSwitch(string[] args, string prefix)
+    {
+        foreach (var a in args)
+            if (a.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return a;
+        return null;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e) => ApplyLanguage();
 
     /// <summary>همهٔ متن‌های پنجره را به زبان فعال می‌نویسد (بدون بازسازی پنجره).</summary>
     private void ApplyLanguage()
@@ -102,7 +122,7 @@ public partial class InstallWindow : Window
         LblLanguage.Text = SetupLanguages.T("Language");
         LangFa.Content = SetupLanguages.T("Language.Fa");
         LangEn.Content = SetupLanguages.T("Language.En");
-        InfoText.Text = InstallerEngine.IsElevated()
+        InfoText.Text = Elevated.Value
             ? SetupLanguages.T("Info.Elevation")
             : SetupLanguages.T("Info.ElevationNeeded");
         if (_installed)
@@ -252,7 +272,7 @@ public partial class InstallWindow : Window
 
         // بدون دسترسی مدیر نمی‌توان در Program Files نوشت یا کلید Uninstall را ساخت:
         // همان نصاب با UAC دوباره اجرا می‌شود و این پنجره بسته می‌شود.
-        if (!InstallerEngine.IsElevated())
+        if (!Elevated.Value)
         {
             var langArg = (SetupLanguages.Current == SetupLanguage.English ? " --lang=en" : " --lang=fa")
                           + (SetupTheme.IsLight ? " --theme=light" : "");

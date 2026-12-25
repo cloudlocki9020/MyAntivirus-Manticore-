@@ -147,42 +147,63 @@ public sealed class SmartFirewall
     public static bool ValidateAddressList(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return false;
-        var parts = value.Split(',', StringSplitOptions.TrimEntries);
-        if (parts.Length == 0 || parts.Length > 256) return false;
-        foreach (var part in parts)
+        // یک پیمایش روی span با شمارش دستی: قبلاً Split(',') آرایه می‌ساخت و
+        // برای هر آدرس هم برش رشته (part[..slash]) و هم IPAddress.TryParse داشت.
+        var span = value.AsSpan();
+        var count = 0;
+        var start = 0;
+        while (true)
         {
-            if (part.Length == 0 || part.Length > 64 || part.Contains('%')) return false;
-            var slash = part.IndexOf('/');
-            var addressPart = slash >= 0 ? part[..slash] : part;
-            if (!IPAddress.TryParse(addressPart, out var address)) return false;
-            if (slash >= 0)
-            {
-                var prefixPart = part[(slash + 1)..];
-                var max = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128;
-                if (!int.TryParse(prefixPart, out var prefix) || prefix < 0 || prefix > max) return false;
-            }
+            var comma = span[start..].IndexOf(',');
+            var part = (comma < 0 ? span[start..] : span.Slice(start, comma)).Trim();
+            if (++count > 256) return false;
+            if (!ValidateAddressPart(part)) return false;
+            if (comma < 0) break;
+            start += comma + 1;
         }
-        return true;
+        return count > 0;
+    }
+
+    private static bool ValidateAddressPart(ReadOnlySpan<char> part)
+    {
+        if (part.Length == 0 || part.Length > 64) return false;
+        if (part.IndexOf('%') >= 0) return false;
+        var slash = part.IndexOf('/');
+        var addressPart = slash >= 0 ? part[..slash] : part;
+        if (!IPAddress.TryParse(addressPart, out var address)) return false;
+        if (slash < 0) return true;
+        var max = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128;
+        return int.TryParse(part[(slash + 1)..], out var prefix) && prefix >= 0 && prefix <= max;
     }
 
     public static bool ValidatePortList(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return false;
         if (value.Length > 256) return false;
-        foreach (var part in value.Split(',', StringSplitOptions.TrimEntries))
+        var span = value.AsSpan();
+        var start = 0;
+        while (true)
         {
-            var dash = part.IndexOf('-');
-            if (dash >= 0)
-            {
-                if (!int.TryParse(part[..dash], out var start) || !int.TryParse(part[(dash + 1)..], out var end)) return false;
-                if (start < 1 || end > 65535 || start > end) return false;
-            }
-            else
-            {
-                if (!int.TryParse(part, out var port) || port < 1 || port > 65535) return false;
-            }
+            var comma = span[start..].IndexOf(',');
+            var part = (comma < 0 ? span[start..] : span.Slice(start, comma)).Trim();
+            if (!ValidatePortPart(part)) return false;
+            if (comma < 0) break;
+            start += comma + 1;
         }
         return true;
+    }
+
+    private static bool ValidatePortPart(ReadOnlySpan<char> part)
+    {
+        if (part.Length == 0) return false;
+        var dash = part.IndexOf('-');
+        if (dash >= 0)
+        {
+            return int.TryParse(part[..dash], out var start)
+                && int.TryParse(part[(dash + 1)..], out var end)
+                && start >= 1 && end <= 65535 && start <= end;
+        }
+        return int.TryParse(part, out var port) && port >= 1 && port <= 65535;
     }
 
     public bool BlockApplication(string exePath)
@@ -308,6 +329,7 @@ public sealed class SmartFirewall
     public bool RemoveRule(string name)
     {
         if (!IsWindows) return false;
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || name.Any(char.IsControl)) return false;
         var script = $"$ErrorActionPreference = 'Stop'\n$pattern = [System.Management.Automation.WildcardPattern]::Escape('{EscapePs(name)}')\nGet-NetFirewallRule -DisplayName $pattern -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue";
         return RunPowerShell(script, requireElevation: true) is { ExitCode: 0 };
     }
@@ -331,8 +353,15 @@ public sealed class SmartFirewall
         return RunPowerShell(script, requireElevation: true) is { ExitCode: 0 };
     }
 
-    private static string EscapePs(string s) =>
-        s.Replace("'", "''").Replace('\0', ' ').Replace('\r', ' ').Replace('\n', ' ');
+    private static string EscapePs(string s)
+    {
+        // مسیر «تمیز» (اکثریت مطلق): بدون چهار Replace و تخصیص اضافه.
+        var needsEscape = false;
+        foreach (var ch in s)
+            if (ch is '\'' or '\0' or '\r' or '\n') { needsEscape = true; break; }
+        if (!needsEscape) return s;
+        return s.Replace("'", "''").Replace('\0', ' ').Replace('\r', ' ').Replace('\n', ' ');
+    }
 
     internal sealed record PowerShellResult(int ExitCode, string StdOut, string StdErr);
 
@@ -360,7 +389,20 @@ public sealed class SmartFirewall
         }
     }
 
+    private static int _elevatedState = -1; // -1 = هنوز پرسیده نشده، 0 = خیر، 1 = بله
+
     private static bool IsElevated()
+    {
+        // یک‌بار در طول عمر فرایند پرسیده می‌شود: WindowsIdentity.GetCurrent و
+        // WindowsPrincipal.IsInRole برای هر فراخوانی PowerShell هزینهٔ سیستمی دارند.
+        var cached = Volatile.Read(ref _elevatedState);
+        if (cached >= 0) return cached == 1;
+        var elevated = ProbeElevated();
+        Volatile.Write(ref _elevatedState, elevated ? 1 : 0);
+        return elevated;
+    }
+
+    private static bool ProbeElevated()
     {
         try
         {

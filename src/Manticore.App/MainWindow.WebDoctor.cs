@@ -14,6 +14,17 @@ public partial class MainWindow
     private NetworkDoctorService? _webDoctor;
     private bool _webDoctorBusy;
 
+    // براش‌های ثابت وضعیت (یک بار ساخته، برای همهٔ ردیف‌ها مشترک).
+    private static readonly Lazy<Brush> DoctorOkBrush = new(() => DoctorBrush(0x3D, 0xDC, 0x97));
+    private static readonly Lazy<Brush> DoctorBadBrush = new(() => DoctorBrush(0xF8, 0x71, 0x71));
+
+    private static Brush DoctorBrush(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
     private NetworkDoctorService WebDoctor => _webDoctor ??= new NetworkDoctorService();
 
     private void BtnWebDoctorScan_Click(object sender, RoutedEventArgs e) => RunHandlerAsync(nameof(BtnWebDoctorScan_Click), async () =>
@@ -69,7 +80,7 @@ public partial class MainWindow
         WebDoctorSummary.Text = diagnosis.Summary;
         WebDoctorSummary.Foreground = diagnosis.InternetReachable
             ? (Brush)FindResource("AccentBrush")
-            : new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71));
+            : DoctorBadBrush.Value;
 
         WebDoctorFindings.Children.Clear();
         foreach (var finding in diagnosis.Findings)
@@ -143,9 +154,7 @@ public partial class MainWindow
             FontSize = 11,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = fix.Success
-                ? new SolidColorBrush(Color.FromRgb(0x3D, 0xDC, 0x97))
-                : new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71)),
+            Foreground = fix.Success ? DoctorOkBrush.Value : DoctorBadBrush.Value,
         };
         Grid.SetColumn(state, 1);
         grid.Children.Add(state);

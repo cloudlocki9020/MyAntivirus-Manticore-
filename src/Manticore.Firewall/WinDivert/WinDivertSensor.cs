@@ -27,6 +27,7 @@ public sealed class WinDivertSensor : IDisposable
     private CancellationTokenSource? _cts;
     private Task? _loop;
     private bool _disposed;
+    private int _disposedFlag;
     private long _lastInspectedTicks;
 
     public WinDivertSensor(
@@ -45,7 +46,9 @@ public sealed class WinDivertSensor : IDisposable
     public event Action<FilterDecision>? PacketInspected;
     public event Action<string>? Error;
 
-    public bool IsRunning => _handle != IntPtr.Zero && _handle != new IntPtr(-1);
+    private static readonly IntPtr InvalidHandle = new(-1);
+
+    public bool IsRunning => _handle != IntPtr.Zero && _handle != InvalidHandle;
 
     public static bool IsSupported => OperatingSystem.IsWindows();
 
@@ -68,7 +71,7 @@ public sealed class WinDivertSensor : IDisposable
             try
             {
                 _handle = WinDivertOpen(_filter, LayerNetwork, 0, 0);
-                if (_handle == new IntPtr(-1) || _handle == IntPtr.Zero)
+                if (_handle == InvalidHandle || _handle == IntPtr.Zero)
                 {
                     var code = Marshal.GetLastWin32Error();
                     _handle = IntPtr.Zero;
@@ -77,7 +80,8 @@ public sealed class WinDivertSensor : IDisposable
                 }
                 _cts = new CancellationTokenSource();
                 var token = _cts.Token;
-                _loop = Task.Run(() => CaptureLoop(token));
+                var handle = _handle;
+                _loop = Task.Run(() => CaptureLoop(handle, token));
                 return true;
             }
             catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
@@ -89,14 +93,14 @@ public sealed class WinDivertSensor : IDisposable
         }
     }
 
-    private void CaptureLoop(CancellationToken token)
+    private void CaptureLoop(IntPtr handle, CancellationToken token)
     {
         var packet = new byte[MaxPacketSize];
         var address = new byte[AddressSize];
         while (!token.IsCancellationRequested)
         {
             uint received = 0;
-            var ok = WinDivertRecv(_handle, packet, (uint)packet.Length, out received, address);
+            var ok = WinDivertRecv(handle, packet, (uint)packet.Length, out received, address);
             if (!ok)
             {
                 var code = Marshal.GetLastWin32Error();
@@ -108,26 +112,23 @@ public sealed class WinDivertSensor : IDisposable
 
             try
             {
-                if (!PacketParser.TryParse(packet.AsSpan(0, (int)received), out var decoded, out _, linkLayer: false, verifyIpv4Checksum: false) || decoded is null)
-                    continue;
+                // InspectCaptured هم تجزیه، هم جهت و هم ارزیابی فیلتر را انجام می‌دهد و
+                // تصمیم drop را برمی‌گرداند؛ همان مسیری که تست‌ها هم صدا می‌زنند.
+                var drop = InspectCaptured(packet.AsSpan(0, (int)received), address, out var result, out _);
+                if (result is null) continue;
 
-                // WINDIVERT_ADDRESS: timestamp at 0, then Layer/Event/Sniffed/Outbound
-                // bit fields in the uint at offset 8; Outbound is bit 24 => byte 11 bit 0.
-                var direction = (address[11] & 0x01) != 0 ? PacketDirection.Outbound : PacketDirection.Inbound;
-                var result = _packetFilter.Evaluate(decoded, direction);
                 // رویداد PacketInspected مصرف‌کنندهٔ UI دارد و برای هر بسته (هزاران در ثانیه)
                 // یک marshal به رشتهٔ UI می‌ساخت. حداکثر ۱۰ بار در ثانیه اعلام می‌شود.
                 var nowTicks = Environment.TickCount64;
-                if (nowTicks - _lastInspectedTicks >= 100)
+                if (ShouldRaiseInspected(nowTicks))
                 {
-                    _lastInspectedTicks = nowTicks;
+                    MarkInspected(nowTicks);
                     try { PacketInspected?.Invoke(result); } catch (Exception innerEx) { AppLog.Swallow("WinDivertSensor", innerEx); }
                 }
 
-                var drop = _dropBlocked && result.IsBlocked;
                 if (!drop)
                 {
-                    if (!WinDivertSend(_handle, packet, received, out _, address))
+                    if (!WinDivertSend(handle, packet, received, out _, address))
                     {
                         SafeError("WinDivertSend failed: Win32 error " + Marshal.GetLastWin32Error());
                     }
@@ -140,6 +141,34 @@ public sealed class WinDivertSensor : IDisposable
         }
     }
 
+    /// <summary>
+    /// WINDIVERT_ADDRESS: timestamp at 0, then Layer/Event/Sniffed/Outbound bit fields
+    /// in the uint at offset 8; Outbound is bit 24 => byte 11 bit 0.
+    /// </summary>
+    internal static PacketDirection DecodeDirection(byte[] address) =>
+        address.Length > 11 && (address[11] & 0x01) != 0
+            ? PacketDirection.Outbound
+            : PacketDirection.Inbound;
+
+    /// <summary>
+    /// تصمیم برای یک بستهٔ گرفته‌شده: تجزیه، جهت، ارزیابی فیلتر و تصمیم drop.
+    /// از حلقهٔ دریافت جدا شده تا بدون درایور WinDivert هم قابل آزمایش باشد.
+    /// </summary>
+    internal bool InspectCaptured(ReadOnlySpan<byte> frame, byte[] address, out FilterDecision? decision, out PacketDirection direction)
+    {
+        decision = null;
+        direction = DecodeDirection(address);
+        if (!PacketParser.TryParse(frame, out var decoded, out _, linkLayer: false, verifyIpv4Checksum: false) || decoded is null)
+            return false;
+        decision = _packetFilter.Evaluate(decoded, direction);
+        return _dropBlocked && decision.IsBlocked;
+    }
+
+    /// <summary>آستانهٔ اعلام رویداد PacketInspected به UI (حداکثر ۱۰ بار در ثانیه).</summary>
+    internal bool ShouldRaiseInspected(long nowTicks) => nowTicks - _lastInspectedTicks >= 100;
+
+    internal void MarkInspected(long nowTicks) => _lastInspectedTicks = nowTicks;
+
     private void SafeError(string message)
     {
         try { Error?.Invoke(message); } catch (Exception innerEx) { AppLog.Swallow("WinDivertSensor", innerEx); }
@@ -149,12 +178,11 @@ public sealed class WinDivertSensor : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposedFlag, 1) != 0) return;
         lock (_gate)
         {
             try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
-            if (_handle != IntPtr.Zero && _handle != new IntPtr(-1))
+            if (_handle != IntPtr.Zero && _handle != InvalidHandle)
             {
                 try { WinDivertClose(_handle); } catch (Exception innerEx) { AppLog.Swallow("WinDivertSensor", innerEx); }
             }
@@ -162,6 +190,11 @@ public sealed class WinDivertSensor : IDisposable
             _cts?.Dispose();
             _cts = null;
         }
+        // صبر کوتاه برای پایان حلقهٔ دریافت تا از استفادهٔ هم‌زمان با هندل بسته‌شده جلوگیری شود.
+        try { _loop?.Wait(TimeSpan.FromSeconds(2)); } catch (Exception innerEx) { AppLog.Swallow("WinDivertSensor", innerEx); }
+        _loop = null;
+        _disposed = true;
+        GC.SuppressFinalize(this);
     }
 
     [DllImport("WinDivert.dll", CharSet = CharSet.Ansi, SetLastError = true)]

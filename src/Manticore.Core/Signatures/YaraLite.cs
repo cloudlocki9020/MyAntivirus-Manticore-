@@ -589,29 +589,27 @@ public sealed class YaraRule
             return FindXor(data, pattern);
         if (pattern.AsciiAndWide)
         {
-            var asciiVariant = new YaraPattern
-            {
-                Identifier = pattern.Identifier, Kind = pattern.Kind, Bytes = pattern.Bytes,
-                NoCase = pattern.NoCase, Wide = pattern.Wide, FullWord = pattern.FullWord,
-                Xor = pattern.Xor, XorMin = pattern.XorMin, XorMax = pattern.XorMax,
-                Anchor = pattern.Anchor, AnchorOffset = pattern.AnchorOffset
-            };
-            if (FindPattern(data, upper, asciiVariant)) return true;
-            var wideVariant = new YaraPattern
-            {
-                Identifier = pattern.Identifier, Kind = pattern.Kind, Bytes = pattern.AltBytes!,
-                NoCase = pattern.NoCase, Wide = true, FullWord = pattern.FullWord,
-                Xor = pattern.Xor, XorMin = pattern.XorMin, XorMax = pattern.XorMax,
-                Anchor = pattern.Anchor, AnchorOffset = pattern.AnchorOffset
-            };
-            return FindPattern(data, upper, wideVariant);
+            // «ascii wide»: دو نسخهٔ همان الگو با بایت‌های متفاوت. شیء الگو فقط
+            // وقتی ساخته می‌شود که مسیر ساده (بدون تخصیص) کافی نباشد، چون این
+            // مسیر برای هر نامزد در هر بایت صدا زده می‌شود.
+            if (FindTextCore(data, upper, pattern, pattern.Bytes, pattern.Wide)) return true;
+            return FindTextCore(data, upper, pattern, pattern.AltBytes!, true);
         }
 
+        return FindTextCore(data, upper, pattern, pattern.Bytes, pattern.Wide);
+    }
+
+    /// <summary>
+    /// هستهٔ جست‌وجوی متنی؛ بدون ساخت شیء جدید، پس برای مسیر داغ (ایندکس
+    /// چندالگویی که به ازای هر نامزد در هر بایت صدا زده می‌شود) تخصیص ندارد.
+    /// </summary>
+    private static bool FindTextCore(ReadOnlySpan<byte> data, ReadOnlySpan<byte> upper, YaraPattern pattern,
+        ReadOnlySpan<byte> needle, bool wide)
+    {
         var foldedSearch = pattern.NoCase && upper.IsEmpty;
-        if (pattern.Wide)
+        if (wide)
         {
             var haystack = foldedSearch ? data : pattern.NoCase ? upper : data;
-            var needle = pattern.Bytes;
             if (needle.Length > haystack.Length) return false;
             var maxStart = haystack.Length - needle.Length;
             if (foldedSearch)
@@ -644,26 +642,26 @@ public sealed class YaraRule
 
         if (foldedSearch)
         {
-            if (!pattern.FullWord) return IndexOfFolded(data, pattern.Bytes, 0) >= 0;
+            if (!pattern.FullWord) return IndexOfFolded(data, needle, 0) >= 0;
             var foldedFrom = 0;
-            while (foldedFrom + pattern.Bytes.Length <= data.Length)
+            while (foldedFrom + needle.Length <= data.Length)
             {
-                var found = IndexOfFolded(data, pattern.Bytes, foldedFrom);
-                if (found < 0 || found + pattern.Bytes.Length > data.Length) return false;
-                if (HasAsciiWordBoundary(data, found, pattern.Bytes.Length)) return true;
+                var found = IndexOfFolded(data, needle, foldedFrom);
+                if (found < 0 || found + needle.Length > data.Length) return false;
+                if (HasAsciiWordBoundary(data, found, needle.Length)) return true;
                 foldedFrom = found + 1;
             }
             return false;
         }
         var hay = pattern.NoCase ? upper : data;
-        if (!pattern.FullWord) return hay.IndexOf(pattern.Bytes) >= 0;
+        if (!pattern.FullWord) return hay.IndexOf(needle) >= 0;
         var searchFrom = 0;
-        while (searchFrom + pattern.Bytes.Length <= hay.Length)
+        while (searchFrom + needle.Length <= hay.Length)
         {
-            var found = hay[searchFrom..].IndexOf(pattern.Bytes);
+            var found = hay[searchFrom..].IndexOf(needle);
             if (found < 0) return false;
             var start = searchFrom + found;
-            if (HasAsciiWordBoundary(hay, start, pattern.Bytes.Length)) return true;
+            if (HasAsciiWordBoundary(hay, start, needle.Length)) return true;
             searchFrom = start + 1;
         }
         return false;
@@ -685,10 +683,14 @@ public sealed class YaraRule
         if (needle.Length == 0) return from <= data.Length ? from : -1;
         if (from < 0) from = 0;
         var first = needle[0];
+        // «first» در YaraPattern همیشه ASCII-بزرگ‌شده است (UpperAscii در زمان
+        // تجزیه)، پس هر دو حالت کوچک/بزرگ آن باید پذیرفته شود.
+        var firstLower = first is >= (byte)'A' and <= (byte)'Z' ? (byte)(first + 32) : first;
         var last = data.Length - needle.Length;
         for (var i = from; i <= last; i++)
         {
-            if (FoldAscii(data[i]) != first) continue;
+            var b = data[i];
+            if (b != first && b != firstLower) continue;
             var equal = true;
             for (var j = 1; j < needle.Length; j++)
             {

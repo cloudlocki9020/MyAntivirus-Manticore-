@@ -58,7 +58,8 @@ public static class ThreatFeedImporter
             try { kev.AddRange(CisaKev(kevJson)); }
             catch (FormatException ex) { warnings.Add($"CISA KEV: {ex.Message}"); }
 
-        var db = new SignatureDatabase { Version = version, Entries = new List<SignatureEntry>(entries.Take(maxEntries)) };
+        var kept = entries.Count <= maxEntries ? entries : entries.GetRange(0, maxEntries);
+        var db = new SignatureDatabase { Version = version, Entries = new List<SignatureEntry>(kept) };
         db.RebuildIndex();
         if (entries.Count > maxEntries) warnings.Add($"entry cap reached: kept {maxEntries} of {entries.Count}");
         return new ThreatFeedSnapshot(db, network, kev, db.Count, rejected, warnings);
@@ -87,8 +88,9 @@ public static class ThreatFeedImporter
         var rows = ParseCsv(csv);
         if (rows.Count == 0) throw new FormatException("MalwareBazaar: empty document");
         var header = Header(rows[0], "sha256_hash");
-        foreach (var row in rows.Skip(1))
+        for (var rowIndex = 1; rowIndex < rows.Count; rowIndex++)
         {
+            var row = rows[rowIndex];
             var sha = Field(row, header, "sha256_hash");
             if (!IsHex(sha, 64)) continue;
             var md5 = Field(row, header, "md5_hash");
@@ -122,8 +124,9 @@ public static class ThreatFeedImporter
         var rows = ParseCsv(csv);
         if (rows.Count == 0) throw new FormatException("ThreatFox: empty document");
         var header = Header(rows[0], "ioc_value");
-        foreach (var row in rows.Skip(1))
+        for (var rowIndex = 1; rowIndex < rows.Count; rowIndex++)
         {
+            var row = rows[rowIndex];
             var value = Sanitize(Field(row, header, "ioc_value"));
             var type = Sanitize(Field(row, header, "ioc_type"))?.ToLowerInvariant() ?? "";
             var threat = Or(Sanitize(Field(row, header, "threat_type")), "malware");
@@ -180,8 +183,9 @@ public static class ThreatFeedImporter
         var rows = ParseCsv(csv);
         if (rows.Count == 0) throw new FormatException("URLhaus: empty document");
         var header = Header(rows[0], "url");
-        foreach (var row in rows.Skip(1))
+        for (var rowIndex = 1; rowIndex < rows.Count; rowIndex++)
         {
+            var row = rows[rowIndex];
             var url = Sanitize(Field(row, header, "url"));
             if (url is null || !Uri.TryCreate(url, UriKind.Absolute, out var uri)) continue;
             indicators.Add(new NetworkIndicator(uri.Host, "domain", Sanitize(Field(row, header, "threat")) ?? "malware",
@@ -231,12 +235,29 @@ public static class ThreatFeedImporter
         if (string.IsNullOrWhiteSpace(value)) return null;
         var trimmed = value.Trim();
         if (trimmed.Length > MaxFieldLength) trimmed = trimmed[..MaxFieldLength];
-        var clean = new string(trimmed.Where(c => c >= 0x20 && c != 0x7F).ToArray());
-        return clean.Length == 0 ? null : clean;
+        // مسیر سریع: در بیشتر فیلدها کاراکتر کنترلی نیست و نیازی به ساخت رشتهٔ
+        // تازه نیست (قبلاً Where(...).ToArray() + new string در هر فیلد CSV اجرا می‌شد).
+        var clean = true;
+        foreach (var c in trimmed)
+        {
+            if (c >= 0x20 && c != 0x7F) continue;
+            clean = false;
+            break;
+        }
+        if (clean) return trimmed;
+        var builder = new System.Text.StringBuilder(trimmed.Length);
+        foreach (var c in trimmed)
+            if (c >= 0x20 && c != 0x7F) builder.Append(c);
+        return builder.Length == 0 ? null : builder.ToString();
     }
 
-    private static bool IsHex(string? value, int length) =>
-        value is not null && value.Length == length && value.All(Uri.IsHexDigit);
+    private static bool IsHex(string? value, int length)
+    {
+        if (value is null || value.Length != length) return false;
+        foreach (var c in value)
+            if (!Uri.IsHexDigit(c)) return false;
+        return true;
+    }
 
     private static Dictionary<string, int> Header(string[] header, string required)
     {

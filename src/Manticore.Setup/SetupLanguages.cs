@@ -91,6 +91,7 @@ public static class SetupLanguages
         ["Engine.Uninstalled"] = ("{0} حذف شد.", "{0} was removed."),
         ["Engine.UninstallCancelled"] = ("حذف لغو شد.", "Uninstall was cancelled."),
         ["Engine.InvalidPath"] = ("مسیر پوشهٔ نصب معتبر نیست.", "The installation folder path is not valid."),
+        ["Error.PayloadEmpty"] = ("فایل‌های بستهٔ نصب برای کپی پیدا نشد.", "No installation payload files were found to copy."),
     };
 
     private static SetupLanguage _current = SetupLanguage.Persian;
@@ -120,11 +121,10 @@ public static class SetupLanguages
         try
         {
             var ui = CultureInfo.CurrentUICulture;
-            if (ui.TwoLetterISOLanguageName.Equals("fa", StringComparison.OrdinalIgnoreCase))
-                return SetupLanguage.Persian;
-            // هر زبان دیگری (از جمله انگلیسی ویندوز) → انگلیسی
-            if (!ui.TwoLetterISOLanguageName.Equals("fa", StringComparison.OrdinalIgnoreCase))
-                return SetupLanguage.English;
+            // فقط فارسی → فارسی؛ هر زبان دیگری (از جمله انگلیسی ویندوز) → انگلیسی
+            return ui.TwoLetterISOLanguageName.Equals("fa", StringComparison.OrdinalIgnoreCase)
+                ? SetupLanguage.Persian
+                : SetupLanguage.English;
         }
         catch (Exception) { }
         return SetupLanguage.Persian;
@@ -145,7 +145,23 @@ public static class SetupLanguages
     public static string T(string key, params object[] args)
     {
         var fmt = T(key);
+        if (args.Length == 0) return fmt;
         try { return string.Format(CultureInfo.InvariantCulture, fmt, args); }
+        catch (Exception) { return fmt; }
+    }
+
+    /// <summary>نسخهٔ بدون تخصیص آرایه برای پیام‌های پرتکرار یک‌آرگومانی.</summary>
+    public static string T(string key, object arg0)
+    {
+        var fmt = T(key);
+        try { return string.Format(CultureInfo.InvariantCulture, fmt, arg0); }
+        catch (Exception) { return fmt; }
+    }
+
+    public static string T(string key, object arg0, object arg1)
+    {
+        var fmt = T(key);
+        try { return string.Format(CultureInfo.InvariantCulture, fmt, arg0, arg1); }
         catch (Exception) { return fmt; }
     }
 

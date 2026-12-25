@@ -80,6 +80,11 @@ public partial class MainWindow
                 $"Version {db.Version} — {Fa(_engine.SignatureCount)} {Loc.Plural(_engine.SignatureCount, "signature", "signatures")} · Released {PersianDate(db.UpdatedAt.ToLocalTime())} · Backup v{backup}");
     }
 
+    /// <summary>
+    /// خواندن کلید امضا با کش بر اساس زمان تغییر فایل. RefreshUpdateInfo در هر ورود
+    /// به صفحهٔ به‌روزرسانی و هر تغییر زبان/تنظیمات صدا زده می‌شود؛ قبلاً هر بار پوشهٔ
+    /// keys پیمایش و manifest.json کامل تجزیه می‌شد.
+    /// </summary>
     private string ReadSigningKeyId()
     {
         try
@@ -93,13 +98,22 @@ public partial class MainWindow
             var manifest = IOPath.Combine(_dataDir, "manifest.json");
             if (File.Exists(manifest))
             {
+                var stamp = File.GetLastWriteTimeUtc(manifest);
+                if (stamp == _manifestStamp && _manifestKeyId is not null) return _manifestKeyId;
                 using var doc = JsonDocument.Parse(File.ReadAllText(manifest));
-                if (doc.RootElement.TryGetProperty("signing_key_id", out var k)) return k.GetString() ?? "";
+                _manifestKeyId = doc.RootElement.TryGetProperty("signing_key_id", out var k) ? k.GetString() ?? "" : "";
+                _manifestStamp = stamp;
+                return _manifestKeyId;
             }
         }
         catch (Exception ex) { AppLog.Swallow("MainWindow.Updates", ex); }
         return "";
     }
+
+    private string? _manifestKeyId;
+    private DateTime _manifestStamp = DateTime.MinValue;
+    private string? _backupVersionCache;
+    private DateTime _backupVersionStamp = DateTime.MinValue;
 
     private string? ReadBackupVersion()
     {
@@ -107,8 +121,12 @@ public partial class MainWindow
         {
             var backup = IOPath.Combine(_dataDir, "signatures.json.bak");
             if (!File.Exists(backup)) return null;
+            var stamp = File.GetLastWriteTimeUtc(backup);
+            if (stamp == _backupVersionStamp && _backupVersionCache is not null) return _backupVersionCache;
             using var doc = JsonDocument.Parse(File.ReadAllText(backup));
-            return doc.RootElement.TryGetProperty("Version", out var v) ? v.GetString() : null;
+            _backupVersionCache = doc.RootElement.TryGetProperty("Version", out var v) ? v.GetString() : null;
+            _backupVersionStamp = stamp;
+            return _backupVersionCache;
         }
         catch (Exception) { return null; }
     }
@@ -119,12 +137,17 @@ public partial class MainWindow
         UpdateProgressTrack.Visibility = Visibility.Visible;
         UpdateProgressFill.Width = 0;
         _updateProgressTimer?.Stop();
-        _updateProgressTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
-        _updateProgressTimer.Tick += (_, _) =>
+        // تایمر پیشرفت یک بار ساخته و بازاستفاده می‌شود؛ قبلاً هر به‌روزرسانی یک
+        // DispatcherTimer تازه (و ثبت تازه در Dispatcher) می‌ساخت.
+        if (_updateProgressTimer is null)
         {
-            _updateProgressPct = Math.Min(92, _updateProgressPct + 3);
-            UpdateUpdateProgressWidth();
-        };
+            _updateProgressTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+            _updateProgressTimer.Tick += (_, _) =>
+            {
+                _updateProgressPct = Math.Min(92, _updateProgressPct + 3);
+                UpdateUpdateProgressWidth();
+            };
+        }
         _updateProgressTimer.Start();
         UpdateUpdateProgressWidth();
     }
@@ -132,7 +155,6 @@ public partial class MainWindow
     private void FinishUpdateProgress(bool success)
     {
         _updateProgressTimer?.Stop();
-        _updateProgressTimer = null;
         _updateProgressPct = success ? 100 : 0;
         UpdateUpdateProgressWidth();
     }

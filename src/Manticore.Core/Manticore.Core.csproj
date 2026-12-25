@@ -4,4 +4,9 @@
     <RootNamespace>Manticore.Core</RootNamespace>
     <AssemblyName>Manticore.Core</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- تست‌ها به سازندهٔ داخلی ScanFile(bytes, label, ...) برای بنچمارک موتور
+         (بدون I/O دیسک) نیاز دارند. -->
+    <InternalsVisibleTo Include="Manticore.Tests" />
+  </ItemGroup>
 </Project>

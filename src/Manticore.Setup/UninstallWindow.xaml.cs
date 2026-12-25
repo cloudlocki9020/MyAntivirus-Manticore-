@@ -11,6 +11,10 @@ public partial class UninstallWindow : Window
     private bool _busy;
     private bool _removed;
     private bool _loaded;
+    // نقش مدیر و خط فرمان یک بار؛ لوگو یک بار بارگذاری و بین پنجره‌ها مشترک.
+    private static readonly Lazy<bool> Elevated = new(InstallerEngine.IsElevated);
+    private static readonly string[] CommandLineArgs = Environment.GetCommandLineArgs();
+    private static readonly Lazy<ImageSource?> CachedLogo = new(LoadLogo);
 
     public UninstallWindow(string directory, bool removeData)
     {
@@ -19,26 +23,14 @@ public partial class UninstallWindow : Window
         _directory = directory;
         DirText.Text = directory;
         ChkRemoveData.IsChecked = removeData;
-        try
-        {
-            var uri = new Uri("pack://application:,,,/brand/manticore-logo-light.png", UriKind.Absolute);
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.UriSource = uri;
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.EndInit();
-            bmp.Freeze();
-            LogoImage.Source = bmp;
-        }
-        catch (Exception) { }
+        LogoImage.Source = CachedLogo.Value;
 
         ChkRememberLanguage.IsChecked = true;
         SetupTheme.Apply(false);
         ThemeDark.IsChecked = true;
 
         // زبان: --lang روی خط فرمان → زبان ذخیره‌شده → زبان ویندوز
-        var forced = Array.Find(Environment.GetCommandLineArgs(),
-            a => a.StartsWith("--lang", StringComparison.OrdinalIgnoreCase));
+        var forced = InstallWindow.FindSwitch(CommandLineArgs, "--lang");
         var saved = InstallerEngine.ReadSavedSetupLanguage();
         if (forced != null)
             SetupLanguages.Current = SetupLanguages.Detect(forced.Replace("--lang", "").TrimStart('=', ':'));
@@ -46,10 +38,13 @@ public partial class UninstallWindow : Window
             SetupLanguages.Current = saved == "en" ? SetupLanguage.English : SetupLanguage.Persian;
         else
             SetupLanguages.Current = SetupLanguages.Detect(null);
-        SetupLanguages.LanguageChanged += (_, _) => ApplyLanguage();
+        // اشتراک یک‌بار و بازشدن با بستن پنجره: SetupLanguages.LanguageChanged رویداد
+        // استاتیک است و هر پنجرهٔ تازه یک مشترک جدید اضافه می‌کرد (نشتی و اجرای
+        // ApplyLanguage روی پنجرهٔ بسته‌شده).
+        Loaded += (_, _) => SetupLanguages.LanguageChanged += OnLanguageChanged;
+        Closed += (_, _) => SetupLanguages.LanguageChanged -= OnLanguageChanged;
 
-        var themeArg = Array.Find(Environment.GetCommandLineArgs(),
-            a => a.StartsWith("--theme", StringComparison.OrdinalIgnoreCase));
+        var themeArg = InstallWindow.FindSwitch(CommandLineArgs, "--theme");
         var savedTheme = InstallerEngine.ReadSavedSetupTheme();
         if (themeArg != null && themeArg.Contains("light", StringComparison.OrdinalIgnoreCase))
         {
@@ -71,6 +66,27 @@ public partial class UninstallWindow : Window
         PersistTheme();
         ApplyLanguage();
     }
+
+    private static ImageSource? LoadLogo()
+    {
+        try
+        {
+            var uri = new Uri("pack://application:,,,/brand/manticore-logo-light.png", UriKind.Absolute);
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.UriSource = uri;
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e) => ApplyLanguage();
 
     private void ApplyLanguage()
     {
@@ -97,7 +113,7 @@ public partial class UninstallWindow : Window
         }
         else if (!_busy)
         {
-            StatusText.Text = InstallerEngine.IsElevated()
+            StatusText.Text = Elevated.Value
                 ? SetupLanguages.T("Status.UninstallReady")
                 : SetupLanguages.T("Status.UninstallElevationNeeded");
         }
@@ -185,7 +201,7 @@ public partial class UninstallWindow : Window
     private async void BtnUninstall_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
-        if (!InstallerEngine.IsElevated())
+        if (!Elevated.Value)
         {
             var langArg = (SetupLanguages.Current == SetupLanguage.English ? " --lang=en" : " --lang=fa")
                           + (SetupTheme.IsLight ? " --theme=light" : "");

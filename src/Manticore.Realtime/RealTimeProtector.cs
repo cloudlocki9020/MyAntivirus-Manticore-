@@ -78,6 +78,57 @@ public sealed class RealTimeProtector : IDisposable
         }
     }
 
+    /// <summary>
+    /// یک پایشگر برای ریشهٔ داده‌شده می‌سازد، رخدادهایش را به صف/رفتار وصل
+    /// می‌کند و به فهرست می‌افزاید. کد تکراری CommitWatchers و EnsureWatchersAlive
+    /// این‌جا یکی شده تا رفتار هر دو مسیر یکی بماند (قبلاً دو نسخهٔ جدا با
+    /// احتمال واگرایی بودند).
+    /// </summary>
+    private void AttachWatcher(string root)
+    {
+        FileSystemWatcher? watcher = null;
+        try
+        {
+            watcher = new FileSystemWatcher(root)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+                InternalBufferSize = 64 * 1024
+            };
+            RansomwareCanary.Deploy(root);
+            watcher.Created += (_, e) =>
+            {
+                Interlocked.Exchange(ref _lastFileActivityTicks, DateTime.UtcNow.Ticks);
+                RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
+                Enqueue(e.FullPath);
+            };
+            watcher.Changed += (_, e) =>
+            {
+                RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
+                Enqueue(e.FullPath);
+            };
+            watcher.Deleted += (_, e) =>
+            {
+                RecordFileBehavior(e.FullPath, BehavioralEventType.FileDelete);
+                if (RansomwareCanary.IsCanaryPath(e.FullPath)) Enqueue(e.FullPath);
+            };
+            watcher.Renamed += (_, e) =>
+            {
+                RecordFileBehavior(e.FullPath, BehavioralEventType.FileRename);
+                if (RansomwareCanary.IsCanaryPath(e.OldFullPath)) Enqueue(e.OldFullPath);
+                Enqueue(e.FullPath);
+            };
+            watcher.Error += (_, e) => OnWatcherError(root, e.GetException());
+            watcher.EnableRaisingEvents = true;
+            _watchers.Add(watcher);
+            watcher = null;
+        }
+        finally
+        {
+            try { watcher?.Dispose(); } catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
+        }
+    }
+
     public void CommitWatchers()
     {
         var failures = new List<string>();
@@ -85,49 +136,15 @@ public sealed class RealTimeProtector : IDisposable
         {
             foreach (var root in _roots)
             {
-                FileSystemWatcher? watcher = null;
                 try
                 {
                     if (_watchers.Any(w => string.Equals(w.Path, root, StringComparison.OrdinalIgnoreCase))) continue;
-                    watcher = new FileSystemWatcher(root)
-                    {
-                        IncludeSubdirectories = true,
-                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
-                        InternalBufferSize = 64 * 1024
-                    };
-                    RansomwareCanary.Deploy(root);
-                    watcher.Created += (_, e) =>
-                    {
-                        Interlocked.Exchange(ref _lastFileActivityTicks, DateTime.UtcNow.Ticks);
-                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
-                        Enqueue(e.FullPath);
-                    };
-                    watcher.Changed += (_, e) =>
-                    {
-                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
-                        Enqueue(e.FullPath);
-                    };
-                    watcher.Deleted += (_, e) =>
-                    {
-                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileDelete);
-                        if (RansomwareCanary.IsCanaryPath(e.FullPath)) Enqueue(e.FullPath);
-                    };
-                    watcher.Renamed += (_, e) =>
-                    {
-                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileRename);
-                        if (RansomwareCanary.IsCanaryPath(e.OldFullPath)) Enqueue(e.OldFullPath);
-                        Enqueue(e.FullPath);
-                    };
-                    watcher.Error += (_, e) => OnWatcherError(root, e.GetException());
-                    watcher.EnableRaisingEvents = true;
-                    _watchers.Add(watcher);
-                    watcher = null;
+                    AttachWatcher(root);
                 }
                 catch (Exception ex)
                 {
                     Interlocked.Increment(ref _watchFailures);
                     failures.Add($"{root}: {ex.Message}");
-                    try { watcher?.Dispose(); } catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
                 }
             }
             State = RealtimeState.Running;
@@ -152,37 +169,7 @@ public sealed class RealTimeProtector : IDisposable
                 if (_watchers.Any(w => string.Equals(w.Path, root, StringComparison.OrdinalIgnoreCase))) continue;
                 try
                 {
-                    var watcher = new FileSystemWatcher(root)
-                    {
-                        IncludeSubdirectories = true,
-                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
-                        InternalBufferSize = 64 * 1024
-                    };
-                    watcher.Created += (_, e) =>
-                    {
-                        Interlocked.Exchange(ref _lastFileActivityTicks, DateTime.UtcNow.Ticks);
-                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
-                        Enqueue(e.FullPath);
-                    };
-                    watcher.Changed += (_, e) =>
-                    {
-                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
-                        Enqueue(e.FullPath);
-                    };
-                    watcher.Deleted += (_, e) =>
-                    {
-                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileDelete);
-                        if (RansomwareCanary.IsCanaryPath(e.FullPath)) Enqueue(e.FullPath);
-                    };
-                    watcher.Renamed += (_, e) =>
-                    {
-                        RecordFileBehavior(e.FullPath, BehavioralEventType.FileRename);
-                        if (RansomwareCanary.IsCanaryPath(e.OldFullPath)) Enqueue(e.OldFullPath);
-                        Enqueue(e.FullPath);
-                    };
-                    watcher.Error += (_, e) => OnWatcherError(root, e.GetException());
-                    watcher.EnableRaisingEvents = true;
-                    _watchers.Add(watcher);
+                    AttachWatcher(root);
                     repaired++;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
@@ -298,10 +285,12 @@ public sealed class RealTimeProtector : IDisposable
                     // پیش از هر فایل یک نفس کوتاه می‌گیریم تا اسکن پس‌زمینه سهم
                     // پردازنده را به پنجره و ماوس واگذار کند.
                     Manticore.Core.Scheduling.ScanFairness.Shared.Yield(_cts.Token);
-                    // فایل تازه‌ساخته‌شده معمولاً هنوز در حال نوشته‌شدن است؛ یک تأخیر کوتاه
-                    // (۸۰ms) از اسکن ناقص/قفل‌شده جلوگیری می‌کند. حلقهٔ تلاش مجدد در
-                    // ScanWithRetryAsync باقی است.
-                    await Task.Delay(250, _cts.Token);
+                    // فایل تازه‌ساخته‌شده معمولاً هنوز در حال نوشته‌شدن است؛ یک تأخیر
+                    // کوتاه از اسکن ناقص/قفل‌شده جلوگیری می‌کند. اما اگر فایل همین
+                    // حالا تغییر نکرده (مثلاً رخداد دیر رسیده یا فایل از قبل قدیمی است)
+                    // این تأخیر صرفاً کارگر را عقب می‌اندازد، پس فقط وقتی لازم است
+                    // که فایل جوان باشد.
+                    if (IsYoungFile(path)) await Task.Delay(250, _cts.Token);
 
                     // canary hit: raise the critical alert before anything else runs
                     if (RansomwareCanary.IsCanaryPath(path))
@@ -365,8 +354,11 @@ public sealed class RealTimeProtector : IDisposable
     /// فایلی که هنوز در حال کپی/نوشتن است (قفل یا ناقص) را رها نمی‌کنیم؛
     /// با تاخیر محدود دوباره تلاش می‌کنیم تا اسکن‌نشدن به معنای «پاک» تمام نشود.
     /// </summary>
+    // دوپوشش پاک‌سازی: هر ۲۵۶ فراخوانی (نه هر بار) و فقط تا سقف ۱۰۲۴ ورودی.
+    // پاک‌سازی قبلی در هر بار پر شدن ۱۰۲۴، یک List کامل از LINQ می‌ساخت.
     private readonly Dictionary<string, long> _recentScans = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _recentGate = new();
+    private long _recentScanCalls;
 
     /// <summary>ثبت زمان آخرین اسکن یک مسیر؛ اگر در ۲ ثانیهٔ گذشته اسکن شده باشد false.</summary>
     private bool MarkRecentScan(string path)
@@ -376,12 +368,36 @@ public sealed class RealTimeProtector : IDisposable
         {
             if (_recentScans.TryGetValue(path, out var last) && now - last < 2000) return false;
             _recentScans[path] = now;
-            if (_recentScans.Count > 1024)
+            // پاک‌سازی دورهای (نه در هر درج): ورودی‌های کهنه‌تر از ۱۰ ثانیه.
+            if ((++_recentScanCalls & 0xFF) == 0 || _recentScans.Count > 1024)
             {
-                foreach (var stale in _recentScans.Where(kv => now - kv.Value > 10_000).Select(kv => kv.Key).ToList())
-                    _recentScans.Remove(stale);
+                List<string>? stale = null;
+                foreach (var kv in _recentScans)
+                {
+                    if (now - kv.Value <= 10_000) continue;
+                    (stale ??= new List<string>()).Add(kv.Key);
+                }
+                if (stale is not null)
+                    foreach (var key in stale) _recentScans.Remove(key);
             }
             return true;
+        }
+    }
+
+    /// <summary>
+    /// آیا فایل در ۵ ثانیهٔ گذشته نوشته/تغییر کرده؟ (برای تصمیم به تأخیر کوتاه
+    /// پیش از اسکن). خطای دسترسی → false تا اسکن بلافاصله انجام شود.
+    /// </summary>
+    private static bool IsYoungFile(string path)
+    {
+        try
+        {
+            var stamp = File.GetLastWriteTimeUtc(path);
+            return (DateTime.UtcNow - stamp) < TimeSpan.FromSeconds(5);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
         }
     }
 

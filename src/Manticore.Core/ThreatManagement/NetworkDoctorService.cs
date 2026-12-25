@@ -37,6 +37,26 @@ public sealed class NetworkDoctorService
 {
     private static bool IsWindows => OperatingSystem.IsWindows();
 
+    // الگوهای ثابت به‌صورت Regex کامپایل‌شده: قبلاً هر فراخوانی Regex.Match/IsMatch
+    // با رشتهٔ الگو، جست‌وجو در کش عمومی Regex و پارس دوباره را داشت.
+    private static readonly Regex InterfaceNamePattern = new(
+        "interface\\s+\"(?<n>[^\"]+)\"", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex ProfileSettingsPattern = new(
+        "(?im)^\\s*(Domain|Private|Public) Profile Settings\\s*:", RegexOptions.Compiled);
+
+    private static readonly Regex BlockOutboundPattern = new(
+        "(?i)(Firewall Policy|Policy).*?BlockOutbound", RegexOptions.Compiled);
+
+    private static readonly Regex AnyBlockOutboundPattern = new(
+        "(?i)BlockOutbound", RegexOptions.Compiled);
+
+    private static readonly Regex DefaultRoutePattern = new(
+        @"(?m)^\s*\S+\s+\S+\s+\d+\s+0\.0\.0\.0/0\b", RegexOptions.Compiled);
+
+    private static readonly Regex RegValuePattern = new(
+        @"^(?<n>\w+)\s+REG_(?<t>DWORD|SZ|EXPAND_SZ)\s+(?<v>.*)$", RegexOptions.Compiled);
+
     // ---------------- تشخیص ----------------
 
     /// <summary>وضعیت فعلی شبکه را می‌خواند و فهرست مشکلات را برمی‌گرداند.</summary>
@@ -56,8 +76,14 @@ public sealed class NetworkDoctorService
         {
             // آداپتور Loopback هرگز DNS ندارد؛ نبودِ آن نقص نیست.
             if (name.Contains("Loopback", StringComparison.OrdinalIgnoreCase)) continue;
-            var suspicious = servers.Where(IsSuspiciousDns).ToList();
-            if (suspicious.Count > 0)
+            List<string>? suspicious = null;
+            foreach (var server in servers)
+            {
+                if (!IsSuspiciousDns(server)) continue;
+                suspicious ??= new List<string>();
+                suspicious.Add(server);
+            }
+            if (suspicious is { Count: > 0 })
                 findings.Add(new NetworkFinding("dns." + name, $"DNS دست‌کاری‌شده روی «{name}»",
                     "سرور DNS غیرمعمول: " + string.Join("، ", suspicious), true, true));
             else if (servers.Count == 0 && dnsCode == 0)
@@ -121,7 +147,7 @@ public sealed class NetworkDoctorService
             var line = raw.Trim();
             if (line.Length == 0) { Flush(); continue; }
             // «Configuration for interface "Ethernet"»
-            var m = Regex.Match(line, "interface\\s+\"(?<n>[^\"]+)\"", RegexOptions.IgnoreCase);
+            var m = InterfaceNamePattern.Match(line);
             if (m.Success)
             {
                 Flush();
@@ -153,23 +179,23 @@ public sealed class NetworkDoctorService
         // خروجی netsh از یک خط «Firewall Policy   BlockInbound,AllowOutbound» برای هر پروفایل
         // و از یک سربرگ «Domain Profile Settings:» استفاده می‌کند. اگر سیاست خروجی Block باشد
         // («BlockInbound,BlockOutbound» یا «BlockOutbound»)، آن پروفایل در فهرست می‌آید.
-        var segments = Regex.Split(output, "(?im)^\\s*(Domain|Private|Public) Profile Settings\\s*:");
+        var segments = ProfileSettingsPattern.Split(output);
         for (var i = 1; i < segments.Length; i += 2)
         {
             var profile = segments[i];
             var body = i + 1 < segments.Length ? segments[i + 1] : string.Empty;
-            if (Regex.IsMatch(body, "(?i)(Firewall Policy|Policy).*?BlockOutbound"))
+            if (BlockOutboundPattern.IsMatch(body))
                 blocked.Add(profile);
         }
         // حالت تک‌خطی بدون سربرگ
-        if (blocked.Count == 0 && Regex.IsMatch(output, "(?i)BlockOutbound"))
+        if (blocked.Count == 0 && AnyBlockOutboundPattern.IsMatch(output))
             blocked.Add("All");
         return blocked;
     }
 
     /// <summary>آیا جدول مسیر شامل مسیر پیش‌فرض است؟</summary>
     public static bool HasDefaultRoute(string output) =>
-        !string.IsNullOrWhiteSpace(output) && Regex.IsMatch(output, @"(?m)^\s*\S+\s+\S+\s+\d+\s+0\.0\.0\.0/0\b");
+        !string.IsNullOrWhiteSpace(output) && DefaultRoutePattern.IsMatch(output);
 
     /// <summary>پارس خروجی رجیستری پروکسی (خطوط کلید=مقدار).</summary>
     private static (bool Enabled, string Server, string AutoConfig) ReadProxy(
@@ -185,7 +211,7 @@ public sealed class NetworkDoctorService
         foreach (var raw in out1.Split('\n'))
         {
             var line = raw.Trim();
-            var m = Regex.Match(line, @"^(?<n>\w+)\s+REG_(?<t>DWORD|SZ|EXPAND_SZ)\s+(?<v>.*)$");
+            var m = RegValuePattern.Match(line);
             if (!m.Success) continue;
             var n = m.Groups["n"].Value;
             var v = m.Groups["v"].Value.Trim();
@@ -210,17 +236,24 @@ public sealed class NetworkDoctorService
         if (code != 0) return hijacks;
         foreach (var raw in content.Split('\n'))
         {
-            var line = raw.Split('#')[0].Trim();
+            // بدون Split('#') و Split(فاصله/تب) برای هر خط: اکثر خطوط hosts نظر یا خالی‌اند.
+            var hash = raw.IndexOf('#');
+            var line = (hash >= 0 ? raw.AsSpan(0, hash) : raw.AsSpan()).Trim();
             if (line.Length == 0) continue;
-            var parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 2) continue;
-            if (!System.Net.IPAddress.TryParse(parts[0], out _)) continue;
-            var host = parts[1];
+            var space = line.IndexOfAny(' ', '\t');
+            if (space <= 0) continue;
+            var addressPart = line[..space];
+            var rest = line[(space + 1)..].TrimStart();
+            if (rest.Length == 0) continue;
+            var hostEnd = rest.IndexOfAny(' ', '\t');
+            var hostSpan = hostEnd >= 0 ? rest[..hostEnd] : rest;
+            if (!System.Net.IPAddress.TryParse(addressPart, out _)) continue;
+            var host = hostSpan.ToString();
             if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
                 || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
                 || host.StartsWith("localhost.", StringComparison.OrdinalIgnoreCase)) continue;
             // ورودی hosts برای نام‌های عمومی (دارای نقطه) = احتمالاً تغییر مسیر DNS
-            if (host.Contains('.')) hijacks.Add($"{host} → {parts[0]}");
+            if (host.Contains('.')) hijacks.Add($"{host} → {addressPart}");
         }
         return hijacks;
     }
@@ -244,8 +277,7 @@ public sealed class NetworkDoctorService
     {
         var (code, output, _) = run("ping", new[] { "-n", "1", "-w", "3000", host });
         if (code == 0) return true;
-        return output.Contains("TTL=", StringComparison.OrdinalIgnoreCase)
-               || output.Contains("ttl=", StringComparison.OrdinalIgnoreCase);
+        return output.Contains("TTL=", StringComparison.OrdinalIgnoreCase);
     }
 
     // ---------------- ترمیم ----------------
@@ -259,8 +291,9 @@ public sealed class NetworkDoctorService
 
         // ۱) DNS همهٔ آداپتورها → DHCP/خودکار
         var (_, dnsOut, _) = run("netsh", new[] { "interface", "ipv4", "show", "dnsservers" });
-        var adapters = ParseDnsServers(dnsOut).Select(x => x.Name)
-            .Where(n => !n.Contains("Loopback", StringComparison.OrdinalIgnoreCase)).ToList();
+        var adapters = new List<string>();
+        foreach (var (name, _) in ParseDnsServers(dnsOut))
+            if (!name.Contains("Loopback", StringComparison.OrdinalIgnoreCase)) adapters.Add(name);
         if (adapters.Count == 0) adapters.Add("Ethernet");
         foreach (var adapter in adapters)
         {
@@ -338,7 +371,9 @@ public sealed class NetworkDoctorService
         var before = Diagnose();
         var fixes = repair ? RepairAll() : new List<NetworkFixResult>();
         var after = repair ? Diagnose() : before;
-        var stillDown = after.Any(f => f.Id == "internet.down");
+        var stillDown = false;
+        foreach (var finding in after)
+            if (finding.Id == "internet.down") { stillDown = true; break; }
         var summary = !repair
             ? (before.Count == 0 ? "شبکه سالم است." : $"{before.Count} مشکل شبکه‌ای پیدا شد.")
             : stillDown
@@ -364,8 +399,11 @@ public sealed class NetworkDoctorService
             foreach (var a in args) psi.ArgumentList.Add(a);
             using var process = Process.Start(psi);
             if (process is null) return (-1, string.Empty, $"Unable to start {fileName}.");
+            // خواندن هم‌زمان stderr در پس‌زمینه: اگر خروجی خطا از بافر لوله بزرگ‌تر شود،
+            // خواندن ترتیبی stdout و سپس stderr می‌تواند تا وقتی فرایند بسته نشده قفل شود.
+            var stderrTask = process.StandardError.ReadToEndAsync();
             var stdout = process.StandardOutput.ReadToEnd();
-            var stderr = process.StandardError.ReadToEnd();
+            var stderr = stderrTask.GetAwaiter().GetResult();
             if (!process.WaitForExit(120_000))
             {
                 try { process.Kill(true); }

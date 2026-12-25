@@ -9,6 +9,10 @@
     <ApplicationIcon>..\Manticore.App\brand\Manticore.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <!-- تست‌های واحد نصاب (مسیر نسبی بسته، کش نسخه، تم روی settings.json) به متدهای internal نیاز دارند. -->
+    <InternalsVisibleTo Include="Manticore.Setup.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <Resource Include="..\Manticore.App\brand\Manticore.ico" Link="brand\Manticore.ico" />
     <Resource Include="..\Manticore.App\brand\manticore-logo-light.png" Link="brand\manticore-logo-light.png" />
     <Resource Include="..\Manticore.App\fonts\*.ttf" Link="fonts\%(Filename)%(Extension)" />

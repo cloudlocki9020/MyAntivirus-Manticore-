@@ -43,6 +43,15 @@ public sealed class QuarantineManager
     }
 
     public IReadOnlyList<QuarantineRecord> Records { get { lock (_gate) return _records.ToArray(); } }
+
+    private QuarantineRecord? FindById(string id)
+    {
+        // جست‌وجوی O(۱) با ایندکس شناسه؛ قبلاً FirstOrDefault خطی روی کل فهرست بود
+        // و با هزاران مورد قرنطینه هر بازیابی/حذف کل فهرست را می‌پیمود.
+        return _recordsById.TryGetValue(id, out var rec) ? rec : null;
+    }
+
+    private readonly Dictionary<string, QuarantineRecord> _recordsById = new(StringComparer.Ordinal);
     public string RootPath => _root;
 
     public QuarantineRecord Quarantine(ThreatInfo threat)
@@ -80,9 +89,9 @@ public sealed class QuarantineManager
         }
         else
         {
-            sha = Convert.ToHexString(SHA256.HashData(plain!)).ToLowerInvariant();
-            md5 = Convert.ToHexString(MD5.HashData(plain!)).ToLowerInvariant();
-            sha1 = Convert.ToHexString(SHA1.HashData(plain!)).ToLowerInvariant();
+            // سه الگوریتم هش روی همان بافر در یک عبور: قبلاً سه HashData جدا
+            // سه بار روی کل فایل می‌گشتند (برای فایل ۱۶ مگابایتی ۴۸MB پردازش).
+            HashAll(plain!, out sha, out md5, out sha1);
         }
 
         var id = Guid.NewGuid().ToString("N")[..12];
@@ -115,6 +124,7 @@ public sealed class QuarantineManager
         lock (_gate)
         {
             _records.Add(record);
+            _recordsById[record.Id] = record;
             SaveIndex();
         }
         return record;
@@ -129,21 +139,21 @@ public sealed class QuarantineManager
         QuarantineRecord rec;
         lock (_gate)
         {
-            rec = _records.FirstOrDefault(r => r.Id == id)
-                  ?? throw new KeyNotFoundException($"Quarantine record '{id}' not found");
+            rec = FindById(id) ?? throw new KeyNotFoundException($"Quarantine record '{id}' not found");
         }
-        var payload = File.ReadAllBytes(rec.EncryptedFile);
         var dest = Path.GetFullPath(destination ?? rec.OriginalPath);
         Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
         if (Directory.Exists(dest)) throw new IOException("Restore destination is a directory");
-        if (payload.AsSpan(0, Math.Min(payload.Length, ChunkMagic.Length)).SequenceEqual(ChunkMagic))
+        // مسیر فایل‌های بزرگ (MQC3) بدون خواندن کل محموله در حافظه: هدر از روی
+        // خود فایل خوانده می‌شود و بازگشایی جریانی از فایل به فایل موقت می‌رود.
+        if (IsChunkedPayloadFile(rec.EncryptedFile))
         {
             // مسیر تکه‌ای (فایل‌های بزرگ): به فایل موقت باز می‌شود، هش بررسی و بعد
             // به مقصد منتقل می‌شود؛ هیچ‌گاه کل نمونه در حافظه نیست.
             var tmp = dest + ".manticore-restore-" + Guid.NewGuid().ToString("N")[..6];
             try
             {
-                UnprotectPayloadStreamingToFile(_key, payload, tmp);
+                UnprotectPayloadStreamingFileToFile(_key, rec.EncryptedFile, tmp);
                 var actual = HashFile(tmp);
                 if (actual != rec.Sha256)
                     throw new CryptographicException("SHA-256 mismatch; quarantine payload integrity failed");
@@ -162,6 +172,7 @@ public sealed class QuarantineManager
         }
         else
         {
+            var payload = File.ReadAllBytes(rec.EncryptedFile);
             var plain = UnprotectPayload(_key, payload);
             if (Convert.ToHexString(SHA256.HashData(plain)).ToLowerInvariant() != rec.Sha256)
                 throw new CryptographicException("SHA-256 mismatch; quarantine payload integrity failed");
@@ -183,6 +194,7 @@ public sealed class QuarantineManager
         lock (_gate)
         {
             _records.Remove(rec);
+            _recordsById.Remove(rec.Id);
             SaveIndex();
         }
         try { File.Delete(rec.EncryptedFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -262,10 +274,11 @@ public sealed class QuarantineManager
     {
         lock (_gate)
         {
-            var rec = _records.FirstOrDefault(r => r.Id == id);
+            var rec = FindById(id);
             if (rec is null) return;
             try { File.Delete(rec.EncryptedFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             _records.Remove(rec);
+            _recordsById.Remove(rec.Id);
             SaveIndex();
         }
     }
@@ -278,15 +291,14 @@ public sealed class QuarantineManager
     private static byte[] ProtectPayload(byte[] key, byte[] plain)
     {
         var nonce = RandomNumberGenerator.GetBytes(GcmNonceSize);
-        var cipher = new byte[plain.Length];
-        var tag = new byte[GcmTagSize];
-        using var gcm = new AesGcm(key, GcmTagSize);
-        gcm.Encrypt(nonce, plain, cipher, tag);
-        var payload = new byte[PayloadHeaderSize + cipher.Length];
+        // رمزنگاری مستقیم در بافر نهایی (به‌جای یک آرایهٔ میانی cipher + کپی).
+        var payload = new byte[PayloadHeaderSize + plain.Length];
         PayloadMagic.CopyTo(payload, 0);
         nonce.CopyTo(payload, PayloadMagic.Length);
-        tag.CopyTo(payload, PayloadMagic.Length + GcmNonceSize);
-        cipher.CopyTo(payload, PayloadHeaderSize);
+        var tag = payload.AsSpan(PayloadMagic.Length + GcmNonceSize, GcmTagSize);
+        var cipher = payload.AsSpan(PayloadHeaderSize);
+        using var gcm = new AesGcm(key, GcmTagSize);
+        gcm.Encrypt(nonce, plain, cipher, tag);
         return payload;
     }
 
@@ -305,11 +317,11 @@ public sealed class QuarantineManager
             catch (CryptographicException ex) { throw new CryptographicException("Quarantine payload authentication failed", ex); }
             return plain;
         }
-        var cipherLegacy = payload.AsSpan(0, payload.Length - 16).ToArray();
-        var iv = payload.AsSpan(payload.Length - 16).ToArray();
+        // مسیر قدیمی (AES-CBC): بدون دو کپی ToArray از محموله.
+        var iv = payload.AsSpan(payload.Length - 16);
         using var aes = Aes.Create();
         aes.Key = key;
-        return aes.DecryptCbc(cipherLegacy, iv, PaddingMode.PKCS7);
+        return aes.DecryptCbc(payload.AsSpan(0, payload.Length - 16), iv, PaddingMode.PKCS7);
     }
 
     // ---------- chunked payload (files larger than the in-memory threshold) ----------
@@ -329,26 +341,103 @@ public sealed class QuarantineManager
         var header = new byte[ChunkMagic.Length + GcmNonceSize];
         ChunkMagic.CopyTo(header, 0);
         nonce.CopyTo(header, ChunkMagic.Length);
-        var output = new byte[header.Length + length + (long)Math.Ceiling(length / (double)ChunkSize) * GcmTagSize];
+        // هر تکه: ۴ بایت طول + رمز + تگ (۱۶ بایت). طول در سرِ هر تکه نوشته می‌شود
+        // تا بازگشایی جریانی مرز تکه‌ها را بدون حدس بداند.
+        var chunkCount = Math.Max(1, (long)Math.Ceiling(length / (double)ChunkSize));
+        var output = new byte[header.Length + length + chunkCount * (4L + GcmTagSize)];
         Buffer.BlockCopy(header, 0, output, 0, header.Length);
         using var gcm = new AesGcm(key, GcmTagSize);
         using var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan);
         var plain = new byte[ChunkSize];
         var cipher = new byte[ChunkSize];
         var tag = new byte[GcmTagSize];
+        var chunkNonce = new byte[GcmNonceSize];
         var offset = header.Length;
         long index = 0;
         int read;
         while ((read = input.Read(plain, 0, plain.Length)) > 0)
         {
-            var chunkNonce = ChunkNonce(nonce, index++);
+            FillChunkNonce(nonce, index++, chunkNonce);
             gcm.Encrypt(chunkNonce, plain.AsSpan(0, read), cipher.AsSpan(0, read), tag);
+            output[offset] = (byte)(read >> 24);
+            output[offset + 1] = (byte)(read >> 16);
+            output[offset + 2] = (byte)(read >> 8);
+            output[offset + 3] = (byte)read;
+            offset += 4;
             Buffer.BlockCopy(cipher, 0, output, offset, read);
             offset += read;
             Buffer.BlockCopy(tag, 0, output, offset, GcmTagSize);
             offset += GcmTagSize;
         }
         return offset == output.Length ? output : output[..offset];
+    }
+
+    /// <summary>
+    /// آیا فایل قرنطینه محمولهٔ تکه‌ای (MQC3) است؟ فقط ۴ بایت اول خوانده می‌شود.
+    /// </summary>
+    private static bool IsChunkedPayloadFile(string encryptedFile)
+    {
+        try
+        {
+            using var fs = new FileStream(encryptedFile, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.SequentialScan);
+            Span<byte> magic = stackalloc byte[ChunkMagic.Length];
+            return fs.Read(magic) == magic.Length && magic.SequenceEqual(ChunkMagic);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// بازگشایی جریانی محمولهٔ MQC3 از فایل به فایل (بدون بارگذاری کل محموله در
+    /// حافظه). فایل‌های قرنطینه‌شدهٔ بزرگ با این مسیر بازیابی می‌شوند.
+    /// </summary>
+    private static void UnprotectPayloadStreamingFileToFile(byte[] key, string sourceFile, string destination)
+    {
+        using var input = new FileStream(sourceFile, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan);
+        var header = new byte[ChunkMagic.Length + GcmNonceSize];
+        if (input.Read(header, 0, header.Length) != header.Length || !header.AsSpan(0, ChunkMagic.Length).SequenceEqual(ChunkMagic))
+            throw new InvalidDataException("Corrupt quarantine file");
+        var nonce = header.AsSpan(ChunkMagic.Length, GcmNonceSize).ToArray();
+        using var gcm = new AesGcm(key, GcmTagSize);
+        using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
+        var plain = new byte[ChunkSize];
+        var chunkNonce = new byte[GcmNonceSize];
+        // هر تکه در قالب خودش: [طول رمز ۴ بایتی][رمز][تگ ۱۶ بایتی]. طول در سرِ تکه
+        // ذخیره می‌شود تا تکهٔ آخر (که کوتاه‌تر است) بدون حدس و بدون نیاز به
+        // دانستن طول اصلی از جریان جدا شود.
+        var header4 = new byte[4];
+        var cipher = new byte[ChunkSize];
+        var tag = new byte[GcmTagSize];
+        long index = 0;
+        while (true)
+        {
+            if (ReadFully(input, header4, 4) != 4)
+                throw new InvalidDataException("Corrupt quarantine file");
+            var length = (header4[0] << 24) | (header4[1] << 16) | (header4[2] << 8) | header4[3];
+            if (length <= 0 || length > ChunkSize) throw new InvalidDataException("Corrupt quarantine file");
+            if (ReadFully(input, cipher, length) != length) throw new InvalidDataException("Corrupt quarantine file");
+            if (ReadFully(input, tag, GcmTagSize) != GcmTagSize) throw new InvalidDataException("Corrupt quarantine file");
+            FillChunkNonce(nonce, index++, chunkNonce);
+            try { gcm.Decrypt(chunkNonce, cipher.AsSpan(0, length), tag, plain.AsSpan(0, length)); }
+            catch (CryptographicException ex) { throw new CryptographicException("Quarantine payload authentication failed", ex); }
+            output.Write(plain, 0, length);
+            if (length < ChunkSize) break;
+        }
+    }
+
+    /// <summary>خواندن تا پر شدن بافر (یا پایان جریان)؛ مقدار برگشتی تعداد بایت‌های خوانده‌شده است.</summary>
+    private static int ReadFully(Stream stream, byte[] buffer, int count, int already = 0)
+    {
+        var total = already;
+        while (total < count)
+        {
+            var n = stream.Read(buffer, total, count - total);
+            if (n <= 0) break;
+            total += n;
+        }
+        return total;
     }
 
     private static void UnprotectPayloadStreamingToFile(byte[] key, byte[] payload, string destination)
@@ -360,6 +449,7 @@ public sealed class QuarantineManager
         using var gcm = new AesGcm(key, GcmTagSize);
         using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
         var plain = new byte[ChunkSize];
+        var chunkNonce = new byte[GcmNonceSize];
         long index = 0;
         var pos = 0;
         while (pos < body.Length)
@@ -368,7 +458,7 @@ public sealed class QuarantineManager
             if (take <= 0) throw new InvalidDataException("Corrupt quarantine file");
             var cipher = body.Slice(pos, take);
             var tag = body.Slice(pos + take, GcmTagSize);
-            var chunkNonce = ChunkNonce(nonce, index++);
+            FillChunkNonce(nonce, index++, chunkNonce);
             try { gcm.Decrypt(chunkNonce, cipher, tag, plain.AsSpan(0, take)); }
             catch (CryptographicException ex) { throw new CryptographicException("Quarantine payload authentication failed", ex); }
             output.Write(plain, 0, take);
@@ -376,14 +466,40 @@ public sealed class QuarantineManager
         }
     }
 
-    private static byte[] ChunkNonce(byte[] baseNonce, long index)
+    /// <summary>
+    /// nonce تکه را در بافر داده‌شده می‌نویسد (بدون تخصیص آرایه در هر تکه).
+    /// شمارندهٔ تکه در ۸ بایت آخر nonce پایه XOR می‌شود؛ nonce پایه تصادفی است
+    /// پس هر (کلید، nonce پایه) تنها یک بار برای یک فایل استفاده می‌شود.
+    /// </summary>
+    private static void FillChunkNonce(byte[] baseNonce, long index, byte[] target)
     {
-        var nonce = (byte[])baseNonce.Clone();
-        // شمارندهٔ تکه در ۸ بایت آخر nonce پایه؛ nonce پایه تصادفی است پس
-        // هر (کلید، nonce پایه) تنها یک بار برای یک فایل استفاده می‌شود.
+        baseNonce.AsSpan().CopyTo(target);
         for (var i = 0; i < 8; i++)
-            nonce[nonce.Length - 1 - i] ^= (byte)(index >> (8 * i));
-        return nonce;
+            target[target.Length - 1 - i] ^= (byte)(index >> (8 * i));
+    }
+
+    /// <summary>هش‌های SHA-256/MD5/SHA-1 را در یک عبور روی بافر محاسبه می‌کند.</summary>
+    private static void HashAll(byte[] data, out string sha256, out string md5, out string sha1)
+    {
+        using var h256 = SHA256.Create();
+        using var hMd5 = MD5.Create();
+        using var hSha1 = SHA1.Create();
+        const int BlockSize = 1 << 16;
+        var offset = 0;
+        while (offset < data.Length)
+        {
+            var count = Math.Min(BlockSize, data.Length - offset);
+            h256.TransformBlock(data, offset, count, null, 0);
+            hMd5.TransformBlock(data, offset, count, null, 0);
+            hSha1.TransformBlock(data, offset, count, null, 0);
+            offset += count;
+        }
+        h256.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+        hMd5.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+        hSha1.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+        sha256 = Convert.ToHexString(h256.Hash!).ToLowerInvariant();
+        md5 = Convert.ToHexString(hMd5.Hash!).ToLowerInvariant();
+        sha1 = Convert.ToHexString(hSha1.Hash!).ToLowerInvariant();
     }
 
     private static string HashFile(string path)
@@ -498,7 +614,13 @@ public sealed class QuarantineManager
             if (File.Exists(_indexPath))
             {
                 var loaded = JsonSerializer.Deserialize<List<QuarantineRecord>>(File.ReadAllText(_indexPath), JsonOpts);
-                if (loaded is not null) { _records.Clear(); _records.AddRange(loaded); }
+                if (loaded is not null)
+                {
+                    _records.Clear();
+                    _recordsById.Clear();
+                    _records.AddRange(loaded);
+                    foreach (var r in loaded) _recordsById[r.Id] = r;
+                }
             }
         }
         catch (JsonException) { _records.Clear(); }
@@ -506,8 +628,18 @@ public sealed class QuarantineManager
 
     private void SaveIndex()
     {
+        // نوشتن روی فایل موقت با fsync سپس جایگزینی اتمیک؛ قبلاً WriteAllText +
+        // Move کافی بود ولی بدون Flush(true) ممکن بود پس از قطع برق فهرست ناقص
+        // روی دیسک بماند (ایندکس تنها منبع بازیابی فایل‌های قرنطینه است).
         var tmp = _indexPath + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(_records, JsonOpts));
+        var json = JsonSerializer.Serialize(_records, JsonOpts);
+        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        using (var writer = new StreamWriter(fs))
+        {
+            writer.Write(json);
+            writer.Flush();
+            fs.Flush(flushToDisk: true);
+        }
         File.Move(tmp, _indexPath, overwrite: true);
     }
 }

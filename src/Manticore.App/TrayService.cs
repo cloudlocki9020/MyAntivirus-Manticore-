@@ -30,6 +30,7 @@ public sealed class TrayService : IDisposable
     private readonly Font _boldFont = new("Segoe UI Semibold", 10.25f);
     private bool _protectionOn = true;
     private bool _announced;
+    private bool _disposed;
 
     public event Action? OpenRequested;
     public event Action? QuickScanRequested;
@@ -196,6 +197,10 @@ public sealed class TrayService : IDisposable
 
     public void Dispose()
     {
+        // Dispose ممکن است از دو مسیر (منوی خروج و رویداد OnExit) صدا زده شود؛
+        // بار دوم نباید روی اشیای آزادشده دوباره Dispose کند.
+        if (_disposed) return;
+        _disposed = true;
         _notify.Visible = false;
         _notify.Dispose();
         _menu.Dispose();
@@ -215,6 +220,12 @@ internal sealed class TrayStatusHeader : ToolStripMenuItem
     private static readonly Color OffInk = Color.FromArgb(0xFF, 0xB8, 0xB8);
     private static readonly Color OnDot = Color.FromArgb(0x3C, 0xCF, 0xA3);
     private static readonly Color OffDot = Color.FromArgb(0xFF, 0x6B, 0x6B);
+
+    // قلم‌های سرصفحه یک بار ساخته می‌شوند: OnPaint در هر بازشدن منو و هر تغییر وضعیت
+    // سه شیء Font تازه می‌ساخت و آن‌ها را دور می‌ریخت (GDI handle churn).
+    private static readonly Font TitleFont = new("Segoe UI Semibold", 11.5f);
+    private static readonly Font VersionFont = new("Segoe UI", 8.5f);
+    private static readonly Font StatusFont = new("Segoe UI", 9f);
 
     public bool Protected { get; set; } = true;
     public string TitleText { get; set; } = "Manticore Security";
@@ -264,8 +275,7 @@ internal sealed class TrayStatusHeader : ToolStripMenuItem
         var titleRect = new Rectangle(titleLeft, card.Top + 10, Math.Max(10, titleRight - titleLeft), 24);
         var titleFlags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding |
                          (Rtl ? TextFormatFlags.Right : TextFormatFlags.Left);
-        using (var titleFont = new Font("Segoe UI Semibold", 11.5f))
-            TextRenderer.DrawText(g, TitleText, titleFont, titleRect, TitleInk, titleFlags);
+        TextRenderer.DrawText(g, TitleText, TitleFont, titleRect, TitleInk, titleFlags);
 
         var versionRect = new Rectangle(
             Rtl ? card.Left + pad : card.Right - pad - versionWidth,
@@ -274,8 +284,7 @@ internal sealed class TrayStatusHeader : ToolStripMenuItem
             20);
         var versionFlags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding |
                            (Rtl ? TextFormatFlags.Left : TextFormatFlags.Right);
-        using (var versionFont = new Font("Segoe UI", 8.5f))
-            TextRenderer.DrawText(g, VersionText, versionFont, versionRect, VersionInk, versionFlags);
+        TextRenderer.DrawText(g, VersionText, VersionFont, versionRect, VersionInk, versionFlags);
 
         const int dotSize = 8;
         var dotX = Rtl ? textRight - dotSize : textLeft;
@@ -286,9 +295,8 @@ internal sealed class TrayStatusHeader : ToolStripMenuItem
         var statusRect = Rtl
             ? new Rectangle(textLeft, card.Top + 38, Math.Max(10, textRight - textLeft - dotSize - 6), 22)
             : new Rectangle(textLeft + dotSize + 6, card.Top + 38, Math.Max(10, textRight - textLeft - dotSize - 6), 22);
-        using (var statusFont = new Font("Segoe UI", 9f))
-            TextRenderer.DrawText(g, StatusText, statusFont, statusRect,
-                Protected ? OnInk : OffInk, titleFlags);
+        TextRenderer.DrawText(g, StatusText, StatusFont, statusRect,
+            Protected ? OnInk : OffInk, titleFlags);
     }
 }
 
@@ -316,7 +324,31 @@ internal static class TrayGlyph
         return bmp;
     }
 
-    public static Bitmap Shield() => Make(Accent, (g, pen, brush) =>
+    // آیکون‌های منو فقط یک بار رندر می‌شوند؛ قبلاً هر Item() و هر SetProtection()
+    // یک Bitmap تازه (با Graphics و Pen) می‌ساخت و آن‌ها هرگز آزاد نمی‌شدند.
+    private static readonly Lazy<Bitmap> ShieldIcon = new(() => ShieldCore());
+    private static readonly Lazy<Bitmap> SearchIcon = new(() => SearchCore());
+    private static readonly Lazy<Bitmap> RingsIcon = new(() => RingsCore());
+    private static readonly Lazy<Bitmap> BoxIcon = new(() => BoxCore());
+    private static readonly Lazy<Bitmap> UpdateIcon = new(() => UpdateCore());
+    private static readonly Lazy<Bitmap> SettingsIcon = new(() => SettingsCore());
+    private static readonly Lazy<Bitmap> InfoIcon = new(() => InfoCore());
+    private static readonly Lazy<Bitmap> PowerIcon = new(() => PowerCore());
+    private static readonly Lazy<Bitmap> PauseIcon = new(() => PauseCore());
+    private static readonly Lazy<Bitmap> PlayIcon = new(() => PlayCore());
+
+    public static Bitmap Shield() => ShieldIcon.Value;
+    public static Bitmap Search() => SearchIcon.Value;
+    public static Bitmap Rings() => RingsIcon.Value;
+    public static Bitmap Box() => BoxIcon.Value;
+    public static Bitmap Update() => UpdateIcon.Value;
+    public static Bitmap Settings() => SettingsIcon.Value;
+    public static Bitmap Info() => InfoIcon.Value;
+    public static Bitmap Power() => PowerIcon.Value;
+    public static Bitmap Pause() => PauseIcon.Value;
+    public static Bitmap Play() => PlayIcon.Value;
+
+    private static Bitmap ShieldCore() => Make(Accent, (g, pen, brush) =>
     {
         using var path = new GraphicsPath();
         path.AddPolygon(new[]
@@ -331,20 +363,20 @@ internal static class TrayGlyph
         });
     });
 
-    public static Bitmap Search() => Make(Muted, (g, pen, brush) =>
+    private static Bitmap SearchCore() => Make(Muted, (g, pen, brush) =>
     {
         g.DrawEllipse(pen, 2.8f, 2.8f, 8.6f, 8.6f);
         g.DrawLine(pen, 11.4f, 11.4f, 15.4f, 15.4f);
     });
 
-    public static Bitmap Rings() => Make(Muted, (g, pen, brush) =>
+    private static Bitmap RingsCore() => Make(Muted, (g, pen, brush) =>
     {
         g.DrawEllipse(pen, 2.2f, 2.2f, 13.6f, 13.6f);
         g.DrawEllipse(pen, 6.2f, 6.2f, 5.6f, 5.6f);
         g.FillEllipse(brush, 7.9f, 7.9f, 2.2f, 2.2f);
     });
 
-    public static Bitmap Box() => Make(Muted, (g, pen, brush) =>
+    private static Bitmap BoxCore() => Make(Muted, (g, pen, brush) =>
     {
         using var path = RoundedRect(2.6f, 4.6f, 12.8f, 10.8f, 2.4f);
         g.DrawPath(pen, path);
@@ -352,7 +384,7 @@ internal static class TrayGlyph
         g.DrawLine(pen, 7.6f, 10.6f, 10.4f, 10.6f);
     });
 
-    public static Bitmap Update() => Make(Muted, (g, pen, brush) =>
+    private static Bitmap UpdateCore() => Make(Muted, (g, pen, brush) =>
     {
         g.DrawArc(pen, 2.4f, 2.4f, 13.2f, 13.2f, -60f, 285f);
         g.DrawLines(pen, new[]
@@ -361,7 +393,7 @@ internal static class TrayGlyph
         });
     });
 
-    public static Bitmap Settings() => Make(Muted, (g, pen, brush) =>
+    private static Bitmap SettingsCore() => Make(Muted, (g, pen, brush) =>
     {
         g.DrawLine(pen, 2.4f, 4.8f, 15.6f, 4.8f);
         g.DrawLine(pen, 2.4f, 9f, 15.6f, 9f);
@@ -371,26 +403,26 @@ internal static class TrayGlyph
         g.FillEllipse(brush, 4.4f, 11.1f, 4.2f, 4.2f);
     });
 
-    public static Bitmap Info() => Make(Muted, (g, pen, brush) =>
+    private static Bitmap InfoCore() => Make(Muted, (g, pen, brush) =>
     {
         g.DrawEllipse(pen, 2.2f, 2.2f, 13.6f, 13.6f);
         g.DrawLine(pen, 9f, 8.2f, 9f, 12.6f);
         g.FillEllipse(brush, 7.9f, 5f, 2.2f, 2.2f);
     });
 
-    public static Bitmap Power() => Make(Muted, (g, pen, brush) =>
+    private static Bitmap PowerCore() => Make(Muted, (g, pen, brush) =>
     {
         g.DrawArc(pen, 3.4f, 3.6f, 11.2f, 11.2f, -55f, 290f);
         g.DrawLine(pen, 9f, 1.8f, 9f, 8.2f);
     });
 
-    public static Bitmap Pause() => Make(Accent, (g, pen, brush) =>
+    private static Bitmap PauseCore() => Make(Accent, (g, pen, brush) =>
     {
         g.FillRectangle(brush, 5.2f, 3.4f, 2.8f, 11.2f);
         g.FillRectangle(brush, 10f, 3.4f, 2.8f, 11.2f);
     });
 
-    public static Bitmap Play() => Make(Accent, (g, pen, brush) =>
+    private static Bitmap PlayCore() => Make(Accent, (g, pen, brush) =>
         g.FillPolygon(brush, new[]
         {
             new PointF(5.6f, 3f), new PointF(14.4f, 9f), new PointF(5.6f, 15f),
@@ -422,23 +454,29 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
     public DarkMenuRenderer() : base(new DarkColors()) => RoundedEdges = false;
 
+    // قلم‌ها و براش‌های ثابت: هر بازشدن منو و هر hover ده‌ها SolidBrush/Pen تازه
+    // می‌ساخت و آن‌ها را دور می‌ریخت؛ با کش کردن، رسم منو بی‌تخصیص است.
+    private static readonly SolidBrush SurfaceBrush = new(Surface);
+    private static readonly SolidBrush HoverBrush = new(Hover);
+    private static readonly SolidBrush AccentBrush = new(Accent);
+    private static readonly Pen BorderPen = new(Border);
+    private static readonly Pen HoverEdgePen = new(HoverEdge);
+    private static readonly Pen SeparatorPen = new(Separator);
+
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
     {
-        using var brush = new SolidBrush(Surface);
-        e.Graphics.FillRectangle(brush, e.AffectedBounds);
+        e.Graphics.FillRectangle(SurfaceBrush, e.AffectedBounds);
     }
 
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
     {
-        using var pen = new Pen(Border);
         var bounds = new Rectangle(0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
-        e.Graphics.DrawRectangle(pen, bounds);
+        e.Graphics.DrawRectangle(BorderPen, bounds);
     }
 
     protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
     {
-        using var brush = new SolidBrush(Surface);
-        e.Graphics.FillRectangle(brush, e.AffectedBounds);
+        e.Graphics.FillRectangle(SurfaceBrush, e.AffectedBounds);
     }
 
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
@@ -449,21 +487,18 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var rect = new Rectangle(5, 1, Math.Max(4, e.Item.Width - 10), Math.Max(4, e.Item.Height - 2));
         using var path = TrayGlyph.RoundedRect(rect.X, rect.Y, rect.Width, rect.Height, 7);
-        using (var fill = new SolidBrush(Hover)) g.FillPath(fill, path);
-        using (var edge = new Pen(HoverEdge)) g.DrawPath(edge, path);
+        g.FillPath(HoverBrush, path);
+        g.DrawPath(HoverEdgePen, path);
         var rtl = e.ToolStrip?.RightToLeft == RightToLeft.Yes;
         var bar = new Rectangle(rtl ? rect.Right - 4 : rect.Left + 1, rect.Top + 6, 3, rect.Height - 12);
-        using var barBrush = new SolidBrush(Accent);
-        g.FillRectangle(barBrush, bar);
+        g.FillRectangle(AccentBrush, bar);
     }
 
     protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
     {
-        using var brush = new SolidBrush(Surface);
-        e.Graphics.FillRectangle(brush, e.Item.ContentRectangle);
-        using var pen = new Pen(Separator);
+        e.Graphics.FillRectangle(SurfaceBrush, e.Item.ContentRectangle);
         var y = e.Item.Height / 2;
-        e.Graphics.DrawLine(pen, 12, y, e.Item.Width - 12, y);
+        e.Graphics.DrawLine(SeparatorPen, 12, y, e.Item.Width - 12, y);
     }
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)

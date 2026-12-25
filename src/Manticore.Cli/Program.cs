@@ -12,6 +12,20 @@ namespace Manticore.Cli;
 
 internal static class Program
 {
+    /// <summary>گزینه‌های مشترک JSON گزارش (قبلاً در هر نوشتن تازه ساخته می‌شد).</summary>
+    private static readonly System.Text.Json.JsonSerializerOptions ReportJsonOptions =
+        new() { WriteIndented = true };
+
+    private static readonly System.Text.Json.JsonSerializerOptions ManifestReadOptions =
+        new() { PropertyNameCaseInsensitive = true };
+
+    private static readonly System.Text.Json.JsonSerializerOptions ManifestJsonOptions =
+        new()
+        {
+            PropertyNameCaseInsensitive = true,
+            WriteIndented = true,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
     private static async Task<int> Main(string[] args)
     {
         try { Console.OutputEncoding = System.Text.Encoding.UTF8; }
@@ -51,7 +65,7 @@ internal static class Program
     private static void Banner()
     {
         Console.WriteLine("┌──────────────────────────────────────────────┐");
-        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.31.0   │");
+        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.32.0   │");
         Console.WriteLine("└──────────────────────────────────────────────┘");
     }
 
@@ -73,9 +87,14 @@ internal static class Program
         Console.WriteLine("  manticore netdoctor check | fix | run");
     }
 
-    private static string FindDataDir()
+    /// <summary>
+    /// انتخاب پوشهٔ داده از میان مسیرهای شناخته‌شده: تازه‌ترین signatures.json
+    /// برنده است. قبلاً چهار پیمایش LINQ (Where/Select/Select/OrderByDescending)
+    /// و دو بافر میانی می‌ساخت؛ اکنون یک حلقه روی همان چهار نامزد.
+    /// </summary>
+    internal static string FindDataDir(string? baseDir = null)
     {
-        var baseDir = AppContext.BaseDirectory;
+        baseDir ??= AppContext.BaseDirectory;
         var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data");
         var candidates = new[]
         {
@@ -84,13 +103,22 @@ internal static class Program
             Path.Combine(Path.GetFullPath(Path.Combine(baseDir, "..")), "data"),
             "data"
         };
-        var found = candidates
-            .Where(Directory.Exists)
-            .Select(d => Path.Combine(d, "signatures.json"))
-            .Select(f => (Dir: Path.GetDirectoryName(f)!, Stamp: File.Exists(f) ? File.GetLastWriteTimeUtc(f) : DateTime.MinValue))
-            .OrderByDescending(x => x.Stamp)
-            .ToList();
-        return found.Count > 0 ? found[0].Dir : Path.Combine(baseDir, "data");
+        string? bestDir = null;
+        var bestStamp = DateTime.MinValue;
+        foreach (var dir in candidates)
+        {
+            if (!Directory.Exists(dir)) continue;
+            var db = Path.Combine(dir, "signatures.json");
+            var stamp = File.Exists(db) ? File.GetLastWriteTimeUtc(db) : DateTime.MinValue;
+            // نامزدهای هم‌زمان (هر دو بی‌فایل): اولی که وجود دارد می‌ماند، چون
+            // OrderByDescending در LINQ پایدار است و ترتیب ورودی را حفظ می‌کند.
+            if (bestDir is null || stamp > bestStamp)
+            {
+                bestDir = dir;
+                bestStamp = stamp;
+            }
+        }
+        return bestDir ?? Path.Combine(baseDir, "data");
     }
 
     private static bool IsWritable(string dir)
@@ -135,13 +163,34 @@ internal static class Program
     {
         if (args.Length == 0) { Console.Error.WriteLine("usage: manticore scan <path> [--quick|--full] [--quarantine] [--engines]"); return 1; }
         var path = args[0];
-        var mode = args.Contains("--full") ? ScanMode.Full
-                 : args.Contains("--quick") ? ScanMode.Quick : ScanMode.Custom;
-        var act = args.Contains("--quarantine") ? ThreatAction.Quarantine : ThreatAction.LogOnly;
-        var useEngines = args.Contains("--engines");
-        // گزارش ماشین‌خوان اسکن برای اتوماسیون: --report <file.json>
-        var reportIndex = Array.IndexOf(args, "--report");
-        var reportPath = reportIndex >= 0 && reportIndex + 1 < args.Length ? args[reportIndex + 1] : null;
+        // یک عبور روی آرگومان‌ها به‌جای پنج پیمایش جدا (Contains ×۳ + IndexOf + …).
+        var mode = ScanMode.Custom;
+        var act = ThreatAction.LogOnly;
+        var useEngines = false;
+        string? reportPath = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--full": mode = ScanMode.Full; break;
+                case "--quick": if (mode != ScanMode.Full) mode = ScanMode.Quick; break;
+                case "--quarantine": act = ThreatAction.Quarantine; break;
+                case "--engines": useEngines = true; break;
+                // گزارش ماشین‌خوان اسکن برای اتوماسیون: --report <file.json>
+                // اگر مقدار نداشت یا آرگومان بعدی خودش یک سوییچ بود، پیام استفاده
+                // چاپ می‌شود؛ قبلاً خودِ «--report» به‌عنوان نام فایل نوشته می‌شد.
+                case "--report":
+                    if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    {
+                        Console.Error.WriteLine(
+                            "usage: manticore scan <path> [--report <file.json>]  (missing report file path after --report)");
+                        return 1;
+                    }
+                    reportPath = args[i + 1];
+                    i++;
+                    break;
+            }
+        }
 
         if (!File.Exists(path) && !Directory.Exists(path))
         {
@@ -168,7 +217,7 @@ internal static class Program
             Console.ResetColor();
             Console.WriteLine($"         {t.Details}");
         }
-        foreach (var err in report.Errors.Take(5)) Console.WriteLine($"[skip] {err}");
+        for (int i = 0; i < report.Errors.Count && i < 5; i++) Console.WriteLine($"[skip] {report.Errors[i]}");
 
         var seconds = ((report.FinishedAt ?? DateTime.UtcNow) - report.StartedAt).TotalSeconds;
         if (report.ThreatsFound > 0)
@@ -215,11 +264,22 @@ internal static class Program
             Console.Error.WriteLine("usage: manticore schedule on <path> [--interval <hours>] [--full] | off");
             return 1;
         }
-        var path = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? "%SystemDrive%";
+        // یک عبور روی آرگومان‌ها: مسیر، --interval و --full در همان حلقه.
+        string? path = null;
         var hours = 24;
-        var idx = Array.IndexOf(args, "--interval");
-        if (idx >= 0 && idx + 1 < args.Length && int.TryParse(args[idx + 1], out var parsed)) hours = parsed;
-        var type = args.Contains("--full") ? "full" : "smart";
+        var type = "smart";
+        for (int i = 1; i < args.Length; i++)
+        {
+            var a = args[i];
+            if (a == "--interval")
+            {
+                if (i + 1 < args.Length && int.TryParse(args[i + 1], out var parsed)) hours = parsed;
+                i++;
+            }
+            else if (a == "--full") type = "full";
+            else if (!a.StartsWith("--", StringComparison.Ordinal) && path is null) path = a;
+        }
+        path ??= "%SystemDrive%";
         var exe = Environment.ProcessPath ?? "manticore.exe";
         if (!Manticore.Core.Settings.ScheduledScanTask.TryApply(enable, exe, path, hours, type, out var message))
         {
@@ -243,7 +303,7 @@ internal static class Program
             files_scanned = report.FilesScanned,
             files_skipped = report.FilesSkipped,
             threats_found = report.ThreatsFound,
-            threats = report.Threats.Select(t => new
+            threats = report.Threats.Select(static t => new
             {
                 name = t.ThreatName,
                 severity = t.Severity.ToString(),
@@ -253,8 +313,7 @@ internal static class Program
                 details = t.Details,
             }).ToArray(),
         };
-        var json = System.Text.Json.JsonSerializer.Serialize(payload,
-            new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        var json = System.Text.Json.JsonSerializer.Serialize(payload, ReportJsonOptions);
         File.WriteAllText(reportPath, json);
     }
 
@@ -340,8 +399,16 @@ internal static class Program
     private static int CmdUsbScan(string[] args)
     {
         var autoQuarantine = !args.Contains("--no-quarantine");
-        var drives = args.Where(a => a.EndsWith(':') || a.EndsWith(@":\") || Directory.Exists(a)).ToList();
-        if (drives.Count == 0) drives = RemovableDeviceScanner.GetRemovableDrives().ToList();
+        // فهرست دستگاه‌های دستی: بدون LINQ (هر آرگومان یک بار بررسی می‌شود).
+        var drives = new List<string>(args.Length);
+        foreach (var a in args)
+        {
+            if (a.EndsWith(':') || a.EndsWith(@":\") || Directory.Exists(a)) drives.Add(a);
+        }
+        if (drives.Count == 0)
+        {
+            foreach (var d in RemovableDeviceScanner.GetRemovableDrives()) drives.Add(d);
+        }
         if (drives.Count == 0)
         {
             Console.WriteLine("[ok] no removable devices mounted");
@@ -455,7 +522,9 @@ internal static class Program
         if (sub == "harden")
         {
             if (!OperatingSystem.IsWindows()) { Console.WriteLine("[!] Windows-only hardening. Here: not supported."); return 0; }
-            var ids = report.Findings.Where(f => f.AutoRemediable).Select(f => f.Id).ToArray();
+            var ids = new List<string>();
+            foreach (var f in report.Findings)
+                if (f.AutoRemediable) ids.Add(f.Id);
             var result = new WindowsHardeningService().Apply(ids);
             Console.WriteLine(result.Success ? "[ok] hardening applied" : $"[fail] {result.Error}");
             return result.Success ? 0 : 1;
@@ -469,8 +538,10 @@ internal static class Program
         var q = new QuarantineManager();
         if (args.Length == 0 || args[0] == "list")
         {
-            if (q.Records.Count == 0) { Console.WriteLine("[i] quarantine is empty."); return 0; }
-            foreach (var r in q.Records)
+            // Records هر بار یک کپی تازه از فهرست زیر قفل برمی‌گرداند؛ یک بار می‌گیریم.
+            var records = q.Records;
+            if (records.Count == 0) { Console.WriteLine("[i] quarantine is empty."); return 0; }
+            foreach (var r in records)
                 Console.WriteLine($"  {r.Id}  {r.ThreatName,-35} {r.Severity,-8} {r.QuarantinedAt:u}  {r.OriginalPath}");
             return 0;
         }
@@ -485,7 +556,7 @@ internal static class Program
             if (results.Count == 0) { Console.WriteLine("[i] quarantine is empty."); return 0; }
             foreach (var r in results)
                 Console.WriteLine(r.Success ? $"[ok] restored {r.Record.Id} → {r.Record.OriginalPath}" : $"[fail] {r.Record.Id}: {r.Error}");
-            var failed = results.Count(r => !r.Success);
+            var failed = CountFailed(results);
             Console.WriteLine($"[i] restored {results.Count - failed}/{results.Count}");
             return failed == 0 ? 0 : 1;
         }
@@ -501,13 +572,33 @@ internal static class Program
             if (results.Count == 0) { Console.WriteLine($"[i] no quarantined file belongs to {args[1]}"); return 0; }
             foreach (var r in results)
                 Console.WriteLine(r.Success ? $"[ok] restored {r.Record.Id} → {r.Record.OriginalPath}" : $"[fail] {r.Record.Id}: {r.Error}");
-            var failed = results.Count(r => !r.Success);
+            var failed = CountFailed(results);
             Console.WriteLine($"[i] restored {results.Count - failed}/{results.Count}");
             return failed == 0 ? 0 : 1;
         }
         if (args[0] == "delete" && args.Length > 1) { q.Delete(args[1]); Console.WriteLine($"[ok] deleted {args[1]}"); return 0; }
         Console.Error.WriteLine("usage: manticore quarantine list|restore <id>|restore-all|restore-folder <folder>|delete <id>");
         return 1;
+    }
+
+    /// <summary>
+    /// SHA-256 یک فایل به‌صورت جریانی (بدون خواندن کل دیتابیس در حافظه).
+    /// قبلاً File.ReadAllBytes کل signatures.json را در یک آرایه می‌خواند.
+    /// </summary>
+    internal static string HashFileHex(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 81920, FileOptions.SequentialScan);
+        var hash = System.Security.Cryptography.SHA256.HashData(stream);
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    private static int CountFailed(IReadOnlyList<QuarantineRestoreResult> results)
+    {
+        var failed = 0;
+        for (int i = 0; i < results.Count; i++)
+            if (!results[i].Success) failed++;
+        return failed;
     }
 
     /// <summary>
@@ -531,9 +622,8 @@ internal static class Program
         if (!File.Exists(dbPath)) { Console.Error.WriteLine($"[error] database not found: {dbPath}"); return 1; }
         try
         {
-            var dbBytes = File.ReadAllBytes(dbPath);
+            var hash = HashFileHex(dbPath);
             var db = Manticore.Core.Signatures.SignatureDatabase.LoadFromFile(dbPath);
-            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(dbBytes)).ToLowerInvariant();
             var manifest = new SignatureManifest
             {
                 Version = db.Version,
@@ -549,11 +639,7 @@ internal static class Program
             manifest.SignatureBase64 = Convert.ToBase64String(ecdsa.SignData(
                 payload, System.Security.Cryptography.HashAlgorithmName.SHA256));
 
-            var json = System.Text.Json.JsonSerializer.Serialize(manifest, new System.Text.Json.JsonSerializerOptions
-            {
-                WriteIndented = true,
-                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-            });
+            var json = System.Text.Json.JsonSerializer.Serialize(manifest, ManifestJsonOptions);
             File.WriteAllText(manifestPath, json);
 
             // کلید عمومی را کنار بقیه‌ی کلیدها می‌نویسیم تا تأیید امضا در همان پوشه کار کند.
@@ -589,10 +675,9 @@ internal static class Program
         {
             var manifest = System.Text.Json.JsonSerializer.Deserialize<Manticore.Update.SignatureManifest>(
                                File.ReadAllBytes(manifestPath),
-                               new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                               ManifestReadOptions);
             if (manifest is null) { Console.Error.WriteLine("[error] manifest is not valid JSON"); return 1; }
-            var dbBytes = File.ReadAllBytes(dbPath);
-            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(dbBytes)).ToLowerInvariant();
+            var hash = HashFileHex(dbPath);
             var db = Manticore.Core.Signatures.SignatureDatabase.LoadFromFile(dbPath);
             var ok = true;
             void Check(bool condition, string label)
@@ -652,10 +737,19 @@ internal static class Program
                 Console.WriteLine(outcome.Success
                     ? $"  [feed ok] {outcome.Id}: +{outcome.ImportedSignatures} sigs, {outcome.Indicators} indicators, {outcome.Vulnerabilities} vulns"
                     : $"  [feed --] {outcome.Id}: {outcome.Message}");
+            // نام منبع‌های ناموفق یک بار جمع می‌شود؛ قبلاً برای هر هشدار یک پیمایش
+            // کامل Sources.Any(...) با ساخت رشتهٔ "Name:" انجام می‌شد.
+            var failedPrefixes = new List<string>();
+            foreach (var s in feed.Sources)
+                if (!s.Success && !string.IsNullOrEmpty(s.Name)) failedPrefixes.Add(s.Name + ":");
             foreach (var warning in feed.Warnings)
             {
-                if (feed.Sources.Any(s => !s.Success && warning.StartsWith(s.Name + ":", StringComparison.Ordinal)))
-                    continue;
+                var fromFailedSource = false;
+                foreach (var prefix in failedPrefixes)
+                {
+                    if (warning.StartsWith(prefix, StringComparison.Ordinal)) { fromFailedSource = true; break; }
+                }
+                if (fromFailedSource) continue;
                 Console.WriteLine($"  [warn] {warning}");
             }
         }

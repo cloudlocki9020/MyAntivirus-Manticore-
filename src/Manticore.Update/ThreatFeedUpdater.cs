@@ -176,6 +176,12 @@ public sealed class ThreatFeedUpdater : IDisposable
 {
     public const int MaxFeedBytes = 64 * 1024 * 1024;
     private const int MaxNetworkIndicators = 500_000;
+    // جداکننده‌های ثابت: قبلاً در هر خط فید یک آرایهٔ char[] تازه ساخته می‌شد
+    // (فیدهای ده‌ها هزار خطی، صدها هزار تخصیص).
+    private static readonly char[] HostTokenSeparators = { ' ', '\t', ',' };
+    private static readonly char[] WhitespaceSeparators = { ' ', '\t' };
+    private static readonly char[] CommentChars = { '#', ';' };
+    private static readonly char[] AnyCommentChars = { ';', '#' };
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -430,12 +436,14 @@ public sealed class ThreatFeedUpdater : IDisposable
             added = 0;
         }
 
-        var okSources = outcomes.Count(o => o.Success);
+        var okSources = 0;
+        foreach (var outcome in outcomes) if (outcome.Success) okSources++;
         var success = outcomes.Count == 0 ? added > 0 : anySuccess;
         var message = success
             ? $"Threat feeds updated: {okSources}/{_sources.Count} sources, +{Math.Max(0, added)} signatures (total {merged.Count})"
             : "No public threat feed could be reached.";
-        warnings.AddRange(outcomes.Where(o => !o.Success).Select(o => $"{o.Name}: {o.Message}"));
+        foreach (var outcome in outcomes)
+            if (!outcome.Success) warnings.Add($"{outcome.Name}: {outcome.Message}");
 
         return new ThreatFeedUpdateResult(success, merged.Version, merged.Count, Math.Max(0, added),
             fetchedEntries.Count, allNetwork.Count, allKev.Count, message, outcomes, warnings);
@@ -469,12 +477,24 @@ public sealed class ThreatFeedUpdater : IDisposable
 
     private static string StripLeadingComments(string text)
     {
-        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        var first = 0;
-        while (first < lines.Length && (string.IsNullOrWhiteSpace(lines[first]) || lines[first].TrimStart().StartsWith('#')))
-            first++;
-        return first == 0 ? text : string.Join('\n', lines.Skip(first));
+        // پیمایش مستقیم به‌جای Replace/Split/Skip/Join: قبلاً برای هر فید CSV
+        // نسخه‌ای کامل از متن (با نرمال‌سازی \r\n) و آرایه‌ای از همهٔ خطوط ساخته می‌شد.
+        var index = 0;
+        var length = text.Length;
+        while (index < length)
+        {
+            var lineEnd = text.IndexOfAny(LineBreaks, index);
+            var end = lineEnd < 0 ? length : lineEnd;
+            var line = text.AsSpan(index, end - index).Trim();
+            if (line.Length != 0 && line[0] != '#') return text[index..];
+            if (lineEnd < 0) return string.Empty;
+            index = lineEnd + 1;
+            if (text[lineEnd] == '\r' && index < length && text[index] == '\n') index++;
+        }
+        return string.Empty;
     }
+
+    private static readonly char[] LineBreaks = { '\r', '\n' };
 
     private static IEnumerable<NetworkIndicator> ParseUrlList(string text, string sourceName)
     {
@@ -495,7 +515,7 @@ public sealed class ThreatFeedUpdater : IDisposable
         {
             var line = raw.Trim();
             if (line.Length == 0 || line.StartsWith('#') || line.StartsWith(';')) continue;
-            var comment = line.IndexOfAny(new[] { '#', ';' });
+            var comment = line.IndexOfAny(CommentChars);
             if (comment >= 0) line = line[..comment].Trim();
             if (line.Length == 0) continue;
             if (line.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
@@ -505,7 +525,7 @@ public sealed class ThreatFeedUpdater : IDisposable
                     yield return new NetworkIndicator(uri.Host.ToLowerInvariant(), "domain", "malicious", "unknown", sourceName);
                 continue;
             }
-            var tokens = line.Split(new[] { ' ', '\t', ',' }, StringSplitOptions.RemoveEmptyEntries);
+            var tokens = line.Split(HostTokenSeparators, StringSplitOptions.RemoveEmptyEntries);
             if (tokens.Length == 0) continue;
             var token = tokens[0].Trim();
             if (IPAddress.TryParse(token, out var ip))
@@ -540,9 +560,9 @@ public sealed class ThreatFeedUpdater : IDisposable
         {
             var line = raw.Trim();
             if (line.Length == 0 || line.StartsWith('#') || line.StartsWith(';')) continue;
-            var stops = line.IndexOfAny(new[] { ';', '#' });
+            var stops = line.IndexOfAny(AnyCommentChars);
             if (stops >= 0) line = line[..stops].Trim();
-            var token = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            var token = line.Split(WhitespaceSeparators, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
             if (string.IsNullOrEmpty(token)) continue;
             if (IsValidCidrOrIp(token))
                 yield return new NetworkIndicator(token, "cidr", "malicious", "unknown", sourceName);
@@ -558,21 +578,41 @@ public sealed class ThreatFeedUpdater : IDisposable
         return ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? bits is >= 0 and <= 32 : bits is >= 0 and <= 128;
     }
 
-    private static bool IsSinkholeIp(IPAddress ip) =>
-        IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any)
-        || ip.Equals(IPAddress.IPv6Loopback);
+    private static bool IsSinkholeIp(IPAddress ip)
+    {
+        if (IPAddress.IsLoopback(ip)) return true;
+        var bytes = ip.GetAddressBytes();
+        // آدرس صفر (0.0.0.0 یا ::) و ::1 — مقایسهٔ بایتی بدون IPAddress.Equals.
+        if (bytes.Length == 4) return (bytes[0] | bytes[1] | bytes[2] | bytes[3]) == 0;
+        for (var i = 0; i < bytes.Length; i++)
+            if (bytes[i] != 0) return false;
+        return true;
+    }
 
     private static bool IsValidHost(string host)
     {
         if (string.IsNullOrWhiteSpace(host) || host.Length > 253) return false;
         if (IPAddress.TryParse(host, out _)) return false;
-        if (host.StartsWith('.') || host.EndsWith('.') || host.Contains("..")) return false;
-        foreach (var label in host.Split('.'))
+        var span = host.AsSpan();
+        if (span[0] == '.' || span[^1] == '.') return false;
+        if (span.IndexOf("..".AsSpan(), StringComparison.Ordinal) >= 0) return false;
+        var hasDot = false;
+        var labelLength = 0;
+        foreach (var c in span)
         {
-            if (label.Length is 0 or > 63) return false;
-            if (!label.All(c => char.IsLetterOrDigit(c) || c == '-' || c == '_')) return false;
+            if (c == '.')
+            {
+                if (labelLength is 0 or > 63) return false;
+                labelLength = 0;
+                hasDot = true;
+                continue;
+            }
+            // هر کاراکتر برچسب باید حرف/رقم/'-'/'_' باشد (بدون Split و LINQ).
+            if (!char.IsLetterOrDigit(c) && c != '-' && c != '_') return false;
+            if (++labelLength > 63) return false;
         }
-        return host.Contains('.');
+        if (labelLength == 0) return false;
+        return hasDot;
     }
 
     private async Task<byte[]> FetchAsync(Uri target, ThreatFeedSource source, CancellationToken ct)
@@ -611,14 +651,23 @@ public sealed class ThreatFeedUpdater : IDisposable
             if (declared is > 0 && declared > MaxFeedBytes)
                 throw new InvalidDataException($"feed payload exceeds {MaxFeedBytes} bytes");
             await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-            using var buffer = new MemoryStream();
-            var chunk = new byte[16 * 1024];
-            int read;
-            while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+            var capacity = declared is > 0 ? (int)Math.Min(declared.Value, MaxFeedBytes) : 64 * 1024;
+            using var buffer = new MemoryStream(capacity);
+            // بافر موقت از ArrayPool (قبلاً هر فید ۱۶KB تازه تخصیص می‌یافت).
+            var chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(16 * 1024);
+            try
             {
-                if (buffer.Length + read > MaxFeedBytes)
-                    throw new InvalidDataException($"feed payload exceeds {MaxFeedBytes} bytes");
-                buffer.Write(chunk, 0, read);
+                int read;
+                while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+                {
+                    if (buffer.Length + read > MaxFeedBytes)
+                        throw new InvalidDataException($"feed payload exceeds {MaxFeedBytes} bytes");
+                    buffer.Write(chunk, 0, read);
+                }
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<byte>.Shared.Return(chunk);
             }
             return buffer.ToArray();
         }
@@ -690,15 +739,21 @@ public sealed class ThreatFeedUpdater : IDisposable
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var result = new List<NetworkIndicator>();
-        foreach (var item in existing.Concat(fetched))
-        {
-            if (result.Count >= MaxNetworkIndicators) break;
-            var value = item.Value?.Trim();
-            if (string.IsNullOrEmpty(value)) continue;
-            if (!seen.Add(item.Kind + ":" + value)) continue;
-            result.Add(item with { Value = value });
-        }
+        // دو حلقهٔ جدا به‌جای existing.Concat(fetched) (که یک enumerator و
+        // بسته‌بندی اضافه می‌ساخت).
+        foreach (var item in existing) { if (!AddIndicator(item)) break; }
+        foreach (var item in fetched) { if (!AddIndicator(item)) break; }
         return result;
+
+        bool AddIndicator(NetworkIndicator item)
+        {
+            if (result.Count >= MaxNetworkIndicators) return false;
+            var value = item.Value?.Trim();
+            if (string.IsNullOrEmpty(value)) return true;
+            if (!seen.Add(item.Kind + ":" + value)) return true;
+            result.Add(item with { Value = value });
+            return true;
+        }
     }
 
     private static List<KnownExploitedVulnerability> MergeVulnerabilities(
@@ -706,15 +761,19 @@ public sealed class ThreatFeedUpdater : IDisposable
     {
         var byCve = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var result = new List<KnownExploitedVulnerability>();
-        foreach (var item in existing.Concat(fetched))
+        foreach (var item in existing) AddVulnerability(item);
+        foreach (var item in fetched) AddVulnerability(item);
+        return result;
+
+        void AddVulnerability(KnownExploitedVulnerability item)
         {
             var cve = item.Cve?.Trim();
-            if (string.IsNullOrEmpty(cve)) continue;
+            if (string.IsNullOrEmpty(cve)) return;
             if (!byCve.TryGetValue(cve, out var index))
             {
                 byCve[cve] = result.Count;
                 result.Add(item);
-                continue;
+                return;
             }
             var current = result[index];
             var currentScore = (current.Severity.Length > 0 ? 1 : 0) + (current.Cwe.Length > 0 ? 1 : 0)
@@ -723,7 +782,6 @@ public sealed class ThreatFeedUpdater : IDisposable
                             + (item.AttackVector.Length > 0 ? 1 : 0) + (item.RansomwareUse ? 1 : 0);
             if (nextScore > currentScore) result[index] = item;
         }
-        return result;
     }
 
     private static void AtomicWrite(string path, string content)
@@ -733,8 +791,11 @@ public sealed class ThreatFeedUpdater : IDisposable
         File.Move(tmp, path, overwrite: true);
     }
 
+    private int _disposedFlag;
+
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposedFlag, 1) != 0) return;
         if (_ownsHttp) _http.Dispose();
     }
 }

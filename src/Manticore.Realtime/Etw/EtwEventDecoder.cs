@@ -126,8 +126,10 @@ public static class EtwEventDecoder
             };
             if (kind == EtwEventKind.Unknown) return null;
 
-            var destination = new IPAddress(BitConverter.GetBytes(destAddr)).ToString();
-            var source = new IPAddress(BitConverter.GetBytes(srcAddr)).ToString();
+            // قالب‌بندی IPv4 مستقیم از عدد (قبلاً BitConverter.GetBytes + new IPAddress + ToString
+            // برای هر دو سرآیند، در هر اتصال).
+            var destination = FormatIpv4(destAddr);
+            var source = FormatIpv4(srcAddr);
             var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 ["ProcessId"] = pid.ToString(),
@@ -161,6 +163,37 @@ public static class EtwEventDecoder
         return null;
     }
 
+    /// <summary>
+    /// IPv4 ذخیره‌شده در ETW به ترتیب بایت شبکه است (عدد little-endian)؛
+    /// بایت‌های آن از کم‌ارزش به پر‌ارزش، آدرس نقطه‌ای می‌دهند.
+    /// </summary>
+    private static string FormatIpv4(uint value)
+    {
+        Span<char> buffer = stackalloc char[15];
+        var length = 0;
+        for (var i = 0; i < 4; i++)
+        {
+            if (i > 0) buffer[length++] = '.';
+            var octet = (byte)(value >> (i * 8));
+            if (octet >= 100)
+            {
+                buffer[length++] = (char)('0' + octet / 100);
+                buffer[length++] = (char)('0' + octet / 10 % 10);
+                buffer[length++] = (char)('0' + octet % 10);
+            }
+            else if (octet >= 10)
+            {
+                buffer[length++] = (char)('0' + octet / 10);
+                buffer[length++] = (char)('0' + octet % 10);
+            }
+            else
+            {
+                buffer[length++] = (char)('0' + octet);
+            }
+        }
+        return new string(buffer[..length]);
+    }
+
     private static (int Pid, int ParentPid, string Image) DecodeProcessEvent(ReadOnlySpan<byte> payload, int fallbackPid)
     {
         // Microsoft-Windows-Kernel-Process ProcessStart payload begins with
@@ -177,7 +210,10 @@ public static class EtwEventDecoder
 
     private static string SimpleFileName(string path)
     {
-        var index = path.LastIndexOfAny(new[] { '\\', '/' });
+        // قبلاً در هر رویداد یک آرایهٔ دوروِضوی تخصیص می‌یافت؛ اکنون بدون تخصیص.
+        var index = path.LastIndexOf('\\');
+        var forward = path.LastIndexOf('/');
+        if (forward > index) index = forward;
         return index >= 0 && index + 1 < path.Length ? path[(index + 1)..] : path;
     }
 
@@ -192,7 +228,15 @@ public static class EtwEventDecoder
         }
         if (count == 0) return string.Empty;
         var text = Encoding.Unicode.GetString(data[..count]);
-        if (text.All(c => c >= 32 || c is '\t' or '\r' or '\n')) return text.Trim();
+        // بررسی کاراکترهای قابل‌چاپ با حلقه (قبلاً text.All(...) با delegate).
+        var printable = true;
+        foreach (var ch in text)
+        {
+            if (ch >= 32 || ch is '\t' or '\r' or '\n') continue;
+            printable = false;
+            break;
+        }
+        if (printable) return text.Trim();
         // Fall back to UTF-8 if the payload was not UTF-16.
         var end = 0;
         while (end < data.Length && data[end] != 0) end++;

@@ -112,6 +112,32 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
 
+## 2.32.0 — Installer and CLI hardening
+
+* **Installer (`Manticore.Setup`)**: `InstallCli` is now honoured — when it is off
+  the `cli/` payload files are skipped (13 of 26 in a staged package) and the
+  install folder gets no `cli` directory; `UninstallString` points straight at
+  the running `ManticoreSetup.exe` (`"<exe>" --uninstall "<dir>"`) instead of a
+  path that never existed; the `App Paths\Manticore.exe` key that uninstall
+  removed is now written on install (a failure there does not abort the install).
+* **A shortcut or registry failure no longer fails the install**: writing the
+  Start Menu shortcut (All Users), the `Uninstall` key (HKLM) and the Run key
+  used to throw out of `InstallAsync` and return `success=false` after every
+  file had been copied. Each is now guarded and logged
+  (`could not create start menu shortcut: …`), and the install finishes
+  successfully.
+* **CLI `--report` without a value** prints
+  `usage: manticore scan <path> [--report <file.json>]  (missing report file path after --report)`
+  and exits 1 instead of naming the report file after the switch itself; a
+  switch immediately after `--report` is rejected the same way.
+* **Performance**: Aho-Corasick lazy DFA and visit budget, cached `ProductVersion`,
+  single-pass argument parsing, `[ThreadStatic]` buffers, `ArrayPool<byte>`,
+  frozen WPF brushes and a content-signature check before rebuilding the visual
+  tree (see `OPTIMIZATION-NOTES.md`, sections 1–34).
+* **Tests**: two new test projects — `tests/Manticore.App.Tests` (8) and
+  `tests/Manticore.Setup.Tests` (13) — plus 30 performance/regression test files;
+  the suite is now 575 tests, all green (`dotnet build -c Release`: 0 warnings).
+
 ## 2.31.0 — Repaired dead feeds
 
 * **Replaced sources that stopped answering**: `database.clamav.net` (HTTP 403

@@ -44,7 +44,9 @@ internal static class NetDoctorCommand
                     else { failed++; Console.WriteLine($"[fail] {r.Id,-18} {r.Title}: {r.Detail}"); }
                 }
                 var after = doctor.Diagnose();
-                var down = after.Any(f => f.Id == "internet.down");
+                var down = false;
+                for (int i = 0; i < after.Count; i++)
+                    if (after[i].Id == "internet.down") { down = true; break; }
                 Console.WriteLine(down
                     ? "[warn] repairs ran, but internet is still down — check modem/SIM or the DNS server."
                     : "[ok] internet connection is up.");

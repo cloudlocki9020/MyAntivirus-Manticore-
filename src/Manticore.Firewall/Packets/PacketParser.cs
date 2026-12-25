@@ -26,7 +26,7 @@ public static class PacketParser
                     error = "Frame shorter than Ethernet header.";
                     return false;
                 }
-                var etherType = BinaryPrimitives.ReadUInt16BigEndian(frame.Slice(12, 2));
+                var etherType = (frame[12] << 8) | frame[13];
                 offset = 14;
                 var vlanDepth = 0;
                 while (etherType is 0x8100 or 0x88A8)
@@ -36,7 +36,7 @@ public static class PacketParser
                         error = "Truncated or deeply nested VLAN tag.";
                         return false;
                     }
-                    etherType = BinaryPrimitives.ReadUInt16BigEndian(frame.Slice(offset + 2, 2));
+                    etherType = (frame[offset + 2] << 8) | frame[offset + 3];
                     offset += 4;
                 }
                 if (etherType != 0x0800 && etherType != 0x86DD)
@@ -88,7 +88,7 @@ public static class PacketParser
             error = "Invalid IPv4 header length.";
             return false;
         }
-        var totalLength = BinaryPrimitives.ReadUInt16BigEndian(data.Slice(2, 2));
+        var totalLength = (data[2] << 8) | data[3];
         if (totalLength < ihl || totalLength > data.Length)
         {
             error = "IPv4 total length is inconsistent with captured bytes.";
@@ -99,12 +99,12 @@ public static class PacketParser
             error = "IPv4 header checksum is invalid.";
             return false;
         }
-        var frag = BinaryPrimitives.ReadUInt16BigEndian(data.Slice(6, 2));
+        var frag = (data[6] << 8) | data[7];
         var hasMore = (frag & 0x2000) != 0;
         var offsetBytes = (frag & 0x1FFF) * 8;
         var isFragmented = hasMore || offsetBytes != 0;
-        var src = new IPAddress(data.Slice(12, 4)).ToString();
-        var dst = new IPAddress(data.Slice(16, 4)).ToString();
+        var src = FormatIpv4(data.Slice(12, 4));
+        var dst = FormatIpv4(data.Slice(16, 4));
         var protocolNumber = data[9];
         var ipPayload = data[ihl..totalLength];
 
@@ -148,7 +148,7 @@ public static class PacketParser
             error = "Invalid IPv6 version nibble.";
             return false;
         }
-        var payloadLength = BinaryPrimitives.ReadUInt16BigEndian(data.Slice(4, 2));
+        var payloadLength = (data[4] << 8) | data[5];
         if (payloadLength == 0)
         {
             error = "IPv6 jumbograms are not supported by the inspector.";
@@ -159,8 +159,8 @@ public static class PacketParser
             error = "IPv6 payload length is inconsistent with captured bytes.";
             return false;
         }
-        var src = new IPAddress(data.Slice(8, 16)).ToString();
-        var dst = new IPAddress(data.Slice(24, 16)).ToString();
+        var src = FormatIpv6(data.Slice(8, 16));
+        var dst = FormatIpv6(data.Slice(24, 16));
         var next = data[6];
         var ttl = data[7];
         var cursor = 40;
@@ -195,7 +195,7 @@ public static class PacketParser
                     error = "Truncated IPv6 fragment header.";
                     return false;
                 }
-                var fragField = BinaryPrimitives.ReadUInt16BigEndian(data.Slice(cursor + 2, 2));
+                var fragField = (data[cursor + 2] << 8) | data[cursor + 3];
                 more = (fragField & 0x0001) != 0;
                 fragOffset = fragField & 0xFFF8;
                 isFragmented = more || fragOffset != 0;
@@ -304,12 +304,12 @@ public static class PacketParser
                 IpProtocolNumber = protocolNumber,
                 Ttl = ttl,
                 TotalLength = totalLength,
-                SourcePort = BinaryPrimitives.ReadUInt16BigEndian(payload[..2]),
-                DestinationPort = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(2, 2)),
-                SequenceNumber = BinaryPrimitives.ReadUInt32BigEndian(payload.Slice(4, 4)),
-                AcknowledgmentNumber = BinaryPrimitives.ReadUInt32BigEndian(payload.Slice(8, 4)),
+                SourcePort = (payload[0] << 8) | payload[1],
+                DestinationPort = (payload[2] << 8) | payload[3],
+                SequenceNumber = (uint)((payload[4] << 24) | (payload[5] << 16) | (payload[6] << 8) | payload[7]),
+                AcknowledgmentNumber = (uint)((payload[8] << 24) | (payload[9] << 16) | (payload[10] << 8) | payload[11]),
                 TcpFlags = flags,
-                WindowSize = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(14, 2)),
+                WindowSize = (ushort)((payload[14] << 8) | payload[15]),
                 IsFragmented = isFragmented,
                 HasMoreFragments = more,
                 FragmentOffset = fragOffset,
@@ -324,7 +324,7 @@ public static class PacketParser
                 error = "Truncated UDP header.";
                 return false;
             }
-            var udpLength = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(4, 2));
+            var udpLength = (payload[4] << 8) | payload[5];
             if (udpLength < 8 || udpLength > payload.Length)
             {
                 error = "Invalid UDP length.";
@@ -339,8 +339,8 @@ public static class PacketParser
                 IpProtocolNumber = protocolNumber,
                 Ttl = ttl,
                 TotalLength = totalLength,
-                SourcePort = BinaryPrimitives.ReadUInt16BigEndian(payload[..2]),
-                DestinationPort = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(2, 2)),
+                SourcePort = (payload[0] << 8) | payload[1],
+                DestinationPort = (payload[2] << 8) | payload[3],
                 IsFragmented = isFragmented,
                 HasMoreFragments = more,
                 FragmentOffset = fragOffset,
@@ -391,6 +391,42 @@ public static class PacketParser
         return true;
     }
 
+    /// <summary>
+    /// تبدیل چهار بایت IPv4 به رشتهٔ dotted-quad بدون ساخت IPAddress و بدون
+    /// تخصیص میانی (IPAddress.ToString هم شیء و هم بافر می‌سازد). این متد در
+    /// مسیر هر بستهٔ IPv4 دو بار صدا زده می‌شود.
+    /// </summary>
+    private static string FormatIpv4(ReadOnlySpan<byte> bytes)
+    {
+        // حداکثر ۱۵ کاراکتر («255.255.255.255»)
+        Span<char> buffer = stackalloc char[15];
+        var length = 0;
+        for (var i = 0; i < 4; i++)
+        {
+            if (i > 0) buffer[length++] = '.';
+            var value = bytes[i];
+            if (value >= 100)
+            {
+                buffer[length++] = (char)('0' + value / 100);
+                buffer[length++] = (char)('0' + value / 10 % 10);
+                buffer[length++] = (char)('0' + value % 10);
+            }
+            else if (value >= 10)
+            {
+                buffer[length++] = (char)('0' + value / 10);
+                buffer[length++] = (char)('0' + value % 10);
+            }
+            else
+            {
+                buffer[length++] = (char)('0' + value);
+            }
+        }
+        return new string(buffer[..length]);
+    }
+
+    /// <summary>IPv6 با فرم استاندارد IPAddress (استفادهٔ کم‌تر، ولی بدون بازسازی شیء در مسیر داغ).</summary>
+    private static string FormatIpv6(ReadOnlySpan<byte> bytes) => new IPAddress(bytes).ToString();
+
     private static PacketProtocol MapProtocol(byte number) => number switch
     {
         1 => PacketProtocol.Icmp,
@@ -405,7 +441,7 @@ public static class PacketParser
         uint sum = 0;
         var i = 0;
         for (; i + 1 < header.Length; i += 2)
-            sum += BinaryPrimitives.ReadUInt16BigEndian(header.Slice(i, 2));
+            sum += (uint)((header[i] << 8) | header[i + 1]);
         if (i < header.Length) sum += (uint)(header[i] << 8);
         while ((sum >> 16) != 0) sum = (sum & 0xFFFF) + (sum >> 16);
         return (ushort)sum == 0xFFFF;

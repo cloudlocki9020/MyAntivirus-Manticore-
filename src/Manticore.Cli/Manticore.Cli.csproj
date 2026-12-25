@@ -7,6 +7,10 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <!-- تست‌های واحد CLI (انتخاب پوشهٔ داده، هش جریانی فایل) به متدهای internal نیاز دارند. -->
+    <InternalsVisibleTo Include="Manticore.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />
     <ProjectReference Include="../Manticore.Realtime/Manticore.Realtime.csproj" />
     <ProjectReference Include="../Manticore.Firewall/Manticore.Firewall.csproj" />
