@@ -63,10 +63,20 @@ internal static class Program
         }
     }
 
+    /// <summary>نسخهٔ محصول از اسمبلی (AssemblyVersion) — به‌جای رشتهٔ دستی که جا می‌ماند.</summary>
+    private static string ProductVersion
+    {
+        get
+        {
+            var v = typeof(Program).Assembly.GetName().Version;
+            return v is null ? "0.0.0" : $"{v.Major}.{v.Minor}.{v.Build}";
+        }
+    }
+
     private static void Banner()
     {
         Console.WriteLine("┌──────────────────────────────────────────────┐");
-        Console.WriteLine("│  Manticore Security Suite  ·  engine 2.32.0   │");
+        Console.WriteLine($"│  Manticore Security Suite  ·  engine {ProductVersion,-8} │");
         Console.WriteLine("└──────────────────────────────────────────────┘");
     }
 

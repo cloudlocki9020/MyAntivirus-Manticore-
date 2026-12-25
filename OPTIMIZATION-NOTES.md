@@ -1621,3 +1621,20 @@ README (بخش ۲.۳۲.۰) و `manticore compact-db` در بخش CLI هم به�
 تاریخچهٔ گیت: چون `git`/`gh` روی این سیستم نیست، همه‌چیز با REST API انجام شد و
 `main` از کامیت درست (`a81d5dce96`، درخت `d645b26819`، ۴۱ فایل تغییر‌یافته) به
 کامیت جدید با همین اصلاحات به‌روز شد.
+
+## بخش ۴۵ — ریلیز ۲.۳۳.۰ (بسته‌بندی + نسخهٔ پویا در بنر CLI)
+
+* `Directory.Build.props`: نسخه ۲٫۳۲٫۰ → ۲٫۳۳٫۰ (Version/VersionPrefix/AssemblyVersion/FileVersion).
+* `src/Manticore.Cli/Program.cs`: بنر `--version` حالا نسخه را از `AssemblyVersion` می‌خواند
+  (`ProductVersion`)، نه رشتهٔ ثابت «engine 2.32.0» که با بالا رفتن نسخه جا می‌ماند.
+* `tools/check-setup-package.ps1`: مسیر پیش‌فرض و بررسی نسخه به ۲٫۳۳٫۰ به‌روز شد.
+* `README.md`: بخش «2.33.0 — ریلیز بسته‌بندی».
+* ساخت (با `MSBuild.exe` چون `dotnet.exe` نیست): `Manticore.sln -t:Build -p:Configuration=Release`
+  بدون خطا؛ Publish اپ (`dist/Manticore-2.33.0-win64`, 68.3MB)، CLI (`.../cli`)، Setup
+  خودکفا (`dist/ManticoreSetup-publish`, 164.1MB).
+* بسته‌ها: `Manticore-2.33.0-win64.zip` (7.1MB)، `Manticore-2.33.0-win64.msi` (6.5MB،
+  دو هشدار CNDL1077 مثل قبل)، `Manticore-Setup-2.33.0-win64.zip` (78.8MB).
+* بررسی: `tools/check-setup-package.ps1` → `PACKAGE OK` (app version 2.33.0, setup
+  version 2.33.0, installed cli runs/selftest ok)؛ استخراج MSI با `msiexec /a` → `rc 0`،
+  `Manticore.exe` نسخهٔ 2.33.0 و `manticore --version` بنر «engine 2.33.0».
+* CI روی گیت‌هاب (کامیت `6eb6aa5f85`): `completed success`، ۵۹۲/۵۹۲ تست.

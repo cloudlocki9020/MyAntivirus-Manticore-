@@ -1,5 +1,5 @@
 # بررسی بستهٔ نصب: فایل‌های لازم، payload سالم، نسخهٔ exeها و اجرای CLI در پوشهٔ موقت
-param([string]$Package = "dist\Manticore-Setup-2.32.0-win64")
+param([string]$Package = "dist\Manticore-Setup-2.33.0-win64")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
@@ -17,7 +17,7 @@ Check "payload/data/signatures.json" (Test-Path (Join-Path $payload "data\signat
 Check "payload/cli/manticore.exe" (Test-Path (Join-Path $payload "cli\manticore.exe"))
 Check "README.txt" (Test-Path (Join-Path $pkg "README.txt"))
 $v = (Get-Item (Join-Path $payload "Manticore.exe")).VersionInfo.ProductVersion
-Check "app version 2.32.0 (got $v)" ($v -like "2.32.0*")
+Check "app version 2.33.0 (got $v)" ($v -like "2.33.0*")
 $sv = (Get-Item $setup).VersionInfo.ProductVersion
 Write-Host "[i] setup version: $sv"
 $n = (Get-ChildItem $payload -Recurse -File).Count

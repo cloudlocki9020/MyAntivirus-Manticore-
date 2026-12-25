@@ -113,6 +113,19 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
 
+## 2.33.0 — ریلیز بسته‌بندی (بدون تغییر رفتاری)
+
+* **نسخهٔ محصول به ۲٫۳۳٫۰** در `Directory.Build.props` (AssemblyVersion/FileVersion هم
+  به‌روز شد) و بسته‌های `dist/`: `Manticore-2.33.0-win64.zip` (پرتابل)،
+  `Manticore-2.33.0-win64.msi` (WiX v3) و `Manticore-Setup-2.33.0-win64.zip` (نصاب
+  WPF + payload). `tools/check-setup-package.ps1` → `PACKAGE OK` و استخراج MSI با
+  `msiexec /a` نسخهٔ ۲٫۳۳٫۰ و `selftest`/`compact-db`/`scan` سالم را نشان داد.
+* **بنر CLI دیگر نسخهٔ دستی ندارد**: `manticore --version` عدد نسخه را از
+  `AssemblyVersion` می‌خواند (`Program.ProductVersion`)؛ قبلاً رشتهٔ ثابت
+  «engine 2.32.0» جا می‌ماند.
+* همان محتوای بخش‌های ۴۲ تا ۴۴ (لایه‌های حفاظتی در UI، `.mcd`/`MCI1`، سیاست
+  Untrusted/Confidence، ایندکس rule-fold) با تست‌های CI سبز (۵۹۲/۵۹۲).
+
 ## 2.32.0 — رفع باگ‌های زندهٔ اجرا (بازبینی روی سیستم واقعی)
 
 * **`IndexOutOfRangeException`/`ArgumentOutOfRangeException` در `MatchRules`**: تطبیق
