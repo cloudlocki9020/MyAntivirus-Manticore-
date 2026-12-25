@@ -24,6 +24,7 @@ using Manticore.Realtime;
 using Manticore.Realtime.Etw;
 using Manticore.Update;
 using IOPath = System.IO.Path;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.App;
 
@@ -146,9 +147,12 @@ public partial class MainWindow
                 results.Add(new QuarantineRestoreResult(record, true, null));
                 _quarantineChecked.Remove(row.Id);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+                or ArgumentException or NotSupportedException or System.Security.SecurityException
+                or InvalidOperationException or System.Text.Json.JsonException)
             {
                 results.Add(new QuarantineRestoreResult(record, false, ex.Message));
+                AppLog.Swallow("MainWindow.Quarantine.RestoreSelected", ex, row.Id);
             }
         }
         ReportRestoreResults(results, Loc.T("بازیابی انتخاب‌شده‌ها", "Restore selected"));
@@ -172,7 +176,12 @@ public partial class MainWindow
                 _quarantineChecked.Remove(row.Id);
                 deleted++;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+                or ArgumentException or NotSupportedException or System.Security.SecurityException
+                or InvalidOperationException or System.Text.Json.JsonException)
+            {
+                AppLog.Swallow("MainWindow.Quarantine.DeleteSelected", ex, row.Id);
+            }
         }
         AddActivity("info", Loc.T($"{Fa(deleted)} مورد برای همیشه حذف شد", $"{deleted} item(s) permanently deleted"));
         RefreshQuarantine();
@@ -297,8 +306,11 @@ public partial class MainWindow
             // اگر فهرست با فیلتر پوشه محدود شده، همان فیلتر حفظ می‌شود و فقط ردیف بازیابی‌شده حذف می‌شود.
             RefreshQuarantine();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+            or ArgumentException or NotSupportedException or System.Security.SecurityException
+            or InvalidOperationException or System.Text.Json.JsonException)
         {
+            AppLog.Swallow("MainWindow.Quarantine.Restore", ex, row.Id);
             MessageBox.Show(this, ex.Message, Loc.T("بازیابی ناموفق بود", "Restore failed"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -313,8 +325,11 @@ public partial class MainWindow
             AddActivity("info", Loc.T($"فایل برای همیشه حذف شد: {row.ThreatName}", $"File permanently deleted: {row.ThreatName}"));
             RefreshQuarantine();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+            or ArgumentException or NotSupportedException or System.Security.SecurityException
+            or InvalidOperationException or System.Text.Json.JsonException)
         {
+            AppLog.Swallow("MainWindow.Quarantine.Delete", ex, row.Id);
             MessageBox.Show(this, ex.Message, Loc.T("حذف ناموفق بود", "Delete failed"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

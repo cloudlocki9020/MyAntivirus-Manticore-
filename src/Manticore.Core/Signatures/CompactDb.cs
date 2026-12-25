@@ -42,8 +42,10 @@ public static class CompactDb
             Span<byte> head = stackalloc byte[4];
             return stream.Read(head) == 4 && head.SequenceEqual(Encoding.ASCII.GetBytes(Magic));
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException)
         {
+            Manticore.Core.Diagnostics.AppLog.Swallow("CompactDb.IsCompactFile", ex);
             return false;
         }
     }

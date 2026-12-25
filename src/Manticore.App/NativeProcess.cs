@@ -48,8 +48,10 @@ internal static class NativeProcess
             var parent = info.InheritedFromUniqueProcessId.ToInt64();
             return parent > 0 && parent <= int.MaxValue ? (int)parent : 0;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception
+            or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
         {
+            Manticore.Core.Diagnostics.AppLog.Swallow("NativeProcess.GetParentPid", ex);
             return 0;
         }
         finally

@@ -77,7 +77,7 @@ public static class PhishingDetector
         @"<form[^>]+action\s*=\s*[""']?([^""'\s>]*)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    public static PhishingVerdict Analyze(string label, byte[] bytes)
+    public static PhishingVerdict Analyze(string label, ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length == 0) return Clean;
         var text = ExtractText(bytes);
@@ -249,7 +249,7 @@ public static class PhishingDetector
     private static string NormalizeScheme(string url) =>
         url.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? url : "http://" + url;
 
-    private static string ExtractText(byte[] bytes)
+    private static string ExtractText(ReadOnlySpan<byte> bytes)
     {
         var sb = new StringBuilder(Math.Min(bytes.Length, 1 << 20) + 16);
         var run = new StringBuilder(64);

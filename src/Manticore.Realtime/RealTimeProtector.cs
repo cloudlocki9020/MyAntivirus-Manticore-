@@ -24,6 +24,7 @@ public sealed class RealTimeProtector : IDisposable
 
     private long _filesChecked;
     private long _threatsBlocked;
+    private long _queueDropped;
     private long _lastFileActivityTicks;
     private int _watchFailures;
     private int _restarts;
@@ -37,6 +38,12 @@ public sealed class RealTimeProtector : IDisposable
     public RealtimeState State { get; private set; } = RealtimeState.Stopped;
     public long FilesChecked => Interlocked.Read(ref _filesChecked);
     public long ThreatsBlocked => Interlocked.Read(ref _threatsBlocked);
+    /// <summary>
+    /// تعداد مسیرهایی که چون صف اسکن بلادرنگ پر بود رها شدند. صفر یعنی هیچ
+    /// رخدادی از دست نرفته؛ عدد بزرگ‌تر یعنی کارگر عقب مانده و باید صف/سرعت
+    /// بررسی شود (به‌جای بلعیدن خاموش رخدادها).
+    /// </summary>
+    public long QueueDropped => Interlocked.Read(ref _queueDropped);
 
     public RansomwareBehaviorGuard BehaviorGuard { get; }
 
@@ -150,10 +157,13 @@ public sealed class RealTimeProtector : IDisposable
                     if (HasWatcherLocked(root)) continue;
                     AttachWatcher(root);
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                    or ArgumentException or NotSupportedException or PlatformNotSupportedException
+                    or System.ComponentModel.Win32Exception)
                 {
                     Interlocked.Increment(ref _watchFailures);
                     failures.Add($"{root}: {ex.Message}");
+                    Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector.Watch", ex, root);
                 }
             }
             State = RealtimeState.Running;
@@ -263,8 +273,17 @@ public sealed class RealTimeProtector : IDisposable
             // فقط فایل‌هایی که می‌توانند کد اجرا یا اسکریپت باشند در صف لحظه‌ای جا می‌گیرند؛
             // نوشتن صدها فایل داده/کش در Downloads و Temp هیچ ارزش امنیتی ندارد و CPU را می‌خورد.
             if (!IsScannableExtension(ext)) return;
-            // سقف صف: اگر کارگر عقب افتاد، به‌جای انباشتن هزاران مسیر، اضافه‌ها رها می‌شوند.
-            if (_queue.Count > 512) return;
+            // سقف صف: اگر کارگر عقب افتاد، به‌جای انباشتن هزاران مسیر، اضافه‌ها رها
+            // می‌شوند — ولی رها شدن باید شمرده و ثبت شود، نه خاموش: پیش‌تر این
+            // مسیرها بی‌هیچ ردی از دست می‌رفتند (نقطهٔ کور برای بدافزار پرتولید).
+            if (_queue.Count > 512)
+            {
+                Interlocked.Increment(ref _queueDropped);
+                if ((Interlocked.Read(ref _queueDropped) & 0xFF) == 1)
+                    Manticore.Core.Diagnostics.AppLog.Warn("RealTimeProtector.Queue",
+                        $"queue full; dropping scan request ({QueueDropped} dropped so far): {path}");
+                return;
+            }
             _queue.TryAdd(path);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or ArgumentException)
@@ -358,7 +377,13 @@ public sealed class RealTimeProtector : IDisposable
                 }
                 catch (OperationCanceledException) { break; }
                 catch (ObjectDisposedException) { break; }
-                catch (Exception ex) { RaiseError(ex.Message); }
+                catch (Exception ex)
+                {
+                    // حلقهٔ کارگر نباید با یک استثنای غیرمنتظره بمیرد؛ خطا به مصرف‌کننده
+                    // گزارش می‌شود و در لاگ عملیاتی هم ثبت می‌شود تا ریشه‌اش قابل ردیابی باشد.
+                    Manticore.Core.Diagnostics.AppLog.Error("RealTimeProtector.Worker", ex);
+                    RaiseError(ex.Message);
+                }
             }
         }
         catch (OperationCanceledException) { }
@@ -372,17 +397,48 @@ public sealed class RealTimeProtector : IDisposable
     // دوپوشش پاک‌سازی: هر ۲۵۶ فراخوانی (نه هر بار) و فقط تا سقف ۱۰۲۴ ورودی.
     // پاک‌سازی قبلی در هر بار پر شدن ۱۰۲۴، یک List کامل از LINQ می‌ساخت.
     private readonly Dictionary<string, long> _recentScans = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _recentStamps = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _recentGate = new();
     private long _recentScanCalls;
 
-    /// <summary>ثبت زمان آخرین اسکن یک مسیر؛ اگر در ۲ ثانیهٔ گذشته اسکن شده باشد false.</summary>
+    /// <summary>
+    /// اثر انگشت سبک فایل (طول + زمان آخرین نوشتن). یک فایلِ در حال نوشتن که
+    /// رخدادهای Created/Changed پشت‌سرهم می‌دهد، با تغییر اثر انگشت دوباره اسکن
+    /// می‌شود؛ پیش‌تر پنجرهٔ ۲ ثانیه‌ای آن را «تکراری» می‌دید و نسخهٔ نهاییِ
+    /// تهدیدآمیز را از دست می‌داد.
+    /// </summary>
+    private static string StampOf(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists) return string.Empty;
+            return info.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + ":" + info.LastWriteTimeUtc.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException)
+        {
+            return string.Empty;
+        }
+    }
+
+    /// <summary>ثبت زمان آخرین اسکن یک مسیر؛ اگر در ۲ ثانیهٔ گذشته و بی‌تغییر اسکن شده باشد false.</summary>
     private bool MarkRecentScan(string path)
     {
         var now = Environment.TickCount64;
+        var stamp = StampOf(path);
         lock (_recentGate)
         {
-            if (_recentScans.TryGetValue(path, out var last) && now - last < 2000) return false;
+            if (_recentScans.TryGetValue(path, out var last) && now - last < 2000)
+            {
+                // اگر فایل از آخرین اسکن تغییر نکرده، تکراری است؛ وگرنه باید دوباره اسکن شود.
+                if (_recentStamps.TryGetValue(path, out var lastStamp)
+                    && string.Equals(lastStamp, stamp, StringComparison.Ordinal))
+                    return false;
+            }
             _recentScans[path] = now;
+            _recentStamps[path] = stamp;
             // پاک‌سازی دورهای (نه در هر درج): ورودی‌های کهنه‌تر از ۱۰ ثانیه.
             if ((++_recentScanCalls & 0xFF) == 0 || _recentScans.Count > 1024)
             {
@@ -393,7 +449,11 @@ public sealed class RealTimeProtector : IDisposable
                     (stale ??= new List<string>()).Add(kv.Key);
                 }
                 if (stale is not null)
-                    foreach (var key in stale) _recentScans.Remove(key);
+                    foreach (var key in stale)
+                    {
+                        _recentScans.Remove(key);
+                        _recentStamps.Remove(key);
+                    }
             }
             return true;
         }
@@ -425,11 +485,19 @@ public sealed class RealTimeProtector : IDisposable
             // 20MB هم در هر نوشتن حافظه و CPU زیادی می‌گیرد. سقف لحظه‌ای 32MiB است و
             // بقیه را اسکن کامل می‌بیند.
             long len = 0;
-            try { len = new FileInfo(path).Length; } catch (Exception) { }
+            try { len = new FileInfo(path).Length; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or ArgumentException or NotSupportedException)
+            {
+                Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector.FileLength", ex, path);
+            }
             if (len > 32L * 1024 * 1024) return new FileScanResult { FilePath = path, Status = FileScanStatus.Skipped };
             var result = _engine.ScanFile(path, _cts.Token);
             if (result.Status == FileScanStatus.Completed || ++attempts >= 5) return result;
-            await Task.Delay(400, _cts.Token).ConfigureAwait(false);
+            // فایل هنوز کامل نوشته نشده (یا دستهٔ نویسنده آن را قفل کرده)؛
+            // چند بار کوتاه صبر می‌کنیم و دوباره اسکن می‌کنیم.
+            try { await Task.Delay(400, _cts.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return result; }
             if (!File.Exists(path)) return result;
         }
     }

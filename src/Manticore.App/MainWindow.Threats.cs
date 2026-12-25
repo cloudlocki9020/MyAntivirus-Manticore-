@@ -7,6 +7,7 @@ using Manticore.Firewall;
 using Manticore.Firewall.Packets;
 using Manticore.Realtime;
 using Manticore.Core.Diagnostics;
+using System.IO;
 
 namespace Manticore.App;
 
@@ -255,8 +256,11 @@ public partial class MainWindow
                 RefreshThreatCenter();
             });
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
+            or IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+            or TimeoutException)
         {
+            AppLog.Swallow("MainWindow.Posture", ex);
             OnUi(() =>
             {
                 PostureSummaryText.Text = Loc.T($"ارزیابی ناموفق بود: {ex.Message}", $"Assessment failed: {ex.Message}");
@@ -303,8 +307,11 @@ public partial class MainWindow
             _postureBusy = false;
             await AssessPostureAsync(announce: true);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
+            or IOException or UnauthorizedAccessException or System.Security.SecurityException
+            or UnauthorizedAccessException or TimeoutException)
         {
+            AppLog.Swallow("MainWindow.Harden", ex);
             OnUi(() => AddActivity("warn", Loc.T($"سخت‌سازی ناموفق بود: {ex.Message}", $"Hardening failed: {ex.Message}")));
         }
         finally

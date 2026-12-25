@@ -64,7 +64,7 @@ public sealed class ManticoreEngine
     public bool FastPathForBinaryPe { get; set; }
 
     /// <summary>آیا محتوای غیرمتنی شبیه اسکریپت/سند است؟ (برای پرچم FastPathForBinaryPe)</summary>
-    private static bool LooksTextual(byte[] bytes)
+    private static bool LooksTextual(ReadOnlySpan<byte> bytes)
     {
         var sample = Math.Min(bytes.Length, 4096);
         if (sample < 8) return false;
@@ -88,6 +88,7 @@ public sealed class ManticoreEngine
     public bool IsExcluded(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
+        if (IsSignatureDataFile(path)) return true;
         // نرمال‌سازی مسیر ورودی تا «c:\Windows\» و «C:/Windows» یکسان دیده شوند.
         path = path.Trim();
         var exclusions = Volatile.Read(ref _exclusions);
@@ -140,7 +141,49 @@ public sealed class ManticoreEngine
     {
         var engine = new ManticoreEngine(SignatureDatabase.LoadFromFile(Path.Combine(dataDir, "signatures.json")));
         engine.ReplaceIntel(Detection.ThreatIntelIndex.Load(dataDir));
+        // پوشهٔ دادهٔ خودِ موتور (پایگاه امضا، امضای manifest، threat-intel و کلیدها)
+        // هرگز نباید هدف اسکن شود: پایگاه امضا عیناً حاوی رشته‌های الگوهای بدافزار است
+        // (مثلاً امضای sekurlsa::logonpasswords) و اسکن آن با هر اجرا چند «تهدید»
+        // کاذب روی خود فایل signatures.json گزارش می‌کند. این استثنا به استثناهای
+        // کاربر اضافه می‌شود، نه اینکه جای‌شان را بگیرد.
+        // علاوه بر خودِ پوشه، هر «data» زیرپوشه‌ای که signatures.json دارد هم مستثنی
+        // می‌شود تا نسخهٔ همراه بیلد/تست‌ها (bin/.../data) هم خود-اسکن نشود.
+        try
+        {
+            var own = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDir));
+            if (own.Length > 0)
+            {
+                var existing = engine.Exclusions;
+                var merged = new List<string>(existing.Count + 1) { own };
+                for (var i = 0; i < existing.Count; i++)
+                    if (!string.Equals(existing[i], own, StringComparison.OrdinalIgnoreCase))
+                        merged.Add(existing[i]);
+                engine.Exclusions = merged;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            // مسیر نسبی/نامعتبر: استثنای پوشهٔ داده اعمال نمی‌شود ولی بارگذاری ادامه دارد.
+            Manticore.Core.Diagnostics.AppLog.Swallow("ManticoreEngine.LoadDefault", ex);
+        }
         return engine;
+    }
+
+    /// <summary>
+    /// آیا این فایل خودِ پایگاه امضا/دادهٔ موتور است؟ فایل‌های <c>signatures.json</c>،
+    /// <c>signatures.mcd</c>، <c>signatures.json.bak</c> و <c>threat-intel.json</c> در هر
+    /// مسیری، چون محتوای‌شان عیناً رشته‌های الگوی بدافزار را دارد و اسکن‌شان همیشه
+    /// «تهدید کاذب» می‌دهد. این تابع فقط برای مسیرهای خارج از پوشهٔ دادهٔ خود موتور است
+    /// (پوشهٔ داده از طریق Exclusions پوشش داده می‌شود).
+    /// </summary>
+    private static bool IsSignatureDataFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        var name = Path.GetFileName(path);
+        return name.Equals("signatures.json", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("signatures.json.bak", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("signatures.mcd", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("threat-intel.json", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -152,7 +195,7 @@ public sealed class ManticoreEngine
         var clock = Stopwatch.StartNew();
         var budget = MaxFileBytes;
         var entries = 512;
-        var threat = Detect(bytes, label, label, Database, 0, ref budget, ref entries, ct);
+        var threat = Detect(new ReadOnlyMemory<byte>(bytes), label, label, Database, 0, ref budget, ref entries, ct);
         return new FileScanResult
         {
             FilePath = label, Threat = threat, IsThreat = threat is not null,
@@ -201,7 +244,7 @@ public sealed class ManticoreEngine
             ct.ThrowIfCancellationRequested();
             var budget = MaxFileBytes;
             var entries = 512;
-            var threat = Detect(bytes, path, path, Database, 0, ref budget, ref entries, ct);
+            var threat = Detect(new ReadOnlyMemory<byte>(bytes), path, path, Database, 0, ref budget, ref entries, ct);
             return new FileScanResult
             {
                 FilePath = path, Threat = threat, IsThreat = threat is not null,
@@ -257,9 +300,10 @@ public sealed class ManticoreEngine
                 ct.ThrowIfCancellationRequested();
                 var take = (int)Math.Min(buffer.Length, length - offset);
                 view.ReadArray(offset, buffer, 0, take);
-                // بدون کپی: Detect فقط بافر را می‌خواند و پنجره‌ای ۵ مگابایتی است،
-                // پس بریدن با Span/ToArray هزینهٔ اضافه ندارد.
-                var slice = take == buffer.Length ? buffer : buffer.AsSpan(0, take).ToArray();
+                // بدون کپی: پنجرهٔ نخست کل بافر را دارد و پنجرهٔ آخر فقط take بایت معتبر
+                // دارد؛ ReadOnlyMemory بریده‌شده هیچ آرایهٔ تازه‌ای نمی‌سازد (قبلاً پنجرهٔ
+                // آخر ToArray می‌شد و پنج مگابایت اضافه در هر پنجره کپی می‌شد).
+                var slice = new ReadOnlyMemory<byte>(buffer, 0, take);
                 var budget = MaxFileBytes;
                 var entries = 512;
                 // پنجرهٔ نخست ممکن است MZ/PE معتبری نداشته باشد؛ در پنجره‌های بعدی
@@ -432,10 +476,16 @@ public sealed class ManticoreEngine
         }
     }
 
-    private ThreatInfo? Detect(byte[] bytes, string outer, string label,
+    private ThreatInfo? Detect(ReadOnlyMemory<byte> memory, string outer, string label,
         SignatureDatabase db, int depth, ref int budget, ref int entries, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        // پنجرهٔ پنج‌مگابایتی فایل بزرگ فقط بایت‌های خودش را دارد؛ Detect نباید بایت‌های
+        // کهنهٔ پنجرهٔ قبل را ببیند. AsSpan() روی Memory بریده‌شده هیچ کپی‌ای نمی‌سازد
+        // (قبلاً هر پنجرهٔ آخر ToArray می‌شد) و هش‌ها مستقیم روی Span محاسبه می‌شوند؛
+        // فقط لایه‌هایی که امضای byte[] می‌خواهند کپی می‌گیرند.
+        var bytes = memory.Span;
+        var bytesArray = memory.ToArray();
         // اگر ایندکس‌ها آزاد شده بودند، همین‌جا بازسازی می‌شوند (هزینه یک بار).
         db.EnsureIndexes();
         // انصاف: پیش از پردازش هر فایل، اگر این کارگر بیش از سهمش از زمان دیوار
@@ -464,7 +514,7 @@ public sealed class ManticoreEngine
             if (match is null && db.Md5Index.Count > 0 && db.TryGetMd5(md5, out match)) { }
         }
 
-        var analysis = match is null ? PeAnalyzer.Analyze(bytes) : PeAnalysis.NotPe;
+        var analysis = match is null ? PeAnalyzer.Analyze(bytesArray) : PeAnalysis.NotPe;
         if (match is null && analysis.Imphash is { } imphash && db.TryGetImphash(imphash, out var byImphash))
         {
             match = byImphash;
@@ -540,9 +590,9 @@ public sealed class ManticoreEngine
             return ThreatFromSignature(match, label, outer, sha, bytes.Length, kind, evidence);
 
         // UPX-packed PE: unpack statically and scan the hidden payload with the same pipeline
-        if (analysis.IsPe && depth < 3 && UpxUnpacker.TryUnpack(bytes) is { } unpacked)
+        if (analysis.IsPe && depth < 3 && UpxUnpacker.TryUnpack(bytesArray) is { } unpacked)
         {
-            var inner = Detect(unpacked.Payload, outer, label + "::UPX", db, depth + 1, ref budget, ref entries, ct);
+            var inner = Detect(new ReadOnlyMemory<byte>(unpacked.Payload), outer, label + "::UPX", db, depth + 1, ref budget, ref entries, ct);
             if (inner is not null)
                 return inner with
                 {
@@ -645,7 +695,7 @@ public sealed class ManticoreEngine
             };
 
         // office macros, LNK/HTA/REG/URL document droppers
-        var document = Detection.DocumentAnalyzer.Analyze(label, bytes);
+        var document = Detection.DocumentAnalyzer.Analyze(label, bytesArray);
         if (document is { IsMalicious: true })
             return new ThreatInfo
             {
@@ -682,9 +732,9 @@ public sealed class ManticoreEngine
         // batch/cmd/script semantics (plain-ASCII droppers the deobfuscator does not decode)
         var labelExt = Path.GetExtension(label).ToLowerInvariant();
         if (labelExt is ".bat" or ".cmd" or ".ps1" or ".vbs" or ".vbe" or ".js" or ".jse" or ".wsf" or ".hta"
-            || Detection.StaticDeepAnalyzer.LooksLikeScriptContent(bytes))
+            || Detection.StaticDeepAnalyzer.LooksLikeScriptContent(bytesArray))
         {
-            var deep = Detection.StaticDeepAnalyzer.Analyze(label, bytes, runSandbox: false);
+            var deep = Detection.StaticDeepAnalyzer.Analyze(label, bytesArray, runSandbox: false);
             if (deep.IsMalicious)
                 return new ThreatInfo
                 {
@@ -697,9 +747,9 @@ public sealed class ManticoreEngine
         }
 
         // deep static + sandbox emulation for executables (Full protection)
-        if (DeepAnalysisEnabled && match is null && Detection.StaticDeepAnalyzer.HandlesContent(label, bytes))
+        if (DeepAnalysisEnabled && match is null && Detection.StaticDeepAnalyzer.HandlesContent(label, bytesArray))
         {
-            var deep = Detection.StaticDeepAnalyzer.Analyze(label, bytes, runSandbox: SandboxEmulationEnabled);
+            var deep = Detection.StaticDeepAnalyzer.Analyze(label, bytesArray, runSandbox: SandboxEmulationEnabled);
             if (deep.IsMalicious)
                 return new ThreatInfo
                 {
@@ -713,7 +763,7 @@ public sealed class ManticoreEngine
 
         // threat-intelligence matches from the automatically updated feeds
         var intel = Volatile.Read(ref _intel);
-        if (intel.HasAny && intel.Match(bytes, sha) is { } hit)
+        if (intel.HasAny && intel.Match(bytesArray, sha) is { } hit)
             return new ThreatInfo
             {
                 FilePath = label, ThreatName = "ThreatIntel.KnownIndicator",
@@ -731,7 +781,7 @@ public sealed class ManticoreEngine
             ZipArchive archive;
             try
             {
-                archive = new ZipArchive(new MemoryStream(bytes, false), ZipArchiveMode.Read);
+                archive = new ZipArchive(new MemoryStream(bytesArray, false), ZipArchiveMode.Read);
             }
             catch (InvalidDataException)
             {
@@ -757,8 +807,8 @@ public sealed class ManticoreEngine
                     budget -= read;
                     output.Write(buffer, 0, read);
                 }
-                var detection = Detect(output.ToArray(), outer, label + "::" + entry.FullName,
-                    db, depth + 1, ref budget, ref entries, ct);
+                var detection = Detect(new ReadOnlyMemory<byte>(output.GetBuffer(), 0, (int)output.Length), outer,
+                    label + "::" + entry.FullName, db, depth + 1, ref budget, ref entries, ct);
                 if (detection is not null) return detection;
             }
             return null;
@@ -767,7 +817,7 @@ public sealed class ManticoreEngine
         if (HasTarMagic(bytes))
         {
             if (depth >= 3) throw new InvalidDataException("Nested archive depth limit reached.");
-            using var tarStream = new MemoryStream(bytes, false);
+            using var tarStream = new MemoryStream(bytesArray, false);
             using var reader = new System.Formats.Tar.TarReader(tarStream);
             while (reader.GetNextEntry() is { } entry)
             {
@@ -789,8 +839,8 @@ public sealed class ManticoreEngine
                     budget -= read;
                     output.Write(buffer, 0, read);
                 }
-                var detection = Detect(output.ToArray(), outer, label + "::" + entry.Name,
-                    db, depth + 1, ref budget, ref entries, ct);
+                var detection = Detect(new ReadOnlyMemory<byte>(output.GetBuffer(), 0, (int)output.Length), outer,
+                    label + "::" + entry.Name, db, depth + 1, ref budget, ref entries, ct);
                 if (detection is not null) return detection;
             }
             return null;
@@ -799,7 +849,7 @@ public sealed class ManticoreEngine
         if (HasGzipMagic(bytes))
         {
             if (depth >= 3) throw new InvalidDataException("Nested archive depth limit reached.");
-            using var gzipInput = new MemoryStream(bytes, false);
+            using var gzipInput = new MemoryStream(bytesArray, false);
             using var gzip = new GZipStream(gzipInput, CompressionMode.Decompress);
             using var output = new MemoryStream();
             var buffer = new byte[8192];
@@ -812,21 +862,22 @@ public sealed class ManticoreEngine
                 budget -= read;
                 output.Write(buffer, 0, read);
             }
-            return Detect(output.ToArray(), outer, label + "::gunzip", db, depth + 1, ref budget, ref entries, ct);
+            return Detect(new ReadOnlyMemory<byte>(output.GetBuffer(), 0, (int)output.Length), outer,
+                label + "::gunzip", db, depth + 1, ref budget, ref entries, ct);
         }
         return null;
     }
 
-    private static bool HasZipMagic(byte[] bytes)
+    private static bool HasZipMagic(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4B) return false;
         return (bytes[2], bytes[3]) is (0x03, 0x04) or (0x05, 0x06) or (0x07, 0x08);
     }
 
-    private static bool HasGzipMagic(byte[] bytes) =>
+    private static bool HasGzipMagic(ReadOnlySpan<byte> bytes) =>
         bytes.Length >= 4 && bytes[0] == 0x1F && bytes[1] == 0x8B && bytes[2] == 0x08;
 
-    private static bool HasTarMagic(byte[] bytes)
+    private static bool HasTarMagic(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 512) return false;
         if (bytes[257] != (byte)'u' || bytes[258] != (byte)'s' || bytes[259] != (byte)'t'
@@ -910,7 +961,12 @@ public sealed class ManticoreEngine
                     }
                 }
                 try { Progress?.Invoke(Interlocked.Increment(ref done), files.Count); }
-                catch (Exception) { /* a faulty progress subscriber must not abort the scan */ }
+                catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException
+                    or System.ComponentModel.Win32Exception)
+                {
+                    /* a faulty progress subscriber must not abort the scan */
+                    Manticore.Core.Diagnostics.AppLog.Swallow("ManticoreEngine.Progress", ex);
+                }
             }
         });
         try
@@ -954,7 +1010,7 @@ public sealed class ManticoreEngine
         return builder.ToString();
     }
 
-    private static byte[] ToUpperAscii(byte[] source)
+    private static byte[] ToUpperAscii(ReadOnlySpan<byte> source)
     {
         var upper = new byte[source.Length];
         for (var i = 0; i < source.Length; i++)

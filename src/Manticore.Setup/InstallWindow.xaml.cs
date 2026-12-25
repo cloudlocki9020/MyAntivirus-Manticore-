@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Setup;
 
@@ -238,8 +239,10 @@ public partial class InstallWindow : Window
             bmp.Freeze();
             return bmp;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or NotSupportedException or UriFormatException or InvalidOperationException)
         {
+            AppLog.Swallow("InstallWindow.LoadBitmap", ex);
             return null;
         }
     }
@@ -325,8 +328,12 @@ public partial class InstallWindow : Window
                 return;
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or System.Security.SecurityException or InvalidOperationException
+            or ArgumentException or NotSupportedException or OperationCanceledException
+            or System.ComponentModel.Win32Exception)
         {
+            AppLog.Swallow("InstallWindow", ex);
             StatusText.Text = SetupLanguages.T("Error.InstallFailed", ex.Message);
         }
         SetBusy(false);

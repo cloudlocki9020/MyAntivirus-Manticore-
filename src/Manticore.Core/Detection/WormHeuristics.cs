@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using Manticore.Core.Models;
 
@@ -22,7 +23,7 @@ public static class WormHeuristics
     public static WormVerdict Clean { get; } =
         new(false, ThreatSeverity.Low, 0, "", Array.Empty<string>());
 
-    public static WormVerdict Analyze(string label, byte[] bytes)
+    public static WormVerdict Analyze(string label, ReadOnlySpan<byte> bytes)
     {
         var findings = new List<string>();
         var score = 0;
@@ -89,32 +90,32 @@ public static class WormHeuristics
     /// data. Legit installers rarely embed complete PE headers; worms that
     /// infect host binaries always do.
     /// </summary>
-    public static bool HasEmbeddedPe(byte[] pe, out int offset)
+    public static bool HasEmbeddedPe(ReadOnlySpan<byte> pe, out int offset)
     {
         offset = -1;
         if (pe.Length < 0x200 || pe[0] != 'M' || pe[1] != 'Z') return false;
-        var peOff = BitConverter.ToInt32(pe, 0x3C);
+        var peOff = BinaryPrimitives.ReadInt32LittleEndian(pe.Slice(0x3C, 4));
         if (peOff <= 0 || peOff + 0x40 > pe.Length) return false;
         if (pe[peOff] != 'P' || pe[peOff + 1] != 'E') return false;
 
-        var sectionCount = BitConverter.ToUInt16(pe, peOff + 6);
+        var sectionCount = BinaryPrimitives.ReadUInt16LittleEndian(pe.Slice(peOff + 6, 2));
         if (sectionCount == 0 || sectionCount > 96) return false;
-        var optSize = BitConverter.ToUInt16(pe, peOff + 4 + 16);
+        var optSize = BinaryPrimitives.ReadUInt16LittleEndian(pe.Slice(peOff + 4 + 16, 2));
         var sections = peOff + 0x18 + optSize;
         long rawEnd = 0;
         for (var i = 0; i < sectionCount; i++)
         {
             var s = sections + i * 40;
             if (s + 40 > pe.Length) break;
-            var rawSize = BitConverter.ToUInt32(pe, s + 16);
-            var rawPtr = BitConverter.ToUInt32(pe, s + 20);
+            var rawSize = BinaryPrimitives.ReadUInt32LittleEndian(pe.Slice(s + 16, 4));
+            var rawPtr = BinaryPrimitives.ReadUInt32LittleEndian(pe.Slice(s + 20, 4));
             rawEnd = Math.Max(rawEnd, (long)rawPtr + rawSize);
         }
         var start = (int)Math.Min(Math.Max(rawEnd, 0x200), pe.Length - 0x40);
         for (var i = start; i + 0x40 < pe.Length; i++)
         {
             if (pe[i] != 'M' || pe[i + 1] != 'Z') continue;
-            var inner = BitConverter.ToInt32(pe, i + 0x3C);
+            var inner = BinaryPrimitives.ReadInt32LittleEndian(pe.Slice(i + 0x3C, 4));
             if (inner <= 0 || inner > 0x4000 || i + inner + 4 >= pe.Length) continue;
             if (pe[i + inner] == 'P' && pe[i + inner + 1] == 'E'
                 && pe[i + inner + 2] == 0 && pe[i + inner + 3] == 0)
@@ -140,13 +141,13 @@ public static class WormHeuristics
         return false;
     }
 
-    private static string? TryText(byte[] bytes)
+    private static string? TryText(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length == 0 || bytes.Length > 4 * 1024 * 1024) return null;
         // only treat as text when it does not start with a binary magic
         if (bytes.Length > 2 && bytes[0] == 'M' && bytes[1] == 'Z') return null;
         if (bytes.Length > 4 && bytes[0] == 'P' && bytes[1] == 'K') return null;
-        try { return Encoding.UTF8.GetString(bytes); }
+        try { return Encoding.UTF8.GetString(bytes.ToArray()); }
         catch (ArgumentException) { return null; }
     }
 }

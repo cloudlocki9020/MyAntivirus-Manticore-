@@ -9,6 +9,10 @@
     <ApplicationIcon>..\Manticore.App\brand\Manticore.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <!-- AppLog برای ثبت خطاهای بی‌صدا (بعد از حذف catchهای برهنه) لازم است. -->
+    <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- تست‌های واحد نصاب (مسیر نسبی بسته، کش نسخه، تم روی settings.json) به متدهای internal نیاز دارند. -->
     <InternalsVisibleTo Include="Manticore.Setup.Tests" />
   </ItemGroup>

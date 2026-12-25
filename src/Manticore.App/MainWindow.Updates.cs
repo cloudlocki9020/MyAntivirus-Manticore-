@@ -136,7 +136,12 @@ public partial class MainWindow
             _backupVersionStamp = stamp;
             return _backupVersionCache;
         }
-        catch (Exception) { return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or InvalidDataException or System.Text.Json.JsonException or FormatException)
+        {
+            Manticore.Core.Diagnostics.AppLog.Swallow("MainWindow.ReadBackupVersion", ex);
+            return null;
+        }
     }
 
     private void StartUpdateProgress()
@@ -243,8 +248,11 @@ public partial class MainWindow
                 RefreshDashboard();
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+            or System.Text.Json.JsonException or System.ComponentModel.Win32Exception or TimeoutException
+            or InvalidDataException or ArgumentException or NotSupportedException)
         {
+            AppLog.Swallow("MainWindow.Update", ex);
             UpdateResultText.Text = Loc.T($"به‌روزرسانی ناموفق بود: {ex.Message}", $"Update failed: {ex.Message}");
             AddActivity("bad", Loc.T($"به‌روزرسانی ناموفق بود: {ex.Message}", $"Update failed: {ex.Message}"));
         }
@@ -266,8 +274,10 @@ public partial class MainWindow
             File.Delete(probe);
             return true;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or NotSupportedException)
         {
+            Manticore.Core.Diagnostics.AppLog.Swallow("MainWindow.ProbeDataDirWritable", ex);
             return false;
         }
     }

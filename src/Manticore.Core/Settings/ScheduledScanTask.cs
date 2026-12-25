@@ -22,6 +22,10 @@ public static class ScheduledScanTask
         var target = (scanPath ?? string.Empty).Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(exe)) return string.Empty;
         if (string.IsNullOrWhiteSpace(target)) target = "%SystemDrive%";
+        // کوتیشن در مسیر، آرگومان /TR را می‌شکند (تزریق آرگومان به schtasks)؛
+        // مسیر اجرایی باید مطلق باشد تا Task Scheduler دقیقاً همان فایل را اجرا کند.
+        if (exe.Contains('"') || target.Contains('"')) return string.Empty;
+        if (!Path.IsPathFullyQualified(exe)) return string.Empty;
         return $"schtasks /Create /TN \"{TaskName}\" /SC DAILY /MO {Math.Max(1, hours / 24)} " +
                $"/TR \"\\\"{exe}\\\" scan \\\"{target}\\\" {mode}\" /F";
     }

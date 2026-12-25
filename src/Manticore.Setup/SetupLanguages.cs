@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Setup;
 
@@ -126,7 +127,10 @@ public static class SetupLanguages
                 ? SetupLanguage.Persian
                 : SetupLanguage.English;
         }
-        catch (Exception) { }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            AppLog.Swallow("SetupLanguages.Detect", ex);
+        }
         return SetupLanguage.Persian;
     }
 
@@ -147,7 +151,11 @@ public static class SetupLanguages
         var fmt = T(key);
         if (args.Length == 0) return fmt;
         try { return string.Format(CultureInfo.InvariantCulture, fmt, args); }
-        catch (Exception) { return fmt; }
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
+        {
+            // قالب پیام نامعتبر است؛ خودِ قالب بهتر از کرش نصاب است.
+            return fmt;
+        }
     }
 
     /// <summary>نسخهٔ بدون تخصیص آرایه برای پیام‌های پرتکرار یک‌آرگومانی.</summary>
@@ -155,14 +163,22 @@ public static class SetupLanguages
     {
         var fmt = T(key);
         try { return string.Format(CultureInfo.InvariantCulture, fmt, arg0); }
-        catch (Exception) { return fmt; }
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
+        {
+            // قالب پیام نامعتبر است؛ خودِ قالب بهتر از کرش نصاب است.
+            return fmt;
+        }
     }
 
     public static string T(string key, object arg0, object arg1)
     {
         var fmt = T(key);
         try { return string.Format(CultureInfo.InvariantCulture, fmt, arg0, arg1); }
-        catch (Exception) { return fmt; }
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
+        {
+            // قالب پیام نامعتبر است؛ خودِ قالب بهتر از کرش نصاب است.
+            return fmt;
+        }
     }
 
     /// <summary>

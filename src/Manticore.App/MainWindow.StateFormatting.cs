@@ -52,9 +52,11 @@ public partial class MainWindow
                 _scanHistory.AddRange(state.ScanHistory.Take(12));
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or System.Text.Json.JsonException or NotSupportedException)
         {
             // A corrupt UI state must never stop the app from starting.
+            Manticore.Core.Diagnostics.AppLog.Swallow("MainWindow.LoadState", ex);
         }
     }
 
@@ -72,9 +74,11 @@ public partial class MainWindow
             };
             File.WriteAllText(StateFile, JsonSerializer.Serialize(state));
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or NotSupportedException or System.Text.Json.JsonException)
         {
             // Persisting dashboard history is best-effort.
+            Manticore.Core.Diagnostics.AppLog.Swallow("MainWindow.SaveState", ex);
         }
     }
 

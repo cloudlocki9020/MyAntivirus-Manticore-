@@ -70,8 +70,12 @@ public sealed class AutomaticUpdateService : IDisposable
         {
             throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException
+            or InvalidOperationException or UnauthorizedAccessException or System.Text.Json.JsonException
+            or InvalidDataException)
         {
+            // شکست فید نباید به‌روزرسانی امضا را متوقف کند؛ پیام برای UI نگه داشته می‌شود.
+            Manticore.Core.Diagnostics.AppLog.Swallow("AutomaticUpdateService.Feed", ex);
             feedError = ex.Message;
         }
 

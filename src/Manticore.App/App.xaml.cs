@@ -131,6 +131,8 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            // اینجا عمداً catch بدون فیلتر است: هر خطایی که OnStartup را بشکند باید
+            // به ReportFatal برسد (آخرین خط دفاع، نه بلعیدن). ReportFatal هم خودش لاگ می‌کند.
             ReportFatal(ex);
         }
     }
@@ -165,6 +167,8 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            // ساخت آیکون نوار وظیفه به Shell/COM وابسته است و خطاهای متنوعی می‌دهد؛
+            // برنامه باید بدون آیکون هم بالا بیاید، ولی خطا در لاگ ثبت می‌شود.
             Trace("tray creation failed");
             WriteLog(ex);
         }
@@ -220,9 +224,12 @@ public partial class App : Application
             list.JumpItems.Add(JumpItem("Quarantine", "Review and restore isolated files", "--quarantine", exe));
             list.Apply();
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or NotSupportedException or System.Runtime.InteropServices.COMException
+            or InvalidOperationException)
         {
             // Jump lists are a convenience: a locked-down shell must not stop startup.
+            Manticore.Core.Diagnostics.AppLog.Swallow("App.ApplyJumpList", ex);
         }
     }
 
@@ -351,9 +358,11 @@ public partial class App : Application
                 $"Manticore could not start.\n\n{ex?.GetType().Name}: {ex?.Message}\n\nDetails: {LogFile()}",
                 "Manticore", MessageBoxButton.OK, MessageBoxImage.Error);
         }
-        catch (Exception)
+        catch (Exception boxEx) when (boxEx is InvalidOperationException or NotSupportedException
+            or System.Runtime.InteropServices.COMException)
         {
             // Nothing left to do if even the message box cannot be created.
+            Manticore.Core.Diagnostics.AppLog.Swallow("App.ShowStartupFailure", boxEx);
         }
 
         Shutdown(1);
@@ -367,9 +376,11 @@ public partial class App : Application
             Directory.CreateDirectory(LogDirectory());
             File.AppendAllText(LogFile(), $"[{DateTime.Now:u}] {message}\r\n");
         }
-        catch (Exception)
+        catch (Exception logEx) when (logEx is IOException or UnauthorizedAccessException
+            or NotSupportedException)
         {
             // Logging must never become the reason the app fails.
+            Manticore.Core.Diagnostics.AppLog.Swallow("App.Trace", logEx);
         }
     }
 
@@ -388,9 +399,11 @@ public partial class App : Application
 
                 """);
         }
-        catch (Exception)
+        catch (Exception logEx) when (logEx is IOException or UnauthorizedAccessException
+            or NotSupportedException)
         {
             // Logging must never become the reason the app fails.
+            Manticore.Core.Diagnostics.AppLog.Swallow("App.WriteLog", logEx);
         }
     }
 

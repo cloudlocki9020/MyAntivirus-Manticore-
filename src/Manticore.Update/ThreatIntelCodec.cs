@@ -37,8 +37,10 @@ public static class ThreatIntelCodec
             Span<byte> head = stackalloc byte[4];
             return stream.Read(head) == 4 && head.SequenceEqual(Encoding.ASCII.GetBytes(Magic));
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException)
         {
+            Manticore.Core.Diagnostics.AppLog.Swallow("ThreatIntelCodec.IsCompactFile", ex);
             return false;
         }
     }

@@ -24,10 +24,13 @@ public sealed class EtwSession : IDisposable
     private readonly IReadOnlyList<Guid> _providers;
     private readonly object _gate = new();
     private readonly EventRecordCallback _callback;
+    private readonly BufferCallback _bufferCallback;
+    private readonly IntPtr _bufferCallbackPtr;
     private ulong _traceHandle;
     private ulong _consumerHandle;
     private IntPtr _propertiesBuffer;
     private IntPtr _loggerNameBuffer;
+    private IntPtr _logfileBuffer;
     private int _lastStartError;
     private Task? _pump;
     private CancellationTokenSource? _cts;
@@ -41,6 +44,8 @@ public sealed class EtwSession : IDisposable
             if (!list.Contains(provider)) list.Add(provider);
         _providers = list;
         _callback = OnEventRecord;
+        _bufferCallback = OnBuffer;
+        _bufferCallbackPtr = Marshal.GetFunctionPointerForDelegate(_bufferCallback);
     }
 
     public event Action<EtwEvent>? EventReceived;
@@ -188,6 +193,10 @@ public sealed class EtwSession : IDisposable
         {
             LoggerName = _loggerNameBuffer,
             ProcessTraceMode = ProcessTraceModeRealTime | ProcessTraceModeEventRecord,
+            // BufferCallback باید IntPtr.Zero نباشد و گرنه ETW مصرف‌کننده را
+            // «بدون بافر» می‌بیند و هیچ رویدادی تحویل نمی‌دهد. یک callback که
+            // همیشه true برمی‌گرداند یعنی «ادامه بده».
+            BufferCallback = _bufferCallbackPtr,
             EventRecordCallback = Marshal.GetFunctionPointerForDelegate(_callback)
         };
         var buffer = Marshal.AllocHGlobal(Marshal.SizeOf<EventTraceLogfile>());
@@ -204,7 +213,11 @@ public sealed class EtwSession : IDisposable
         }
         finally
         {
-            Marshal.FreeHGlobal(buffer);
+            // EVENT_TRACE_LOGFILEW باید تا پایان ProcessTrace در حافظهٔ غیرمدیریت‌شده
+            // زنده بماند؛ آزاد کردنش بلافاصله بعد از OpenTraceW باعث می‌شد
+            // ProcessTrace بدون هیچ رویدادی برگردد (نشست باز بود ولی حلقهٔ مصرف
+            // هیچ‌وقت واقعاً شروع نمی‌شد). با Dispose آزاد می‌شود.
+            _logfileBuffer = buffer;
         }
     }
 
@@ -216,6 +229,11 @@ public sealed class EtwSession : IDisposable
             var result = ProcessTrace(ref handle, 1, IntPtr.Zero, IntPtr.Zero);
             if (result != 0 && _running)
                 SafeError($"ETW ProcessTrace ended with status {result}.");
+            else if (result == 0 && _running)
+                // ProcessTrace بی‌خطا برگشت در حالی که نشست هنوز باز است: یعنی
+                // هیچ رویدادی نرسید و حلقهٔ مصرف‌کننده بسته شد. بدون این خط،
+                // IsRunning دروغ می‌گفت و کاربر فقط «۰ رویداد» می‌دید.
+                SafeError("ETW ProcessTrace returned 0 while the session was still active (no events delivered).");
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or COMException)
         {
@@ -289,11 +307,16 @@ public sealed class EtwSession : IDisposable
             try { CloseTrace(_consumerHandle); } catch (Exception innerEx) { AppLog.Swallow("EtwSession", innerEx); }
             _consumerHandle = 0;
         }
-        // بعد از CloseTrace دیگر کسی به نام لاگر اشاره نمی‌کند.
+        // بعد از CloseTrace دیگر کسی به نام لاگر یا EVENT_TRACE_LOGFILEW اشاره نمی‌کند.
         if (_loggerNameBuffer != IntPtr.Zero)
         {
             try { Marshal.FreeHGlobal(_loggerNameBuffer); } catch (Exception innerEx) { AppLog.Swallow("EtwSession", innerEx); }
             _loggerNameBuffer = IntPtr.Zero;
+        }
+        if (_logfileBuffer != IntPtr.Zero)
+        {
+            try { Marshal.FreeHGlobal(_logfileBuffer); } catch (Exception innerEx) { AppLog.Swallow("EtwSession", innerEx); }
+            _logfileBuffer = IntPtr.Zero;
         }
         if (_traceHandle != 0)
         {
@@ -315,6 +338,11 @@ public sealed class EtwSession : IDisposable
     }
 
     private delegate void EventRecordCallback(IntPtr eventRecord);
+
+    // BufferCallback: هر بار که بافر پر می‌شود صدا زده می‌شود؛ true = ادامه.
+    private delegate bool BufferCallback(IntPtr logfile);
+
+    private static bool OnBuffer(IntPtr logfile) => true;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct WnodeHeader

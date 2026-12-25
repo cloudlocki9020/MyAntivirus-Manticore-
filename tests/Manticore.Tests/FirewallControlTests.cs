@@ -39,6 +39,8 @@ public class FirewallControlTests : IDisposable
         SmartFirewall.PowerShellRunner = (script, elevation, _) =>
         {
             seen.Add(script);
+            if (script.Contains("Get-NetFirewallProfile"))
+                return new SmartFirewall.PowerShellResult(0, EnabledProfilesJson(true), "");
             return new SmartFirewall.PowerShellResult(elevation ? 0 : 5, "", "");
         };
         var fw = new SmartFirewall();
@@ -46,6 +48,23 @@ public class FirewallControlTests : IDisposable
         Assert.Contains(seen, s => s.Contains("Set-NetFirewallProfile") && s.Contains("$true"));
         Assert.True(seen.All(s => !s.Contains("$false")));
     }
+
+    /// <summary>
+    /// PowerShell می‌تواند «موفق» برگردد ولی سیاست گروهی پروفایل را عوض نکند؛
+    /// SetEnabled حالا وضعیت واقعی را دوباره می‌خواند و باید false بدهد.
+    /// </summary>
+    [Fact]
+    public void SetEnabled_ReturnsFalseWhenPolicyKeepsProfilesDisabled()
+    {
+        SmartFirewall.PowerShellRunner = (script, _, _) => script.Contains("Get-NetFirewallProfile")
+            ? new SmartFirewall.PowerShellResult(0, EnabledProfilesJson(false), "")
+            : new SmartFirewall.PowerShellResult(0, "", "");
+        Assert.False(new SmartFirewall().SetEnabled(true));
+    }
+
+    private static string EnabledProfilesJson(bool enabled) => enabled
+        ? """{"Profiles":[{"Profile":"Domain","Enabled":true,"Inbound":"Block","Outbound":"Allow"},{"Profile":"Private","Enabled":true,"Inbound":"Block","Outbound":"Allow"},{"Profile":"Public","Enabled":true,"Inbound":"Block","Outbound":"Allow"}],"Rules":[]}"""
+        : """{"Profiles":[{"Profile":"Domain","Enabled":false,"Inbound":"Block","Outbound":"Allow"},{"Profile":"Public","Enabled":false,"Inbound":"Block","Outbound":"Allow"}],"Rules":[]}""";
 
     [Fact]
     public void SetEnabled_ReportsFailureWhenPowerShellFails()

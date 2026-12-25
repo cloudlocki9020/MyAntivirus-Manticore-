@@ -157,6 +157,21 @@ public class NetworkDoctorTests
     }
 
     [Fact]
+    public void Diagnose_HostsLineWithSeveralNames_ReportsEveryName()
+    {
+        // یک خط hosts می‌تواند چند نام داشته باشد؛ نام‌های بعدی هم باید دیده شوند
+        // (پیش‌تر فقط نام اول بررسی می‌شد).
+        const string hosts =
+            "127.0.0.1       localhost\r\n" +
+            "127.0.0.1       www.microsoft.com update.google.com\r\n";
+        var findings = NetworkDoctorService.DiagnoseCore(Healthy(hosts: hosts));
+        var h = Assert.Single(findings);
+        Assert.Equal("hosts.hijack", h.Id);
+        Assert.Contains("www.microsoft.com", h.Detail);
+        Assert.Contains("update.google.com", h.Detail);
+    }
+
+    [Fact]
     public void Diagnose_NoInternet_IsReported()
     {
         var findings = NetworkDoctorService.DiagnoseCore(Healthy(internet: false));

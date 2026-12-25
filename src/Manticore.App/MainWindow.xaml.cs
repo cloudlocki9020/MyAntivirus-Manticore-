@@ -277,8 +277,10 @@ public partial class MainWindow : Window
                 StartAdvancedProtection();
                 StartProcessHunt();
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                or System.ComponentModel.Win32Exception or ArgumentException or NotSupportedException)
             {
+                AppLog.Swallow("MainWindow.Realtime.Enable", ex);
                 try { protector?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("MainWindow", innerEx); }
                 AddActivity("warn", Loc.T($"روشن‌کردن محافظت لحظه‌ای ناموفق بود: {ex.Message}",
                     $"Failed to enable real-time protection: {ex.Message}"));
@@ -287,8 +289,10 @@ public partial class MainWindow : Window
         else if (!on && _realtime is not null)
         {
             try { _realtime.Dispose(); }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                or System.ComponentModel.Win32Exception)
             {
+                AppLog.Swallow("MainWindow.Realtime.Disable", ex);
                 AddActivity("warn", Loc.T($"خاموش‌کردن محافظت لحظه‌ای با خطا مواجه شد: {ex.Message}",
                     $"Disabling real-time protection reported an error: {ex.Message}"));
             }
@@ -420,8 +424,10 @@ public partial class MainWindow : Window
             host.Start();
             _advancedProtection = host;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or ArgumentException or NotSupportedException)
         {
+            AppLog.Swallow("MainWindow.AdvancedProtection", ex);
             AddActivity("warn", Loc.T($"راه‌اندازی لایه‌های پیشرفته ناموفق بود: {ex.Message}",
                 $"Failed to start advanced protection layers: {ex.Message}"));
         }
@@ -621,7 +627,9 @@ public partial class MainWindow : Window
                                 _processPathCache[process.Id] = (path, DateTime.UtcNow);
                         }
                     }
-                    catch (Exception)
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception
+                        or InvalidOperationException or UnauthorizedAccessException
+                        or NotSupportedException)
                     {
                         // فرآیند محافظت‌شده/سیستمی: دسترسی به ماژول‌ها ممکن نیست — بی‌صدا رد شود.
                         // (این حالت هر تیک برای ده‌ها فرآیند تکرار می‌شود و لاگ کردنش فقط CPU می‌خورد.)
@@ -631,7 +639,11 @@ public partial class MainWindow : Window
                     HuntFile(path, "process hunt");
                 }
                 catch (Exception ex) { AppLog.Swallow("MainWindow.HuntProcess", ex); }
-                finally { try { process.Dispose(); } catch (Exception) { } }
+                finally
+                {
+                    try { process.Dispose(); }
+                    catch (InvalidOperationException) { /* already disposed */ }
+                }
             }
             }
             finally { Interlocked.Exchange(ref _huntBusy, 0); }
@@ -888,8 +900,11 @@ public partial class MainWindow : Window
             if (ScanViewStatus is not null) ScanViewStatus.Text = ScanStatus.Text;
             AddActivity("warn", Loc.T($"{title} لغو شد", $"{title} cancelled"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+            or InvalidDataException or ArgumentException or NotSupportedException
+            or System.Security.SecurityException or System.Text.Json.JsonException or TimeoutException)
         {
+            AppLog.Swallow("MainWindow.Scan", ex, title);
             ScanStatus.Text = Loc.T($"اسکن ناموفق بود: {ex.Message}", $"Scan failed: {ex.Message}");
             if (ScanViewStatus is not null) ScanViewStatus.Text = ScanStatus.Text;
             AddActivity("bad", Loc.T($"{title} ناموفق بود: {ex.Message}", $"{title} failed: {ex.Message}"));

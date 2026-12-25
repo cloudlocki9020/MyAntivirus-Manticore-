@@ -52,12 +52,20 @@ internal static class Program
                 case "version": return 0;
                 case "diagnose-startup": return DiagnoseStartupCommand.Run(args[1..]);
                 case "netdoctor": return NetDoctorCommand.Run(args[1..]);
-                case "layers": return await LayersCommand.RunAsync(args[1..]);
+                // `layers` نام قدیمی است؛ همان probe با همان خروجی و کد خروج
+                // (فقط بدون کد ۳، تا اسکریپت‌های قدیمی نشکنند).
+                case "layers": return ProbeCommand.Run(args[1..], legacyName: true);
+                case "probe": return ProbeCommand.Run(args[1..]);
                 default: Help(); return 1;
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+            or ArgumentException or NotSupportedException or System.Security.SecurityException
+            or System.Text.Json.JsonException or InvalidDataException or System.ComponentModel.Win32Exception
+            or TimeoutException)
         {
+            // خطای موردانتظار (فایل/دسترسی/ورودی) با پیام روشن به کاربر؛ ریزخطا در لاگ.
+            Manticore.Core.Diagnostics.AppLog.Swallow("cli.main", ex);
             Console.Error.WriteLine($"[error] {ex.Message}");
             return 1;
         }
@@ -91,7 +99,7 @@ internal static class Program
         Console.WriteLine("  manticore sign-manifest <private-key.pem> <key-id> [data-dir]");
         Console.WriteLine("  manticore compact-db [data-dir] [--intel]");
         Console.WriteLine("  manticore check-manifest [data-dir]");
-        Console.WriteLine("  manticore layers [all|amsi|etw|wfp|minifilter|rawsocket|windivert]");
+        Console.WriteLine("  manticore probe [all|amsi|etw|wfp|minifilter|rawsocket|windivert|tls|firewall] [--json]   (alias: layers)");
         Console.WriteLine("  manticore firewall status | on | off | secure | block <exe> | unblock <exe>");
         Console.WriteLine("  manticore threat posture | harden");
         Console.WriteLine("  manticore selftest");
@@ -172,7 +180,17 @@ internal static class Program
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Manticore", "settings.json");
             if (File.Exists(localSettings))
-                engine.Exclusions = SettingsStore.Load(localSettings).Exclusions;
+            {
+                // استثناهای کاربر اضافه می‌شوند، نه جایگزین: استثنای پوشهٔ دادهٔ خودِ
+                // موتور (که LoadDefault گذاشته) نباید با خواندن تنظیمات پاک شود.
+                var userExclusions = SettingsStore.Load(localSettings).Exclusions;
+                var merged = new List<string>(engine.Exclusions.Count + userExclusions.Count);
+                for (var i = 0; i < engine.Exclusions.Count; i++) merged.Add(engine.Exclusions[i]);
+                for (var i = 0; i < userExclusions.Count; i++)
+                    if (!merged.Contains(userExclusions[i], StringComparer.OrdinalIgnoreCase))
+                        merged.Add(userExclusions[i]);
+                engine.Exclusions = merged;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -264,8 +282,10 @@ internal static class Program
                 WriteScanReport(reportPath, report);
                 Console.WriteLine($"[i] report written: {reportPath}");
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or NotSupportedException or ArgumentException or System.Security.SecurityException)
             {
+                Manticore.Core.Diagnostics.AppLog.Swallow("cli.report", ex);
                 Console.Error.WriteLine($"[warn] could not write report: {ex.Message}");
             }
         }
@@ -477,7 +497,11 @@ internal static class Program
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; reset.Set(); };
         reset.WaitOne();
         refreshCts.Cancel();
-        try { await refresher.ConfigureAwait(false); } catch { }
+        try { await refresher.ConfigureAwait(false); }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // خروج از حالت مانیتور: تازه‌ساز امضا باید با لغو متوقف شود.
+        }
         return 0;
     }
 
@@ -500,7 +524,13 @@ internal static class Program
                     else Console.Error.WriteLine($"[monitor] signature refresh failed: {res.Message}");
                 }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception ex) { Console.Error.WriteLine($"[monitor] signature refresh: {ex.Message}"); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                    or InvalidOperationException or System.Text.Json.JsonException or TimeoutException
+                    or System.ComponentModel.Win32Exception)
+                {
+                    Manticore.Core.Diagnostics.AppLog.Swallow("cli.monitor.refresh", ex);
+                    Console.Error.WriteLine($"[monitor] signature refresh: {ex.Message}");
+                }
             }
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false));
         }
@@ -573,7 +603,14 @@ internal static class Program
         if (args[0] == "restore" && args.Length > 1)
         {
             try { q.Restore(args[1]); Console.WriteLine($"[ok] restored {args[1]}"); return 0; }
-            catch (Exception ex) { Console.Error.WriteLine($"[fail] {ex.Message}"); return 1; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+                or InvalidOperationException or ArgumentException or NotSupportedException
+                or System.Security.SecurityException or System.Text.Json.JsonException)
+            {
+                Manticore.Core.Diagnostics.AppLog.Swallow("cli.quarantine", ex);
+                Console.Error.WriteLine($"[fail] {ex.Message}");
+                return 1;
+            }
         }
         if (args[0] == "restore-all")
         {

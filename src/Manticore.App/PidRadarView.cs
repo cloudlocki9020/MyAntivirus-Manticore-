@@ -11,6 +11,7 @@ using System.Windows.Shapes;
 using Manticore.Core.Detection;
 using Path = System.Windows.Shapes.Path;
 using Manticore.Core.Diagnostics;
+using System.IO;
 
 namespace Manticore.App;
 
@@ -190,7 +191,12 @@ public partial class PidRadarView : UserControl
             _quarantineCacheAt = now;
             return _quarantineCache;
         }
-        catch (Exception) { return Array.Empty<string>(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or InvalidOperationException)
+        {
+            Manticore.Core.Diagnostics.AppLog.Swallow("PidRadarView.LoadQuarantinePaths", ex);
+            return Array.Empty<string>();
+        }
     }
 
     private static string[]? _quarantineCache;
@@ -286,9 +292,15 @@ public partial class PidRadarView : UserControl
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex) when (ex is TaskCanceledException or InvalidOperationException) { break; }
-            catch (Exception)
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                or UnauthorizedAccessException or IOException)
             {
-                try { await Task.Delay(2000); } catch (Exception) { break; }
+                Manticore.Core.Diagnostics.AppLog.Swallow("PidRadarView.RefreshLoop", ex);
+                try { await Task.Delay(2000); }
+                catch (Exception delayEx) when (delayEx is OperationCanceledException or ObjectDisposedException)
+                {
+                    break;
+                }
             }
         }
     }
@@ -401,7 +413,12 @@ public partial class PidRadarView : UserControl
         }
         int parent = 0;
         try { parent = NativeProcess.GetParentPid(p.Id); }
-        catch (Exception) { parent = 0; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+            or UnauthorizedAccessException)
+        {
+            Manticore.Core.Diagnostics.AppLog.Swallow("PidRadarView.GetParentPid", ex);
+            parent = 0;
+        }
         lock (_parentCacheGate)
         {
             if (_parentCache.Count > 4096) _parentCache.Clear();

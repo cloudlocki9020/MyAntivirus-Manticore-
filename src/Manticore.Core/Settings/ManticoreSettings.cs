@@ -168,8 +168,11 @@ public static class SettingsStore
             var settings = JsonSerializer.Deserialize<ManticoreSettings>(File.ReadAllText(path), JsonOptions);
             return (settings ?? new ManticoreSettings()).Normalize();
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or System.Text.Json.JsonException or ArgumentException or NotSupportedException)
         {
+            // فایل تنظیمات خراب یا ناخواناست: پیش‌فرض‌ها امن‌ترند تا کرش.
+            Manticore.Core.Diagnostics.AppLog.Swallow("ManticoreSettings.Load", ex);
             return new ManticoreSettings();
         }
     }
@@ -186,8 +189,10 @@ public static class SettingsStore
             File.Move(temp, path, overwrite: true);
             return true;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or System.Text.Json.JsonException or ArgumentException or NotSupportedException)
         {
+            Manticore.Core.Diagnostics.AppLog.Swallow("ManticoreSettings.Save", ex);
             return false;
         }
     }

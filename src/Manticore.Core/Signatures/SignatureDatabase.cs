@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -408,9 +409,87 @@ public sealed class SignatureDatabase
         _slotCount = slotPatterns.Count;
     }
 
+    /// <summary>
+    /// وضعیت یک عبور تطبیق قواعد. متدهای محلی (local function) در C# نمی‌توانند
+    /// پارامترهای ref-like (ReadOnlySpan) را در delegate بگیرند (CS9108)، بنابراین
+    /// داده به‌صورت ReadOnlyMemory در یک شیء نگه داشته می‌شود که فقط در همان فراخوانی
+    /// MatchRules عمر می‌کند؛ داده کپی نمی‌شود و Span روی همان حافظه ساخته می‌شود.
+    /// </summary>
+    private sealed class HitContext
+    {
+        private readonly ReadOnlyMemory<byte> _data;
+        private readonly ReadOnlyMemory<byte> _upper;
+        private readonly bool[] _matched;
+        private readonly bool[] _hits;
+        private readonly int[] _slotRule;
+        private readonly YaraPattern[] _slotPatterns;
+        private readonly RegexWindowCache _regexCache;
+        private readonly int _yieldEvery;
+        private readonly CancellationToken _ct;
+        private int _hitsSeen;
+
+        public HitContext(ReadOnlyMemory<byte> data, ReadOnlyMemory<byte> upper,
+            bool[] matched, bool[] hits, int[] slotRule, YaraPattern[] slotPatterns,
+            RegexWindowCache regexCache, int yieldEvery, CancellationToken ct)
+        {
+            _data = data;
+            _upper = upper;
+            _matched = matched;
+            _hits = hits;
+            _slotRule = slotRule;
+            _slotPatterns = slotPatterns;
+            _regexCache = regexCache;
+            _yieldEvery = yieldEvery;
+            _ct = ct;
+        }
+
+        public void Handle(int slot, int anchorPosition)
+        {
+            // هر سه آرایه باید slot را پوشش دهند؛ ایندکسِ کهنه (پس از آزادسازی
+            // یا جایگزینی پایگاه) slotهایی می‌دهد که در آرایه‌های تازه نیستند.
+            // نبودِ این گارد در لاگ واقعی ۲۲۰ بار IndexOutOfRangeException داد.
+            if ((uint)slot >= (uint)_matched.Length) return;
+            if ((uint)slot >= (uint)_slotRule.Length) return;
+            if ((uint)slot >= (uint)_slotPatterns.Length) return;
+            if (_matched[slot]) return;
+            // هر چند هزار تطبیق، سهمیهٔ انصاف بررسی می‌شود تا اسکن یک فایل
+            // بزرگ پنجره/ماوس را قفل نکند.
+            if ((++_hitsSeen & _yieldEvery) == 0) Scheduling.ScanFairness.Shared.Yield(_ct);
+            var pattern = _slotPatterns[slot];
+            if (!pattern.VerifyAnchorHit(_data.Span, _upper.Span, anchorPosition, _regexCache)) return;
+            var ruleIndex = _slotRule[slot];
+            if ((uint)ruleIndex >= (uint)_hits.Length) return;
+            _matched[slot] = true;
+            _hits[ruleIndex] = true;
+        }
+    }
+
+    /// <summary>وضعیت عبور تطبیق الگوهای ساده (MatchPlainPatterns).</summary>
+    private sealed class PlainHitContext
+    {
+        private readonly int _patternCount;
+        private readonly CancellationToken _ct;
+        private int _hits;
+        public int Best { get; private set; } = int.MaxValue;
+
+        public PlainHitContext(int patternCount, CancellationToken ct)
+        {
+            _patternCount = patternCount;
+            _ct = ct;
+        }
+
+        public void Handle(int idx)
+        {
+            if ((uint)idx >= (uint)_patternCount) return;
+            if (idx < Best) Best = idx;
+            if (Best == 0) return;
+            if ((++_hits & 0x7FFF) == 0) Scheduling.ScanFairness.Shared.Yield(_ct);
+        }
+    }
+
     /// <summary>تطبیق همه‌ی قواعد در یک عبور با ایندکس لنگر؛ بدون قطع خاموش و بدون اسکن مجدد فایل.</summary>
     public (YaraRule Rule, SignatureEntry Source, string? Identifier)? MatchRules(
-        byte[] data, byte[] upper, CancellationToken ct = default)
+        ReadOnlySpan<byte> data, ReadOnlySpan<byte> upper, CancellationToken ct = default)
     {
         // ایندکس‌ها ممکن است آزاد شده باشند (ReleaseIndexes پس از جایگزینی پایگاه)؛
         // پیش از تطبیق دوباره ساخته می‌شوند تا slotMatched هرگز کوچک‌تر از slotهای
@@ -460,28 +539,17 @@ public sealed class SignatureDatabase
             {
                 var matched = slotMatched!;
                 var hits = ruleHit;
-                var regexCache = new RegexWindowCache();
                 var yieldEvery = 1 << 15;
-                var hitsSeen = 0;
-                void OnHit(int slot, int anchorPosition)
-                {
-                    // هر سه آرایه باید slot را پوشش دهند؛ ایندکسِ کهنه (پس از آزادسازی
-                    // یا جایگزینی پایگاه) slotهایی می‌دهد که در آرایه‌های تازه نیستند.
-                    // نبودِ این گارد در لاگ واقعی ۲۲۰ بار IndexOutOfRangeException داد.
-                    if ((uint)slot >= (uint)matched.Length) return;
-                    if ((uint)slot >= (uint)slotRule.Length) return;
-                    if ((uint)slot >= (uint)slotPatterns.Length) return;
-                    if (matched[slot]) return;
-                    // هر چند هزار تطبیق، سهمیهٔ انصاف بررسی می‌شود تا اسکن یک فایل
-                    // بزرگ پنجره/ماوس را قفل نکند.
-                    if ((++hitsSeen & yieldEvery) == 0) Scheduling.ScanFairness.Shared.Yield(ct);
-                    var pattern = slotPatterns[slot];
-                    if (!pattern.VerifyAnchorHit(data, upper, anchorPosition, regexCache)) return;
-                    var ruleIndex = slotRule[slot];
-                    if ((uint)ruleIndex >= (uint)hits.Length) return;
-                    matched[slot] = true;
-                    hits[ruleIndex] = true;
-                }
+                // داده‌های span را نمی‌توان داخل local function (که به delegate تبدیل
+                // می‌شود) گرفت: CS9108. بنابراین یک context با فیلدهای ReadOnlyMemory
+                // می‌سازیم که فقط داخل همین بلوک عمر می‌کند؛ داده کپی نمی‌شود
+                // (ReadOnlyMemory فقط به همان بافر ارجاع می‌دهد و Span روی همان حافظه
+                // ساخته می‌شود).
+                var hitContext = new HitContext(
+                    data.ToArray(), upper.ToArray(),
+                    matched, hits, slotRule, slotPatterns,
+                    new RegexWindowCache(), yieldEvery, ct);
+                void OnHit(int slot, int anchorPosition) => hitContext.Handle(slot, anchorPosition);
                 var maxVisits = Math.Max(65_536L, data.Length * 8L);
                 var visits = 0L;
                 csIndex.Scan(data, false, OnHit, ct, ref visits, maxVisits);
@@ -542,7 +610,7 @@ public sealed class SignatureDatabase
     }
 
     /// <summary>تطبیق همه‌ی الگوهای ساده در یک عبور با ایندکس چندالگویی، بدون سقف تعداد.</summary>
-    public SignatureEntry? MatchPlainPatterns(byte[] data, CancellationToken ct = default)
+    public SignatureEntry? MatchPlainPatterns(ReadOnlySpan<byte> data, CancellationToken ct = default)
     {
         // عکس‌برداری زیر قفل، مثل MatchRules: ایندکس و فهرست الگوها باید از یک
         // نسل باشند وگرنه index می‌تواند از Patterns بیرون بزند.
@@ -561,27 +629,20 @@ public sealed class SignatureDatabase
             patterns = new SignatureEntry[patternCount];
             for (var i = 0; i < patternCount; i++) patterns[i] = Patterns[i].Source;
         }
-        var best = int.MaxValue;
-        var hits = 0;
         long visits = 0;
         // بودجهٔ بازدید = ۲× طول داده: هر بایت حداکثر یک بازدید «عادی» دارد؛
         // اگر الگوهای کوتاه پرتکرار چند نامزد در هر بایت بسازند (بیش از ۲ برابر)
         // بودجه تمام می‌شود و مسیر DFA (خطی) جای اسکن با حلقهٔ failure را می‌گیرد.
         var maxVisits = Math.Max(65_536L, data.Length * 2L);
-        void OnHit(int idx, int _)
-        {
-            if ((uint)idx >= (uint)patternCount) return;
-            if (idx < best)
-            {
-                best = idx;
-                if (best == 0) return;
-            }
-            if ((++hits & 0x7FFF) == 0) Scheduling.ScanFairness.Shared.Yield(ct);
-        }
+        // state را در کلاس نگه می‌داریم (نه متغیر محلی که با delegate گرفته
+        // می‌شود) تا Handle بتواند best/hits را مستقیم به‌روز کند.
+        var plainContext = new PlainHitContext(patternCount, ct);
+        void OnHit(int idx, int _) => plainContext.Handle(idx);
         index.Scan(data, false, OnHit, ct, ref visits, maxVisits);
         // بودجهٔ بازدید تمام شد (الگوهای کوتاه پرتکرار): بقیهٔ داده با جدول انتقال
         // کامل (DFA) خوانده می‌شود تا هیچ الگویی از دست نرود و زمان خطی بماند.
         if (visits >= maxVisits) index.ScanCompleteRest(data, false, OnHit, ct);
+        var best = plainContext.Best;
         if (best == int.MaxValue) return null;
         return best < patterns.Length ? patterns[best] : null;
     }

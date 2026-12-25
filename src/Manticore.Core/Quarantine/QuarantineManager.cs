@@ -233,8 +233,13 @@ public sealed class QuarantineManager
                 Restore(rec.Id);
                 results.Add(new QuarantineRestoreResult(rec, true, null));
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or System.Security.Cryptography.CryptographicException or InvalidDataException
+                or ArgumentException or NotSupportedException)
             {
+                // یک رکورد خراب نباید بازیابی بقیهٔ قرنطینه را متوقف کند؛ خطا به
+                // فراخوان برگردانده و ثبت می‌شود.
+                Manticore.Core.Diagnostics.AppLog.Swallow("QuarantineManager.RestoreAll", ex, rec.Id);
                 results.Add(new QuarantineRestoreResult(rec, false, ex.Message));
             }
         }

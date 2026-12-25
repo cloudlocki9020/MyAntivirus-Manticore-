@@ -49,9 +49,11 @@ public static class AppLog
                 sink(level, source, ex ?? (message is null ? null : new InvalidOperationException(message)));
             }
         }
-        catch (Exception)
+        catch (Exception sinkError) when (sinkError is InvalidOperationException or NotSupportedException
+            or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
             // لاگ هرگز نباید خودش باعث خطا شود.
+            // (بدون فراخوانی دوبارهٔ Sink تا حلقهٔ بازگشتی نسازد.)
         }
     }
 

@@ -11,7 +11,12 @@ namespace Manticore.Firewall.Wfp;
 /// </summary>
 public sealed class WfpFirewall : IDisposable
 {
-    private const uint RpcCOutProcUsage = 0x00000040;
+    // FwpmEngineOpen0 سومین پارامترش (authnService) LPCWSTR است، نه عدد:
+    //   ""              = مذاکره (پیش‌فرض مستندات)
+    //   "Negotiate"     = Kerberos/NTLM
+    //   "NT AUTHORITY\SYSTEM"
+    private const string AuthnNegotiate = "Negotiate";
+    private const string AuthnSystem = "NT AUTHORITY\\SYSTEM";
     private const uint FwpEmpty = 0;
     private const uint FwpUint8 = 1;
     private const uint FwpUint16 = 2;
@@ -60,7 +65,19 @@ public sealed class WfpFirewall : IDisposable
                     Flags = FwpmSessionFlagDynamic,
                     TxnWaitTimeoutInMSec = 5000
                 };
-                var status = FwpmEngineOpen0(null, RpcCOutProcUsage, IntPtr.Zero, ref session, out _engine);
+                // FwpmEngineOpen0 نام سرویس تأیید هویت را به صورت رشته می‌گیرد
+                // (LPCWSTR)، نه یک عدد. مقدار قبلی (0x40) نه نام معتبر بود نه ثابت
+                // مستند، و همیشه «Win32 error 50» برمی‌گرداند. "" (رشتهٔ خالی) یعنی
+                // «مذاکره کن» و همان چیزی است که مستندات SDK برای سرور محلی می‌گوید.
+                var status = FwpmEngineOpen0(null, string.Empty, IntPtr.Zero, ref session, out _engine);
+                if (status != 0)
+                {
+                    status = FwpmEngineOpen0(null, AuthnNegotiate, IntPtr.Zero, ref session, out _engine);
+                }
+                if (status != 0)
+                {
+                    status = FwpmEngineOpen0(null, AuthnSystem, IntPtr.Zero, ref session, out _engine);
+                }
                 if (status != 0)
                 {
                     error = $"FwpmEngineOpen0 failed: Win32 error {status}";
@@ -397,7 +414,7 @@ public sealed class WfpFirewall : IDisposable
     }
 
     [DllImport("fwpuclnt.dll")]
-    private static extern uint FwpmEngineOpen0(string? serverName, uint authnService, IntPtr authIdentity, ref FwpmSession0 session, out IntPtr engineHandle);
+    private static extern uint FwpmEngineOpen0(string? serverName, string? authnService, IntPtr authIdentity, ref FwpmSession0 session, out IntPtr engineHandle);
 
     [DllImport("fwpuclnt.dll")]
     private static extern uint FwpmEngineClose0(IntPtr engineHandle);

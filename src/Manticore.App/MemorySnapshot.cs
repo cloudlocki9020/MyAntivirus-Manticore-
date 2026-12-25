@@ -55,7 +55,9 @@ internal static class MemorySnapshot
         ArgumentNullException.ThrowIfNull(process);
         if (!OperatingSystem.IsWindows()) return null;
         var pid = 0;
-        try { pid = process.Id; } catch (Exception) { return null; }
+        try { pid = process.Id; }
+        catch (InvalidOperationException) { return null; }
+        catch (System.ComponentModel.Win32Exception) { return null; }
         if (pid <= 4) return null;
 
         var handle = OpenProcess(ProcessVmRead | ProcessQueryInformation, false, pid);
@@ -101,8 +103,10 @@ internal static class MemorySnapshot
             }
             return result;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception
+            or InvalidOperationException or OverflowException or OutOfMemoryException)
         {
+            Manticore.Core.Diagnostics.AppLog.Swallow("MemorySnapshot.TryCapture", ex);
             return null;
         }
         finally

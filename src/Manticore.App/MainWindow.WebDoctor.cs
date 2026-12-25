@@ -6,6 +6,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Manticore.Core.ThreatManagement;
+using System.IO;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.App;
 
@@ -41,8 +43,10 @@ public partial class MainWindow
             var diagnosis = await Task.Run(() => WebDoctor.RunFull(repair: false));
             RenderWebDoctor(diagnosis);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
+            or IOException or UnauthorizedAccessException or TimeoutException)
         {
+            AppLog.Swallow("MainWindow.WebDoctor.Diagnose", ex);
             WebDoctorStatus.Text = Loc.T($"عیب‌یابی ناموفق بود: {ex.Message}", $"Diagnosis failed: {ex.Message}");
         }
         finally
@@ -64,8 +68,10 @@ public partial class MainWindow
             RenderWebDoctor(diagnosis);
             AddActivity("info", Loc.T($"دکتر وب: {diagnosis.Summary}", $"Web Doctor: {diagnosis.Summary}"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
+            or IOException or UnauthorizedAccessException or TimeoutException)
         {
+            AppLog.Swallow("MainWindow.WebDoctor.Repair", ex);
             WebDoctorStatus.Text = Loc.T($"ترمیم ناموفق بود: {ex.Message}", $"Repair failed: {ex.Message}");
         }
         finally

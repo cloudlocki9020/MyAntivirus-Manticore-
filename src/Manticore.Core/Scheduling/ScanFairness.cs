@@ -159,9 +159,12 @@ public sealed class ScanFairness
                 _hasSystemSample = true;
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception
+            or InvalidOperationException or UnauthorizedAccessException
+            or DllNotFoundException or EntryPointNotFoundException)
         {
             // نمونه‌گیری هرگز نباید مسیر اسکن را بشکند.
+            Manticore.Core.Diagnostics.AppLog.Swallow("ScanFairness.SampleCpu", ex);
         }
         return Volatile.Read(ref _lastSystemSample);
     }

@@ -101,7 +101,8 @@ public partial class AboutWindow : Window
         {
             Clipboard.SetText(_summary);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException
+            or System.Threading.ThreadStateException or ArgumentException)
         {
             // Clipboard can be locked by another process; keep the window usable but say so in the log.
             AppLog.Swallow("AboutWindow.Clipboard", ex);
@@ -112,7 +113,8 @@ public partial class AboutWindow : Window
         {
             await Task.Delay(1400);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException
+            or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             AppLog.Swallow("AboutWindow.CopyDelay", ex);
             return;

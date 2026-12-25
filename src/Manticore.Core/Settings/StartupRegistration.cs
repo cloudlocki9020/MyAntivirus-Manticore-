@@ -16,6 +16,10 @@ public static class StartupRegistration
     {
         var clean = (exePath ?? string.Empty).Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(clean)) return string.Empty;
+        // کوتیشن داخل مسیر (یا مسیر نسبی) در Run یک دستور شکسته می‌سازد؛ مسیر
+        // باید مطلق باشد تا Windows Explorer دقیقاً همان فایل را اجرا کند.
+        if (clean.Contains('"')) return string.Empty;
+        if (!Path.IsPathFullyQualified(clean)) return string.Empty;
         return "\"" + clean + "\"";
     }
 

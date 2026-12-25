@@ -70,17 +70,24 @@ Documentation: `docs/Manticore-Technical-Assessment-2.33.0-FA.pdf` (Persian, cur
 
 ## Live probe of the Windows layers
 
-`manticore layers` opens each Windows-only layer once, exercises it and closes it again, printing what actually happened on the machine (no persistent change is left behind):
+`manticore probe` opens each Windows-only layer once, exercises it and closes it again, printing what actually happened on the machine (no persistent change is left behind). `manticore layers` is now an alias for the same command:
 
 ```bash
-manticore layers            # all layers
-manticore layers amsi       # amsi.dll + managed classifier
-manticore layers etw        # real-time ETW session (needs an elevated console)
-manticore layers wfp        # WFP engine + a narrow TEST-NET-3 rule, then sublayer removal
-manticore layers minifilter # kernel minifilter port
-manticore layers rawsocket  # LivePacketSensor raw socket
-manticore layers windivert  # WinDivert capture driver
+manticore probe                # all layers
+manticore probe amsi           # amsi.dll + managed classifier
+manticore probe etw            # real-time ETW session (needs an elevated console)
+manticore probe wfp            # WFP engine + a narrow TEST-NET-3 rule, then sublayer removal
+manticore probe minifilter     # kernel minifilter port
+manticore probe rawsocket      # LivePacketSensor raw socket
+manticore probe windivert      # WinDivert capture driver
+manticore probe tls            # TLS inspection proxy (start, root CA, stop)
+manticore probe firewall       # Windows Firewall profiles + rule count
+manticore probe --json         # machine-readable report (schema manticore.probe/1)
 ```
+
+Exit code: `0` all requested layers ok, `2` failed with an elevated console,
+`3` failed while unelevated (i.e. re-run as administrator for a full check).
+The legacy `layers` name never returns 3, so existing scripts keep working.
 
 Reading the output:
 
@@ -93,7 +100,7 @@ Reading the output:
 | Raw sockets | sensor started and stopped cleanly | requires an elevated console; binding a raw socket is denied otherwise |
 | WinDivert | driver loaded, capture started | `WinDivert.dll` must sit next to the executable |
 
-The probe lives in `src/Manticore.Cli/LayersCommand.cs`; the fail-soft behaviour it checks is covered by `tests/Manticore.Tests/WindowsLayerProbeTests.cs`.
+The probe lives in `src/Manticore.Cli/ProbeCommand.cs`; the fail-soft behaviour it checks is covered by `tests/Manticore.Tests/WindowsLayerProbeTests.cs` and `tests/Manticore.Tests/CliProbeTests.cs`.
 
 ## Re-signing `manifest.json` (own signing key)
 

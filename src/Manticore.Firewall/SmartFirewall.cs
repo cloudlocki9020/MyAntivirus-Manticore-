@@ -100,7 +100,13 @@ public sealed class SmartFirewall
         if (!IsWindows) return false;
         var state = enabled ? "$true" : "$false";
         var script = $"$ErrorActionPreference = 'Stop'\nSet-NetFirewallProfile -Profile Domain,Private,Public -Enabled {state}";
-        return RunPowerShell(script, requireElevation: true) is { ExitCode: 0 };
+        // PowerShell می‌تواند «موفق» برگردد بدون اینکه چیزی عوض شده باشد (مثلاً policy
+        // گروهی پروفایل را قفل کرده). بنابراین بعد از اعمال، وضعیت را واقعاً می‌خوانیم:
+        // اگر همهٔ پروفایل‌ها به مقدار خواسته‌شده نرسیدند، نتیجه false است تا UI دروغ نگوید.
+        if (RunPowerShell(script, requireElevation: true) is not { ExitCode: 0 }) return false;
+        var status = GetStatus();
+        if (!status.Supported || status.Profiles.Count == 0) return false;
+        return status.Profiles.All(p => p.Enabled == enabled);
     }
 
     public bool ApplySecureDefaults()
@@ -449,6 +455,10 @@ public sealed class SmartFirewall
     {
         var dir = Path.Combine(Path.GetTempPath(), "manticore-fw-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
+        // اسکریپت در حال اجرا با دسترسی SYSTEM نوشته می‌شود؛ در %TEMP% معمولاً
+        // هر کاربر دیگری هم اجازهٔ نوشتن دارد و می‌تواند run.ps1 را پیش از اجرا
+        // عوض کند (تزریق). ACL را به کاربر فعلی + SYSTEM محدود می‌کنیم.
+        TryRestrictDirectory(dir);
         var scriptPath = Path.Combine(dir, "run.ps1");
         var outPath = Path.Combine(dir, "out.txt");
         var errPath = Path.Combine(dir, "err.txt");
@@ -469,7 +479,13 @@ public sealed class SmartFirewall
             wrapper.AppendLine("}");
             File.WriteAllText(scriptPath, wrapper.ToString(), new UTF8Encoding(true));
 
-            var psi = new ProcessStartInfo("powershell.exe")
+            // مسیر مطلق؛ وگرنه «powershell.exe» در Runas از PATH کاربر (که می‌تواند
+            // یک پوشهٔ قابل‌نوشتن کاربر باشد) پیدا می‌شود و کد دلخواه با دسترسی مدیر
+            // اجرا می‌شود (privilege escalation با ساختار مسیر).
+            var powershell = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                @"WindowsPowerShell\v1.0\powershell.exe");
+            var psi = new ProcessStartInfo(File.Exists(powershell) ? powershell : "powershell.exe")
             {
                 UseShellExecute = true,
                 Verb = "runas",
@@ -498,6 +514,43 @@ public sealed class SmartFirewall
                 if (Directory.Exists(dir)) Directory.Delete(dir);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>
+    /// ACL پوشهٔ موقت اسکریپت ارتقایافته را به کاربر جاری و SYSTEM محدود می‌کند
+    /// تا کاربر دیگری در همان ماشین نتواند run.ps1 را قبل از اجرا بازنویسی کند.
+    /// </summary>
+    private static void TryRestrictDirectory(string dir)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            var identity = System.Security.Principal.WindowsIdentity.GetCurrent().User;
+            if (identity is null) return;
+            var security = new System.Security.AccessControl.DirectorySecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                identity, System.Security.AccessControl.FileSystemRights.FullControl,
+                System.Security.AccessControl.InheritanceFlags.ContainerInherit
+                    | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+                System.Security.AccessControl.PropagationFlags.None,
+                System.Security.AccessControl.AccessControlType.Allow));
+            security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                new System.Security.Principal.SecurityIdentifier(
+                    System.Security.Principal.WellKnownSidType.LocalSystemSid, null),
+                System.Security.AccessControl.FileSystemRights.FullControl,
+                System.Security.AccessControl.InheritanceFlags.ContainerInherit
+                    | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+                System.Security.AccessControl.PropagationFlags.None,
+                System.Security.AccessControl.AccessControlType.Allow));
+            System.IO.FileSystemAclExtensions.SetAccessControl(new DirectoryInfo(dir), security);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or PlatformNotSupportedException
+            or System.Security.Principal.IdentityNotMappedException or IOException
+            or System.Security.SecurityException)
+        {
+            AppLog.Swallow("SmartFirewall.RestrictTempDir", ex, dir);
         }
     }
 }

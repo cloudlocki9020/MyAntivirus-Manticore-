@@ -23,10 +23,21 @@ public class ScheduledScanTaskTests
     [Fact]
     public void CreateCommand_SmartTypeUsesQuick_AndEmptyExeIsRejected()
     {
-        var cmd = ScheduledScanTask.BuildCreateCommand("manticore.exe", "C:\\", 72, "smart");
+        var cmd = ScheduledScanTask.BuildCreateCommand(@"C:\Program Files\Manticore\manticore.exe", "C:\\", 72, "smart");
         Assert.Contains("--quick", cmd);
         Assert.Contains("/MO 3", cmd);
         Assert.Equal(string.Empty, ScheduledScanTask.BuildCreateCommand("   ", "C:\\", 24, "smart"));
+    }
+
+    [Fact]
+    public void CreateCommand_RejectsRelativeExeOrEmbeddedQuotes()
+    {
+        // مسیر نسبی در Task Scheduler با دایرکتوری نامشخص اجرا می‌شود و کوتیشن
+        // تزریق‌شده آرگومان /TR را می‌شکند.
+        Assert.Equal(string.Empty,
+            ScheduledScanTask.BuildCreateCommand("manticore.exe", "C:\\", 24, "smart"));
+        Assert.Equal(string.Empty,
+            ScheduledScanTask.BuildCreateCommand("C:\\Apps\\a\" /RU x \"", "C:\\", 24, "smart"));
     }
 
     [Fact]

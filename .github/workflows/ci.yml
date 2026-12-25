@@ -21,7 +21,9 @@ jobs:
         run: dotnet restore Manticore.sln
 
       - name: Build (Release)
-        run: dotnet build Manticore.sln -c Release --no-restore -warnaserror:false
+        # هشدارهای کامپایلر دیگر خاموش نمی‌شوند: nullable/unused/async واقعی
+        # باید CI را بشکنند، نه اینکه بی‌صدا رد شوند.
+        run: dotnet build Manticore.sln -c Release --no-restore -warnaserror
 
       - name: Test
         run: dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --no-build -v minimal --logger "trx;LogFileName=results.trx" --logger "console;verbosity=normal"
@@ -70,5 +72,5 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          dotnet run --project src/Manticore.Cli/Manticore.Cli.csproj -c Release -- layers amsi
-          dotnet run --project src/Manticore.Cli/Manticore.Cli.csproj -c Release -- layers etw
+          dotnet run --project src/Manticore.Cli/Manticore.Cli.csproj -c Release -- probe amsi
+          dotnet run --project src/Manticore.Cli/Manticore.Cli.csproj -c Release -- probe etw

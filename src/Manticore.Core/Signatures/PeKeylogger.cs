@@ -29,7 +29,7 @@ public static class PeKeylogger
         "SetWindowsHookEx", "RegisterRawInputDevices", "SetWinEventHook",
     };
 
-    public static (ThreatSeverity Severity, string Evidence)? Heuristic(byte[] pe)
+    public static (ThreatSeverity Severity, string Evidence)? Heuristic(ReadOnlySpan<byte> pe)
     {
         var text = System.Text.Encoding.Latin1.GetString(pe);
         var realHook = RealHookApis.Any(a => text.Contains(a, StringComparison.Ordinal));

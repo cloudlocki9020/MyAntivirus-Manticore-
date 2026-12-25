@@ -376,6 +376,10 @@ public sealed class SignatureUpdateService : IDisposable
         // کلید pin‌شده در خود برنامه همیشه برنده است. کلید تزریق‌شده در پوشهٔ داده
         // هرگز پذیرفته نمی‌شود: پوشهٔ داده قابل‌نوشتن است و مهاجم می‌توانست با
         // نوشتن کلید خودش و امضای manifest، پایگاه امضا را جعل کند.
+        // keyId خالی: پیش‌تر manifest بدون امضا/کلید هم با کلید pin‌شدهٔ اول تطبیق
+        // می‌یافت؛ حالا صریحاً رد می‌شود (defense-in-depth؛ UpdateAsync خودش هم
+        // manifest بی‌امضا را رد می‌کند).
+        if (string.IsNullOrWhiteSpace(keyId)) return null;
         if (PinnedKeys.TryGetValue(keyId, out var pinned))
             return Convert.FromBase64String(pinned);
         var fromEnvironment = Environment.GetEnvironmentVariable("MANTICORE_SIGNING_PUBKEY");

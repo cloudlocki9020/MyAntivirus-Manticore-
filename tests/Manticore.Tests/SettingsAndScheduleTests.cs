@@ -127,4 +127,13 @@ public class SettingsAndScheduleTests
             StartupRegistration.BuildRunCommand("\"C:\\Apps\\Manticore.exe\""));
         Assert.Equal(string.Empty, StartupRegistration.BuildRunCommand("   "));
     }
+
+    [Fact]
+    public void Run_command_rejects_relative_or_quoted_paths()
+    {
+        // مسیر نسبی در کلید Run با دایرکتوری جاری اجرا می‌شود، نه محل نصب؛
+        // کوتیشن تزریق‌شده هم دستور را می‌شکند.
+        Assert.Equal(string.Empty, StartupRegistration.BuildRunCommand("Manticore.exe"));
+        Assert.Equal(string.Empty, StartupRegistration.BuildRunCommand("C:\\Apps\\Manticore.exe\" -c x"));
+    }
 }

@@ -31,13 +31,15 @@ internal static class StartupProbe
                     File.AppendAllText(file,
                         $"[{DateTime.Now:u}] unhandled before WPF startup: {ev.ExceptionObject}\r\n");
                 }
-                catch (Exception)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
+                    // ثبت رویداد شکست خودش هم می‌تواند شکست بخورد؛ نباید کرش کند.
                 }
             };
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
+            // اگر نتوانیم فایل لاگ را بسازیم، برنامه باید باز هم بالا بیاید.
         }
     }
 }

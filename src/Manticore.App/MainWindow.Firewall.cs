@@ -23,6 +23,7 @@ using Manticore.Realtime;
 using Manticore.Realtime.Etw;
 using Manticore.Update;
 using IOPath = System.IO.Path;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.App;
 
@@ -125,9 +126,12 @@ public partial class MainWindow
                 FirewallProfiles.Children.Add(card);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
+            or IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+            or TimeoutException)
         {
             _firewallOn = null;
+            AppLog.Swallow("MainWindow.Firewall.Refresh", ex);
             FirewallStatusText.Text = Loc.T($"خطا در خواندن وضعیت فایروال: {ex.Message}", $"Failed to read firewall status: {ex.Message}");
         }
         RefreshDashboard();
@@ -188,8 +192,10 @@ public partial class MainWindow
                 : Loc.T($"{label}: ناموفق بود — احتمالاً به دسترسی مدیر نیاز دارد.", $"{label}: failed — administrator rights may be required.");
             AddActivity(ok ? "ok" : "warn", Loc.T($"{label}: {(ok ? "انجام شد" : "ناموفق")}", $"{label}: {(ok ? "done" : "failed")}"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
+            or IOException or UnauthorizedAccessException or TimeoutException)
         {
+            AppLog.Swallow("MainWindow.Firewall.Action", ex, label);
             FirewallResultText.Text = Loc.T($"{label}: خطا — {ex.Message}", $"{label}: error — {ex.Message}");
             AddActivity("bad", Loc.T($"{label}: خطا — {ex.Message}", $"{label}: error — {ex.Message}"));
         }

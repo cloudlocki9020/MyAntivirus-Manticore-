@@ -10,6 +10,7 @@ using Manticore.Core.Models;
 using Manticore.Core.Settings;
 using IOPath = System.IO.Path;
 using Manticore.Core.Diagnostics;
+using System.IO;
 
 namespace Manticore.App;
 
@@ -57,7 +58,12 @@ public partial class MainWindow
     private List<string> LoadPersistedExclusions()
     {
         try { return SettingsStore.Load(SettingsFile).Exclusions; }
-        catch (Exception) { return new List<string>(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or System.Text.Json.JsonException)
+        {
+            Manticore.Core.Diagnostics.AppLog.Swallow("MainWindow.LoadPersistedExclusions", ex);
+            return new List<string>();
+        }
     }
 
     private void ApplyStartupRegistration(bool notify)
@@ -81,8 +87,10 @@ public partial class MainWindow
                 AddActivity("info", text);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException
+            or System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException)
         {
+            AppLog.Swallow("MainWindow.StartupRegistration", ex);
             if (notify && SettingsHintText is not null)
                 SettingsHintText.Text = Loc.T($"ثبت اجرای خودکار ناموفق بود: {ex.Message}", $"Could not update startup entry: {ex.Message}");
         }
@@ -95,8 +103,10 @@ public partial class MainWindow
             using var identity = WindowsIdentity.GetCurrent();
             return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or PlatformNotSupportedException
+            or System.Security.SecurityException)
         {
+            Manticore.Core.Diagnostics.AppLog.Swallow("MainWindow.IsElevated", ex);
             return false;
         }
     }
@@ -624,7 +634,12 @@ public partial class MainWindow
         {
             List<ProcessRow> rows;
             try { rows = CollectProcessRows(); }
-            catch (Exception) { return; }
+            catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException
+                or System.ComponentModel.Win32Exception or NotSupportedException)
+            {
+                Manticore.Core.Diagnostics.AppLog.Swallow("MainWindow.RefreshProcessList", ex);
+                return;
+            }
             finally { _processRefreshBusy = false; }
             if (ProcessList is null) return;
             _ = Dispatcher.InvokeAsync(() => ApplyProcessRows(rows));
@@ -743,8 +758,10 @@ public partial class MainWindow
             if (rows.Count > MaxProcessRows) rows.RemoveRange(MaxProcessRows, rows.Count - MaxProcessRows);
             return rows;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException
+            or System.ComponentModel.Win32Exception or NotSupportedException)
         {
+            Manticore.Core.Diagnostics.AppLog.Swallow("MainWindow.CollectProcessRows", ex);
             return new List<ProcessRow>();
         }
     }

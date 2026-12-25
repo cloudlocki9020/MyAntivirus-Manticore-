@@ -2,6 +2,8 @@ using System;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Manticore.Core.Diagnostics;
+using System.IO;
 
 namespace Manticore.Setup;
 
@@ -80,8 +82,10 @@ public partial class UninstallWindow : Window
             bmp.Freeze();
             return bmp;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or NotSupportedException or UriFormatException or InvalidOperationException)
         {
+            AppLog.Swallow("UninstallWindow.LoadBitmap", ex);
             return null;
         }
     }
@@ -242,8 +246,12 @@ public partial class UninstallWindow : Window
                 return;
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or System.Security.SecurityException or InvalidOperationException
+            or ArgumentException or NotSupportedException or OperationCanceledException
+            or System.ComponentModel.Win32Exception)
         {
+            AppLog.Swallow("UninstallWindow", ex);
             StatusText.Text = SetupLanguages.T("Error.UninstallFailed", ex.Message);
         }
         SetBusy(false);

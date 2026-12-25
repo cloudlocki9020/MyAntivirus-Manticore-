@@ -236,24 +236,34 @@ public sealed class NetworkDoctorService
         if (code != 0) return hijacks;
         foreach (var raw in content.Split('\n'))
         {
+            // BOM در آغاز فایل (که cmd type ممکن است بدهد) باعث می‌شود آدرس
+            // 127.0.0.1 با یک کاراکتر اضافه پارس شود و خط hijack نادیده برود.
+            var bomStripped = raw.TrimStart('\uFEFF');
             // بدون Split('#') و Split(فاصله/تب) برای هر خط: اکثر خطوط hosts نظر یا خالی‌اند.
-            var hash = raw.IndexOf('#');
-            var line = (hash >= 0 ? raw.AsSpan(0, hash) : raw.AsSpan()).Trim();
+            var hash = bomStripped.IndexOf('#');
+            var line = (hash >= 0 ? bomStripped.AsSpan(0, hash) : bomStripped.AsSpan()).Trim();
             if (line.Length == 0) continue;
             var space = line.IndexOfAny(' ', '\t');
             if (space <= 0) continue;
             var addressPart = line[..space];
             var rest = line[(space + 1)..].TrimStart();
             if (rest.Length == 0) continue;
-            var hostEnd = rest.IndexOfAny(' ', '\t');
-            var hostSpan = hostEnd >= 0 ? rest[..hostEnd] : rest;
             if (!System.Net.IPAddress.TryParse(addressPart, out _)) continue;
-            var host = hostSpan.ToString();
-            if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-                || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
-                || host.StartsWith("localhost.", StringComparison.OrdinalIgnoreCase)) continue;
-            // ورودی hosts برای نام‌های عمومی (دارای نقطه) = احتمالاً تغییر مسیر DNS
-            if (host.Contains('.')) hijacks.Add($"{host} → {addressPart}");
+            // یک خط hosts می‌تواند چند نام داشته باشد («127.0.0.1 a.com b.com»)؛
+            // پیش‌تر فقط نام اول بررسی می‌شد و بقیهٔ نام‌های hijack‌شده نادیده
+            // می‌ماندند. حالا همهٔ نام‌های همان خط بررسی می‌شوند.
+            var names = rest.ToString().Split(new[] { ' ', '\t' },
+                StringSplitOptions.RemoveEmptyEntries);
+            foreach (var rawName in names)
+            {
+                var host = rawName.Trim();
+                if (host.Length == 0) continue;
+                if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                    || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+                    || host.StartsWith("localhost.", StringComparison.OrdinalIgnoreCase)) continue;
+                // ورودی hosts برای نام‌های عمومی (دارای نقطه) = احتمالاً تغییر مسیر DNS
+                if (host.Contains('.')) hijacks.Add($"{host} → {addressPart}");
+            }
         }
         return hijacks;
     }

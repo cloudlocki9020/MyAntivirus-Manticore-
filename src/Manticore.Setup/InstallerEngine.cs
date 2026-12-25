@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
+using Manticore.Core.Diagnostics;
 
 namespace Manticore.Setup;
 
@@ -115,9 +116,11 @@ public static class InstallerEngine
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or FormatException)
         {
             // خواندن نسخه از فایل نباید نصب را متوقف کند.
+            AppLog.Swallow("InstallerEngine.ProductVersion", ex);
         }
         return typeof(InstallerEngine).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
     }
@@ -130,9 +133,11 @@ public static class InstallerEngine
             using var key = Registry.LocalMachine.OpenSubKey(UninstallRegistryRoot + "\\" + UninstallKeyName);
             if (key?.GetValue("InstallLocation") is string dir && Directory.Exists(dir)) return dir;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or System.Security.SecurityException or PlatformNotSupportedException)
         {
             // خواندن رجیستری نباید باز شدن نصاب را متوقف کند.
+            AppLog.Swallow("InstallerEngine.InstalledDirectory", ex);
         }
         return null;
     }
@@ -144,8 +149,10 @@ public static class InstallerEngine
             using var id = WindowsIdentity.GetCurrent();
             return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or PlatformNotSupportedException
+            or System.Security.SecurityException)
         {
+            AppLog.Swallow("InstallerEngine.IsElevated", ex);
             return false;
         }
     }
@@ -198,11 +205,19 @@ public static class InstallerEngine
             long total = 0;
             foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
             {
-                try { total += new FileInfo(f).Length; } catch (Exception) { }
+                try { total += new FileInfo(f).Length; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    AppLog.Swallow("InstallerEngine.PayloadSize", ex, f);
+                }
             }
             return total;
         }
-        catch (Exception) { return 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Swallow("InstallerEngine.PayloadSize", ex);
+            return 0;
+        }
     }
 
     /// <summary>
@@ -291,8 +306,11 @@ public static class InstallerEngine
                     "Manticore Security Suite", Path.Combine(target, ExeName));
                 Log($"start menu shortcut {startShortcut}");
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or System.Runtime.InteropServices.COMException or InvalidOperationException
+                or ArgumentException or NotSupportedException or System.Security.SecurityException)
             {
+                AppLog.Swallow("InstallerEngine.StartMenuShortcut", ex);
                 Log($"could not create start menu shortcut: {ex.Message}");
             }
 
@@ -312,8 +330,11 @@ public static class InstallerEngine
                     Log("desktop shortcut removed (option off)");
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or System.Runtime.InteropServices.COMException or InvalidOperationException
+                or ArgumentException or NotSupportedException or System.Security.SecurityException)
             {
+                AppLog.Swallow("InstallerEngine.DesktopShortcut", ex);
                 Log($"could not create desktop shortcut: {ex.Message}");
             }
 
@@ -326,8 +347,11 @@ public static class InstallerEngine
                 WriteUninstallRegistration(target, options, log);
                 Log("uninstall registration written");
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or System.Security.SecurityException or InvalidOperationException
+                or ArgumentException or NotSupportedException)
             {
+                AppLog.Swallow("InstallerEngine.UninstallRegistration", ex);
                 Log($"could not write uninstall registration: {ex.Message}");
             }
 
@@ -336,8 +360,11 @@ public static class InstallerEngine
             {
                 ApplyStartWithWindows(options.StartWithWindows, Path.Combine(target, ExeName), log);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or System.Security.SecurityException or InvalidOperationException
+                or ArgumentException or NotSupportedException)
             {
+                AppLog.Swallow("InstallerEngine.StartWithWindows", ex);
                 Log($"could not set start-with-windows: {ex.Message}");
             }
 
@@ -364,8 +391,10 @@ public static class InstallerEngine
                         Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = target });
                         Log("app launched");
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception
+                        or InvalidOperationException or IOException or UnauthorizedAccessException)
                     {
+                        AppLog.Swallow("InstallerEngine.Launch", ex);
                         Log("launch failed: " + ex.Message);
                     }
                 }
@@ -432,7 +461,11 @@ public static class InstallerEngine
                 foreach (var file in Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories))
                 {
                     ct.ThrowIfCancellationRequested();
-                    try { File.SetAttributes(file, FileAttributes.Normal); } catch (Exception) { }
+                    try { File.SetAttributes(file, FileAttributes.Normal); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        AppLog.Swallow("InstallerEngine.RemoveFiles", ex, file);
+                    }
                     File.Delete(file);
                 }
                 // پوشه‌های تودرتو باید از عمیق‌ترین شروع شوند؛ مرتب‌سازی بر اساس طول
@@ -458,7 +491,12 @@ public static class InstallerEngine
                     {
                         if (Directory.Exists(folder)) { Directory.Delete(folder, recursive: true); Log($"removed {folder}"); }
                     }
-                    catch (Exception ex) { Log($"could not remove {folder}: {ex.Message}"); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                        or System.Security.SecurityException or ArgumentException or NotSupportedException)
+                    {
+                        AppLog.Swallow("InstallerEngine.RemoveUserData", ex, folder);
+                        Log($"could not remove {folder}: {ex.Message}");
+                    }
                 }
             }
 
@@ -496,8 +534,10 @@ public static class InstallerEngine
             var text = File.ReadAllText(file).Trim().ToLowerInvariant();
             return text is "fa" or "en" ? text : null;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or FormatException)
         {
+            AppLog.Swallow("InstallerEngine.ReadSavedSetupLanguage", ex);
             return null;
         }
     }
@@ -512,8 +552,10 @@ public static class InstallerEngine
             File.WriteAllText(file, language);
             return true;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException)
         {
+            AppLog.Swallow("InstallerEngine.SaveSetupLanguage", ex);
             return false;
         }
     }
@@ -576,8 +618,10 @@ public static class InstallerEngine
             File.Move(temp, file, overwrite: true);
             return true;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException or System.Text.Json.JsonException)
         {
+            AppLog.Swallow("InstallerEngine.SaveSetupTheme", ex);
             return false;
         }
     }
@@ -599,8 +643,10 @@ public static class InstallerEngine
             var text = File.ReadAllText(file).Trim().ToLowerInvariant();
             return text is "light" or "dark" ? text : null;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or FormatException)
         {
+            AppLog.Swallow("InstallerEngine.ReadSavedSetupTheme", ex);
             return null;
         }
     }
@@ -615,8 +661,10 @@ public static class InstallerEngine
             File.WriteAllText(file, theme);
             return true;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException)
         {
+            AppLog.Swallow("InstallerEngine.SaveSetupTheme", ex);
             return false;
         }
     }
@@ -629,7 +677,10 @@ public static class InstallerEngine
             var file = SetupThemeFile();
             if (File.Exists(file)) File.Delete(file);
         }
-        catch (Exception) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Swallow("InstallerEngine.ClearSavedSetupTheme", ex);
+        }
     }
 
     /// <summary>پاک کردن زبان ذخیره‌شده (وقتی کاربر «حفظ زبان» را برمی‌دارد).</summary>
@@ -640,7 +691,10 @@ public static class InstallerEngine
             var file = SetupLanguageFile();
             if (File.Exists(file)) File.Delete(file);
         }
-        catch (Exception) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Swallow("InstallerEngine.ClearSavedSetupLanguage", ex);
+        }
     }
 
     public static IEnumerable<string> UserDataFolders()
@@ -674,11 +728,21 @@ public static class InstallerEngine
                                 log($"killed {p.Id} {path}");
                             }
                         }
-                        catch (Exception ex) { log($"could not stop {p.Id}: {ex.Message}"); }
+                        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                            or NotSupportedException or UnauthorizedAccessException or IOException)
+                        {
+                            AppLog.Swallow("InstallerEngine.StopProcess", ex, p.Id.ToString());
+                            log($"could not stop {p.Id}: {ex.Message}");
+                        }
                     }
                 }
             }
-            catch (Exception ex) { log($"process enumeration failed for {name}: {ex.Message}"); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                or NotSupportedException or UnauthorizedAccessException or IOException)
+            {
+                AppLog.Swallow("InstallerEngine.EnumerateProcesses", ex, name);
+                log($"process enumeration failed for {name}: {ex.Message}");
+            }
         }
     }
 
@@ -720,8 +784,11 @@ public static class InstallerEngine
             }
             log.AppendLine($"app path registered: {AppPathsKey}");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or System.Security.SecurityException or InvalidOperationException
+            or ArgumentException or NotSupportedException)
         {
+            AppLog.Swallow("InstallerEngine.AppPaths", ex);
             log.AppendLine($"could not register app path: {ex.Message}");
         }
     }
@@ -733,11 +800,19 @@ public static class InstallerEngine
             long total = 0;
             foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
             {
-                try { total += new FileInfo(f).Length; } catch (Exception) { }
+                try { total += new FileInfo(f).Length; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    AppLog.Swallow("InstallerEngine.PayloadSize", ex, f);
+                }
             }
             return total;
         }
-        catch (Exception) { return 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Swallow("InstallerEngine.DirectorySize", ex, dir);
+            return 0;
+        }
     }
 
     private static void ApplyStartWithWindows(bool enabled, string exe, StringBuilder log)
@@ -808,8 +883,10 @@ public static class InstallerEngine
             File.WriteAllText(file, log.ToString(), Encoding.UTF8);
             return file;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException)
         {
+            AppLog.Swallow("InstallerEngine.WriteLog", ex);
             return string.Empty;
         }
     }

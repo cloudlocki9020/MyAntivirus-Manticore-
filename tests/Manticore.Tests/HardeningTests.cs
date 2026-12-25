@@ -272,6 +272,149 @@ public class HardeningTests : IDisposable
         Assert.Contains("signature invalid", result.Message);
     }
 
+    // ---------- negative signature tests ----------
+
+    [Fact]
+    public async Task Update_RejectsUnsignedManifest()
+    {
+        // manifest بدون امضا (هر دو فیلد خالی) باید رد شود — و پایگاه دست‌نخورده بماند.
+        var (manifest, publicKey, dbBytes) = SignedManifest("2.0.0", 1);
+        manifest.SignatureBase64 = "";
+        var handler = ManifestHandler(manifest, dbBytes);
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => publicKey);
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("1.0.0")));
+
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+        Assert.False(result.Success);
+        Assert.Contains("not signed", result.Message);
+        Assert.Equal("1.0.0", engine.Database.Version);
+    }
+
+    [Fact]
+    public async Task Update_RejectsManifestWithMissingSigningKeyId()
+    {
+        // نبودِ signing_key_id باید رد شود، حتی اگر امضا با یکی از کلیدهای pin‌شده ساخته شده باشد.
+        // (verifier واقعی pin‌شده را صدا می‌زنیم تا اثبات شود مسیر «کلید پیش‌فرض» وجود ندارد.)
+        var (manifest, _, dbBytes) = SignedManifest("2.0.0", 1, keyId: "manticore-master-2026q4v3");
+        manifest.SigningKeyId = "";
+        var handler = ManifestHandler(manifest, dbBytes);
+        // verifier تزریق نمی‌کنیم تا مسیر واقعی DefaultVerifier با keyId خالی تست شود.
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler));
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("1.0.0")));
+
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+        Assert.False(result.Success);
+        Assert.Contains("not signed", result.Message);
+        Assert.Equal("1.0.0", engine.Database.Version);
+    }
+
+    [Fact]
+    public async Task Update_RejectsUnknownSigningKey()
+    {
+        // keyId ناشناخته ⇒ بدون کلید ⇒ رد (بدون هیچ فراخوانی به verifier واقعی).
+        var (manifest, _, dbBytes) = SignedManifest("2.0.0", 1, keyId: "does-not-exist");
+        var handler = ManifestHandler(manifest, dbBytes);
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => null);
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("1.0.0")));
+
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+        Assert.False(result.Success);
+        Assert.Contains("Unknown signing key", result.Message);
+        Assert.Equal("1.0.0", engine.Database.Version);
+    }
+
+    [Fact]
+    public async Task Update_RejectsEmptyPublicKey()
+    {
+        // verifier کلید خالی برمی‌گرداند (مثلاً کلید pin‌شده وجود ندارد) ⇒ رد.
+        var (manifest, _, dbBytes) = SignedManifest("2.0.0", 1);
+        var handler = ManifestHandler(manifest, dbBytes);
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => Array.Empty<byte>());
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("1.0.0")));
+
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+        Assert.False(result.Success);
+        Assert.Contains("Unknown signing key", result.Message);
+        Assert.Equal("1.0.0", engine.Database.Version);
+    }
+
+    [Fact]
+    public async Task Update_RejectsSignatureFromDifferentKey()
+    {
+        // امضا با کلید دیگری ساخته شده: باید با «signature invalid» رد شود.
+        var (manifest, _, dbBytes) = SignedManifest("2.0.0", 1);
+        using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var wrongKey = other.ExportSubjectPublicKeyInfo();
+        var handler = ManifestHandler(manifest, dbBytes);
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => wrongKey);
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("1.0.0")));
+
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+        Assert.False(result.Success);
+        Assert.Contains("signature invalid", result.Message);
+        Assert.Equal("1.0.0", engine.Database.Version);
+    }
+
+    [Fact]
+    public async Task Update_RejectsMalformedSignatureBase64()
+    {
+        // امضای base64 خراب نباید استثنا بدهد؛ باید «signature invalid» برگردد.
+        var (manifest, publicKey, dbBytes) = SignedManifest("2.0.0", 1);
+        manifest.SignatureBase64 = "!!!not-base64!!!";
+        var handler = ManifestHandler(manifest, dbBytes);
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => publicKey);
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("1.0.0")));
+
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+        Assert.False(result.Success);
+        Assert.Contains("signature invalid", result.Message);
+        Assert.Equal("1.0.0", engine.Database.Version);
+    }
+
+    [Fact]
+    public async Task Update_RejectsTamperedDatabaseWithValidSignature()
+    {
+        // امضا معتبر است ولی بایت‌های پایگاه پس از امضا عوض شده‌اند ⇒ هش نمی‌خواند.
+        var (manifest, publicKey, dbBytes) = SignedManifest("2.0.0", 1);
+        var tampered = Encoding.UTF8.GetBytes(
+            DatabaseJson("2.0.0").Replace("EICAR-Test-File", "Not-The-Same-File", StringComparison.Ordinal));
+        // (manifest.DatabaseSha256 همان هش پایگاه اصلی است؛ بایت‌های تحویلی عوض شده‌اند.)
+        var handler = ManifestHandler(manifest, tampered);
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler), verifier: (_, _) => publicKey);
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("1.0.0")));
+
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+        Assert.False(result.Success);
+        Assert.Contains("hash mismatch", result.Message);
+        Assert.Equal("1.0.0", engine.Database.Version);
+    }
+
+    [Fact]
+    public async Task Update_RejectsMissingManifestFile()
+    {
+        // نبودِ manifest.json (404) ⇒ به‌روزرسانی نباید انجام شود.
+        var handler = new StubHandler
+        {
+            Respond = request => request.RequestUri!.AbsolutePath.EndsWith("signatures.json", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Encoding.UTF8.GetBytes(DatabaseJson("2.0.0"))) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound)
+        };
+        var service = new SignatureUpdateService(_dir, new HttpClient(handler));
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("1.0.0")));
+
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+        Assert.False(result.Success);
+        Assert.Equal("1.0.0", engine.Database.Version);
+    }
+
     [Fact]
     public async Task Update_RejectsSignedOlderVersion_DowngradeReplay()
     {
