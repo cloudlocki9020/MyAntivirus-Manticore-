@@ -114,8 +114,20 @@ public sealed class CompactStorageTests : IDisposable
         var db = SampleDb(400);
         var bytes = CompactDb.ToBytes(db);
         Assert.True(CompactDb.IsCompact(bytes));
-        // دادهٔ حجیم باید GZip شده باشد (بیت ۰ پرچم).
-        Assert.Equal(1, bytes[4] & 1);
+        // برای بدنهٔ کوچک‌تر از آستانه (۶۴KB) پرچم GZip روشن نمی‌شود و بدنه خام است؛
+        // همین حالت را با پایین‌آوردن آستانه مجبور به GZip می‌کنیم تا هر دو مسیر آزموده شوند.
+        Assert.Equal(0, bytes[4] & 1);
+        var previous = CompactDb.GzipThresholdOverride;
+        try
+        {
+            CompactDb.GzipThresholdOverride = 1;
+            var gzipped = CompactDb.ToBytes(db);
+            Assert.Equal(1, gzipped[4] & 1);
+            var loadedGz = CompactDb.LoadFromBytes(gzipped);
+            Assert.Equal(db.Entries.Count, loadedGz.Entries.Count);
+        }
+        finally { CompactDb.GzipThresholdOverride = previous; }
+
         var loaded = CompactDb.LoadFromBytes(bytes);
         Assert.Equal(db.Entries.Count, loaded.Entries.Count);
     }
@@ -246,7 +258,11 @@ public sealed class CompactStorageTests : IDisposable
         var verifier = (string id, string? _) =>
             id == keyId ? ecdsa.ExportSubjectPublicKeyInfo() : null;
 
-        using var service = new SignatureUpdateService(dataDir, http, verifier);
+        // میزبان آزمون باید در فهرست مجاز سیاست به‌روزرسانی باشد؛ سیاست را فقط برای
+        // همین آزمون گسترش می‌دهیم تا allow-list واقعی دست‌نخورده بماند.
+        var policy = new UpdatePolicy();
+        policy.AllowedHosts.Add("update.example");
+        using var service = new SignatureUpdateService(dataDir, http, verifier, policy);
         var result = await service.UpdateAsync("https://update.example/", engine);
 
         Assert.True(result.Success, result.Message);

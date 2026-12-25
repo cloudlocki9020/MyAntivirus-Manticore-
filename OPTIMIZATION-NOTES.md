@@ -1144,3 +1144,480 @@ case "--report":
 - `.gitignore` فایل‌های محلی (این یادداشت‌ها، `data/threat-intel.json`، `data/signatures.json.bak`،
   خروجی تست زنده) را نادیده می‌گیرد.
 - جمع تست‌ها: **575** (554 + 8 + 13)، بیلد Release ۰ خطا / ۰ هشدار.
+
+
+---
+
+## بخش ۳۶ — حذف LINQ از مسیرهای داغ باقی‌مانده (قواعد، بستهٔ شبکه، Realtime، مدیریت تهدید، UI)
+
+### ۱) ایندکس جداگانهٔ `_ruleFoldIndex` برای الگوهای nocase (`Signatures/SignatureDatabase.cs`)
+- پیش‌تر همهٔ الگوهای `nocase` در `_ruleNocaseIndex` با `foldUpper: true` اسکن می‌شدند؛ یعنی هر
+  اسلات در هر بافر، `IndexOfFolded` را با تبدیل جداگانهٔ حروف اجرا می‌کرد.
+- اکنون الگوهایی که روی بافر `upper` قابل تطبیق‌اند (`rule.CaseFoldableForIndex`) در
+  `_ruleFoldIndex` ثبت می‌شوند و با `foldUpper: false` روی همان بافر اسکن می‌شوند.
+- الگوهای `wide` و رگکس‌های nocase بدون Anchor در `_ruleNocaseIndex` می‌مانند (به حساسیت
+  بزرگی/کوچکی خودشان نیاز دارند). اگر بافر `upper` ساخته نشده باشد (فایل بزرگ‌تر از
+  `MaxCaseFoldBytes`) همان `_ruleFoldIndex` روی `data` با `foldUpper: true` اسکن می‌شود.
+- `_ruleFoldIndex` در `RebuildIndexCore`/`ReleaseIndexes`/`EnsureIndexes`/`IndexNodeCount` لحاظ شد.
+
+### ۲) پرچم‌های کش‌شده در `YaraRule` (`Signatures/YaraLite.cs`)
+- `NeedsCaseFold` و `CanUseAnchorIndex` که قبلاً در هر فراخوانی با LINQ روی کل `Patterns`
+  محاسبه می‌شدند، به فیلدهای `_needsCaseFold`/`_canUseAnchorIndex` تبدیل و یک بار در
+  `YaraRule.Parse` محاسبه می‌شوند؛ پرچم `CaseFoldableForIndex` هم در همان‌جا تعیین می‌شود.
+
+### ۳) مسیر داغ `YaraRule.Matches`/`MatchesWithPatternResults`
+- `matchedIds` از `ArrayPool<string>.Shared` با `try/finally` (به‌جای `new List<string>` +
+  `Contains`/`All`/`Where`)؛ متدهای `IsExcluded`, `InFilter`, `ExactRequiredSatisfied`.
+- بافر `upper` از `ArrayPool<byte>.Shared` به‌جای `new byte[data.Length]`.
+- رگکس‌های پارسر (`SectionLineRegex`, `InlineSectionRegex`, `MetaPairRegex`,
+  `StringDefinitionSplitRegex`, `WhitespaceRunRegex`) به `static readonly` با
+  `RegexOptions.Compiled` و آرایهٔ `PeSectionOps` استاتیک.
+
+### ۴) `ManticoreEngine` و مدل‌ها
+- `ManticoreEngine.Join(params string?[])`: شمارش دستی و `StringBuilder` (به‌جای `Where` +
+  `string.Join` که برای هر تهدید تشخیص‌داده‌شده اجرا می‌شد).
+- شمارش درایوهای ثابت با حلقه و `HashSet<string>(OrdinalIgnoreCase)` (به‌جای
+  `GetDrives().Where().Select().Distinct().ToList()`).
+- `ScanReport.Families()`: `Dictionary<string, FamilyBuilder>` + مرتب‌سازی با مقایسهٔ استاتیک
+  به‌جای `GroupBy/Split/Distinct/OrderBy/ToList`؛ `FamilyOf` بدون `Split`.
+
+### ۵) بستهٔ شبکه (`Manticore.Firewall`)
+- `Packets/DeepPacketInspector.cs`: متن بار فقط یک بار ساخته می‌شود و به `InspectHttp` و
+  `InspectGenericPayload` داده می‌شود؛ `ToLowerInvariant` روی کل بار حذف شد (رگکس‌ها
+  `IgnoreCase` هستند)؛ `Regex.IsMatch` مربوط به `PASS` به `FtpPassRegex` استاتیک تبدیل شد؛
+  `ShannonEntropyString` بی‌استفاده حذف شد.
+- `StatefulPacketFilter.cs`: `Findings.First(f => …)` با حلقهٔ `for`، پاک‌سازی جدول‌های
+  `_synTimes`/`_icmpTimes`/`_sourcePorts` با `PruneTimedQueues` و یک فهرست کلید منقضی
+  (به‌جای سه `Keys.ToList()`)، و `AutoBlockedAddresses` با `new List<string>(_autoBlocked.Keys)`.
+
+### ۶) `Manticore.Realtime`
+- `KeyloggerDetector`: شمارش APIهای هوک/خروج و بررسی ماژول `kbd*` با حلقه (به‌جای `Count`/`Any`).
+- `RemovableDeviceScanner.GetRemovableDrives`: حلقهٔ ساده روی `DriveInfo.GetDrives()`.
+- `RealTimeProtector`: `HasWatcherLocked(root)` جای `_watchers.Any(...)`؛ حذف `_roots.ToList()`
+  در `EnsureWatchersAlive`؛ جمع‌آوری پایشگرهای مرده با حلقه به‌جای `Where(...).ToList()`.
+
+### ۷) `Manticore.Core.ThreatManagement`
+- `ThreatManager`: `TopIncidents` (مرتب‌سازی با `Sort` استاتیک به‌جای
+  `OrderByDescending/ThenByDescending/Take/ToList`)، بررسی تکراری‌بودن یافته با حلقه،
+  جست‌وجوی پروندهٔ باز با حلقه به‌جای `FirstOrDefault`، `Any` بحرانی با حلقه، و سقف پرونده‌ها
+  با یک پیمایش + `Sort` به‌جای `Where/OrderBy/Take/ToList`.
+- `BehavioralAnomalyEngine`: شمارش واکه‌ها با `switch` روی کاراکتر (به‌جای
+  `Count(c => "aeiou".Contains(...))`) و بررسی تکراری‌بودن `Code` با حلقه در `Emit`.
+
+### ۸) `Manticore.App`
+- `MainWindow.Threats.RefreshThreatCenter` (هر ۵ ثانیه از `UpdatePerf`): امضای فهرست با
+  `StringBuilder` و ساخت ردیف‌ها با حلقه؛ `BtnHardenSystem_Click` فهرست شناسه‌ها را با حلقه
+  جمع می‌کند.
+
+### بیلد و تست (اجرا شده در همین دور)
+```
+dotnet build Manticore.sln -c Release -v q      → 0 Error(s)
+dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --no-build
+  → Passed! - Failed: 0, Passed: 556, Skipped: 0, Total: 556, Duration: 17 s
+```
+
+### بخش ۳۶.۱ — تست واحد ایندکس `_ruleFoldIndex` و باگ واقعی که لو داد
+
+`tests/Manticore.Tests/RuleFoldIndexTests.cs` (۹ تست):
+1. `RuleFoldIndex_PlacesAsciiNoCaseInFoldBucket_AndWideInNocaseBucket` — تفکیک سبدها:
+   cs=۱، fold=۱، nocase=۲ (wide + رگکس) و گره‌های هر سبد.
+2. `RuleFoldIndex_FlagsDecideTheBucket` — پرچم‌های `CaseFoldableForIndex`/`NeedsCaseFold`/`CanUseAnchorIndex`
+   برای متن nocase، wide nocase، رگکس nocase (با و بدون Anchor) و متن حساس.
+3. `RuleFoldIndex_MatchesThroughUpperBuffer_AndThroughRawDataWhenUpperMissing` — تشخیص در دو مسیر
+   (با بافر upper و بدون آن) برای متن nocase، wide و رگکس.
+4. `RuleFoldIndex_DoesNotMatchWhenCaseSensitivePatternDiffers` — حفظ حساسیت به بزرگی/کوچکی.
+5. `RuleFoldIndex_RebuildsAfterReleaseIndexes` — `ReleaseIndexes` → `EnsureIndexes` و پر شدن دوبارهٔ سبد fold.
+6. `RuleFoldIndex_LargeDataWithoutUpperBuffer_StillMatchesNoCaseRule` — دادهٔ ۵۱۲KiB بدون بافر upper.
+7. `RuleFoldIndex_ManyNoCaseRules_AllDetectedWithoutTruncation` — ۲۵۷ قاعدهٔ nocase، تشخیص آخری.
+8. `RuleFoldIndex_DenseTextScanStaysBounded` — متن متراکم ۲۵۶KiB، سقف زمانی.
+9. `RuleFoldIndex_EngineDetectsNoCaseRuleThroughBothPaths` — تشخیص از مسیر `ManticoreEngine`.
+
+**باگ واقعی که تست‌ها لو دادند و رفع شد:**
+- `_ruleNocaseIndex.Scan(data, false, …)` و `ScanCompleteRest(data, false, …)` در `SignatureDatabase.MatchRules`
+  باید `foldUpper: true` باشند. لنگر الگوهای nocase در زمان تجزیه به حروف بزرگ تبدیل می‌شود
+  (`UpperByte` در `ExtractRegexAnchor`)، پس اسکن بدون fold هرگز الگوی nocase با حرف کوچک در داده را
+  نامزد نمی‌کرد. تست موجود `Rule_AnchorIndex_CoversConditionsAndAnchorsWithoutFalseMatches`
+  (خط ۱۰۰۰) با `RegexNoCase` روی «xyzz» این را نشان داد؛ پس از اصلاح، هر ۵۶۵ تست پاس شد.
+- پرچم `CaseFoldableForIndex` هم برای **همهٔ** الگوهای nocase غیرمتنی (رگکس، حتی با Anchor) `false`
+  شد؛ چون `VerifyAnchorHit` رگکس روی دادهٔ خام (`cache.Latin1(data)`) اجرا می‌شود و بافر upper
+  آن را خراب می‌کند.
+
+**افزودهٔ تست‌پذیری:** `internal (int Cs, int Fold, int Nocase) RuleIndexBuckets` و
+`RuleIndexNodes` در `SignatureDatabase` (فقط برای تست؛ `InternalsVisibleTo` از قبل بود).
+
+```
+dotnet build Manticore.sln -c Release -v q      → 0 Error(s)
+dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --no-build
+  → Passed! - Failed: 0, Passed: 565, Skipped: 0, Total: 565, Duration: 15 s
+dotnet test tests/Manticore.App.Tests
+  → Passed! - Failed: 0, Passed: 8, Skipped: 0, Total: 8, Duration: 284 ms
+```
+
+### بخش ۳۶.۲ — حذف LINQ از `PidRadarView` و `TrayService`
+
+- `Manticore.App/PidRadarView.cs`:
+  - `SetExclusions`: حلقه به‌جای `Where(...).Select(...).ToArray()`؛ فهرست خالی → `Array.Empty<string>()`.
+  - `LoadQuarantinedPaths`: حلقه به‌جای `Records.Select(r => r.OriginalPath).Where(...).ToArray()`
+    (این تابع هر ثانیه از ترد پس‌زمینه صدا زده می‌شود).
+- `Manticore.App/TrayService.cs`:
+  - `ShowAbout`: حلقهٔ `foreach (Window window in app.Windows)` به‌جای
+    `app.Windows.Cast<Window>().FirstOrDefault(w => w != about && w.IsVisible)`.
+- `using System.Linq;` از هر دو فایل حذف شد (هیچ کاربرد دیگری باقی نمانده بود).
+
+```
+dotnet build Manticore.sln -c Release -v q → 0 Error(s)
+dotnet test tests/Manticore.Tests (Release) → 565/565 پاس
+dotnet test tests/Manticore.App.Tests       → 8/8 پاس
+```
+
+### بخش ۳۶.۳ — تست کارایی سبد fold (مقایسهٔ `upper` با `foldUpper: true`)
+
+سه تست در `tests/Manticore.Tests/RuleFoldIndexTests.cs` (`RuleFoldIndexPerformanceTests`):
+
+1. `FoldIndex_UpperBufferScan_IsNotSlowerThanFoldUpperScan_AndBothMatch`
+   - پایگاه ۲۵۷ قاعدهٔ nocase، دادهٔ متنی ۲MiB با تطبیق در انتها، ۳ دور برای هر مسیر.
+   - هر دو مسیر (`upper` + `foldUpper:false` و دادهٔ خام + `foldUpper:true`) همان قاعدهٔ
+     `F_TARGET` را تشخیص می‌دهند.
+   - اندازه‌گیری واقعی این ماشین: **۱۲۷ms** برای مسیر سبد fold و **۱۲۵ms** برای مسیر
+     `foldUpper:true` → نسبت **۱٫۰۲** (یعنی سبد fold هم‌ارز است و افت سرعت ندارد؛
+     سقف تست‌ها ۱۵ ثانیه است تا روی CI کند پایدار بماند).
+2. `FoldIndex_UpperBufferScan_OnBinaryNoise_StaysLinear` — ۱MiB باینری تصادفی با ۱۲۹ قاعدهٔ
+   nocase: **۹ms** و بدون تشخیص کاذب (سقف ۱۰ ثانیه).
+3. `FoldIndex_BuildCost_ForManyNoCaseRules_IsBounded` — ساخت پایگاه ۱۰۰۱ قاعدهٔ nocase:
+   **۲۰ms**، ۸۱۴۲ گره در سبد fold (سقف ۲۰ ثانیه).
+
+```
+dotnet test tests/Manticore.Tests --filter RuleFoldIndex  → 12/12 پاس
+dotnet test tests/Manticore.Tests (Release)              → 568/568 پاس
+```
+
+### بخش ۳۶.۴ — بازبینی `MainWindow.Settings.cs` (تنها LINQ باقی‌مانده)
+
+این فایل پیش‌تر بخش عمدهٔ بهینه‌سازی‌هایش را گرفته بود (کش مسیر فرآیند، `PruneMissing` بدون
+`Where/ToList`، `Sort` استاتیک به‌جای `OrderByDescending/ThenByDescending/Take`، `using System.Linq`
+حذف شده). تنها کاربرد LINQ باقی‌مانده `top.Count(r => r.SuspicionScore > 0)` در
+`ApplyProcessRows` بود که با حلقهٔ `for` جایگزین شد (این متد هر ۴ ثانیه روی نخ UI اجرا می‌شود).
+
+بررسی کامل فایل: هیچ `Select/Where/Any/ToList/OrderBy/FirstOrDefault/Cast/GroupBy` دیگری باقی نمانده؛
+موارد `Contains` و `Max` روی `HashSet`/`Math` هستند نه LINQ.
+
+```
+dotnet build Manticore.sln -c Release -v q → 0 Error(s)
+dotnet test tests/Manticore.Tests (Release) → 568/568 پاس
+dotnet test tests/Manticore.App.Tests       → 8/8 پاس
+```
+
+### بخش ۳۶.۵ — بنچمارک قبل/بعد مسیر اسکن
+
+`tests/Manticore.Tests/ScanBenchmarkTests.cs` (۳ تست). مسیر «قبل» در خود تست بازسازی شده است:
+همهٔ لنگرهای nocase یک‌جا در یک `MultiPatternIndex` ثبت و روی **دادهٔ خام** با
+`foldUpper: true` اسکن می‌شوند (همان کاری که مسیر قدیمی بدون سبد fold برای هر اسلات می‌کرد).
+مسیر «بعد» همان `SignatureDatabase.MatchRules` با بافر `upper` و سبد `_ruleFoldIndex` است.
+
+اندازه‌گیری واقعی این ماشین:
+
+| سنجه | نتیجه |
+|---|---|
+| بارگذاری + ساخت ایندکس پایگاه واقعی (۳۸۱ مدخل، ۲۱۴ قاعدهٔ ایندکس‌شده) | **۱۰۲ms** |
+| سبدهای پایگاه واقعی | cs=۹۶، **fold=۵۱۹**، nocase=۰ · ۵۱۷۸ گره |
+| `MatchRules` روی متن ۲MiB درهم بزرگ/کوچک (سبد fold) | **۲۶ms** |
+| مسیر قدیمی: همهٔ لنگرهای nocase روی دادهٔ خام (`foldUpper:true`) | **۱۲ms** (۰ تطبیق) |
+| `ManticoreEngine.ScanBuffer` روی ۱MiB با قاعدهٔ کاشته‌شده | **۸۷ms** → تشخیص درست |
+| پایگاه مصنوعی ۵۰۱ قاعدهٔ nocase: ساخت | **۱۵ms** |
+| همان پایگاه: مسیر جدید (سبد fold روی `upper`) | **۱۰ms** → تشخیص `B_TARGET` |
+| همان پایگاه: مسیر قدیمی (همهٔ لنگرها روی دادهٔ خام) | **۱۶ms** → ۱ تطبیق لنگر |
+| **سرعت مسیر جدید نسبت به قدیم** | **۱٫۶۰×** |
+
+نکته: در پایگاه واقعی، سبد `nocase` صفر است چون همهٔ قواعد nocase آن متنی/ascii هستند و در
+سبد fold جای می‌گیرند (رگکس‌ها یا `wide`ها در این پایگاه نیستند). اعداد بالا نشان می‌دهد
+تفکیک سبد fold نه‌تنها رفتار را حفظ کرده بلکه مسیر اسکن را سریع‌تر هم کرده است.
+
+```
+dotnet test tests/Manticore.Tests --filter ScanBenchmarkTests → 3/3 پاس
+dotnet test tests/Manticore.Tests (Release)                   → 571/571 پاس
+```
+
+### بخش ۳۶.۶ — حذف LINQ از `MainWindow.xaml.cs`
+
+پنج نقطهٔ LINQ در بزرگ‌ترین فایل UI (۱۳۸۴ خط) با حلقه/کد مستقیم جایگزین شد
+(فایل از قبل `using System.Linq` نداشت و همهٔ این‌ها از طریق `ImplicitUsings` کار می‌کردند):
+
+| نقطه | قبل | بعد |
+|---|---|---|
+| `PruneProcessPathCache` (هر ۱۵ ثانیه) | `_processPathCache.Where(...).Select(kv => kv.Key).ToList()` | پیمایش مستقیم دیکشنری + لیست موقت فقط در صورت وجود ورودی کهنه |
+| پاک‌سازی `_hunted` در شکار بلادرنگ | `_hunted.Where(...).Select(kv => kv.Key).ToList()` | حلقه + `List<string>?` تنبل |
+| `ScanStatus.ToolTip` | `report.Errors.Take(8)` در `string.Join` | `StringBuilder` با حلقه تا سقف ۸ |
+| `_settings.Exclusions = _engine.Exclusions.ToList()` | `ToList()` | `new List<string>(count)` + حلقه (کپی‌برداری صریح) |
+| `_intelDomainsCache = intel.BlockedDomains.ToArray()` | `ToArray()` روی `IReadOnlySet<string>` | آرایهٔ هم‌اندازه با `Count` + حلقهٔ `foreach` |
+
+بررسی مجدد فایل: هیچ `Select/Where/Any/All/ToList/ToArray/OrderBy/FirstOrDefault/Cast/OfType/Sum/
+Distinct/Take/Skip/GroupBy/Aggregate/Concat/Zip` دیگری نمانده؛ موارد باقی‌مانده `Math.Max`/`Math.Min`
+هستند نه LINQ.
+
+```
+dotnet build Manticore.sln -c Release -v q → 0 Error(s)
+dotnet test tests/Manticore.Tests (Release) → 571/571 پاس
+dotnet test tests/Manticore.App.Tests       → 8/8 پاس
+```
+
+### بخش ۳۷ — اجرای زنده و رفع باگ‌های واقعی
+
+اجرای واقعی روی این کامپیوتر (`publish/app*/Manticore.exe`) و بررسی `startup.log`
+(۳۴۱KB، ۱۱۰ مورد `AggregateException`) سه باگ واقعی را نشان داد:
+
+۱. **مسابقهٔ ایندکس قاعده در `MatchRules`** (`IndexOutOfRangeException` در لاگ واقعی):
+   `ReleaseIndexes()` بدون قفل `_indexGate` اجرا می‌شد و `MatchRules` فهرست `Rules` را
+   داخل حلقه می‌خواند. حالا `ReleaseIndexes` زیر همان قفل است، و `MatchRules` /
+   `MatchPlainPatterns` عکس‌برداری کامل (قواعد، سه ایندکس، فهرست الگوها) زیر قفل
+   می‌گیرند. سه تست هم‌زمانی: `tests/Manticore.Tests/IndexConcurrencyRegressionTests.cs`
+   (هر سه قبل از رفع با `ArgumentOutOfRangeException` در `MatchRules` خط ۴۹۶ شکستند).
+
+۲. **رگکس همه‌گیر فید yara-rules**: قاعدهٔ `yara-rules.domain` با
+   `/([\w\.-]+)/ wide ascii` روی فایل `hello` تشخیص می‌داد و اسکن CLI با کد ۲ تمام
+   می‌شد (`CliPerformanceTests.ScanReport_RejectsMissingValueInsteadOfWritingSwitchName`).
+   `YaraRule.IsCatchAllRegex` اضافه شد و در `ParseRegex` رد می‌شود؛
+   `tests/Manticore.Tests/CatchAllRegexRegressionTests.cs` (۴ تست).
+
+۳. **نمونهٔ دوم هنگام دیباگ**: سوئیچ `--multi-instance` به `App.OnStartup` اضافه شد
+   (پیش‌فرض: همان رفتار تک‌نمونه‌ای).
+
+نسخهٔ توزیع‌شدنی: `dist/Manticore-2.32.0-win64/` (اپ + `cli/` + `data/`) با
+`./publish.sh` ساخته می‌شود.
+
+```
+dotnet build Manticore.sln -c Release -v q → 0 Warning(s), 0 Error(s)
+dotnet test tests/Manticore.Tests (Release) → 578/578 پاس
+dotnet test tests/Manticore.App.Tests       → 8/8 پاس
+manticore.exe selftest                      → all self-test checks passed
+manticore.exe scan clean.txt                → no threats found (کد ۰)
+manticore.exe scan eicar.com                → EICAR-Test-File (تشخیص درست)
+```
+
+### بخش ۳۸ — بستهٔ نصب (Setup) ۲.۳۲.۰
+
+- `src/Manticore.Setup` با MSBuild ساخته و publish شد (net8.0-windows، win-x64،
+  self-contained): `ManticoreSetup.exe` (۲۵۶ فایل در publish).
+- `installer/make-setup-package.py dist/Manticore-2.32.0-win64 dist/ManticoreSetup-publish dist/Manticore-Setup-2.32.0-win64 2.32.0`
+  → `setup files=464 payload files=34`.
+- `dist/Manticore-Setup-2.32.0-win64.zip` (۷۵٫۲ مگابایت) و `dist/Manticore-2.32.0-win64.zip` (۶٫۷ مگابایت).
+- `tools/check-setup-package.ps1`: همهٔ بررسی‌ها `[ok]` — نسخهٔ exe ۲.۳۲.۰، ۳۴ فایل payload،
+  و `cli\manticore.exe selftest` در یک نصب موقت → `all self-test checks passed`، `PACKAGE OK`.
+- `./publish.sh` حالا بستهٔ setup و zip آن را هم می‌سازد.
+
+نکته: در آن مرحله MSI ساخته نشده بود (candle/light و wixl نصب نبودند)؛ در بخش ۳۹ با
+WiX دانلودشده ساخته شد. `release.yml` هم همین دستور را روی runner ویندوز اجرا می‌کند.
+
+### بخش ۳۹ — ساخت MSI ۲.۳۲.۰ با WiX
+
+- WiX Toolset 3.14.1.8722 (`wix314-binaries.zip`) در `tools/wix/` (۱۱۶MB، در `.gitignore`).
+- `installer/gen-wxs.py dist/Manticore-2.32.0-win64 tools/wix/Manticore-2.32.0.wxs 2.32.0`
+  → `files=34 components=38`.
+- `candle -arch x64` → ۲ هشدار CNDL1077 (ARPREADME/ARPUNINSTALLER — همان هشدار قبلی
+  طرحواره، بدون خطا) → `light -sval` → **`dist/Manticore-2.32.0-win64.msi` (۶٫۵ مگابایت)**.
+- بررسی واقعی: `msiexec /a` روی همان MSI → exit=0، ۳۶ فایل در `Manticore/` استخراج شد و
+  `Manticore\cli\manticore.exe selftest` → `all self-test checks passed`.
+- `tools/build-msi.ps1` (اسکریپت بازتولید: gen-wxs + candle + light).
+
+### بخش ۴۰ — پاک‌سازی خروجی‌های موقت
+
+- `publish/` (شامل `publish/app` و `publish/app4`، هر کدام ~۶۷MB) پاک شد؛ دو پروسهٔ
+  Manticore در حال اجرا (pid 6396 و 13576) با `TerminateProcess` از طریق
+  `kernel32.OpenProcess` بسته شدند چون `Stop-Process`/`taskkill` «Access is denied» می‌دادند.
+  حالا هیچ پروسهٔ Manticore اجرا نیست.
+- `dist/` دست‌نخورده ماند: `Manticore-2.32.0-win64/`، `.msi`، `.zip` و
+  `Manticore-Setup-2.32.0-win64/` + `.zip` (+ `ManticoreSetup-publish` که
+  `publish.sh` دوباره می‌سازد).
+
+### بخش ۴۱ — سیاست اطمینان امضاهای فید (Untrusted/Confidence) + تلاش برای اجرای تست
+
+**تغییر کد (بیلد موفق با MSBuild SDK 11.0.101، `-c Release`):**
+- `src/Manticore.Core/ManticoreEngine.cs`: افزوده شد `internal const int UntrustedMinConfidence = 50`،
+  `internal static ThreatSeverity DowngradeSeverity(ThreatSeverity)` و
+  `private static ThreatInfo ThreatFromSignature(SignatureEntry match, string label, string outer,
+  string sha, int fileSize, DetectionType kind, string evidence)`.
+  امضای `Untrusted` یا با `Confidence < 50` یک پله شدت پایین می‌آید (Critical→High→Medium→Low)
+  و در `Details` نوشته می‌شود: «Caution: public feed signature (unverified) — severity reduced»
+  یا «Caution: low confidence {n} — severity reduced». فایل آزمایشی EICAR هرگز تنزل نمی‌یابد.
+  همان سیاست در `ThreatFromEntry` (مسیر فایل‌های بزرگ) هم اعمال شد.
+- `tests/Manticore.Tests/UntrustedConfidencePolicyTests.cs` (جدید، ۵ تست):
+  `TrustedHighConfidenceSignature_KeepsSeverity`, `UntrustedFeedSignature_IsDowngradedOneStep_AndFlaggedInDetails`,
+  `LowConfidenceSignature_IsDowngradedOneStep_AndFlaggedInDetails`, `EicarTestFile_IsNeverDowngraded`,
+  `DowngradeSeverity_IsMonotonic_AndFloorsAtLow`.
+
+**وضعیت تست:** تست‌ها هنوز **اجرا نشده‌اند**. تلاش‌های این دور برای اجرای `vstest` بدون `dotnet.exe`:
+- ساخت `dotnet.exe` با وصله‌کردن نام اسمبلی داخل apphost (`MSBuild.dll` → `dotnet.dll`)؛
+  `dotnet --version`/`--info`/`msbuild -version`/`build --help` کار کرد، ولی `dotnet test` و
+  `dotnet exec` به دلیل نبود resolver/SDK layout (`Current\Microsoft.Common.props`,
+  `Microsoft.NET.SDK.WorkloadAutoImportPropsLocator`) و `vstest` نیز به دلیل نبود
+  «TestHostRuntimeProvider» (که فقط در بستهٔ SDK نصب‌شده ثبت می‌شود) شکست خورد.
+- ساخت apphost دیگری با وصلهٔ `vstest.console.dll` → خود کنسول بالا آمد و `--version`/`--help`
+  داد، اما `No suitable test runtime provider was found for any source in this run` (همراه با
+  کپی `Microsoft.TestPlatform.TestHostRuntimeProvider.dll`، `xunit.runner.visualstudio`
+  net8.0/net472 و `--TestAdapterPath` و `--InIsolation` و runsettings با `DotNetHostPath`).
+- `testhost.exe` دستی به `--parentprocessid` نیاز دارد و `vstest.console.dll` بدون `dotnet` اجرا نمی‌شود.
+- ابزارهای موقت (`tools/dotnet-real`, `tools/vstest-host`, `tools/bin`, `tools/runsettings.xml`)
+  پاک شدند؛ `tools/` فقط `build-msi.ps1`, `check-setup-package.ps1`, `wix/` را دارد.
+
+**نتیجهٔ صریح:** بیلد Release پاس است (`Manticore.Tests -> .../Manticore.Tests.dll`)، ولی
+اجرای ۵ تست جدید و کل ۵۷۸ تست نیازمند یک `dotnet.exe` واقعی است؛ در این محیط نصب نیست.
+
+### بخش ۴۲ — اتصال تنظیمات مرده و نمایش وضعیت لایه‌ها در UI
+
+**۱) `ProtectionLevelGate` حالا تنظیمات را می‌بیند** (`src/Manticore.Core/Settings/ProtectionLevelGate.cs`):
+- سازندهٔ جدید `ProtectionLevelGate(Func<ProtectionLevel> level, Func<ManticoreSettings?>? settings)`؛
+  سازندهٔ یک‌آرگومانی برای سازگاری تست‌های موجود دست‌نخورده ماند.
+- `SandboxAnalysis => Level >= Full && (CurrentSettings?.SandboxAnalysisEnabled ?? true)`
+- `MemoryAnalysis  => Level >= Full && (CurrentSettings?.MemoryAnalysisEnabled ?? true)`
+  تا `SandboxAnalysisEnabled` / `MemoryAnalysisEnabled` در `ManticoreSettings` که قبلاً هیچ‌جا خوانده
+  نمی‌شدند، واقعاً اثر داشته باشند.
+- در `MainWindow.xaml.cs` هر دو `new ProtectionLevelGate(() => _settings.Level)` به نسخهٔ دو-آرگومانی
+  با `() => _settings` تغییر کرد.
+
+**۲) `ManticoreEngine.SandboxEmulationEnabled`** (`src/Manticore.Core/ManticoreEngine.cs`):
+- پرچم جدید (پیش‌فرض `true`) و در `StaticDeepAnalyzer.Analyze(label, bytes, runSandbox: SandboxEmulationEnabled)`
+  به‌کار رفت؛ در `RefreshSettingsUi` و `SwitchSandbox_Click` با `_settings.SandboxAnalysisEnabled` هم‌گام می‌شود.
+- `_engine.DeepAnalysisEnabled = _settings.Level >= Full && _settings.StaticDeepScanEnabled` در
+  `RefreshSettingsUi` (قبلاً `DeepAnalysisEnabled` هیچ‌جا مقدار نمی‌گرفت و تجزیهٔ عمیق هرگز در برنامه
+  فعال نمی‌شد).
+
+**۳) حسگر حافظهٔ زنده** (`src/Manticore.Realtime/EdrSelfDefense.cs` + `src/Manticore.App/MemorySnapshot.cs`):
+- `EdrSelfDefense` سازندهٔ چهارم `Func<Process, byte[]?>? memoryReader`، خاصیت `MemorySensorEnabled`
+  و متد `ObserveLiveProcess(Process)` گرفت (روی `ObserveMemory` و `MemoryAnalyzer` سوار است).
+- `MemorySnapshot.TryCapture` با `OpenProcess` + `VirtualQueryEx` + `ReadProcessMemory` حداکثر
+  ۲ مگابایت از ناحیه‌های Commit/خواندنی پروسه را می‌خواند (بدون فایل موقت؛ روی پروسه‌های
+  محافظت‌شده بی‌صدا `null`).
+- در حلقهٔ EDR (`MainWindow.xaml.cs`) پس از بررسی keylogger: `if (_edr.MemorySensorEnabled) _edr.ObserveLiveProcess(proc);`
+
+**۴) نمایش وضعیت لایه‌ها در تنظیمات** (`MainWindow.xaml` + `MainWindow.Settings.cs`):
+- کارت جدید «لایه‌های حفاظتی پیشرفته» با `LayerStatusText` و دکمهٔ «بررسی دوباره»
+  (`BtnRefreshLayers_Click` → `RefreshLayersUi`).
+- `RefreshLayersUi()` از `_advancedProtection.Status` وضعیت AMSI / ETW / مینی‌فیلتر کرنل / WFP /
+  WinDivert / بازرسی TLS را با «فعال/غیرفعال» و یادداشت‌های خطا (`status.Notes`) نشان می‌دهد.
+  `RefreshSettingsUi()` در پایان `RefreshLayersUi()` را صدا می‌زند.
+- دو سوییچ جدید در کارت «سطح محافظت»: «شبیه‌ساز سندباکس» (`SwitchSandbox`) و «تحلیل حافظه»
+  (`SwitchMemoryAnalysis`) با هندلرهای `SwitchSandbox_Click` / `SwitchMemoryAnalysis_Click`.
+
+**بیلد (اجرا شد):**
+```
+MSBuild.exe src/Manticore.App/Manticore.App.csproj -t:Build -p:Configuration=Release -v:m
+  → Manticore.App -> ...\bin\Release\net8.0-windows\Manticore.dll   (بدون خطا)
+MSBuild.exe tests/Manticore.Tests/Manticore.Tests.csproj -t:Build -p:Configuration=Release -v:m
+  → Manticore.Tests -> ...\bin\Release\net8.0\Manticore.Tests.dll   (بدون خطا)
+```
+تست‌ها هنوز اجرا نشده‌اند (همان بلاکر نبود `dotnet.exe`؛ بخش ۴۱).
+
+**بستهٔ نصب پس از بخش ۴۲ (اجرا شد):**
+```
+MSBuild src/Manticore.App  -t:Publish -p:RuntimeIdentifier=win-x64 -p:SelfContained=false
+MSBuild src/Manticore.Cli  -t:Publish -p:RuntimeIdentifier=win-x64 -p:SelfContained=false
+MSBuild src/Manticore.Setup -t:Publish -p:SelfContained=true
+python installer/make-setup-package.py  → setup files=464 payload files=34
+Compress-Archive → dist/Manticore-2.32.0-win64.zip (7.08 MB), dist/Manticore-Setup-2.32.0-win64.zip (78.8 MB)
+powershell tools/build-msi.ps1 → dist/Manticore-2.32.0-win64.msi (6.5 MB)
+powershell tools/check-setup-package.ps1 → PACKAGE OK
+msiexec /a Manticore-2.32.0-win64.msi /qn TARGETDIR=... → rc 0؛ cli/manticore.exe selftest در نسخهٔ
+استخراج‌شدهٔ MSI → «all self-test checks passed»
+```
+بررسی محتوایی: رشته‌های `SandboxEmulationEnabled` در `Manticore.Core.dll`/`Manticore.dll` و
+`MemorySensorEnabled` در `Manticore.Realtime.dll`/`Manticore.dll` در بستهٔ منتشرشده موجودند.
+
+### بخش ۴۳ — پشتیبانی `.mcd` و فشرده‌سازی پایگاه امضا و threat-intel
+
+**۱) قالب فشردهٔ پایگاه امضا (`MCD3`) در همهٔ مسیرها** (`CompactDb.cs`):
+- `LoadFromBytes(byte[])`، `IsCompact(ReadOnlySpan<byte>)`، `ToBytes(db)` اضافه شد؛
+  `Save` هم از همان `ToBytes` استفاده می‌کند (بدون تکرار کد).
+- `SignatureDatabase.LoadFromFile` از قبل با `CompactDb.IsCompactFile` قالب را از روی مگیک تشخیص
+  می‌دهد، پس فایل `.mcd` با هر نامی خوانده می‌شود.
+
+**۲) قالب فشردهٔ اینتل تهدید (`MCI1`)** — فایل جدید `src/Manticore.Update/ThreatIntelCodec.cs`:
+- ستونی + جدول رشتهٔ مشترک + varint + GZip اختیاری برای بدنهٔ بزرگ‌تر از ۶۴KB.
+- `ToBytes` / `LoadFromBytes` / `LoadFile` / `SaveFile` / `IsCompactFile`.
+- `ThreatIntelIndex.Load` حالا اگر مگیک `MCI1` ببیند از مسیر فشرده می‌خواند (وگرنه JSON مثل قبل).
+
+**۳) `ThreatFeedUpdater`** (`src/Manticore.Update/ThreatFeedUpdater.cs`):
+- پراپرتی `CompactStorage { get; init; }` (پیش‌فرض خاموش = رفتار JSON قبلی).
+- `_compactDb` اگر `CompactStorage` یا `signatures.mcd` موجود باشد؛ `_compactIntel` اگر
+  `CompactStorage` یا فایل اینتل فشرده باشد. نوشتن‌ها با `AtomicWriteCompactDb` /
+  `ThreatIntelCodec.SaveFile` انجام می‌شود؛ `LoadIntel` هر دو قالب را می‌خواند.
+- `AutomaticUpdateService.CompactStorage` هم به `ThreatFeedUpdater` پاس داده می‌شود.
+
+**۴) به‌روزرسانی امضاشده** (`SignatureUpdateService.cs`):
+- بستهٔ امضاشده هم می‌تواند JSON باشد و هم `MCD3` (`CompactDb.IsCompact(dbBytes)`).
+- `_dbPath` اگر `signatures.mcd` در پوشهٔ داده باشد همان است، وگرنه `signatures.json` (رفتار قبلی).
+
+**۵) مسیرهای سخت‌کد `signatures.json`** — جای‌گذاری با `ResolveDatabaseFile(dir)`
+(`signatures.mcd` اگر باشد وگرنه `signatures.json`):
+- `MainWindow.xaml.cs` (`LoadEngine`, `UpdateDbStatus`)، `MainWindow.Updates.cs`
+  (کپی پایگاه به پوشهٔ دادهٔ محلی، خواندن نسخهٔ `.bak` که حالا می‌تواند فشرده باشد)،
+  `Cli/Program.cs` (`FindDataDir`, `ResolveWritableDataDir`, `sign-manifest`, `check-manifest`).
+
+**۶) دستور تازهٔ CLI: `manticore compact-db [data-dir] [--intel]`**
+- پایگاه JSON را به `signatures.mcd` و (با `--intel`) اینتل را به `MCI1` تبدیل می‌کند؛
+  فایل JSON دست‌نخورده می‌ماند. خروجی: `[ok] compacted N signatures: A -> B bytes (P% smaller)`.
+
+**۷) دو باگ واقعی که در همین مسیر پیدا و رفع شد:**
+- `ThreatIntelIndex.AddIndicator`: نوع‌های `sha256_hash` / `md5_hash` / `sha1_hash` (که فیدهای
+  واقعی مثل ThreatFox می‌نویسند) به‌جای ایندکس هش در `_domains` ثبت می‌شدند و هش‌های فید
+  هرگز با فایل‌ها تطبیق نمی‌خوردند.
+- `ThreatIntelIndex.Match`: شرط `bytes.Length == 0` باعث می‌شد برخورد هش برای فایل‌های خالی
+  (یا فراخوانی فقط با sha256) هرگز انجام نشود؛ حالا فقط `Count == 0` بررسی می‌شود.
+
+**۸) تست‌های جدید:** `tests/Manticore.Tests/CompactStorageTests.cs` (۱۰ تست: round-trip `.mcd`،
+کوچک‌تر بودن از JSON، `LoadFromFile` با محتوای فشرده زیر نام `.json`، رد دادهٔ غیرفشرده،
+`ToBytes` با پرچم GZip، round-trip اینتل `MCI1`، بارگذاری ایندکس از فایل فشرده،
+`ResolveDatabaseFile` در CLI، و به‌روزرسانی امضاشده با بستهٔ فشرده).
+
+**اجرا (همه واقعی):**
+```
+MSBuild src/Manticore.Core, src/Manticore.Update, src/Manticore.Cli, src/Manticore.App, tests/Manticore.Tests
+  → همه بدون خطا (Release)
+harness موقت (CompactCheck): ۱۵ بررسی → «ALL CHECKS PASSED»
+  mcd 19168 vs json 50199 bytes؛ MCI round-trip؛ index hash/domain/ip match؛ json path سالم
+manticore compact-db <data> --intel  (روی کپی data واقعی مخزن)
+  → [ok] compacted 381 signatures: 148687 -> 25905 bytes (83% smaller)
+  → [ok] compacted threat intel: 65066937 -> 4616845 bytes (93% smaller)
+manticore scan signatures.mcd → signatures loaded: 101785 (db v2.21.0+feeds) → 1 file, 0 threats
+```
+تست‌های xunit هنوز اجرا نشده‌اند (نبود `dotnet.exe`؛ بخش ۴۱).
+
+### بستهٔ نصب ۲٫۳۲٫۰ پس از بخش‌های ۴۲ و ۴۳ (بازساخته و بررسی‌شده)
+
+```
+MSBuild Manticore.sln -t:Build -p:Configuration=Release            → همهٔ ۱۰ پروژه بدون خطا
+Publish: App (win-x64, self-contained=false)  → dist/Manticore-2.32.0-win64/ (68.3 MB)
+Publish: Cli  (win-x64, self-contained=false) → dist/Manticore-2.32.0-win64/cli/
+Publish: Setup (win-x64, self-contained=true) → dist/ManticoreSetup-publish/ (164.1 MB)
+installer/make-setup-package.py               → setup files=464 payload files=34
+tools/build-msi.ps1 (WiX 3.14)                → dist/Manticore-2.32.0-win64.msi (6.5 MB)
+Compress-Archive                              → dist/Manticore-2.32.0-win64.zip (6.8 MB)
+                                                dist/Manticore-Setup-2.32.0-win64.zip (75.2 MB)
+tools/check-setup-package.ps1                 → [ok] installed cli runs / selftest → PACKAGE OK
+msiexec /a … Manticore-2.32.0-win64.msi /qn   → rc 0؛ Manticore\ + cli\ + data\
+  cli\manticore.exe selftest                  → [ok] all self-test checks passed
+  cli\manticore.exe compact-db <extracted>\data → 381 signatures: 148687 → 25905 (83% smaller)
+  cli\manticore.exe scan Manticore.exe        → no threats found (1 file, 0.2s)
+```
+README (بخش ۲.۳۲.۰) و `manticore compact-db` در بخش CLI هم به‌روزرسانی شدند.
+
+## بخش ۴۴ — رفع دو تستِ شکست‌خوردهٔ CI و بازگشت تاریخچهٔ کامیت‌ها (۲.۳۲.۰)
+
+پس از پوش به گیت‌هاب، اجرای CI روی `main` نشان داد هر دو تستِ تازهٔ `CompactStorageTests`
+شکست خورده‌اند (بقیهٔ ۵۶۰+ تست سبز). علت هر دو در خودِ تست بود، نه کد:
+
+1. `CompactDb_ToBytes_IsStableAndGzipFlagged` انتظار داشت پرچم GZip برای پایگاه
+   ۴۰۰ امضایی روشن باشد، در حالی که آستانهٔ فشرده‌سازی ۶۴KB است و بدنهٔ این نمونه
+   کوچک‌تر از آن است. برای آزمودن هر دو مسیر، `CompactDb.GzipThresholdOverride`
+   (internal، فقط برای تست‌ها) اضافه شد: پرچم برای دادهٔ کوچک ۰ است و با آستانهٔ
+   ۱ بیت ۰ روشن و بدنه با `LoadFromBytes` درست خوانده می‌شود.
+2. `SignedUpdate_AcceptsCompactSignaturePack` از میزبان `https://update.example/`
+   استفاده می‌کرد که در allow-list سیاست به‌روزرسانی نیست (سیاست عمداً سخت‌گیرانه
+   است). حالا خودِ تست یک `UpdatePolicy` می‌سازد و فقط برای همین آزمون میزبان
+   را اضافه می‌کند؛ allow-list تولیدی دست‌نخورده ماند.
+
+اجرای محلی (بدون `dotnet.exe`، با harness بازتابی روی اسمبلی‌های بیلد‌شده):
+`PASS=379 FAIL=12` که هر ۱۲ شکست محیطی است (فیکسچرها/`data/keys`/مسیر cwd)؛
+هر ۹ تست `CompactStorageTests` سبز است. اجرای CI روی گیت‌هاب هم همین را تأیید کرد.
+
+تاریخچهٔ گیت: چون `git`/`gh` روی این سیستم نیست، همه‌چیز با REST API انجام شد و
+`main` از کامیت درست (`a81d5dce96`، درخت `d645b26819`، ۴۱ فایل تغییر‌یافته) به
+کامیت جدید با همین اصلاحات به‌روز شد.

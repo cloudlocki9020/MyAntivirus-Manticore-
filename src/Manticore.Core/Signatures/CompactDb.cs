@@ -25,7 +25,13 @@ public static class CompactDb
 {
     public const string Magic = "MCD3";
     public const int MaxFileBytes = 256 * 1024 * 1024;
-    private const int GzipThresholdBytes = 64 * 1024;
+    internal const int GzipThresholdBytes = 64 * 1024;
+
+    /// <summary>
+    /// آستانهٔ جایگزین برای GZip (فقط آزمون‌ها): با آن می‌توان روی یک پایگاه
+    /// کوچک هم مسیر فشرده را اجرا کرد. مقدار null یعنی آستانهٔ پیش‌فرض.
+    /// </summary>
+    internal static int? GzipThresholdOverride;
 
     /// <summary>آیا این فایل یک پایگاه فشرده است؟</summary>
     public static bool IsCompactFile(string path)
@@ -87,7 +93,8 @@ public static class CompactDb
     {
         if (db is null) throw new ArgumentNullException(nameof(db));
         var body = SerializeBody(db);
-        var gzip = body.Length >= GzipThresholdBytes;
+        // آستانه را می‌توان برای آزمون‌ها پایین آورد؛ پیش‌فرض ۶۴KB است.
+        var gzip = body.Length >= (GzipThresholdOverride ?? GzipThresholdBytes);
         var payload = gzip ? GZip(body) : body;
         var result = new byte[5 + payload.Length];
         Encoding.ASCII.GetBytes(Magic).CopyTo(result, 0);
