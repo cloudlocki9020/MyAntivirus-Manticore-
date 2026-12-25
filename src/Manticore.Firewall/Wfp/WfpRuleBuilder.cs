@@ -60,8 +60,20 @@ public static class WfpRuleBuilder
         foreach (var ch in trimmed)
             if (ch is '\r' or '\n' or '\0')
                 throw new ArgumentException("Application path contains invalid characters.", nameof(applicationPath));
-        return new WfpRule($"Manticore Block App {Path.GetFileName(trimmed)}", WfpRuleKind.Application, trimmed, true, outbound, 8);
+        return new WfpRule($"Manticore Block App {FileName(trimmed)}", WfpRuleKind.Application, trimmed, true, outbound, 8);
     }
+
+    /// <summary>
+    /// نام فایل را از آخرین جداکنندهٔ ویندوزی یا یونیکسی برمی‌دارد. Path.GetFileName روی
+    /// لینوکس '\\' را جداکننده نمی‌داند و مسیر ویندوزی را کامل برمی‌گرداند.
+    /// </summary>
+    private static string FileName(string path)
+    {
+        var cut = path.LastIndexOfAny(Separators);
+        return cut >= 0 ? path[(cut + 1)..] : path;
+    }
+
+    private static readonly char[] Separators = { '\\', '/' };
 
     public static string NormalizeAddressOrCidr(string value)
     {

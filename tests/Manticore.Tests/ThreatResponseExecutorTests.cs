@@ -70,6 +70,19 @@ public class ThreatResponseExecutorTests : IDisposable
     }
 
     [Fact]
+    public void CleanProcessName_HandlesWindowsPathsOnAnyPlatform()
+    {
+        // روی لینوکس Path.GetFileName بک‌اسلش را جداکننده نمی‌داند؛ برش دستی باید هر دو را بشناسد.
+        Assert.True(ThreatResponseExecutor.IsProtectedProcess(@"C:\Windows\System32\svchost.exe"));
+        Assert.True(ThreatResponseExecutor.IsProtectedProcess("C:/Windows/System32/svchost.exe"));
+        Assert.True(ThreatResponseExecutor.IsProtectedProcess(@"C:\Windows\lsass"));
+        Assert.False(ThreatResponseExecutor.IsProtectedProcess(@"C:\Windows\evil.exe"));
+        Assert.True(ThreatResponseExecutor.MatchesTargetProcess(@"C:\x\evil.exe", "evil.exe"));
+        Assert.True(ThreatResponseExecutor.MatchesTargetProcess(@"C:\x\evil.exe", @"D:\y\EVIL"));
+        Assert.False(ThreatResponseExecutor.MatchesTargetProcess(@"C:\x\evil.exe", "good.exe"));
+    }
+
+    [Fact]
     public void MatchesTargetProcess_ComparesNamesCaseInsensitively()
     {
         Assert.True(ThreatResponseExecutor.MatchesTargetProcess("evil.exe", "EVIL"));

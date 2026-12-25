@@ -60,6 +60,16 @@ public class WfpFirewallTests
     }
 
     [Fact]
+    public void BlockApplication_ExtractsFileNameFromBothSeparators()
+    {
+        // روی لینوکس Path.GetFileName فقط '/' را جداکننده می‌داند و مسیر ویندوزی را کامل برمی‌گرداند.
+        Assert.Equal("Manticore Block App miner.exe", WfpRuleBuilder.BlockApplication(@"C:\Tools\miner.exe").Name);
+        Assert.Equal("Manticore Block App miner.exe", WfpRuleBuilder.BlockApplication("C:/Tools/miner.exe").Name);
+        Assert.Equal("Manticore Block App miner.exe", WfpRuleBuilder.BlockApplication(@"/usr/local/bin/miner.exe").Name);
+        Assert.Equal("Manticore Block App miner.exe", WfpRuleBuilder.BlockApplication("miner.exe").Name);
+    }
+
+    [Fact]
     public void NormalizeAddressOrCidr_ManyCalls_IsFast()
     {
         var inputs = new[] { "10.1.2.77/24", "192.168.5.9/16", "1.2.3.4", "2001:db8:1234::1/32", "172.16.9.200/12" };
@@ -111,7 +121,10 @@ public class WfpFirewallTests
         fw.Dispose();
         fw.Dispose();
         Assert.False(fw.IsOpen);
-        Assert.False(fw.TryOpen(out var error) && !OperatingSystem.IsWindows());
+        var opened = fw.TryOpen(out var error);
+        Assert.False(opened);
         if (!OperatingSystem.IsWindows()) Assert.Contains("only available on Windows", error);
+        Assert.False(fw.TryInstallRules(new[] { WfpRuleBuilder.BlockRemoteAddress("10.0.0.1") }, out var installError));
+        Assert.Contains("disposed", installError);
     }
 }

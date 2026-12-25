@@ -57,17 +57,15 @@ public sealed class ThreatResponseExecutor
     private static string CleanProcessName(string value)
     {
         var name = value.Trim();
-        // فقط وقتی مسیر است Path.GetFileName لازم است؛ برای نام ساده مسیر
-        // جداکننده‌ای نیست و این فراخوانی روی هر مقایسه تخصیص/کار اضافه داشت.
-        if (name.IndexOfAny(PathSeparators) >= 0)
-        {
-            try { name = Path.GetFileName(name); } catch (ArgumentException) { }
-        }
+        // برش از آخرین جداکننده (چه '/' چه '\\') به‌جای Path.GetFileName تا روی
+        // لینوکس هم مسیر ویندوزی درست تجزیه شود؛ هم سریع‌تر است و هم تخصیصی ندارد.
+        var cut = name.LastIndexOfAny(PathSeparators);
+        if (cut >= 0) name = name[(cut + 1)..];
         if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
         return name;
     }
 
-    private static readonly char[] PathSeparators = { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar };
+    private static readonly char[] PathSeparators = { '\\', '/' };
 
     public static bool IsProtectedProcess(string? processName)
     {
