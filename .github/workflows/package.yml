@@ -1,0 +1,104 @@
+name: Package (MSI)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'نسخه بسته (مثلاً 2.31.0). خالی = از Directory.Build.props'
+        required: false
+        default: ''
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  msi:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Resolve version
+        id: v
+        shell: pwsh
+        run: |
+          $v = "${{ github.event.inputs.version }}"
+          if (-not $v) { $v = "${{ github.ref_name }}".TrimStart('v') }
+          if (-not $v -or $v -eq 'main') {
+            [xml]$x = Get-Content Directory.Build.props
+            $v = ($x.SelectNodes('//Version') | Select-Object -First 1).InnerText
+          }
+          Write-Host "version = $v"
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Publish app (win-x64, self-contained)
+        run: dotnet publish src/Manticore.App/Manticore.App.csproj -c Release -r win-x64 --self-contained true -o dist/Manticore-win64
+
+      - name: Publish CLI
+        run: dotnet publish src/Manticore.Cli/Manticore.Cli.csproj -c Release -r win-x64 --self-contained true -o dist/Manticore-win64/cli
+
+      - name: Publish setup UI
+        run: dotnet publish src/Manticore.Setup/Manticore.Setup.csproj -c Release -r win-x64 --self-contained true -o dist/ManticoreSetup-publish
+
+      - name: Install WiX toolset (v3)
+        shell: pwsh
+        run: |
+          choco install -y wixtoolset --no-progress 2>&1 | Write-Host
+          $dirs = @(
+            "C:\Program Files (x86)\WiX Toolset v3.11\bin",
+            "C:\Program Files (x86)\WiX Toolset v3.14\bin",
+            "C:\Program Files\WiX Toolset v3.11\bin"
+          )
+          $found = $dirs | Where-Object { Test-Path (Join-Path $_ "candle.exe") } | Select-Object -First 1
+          if (-not $found) {
+            $found = (Get-ChildItem -Path C:\ -Filter candle.exe -Recurse -ErrorAction SilentlyContinue |
+                      Select-Object -First 1).DirectoryName
+          }
+          if (-not $found) { throw "candle.exe not found after installing WiX" }
+          Write-Host "WiX bin: $found"
+          $found | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Build MSI installer (WiX v3)
+        shell: pwsh
+        run: |
+          $version = "${{ steps.v.outputs.version }}"
+          $gen = Join-Path $env:RUNNER_TEMP "manticore.wxs"
+          $obj = Join-Path $env:RUNNER_TEMP "manticore.wixobj"
+          $msi = Join-Path (Get-Location) "dist\Manticore-$version-win64.msi"
+          python installer/gen-wxs.py dist/Manticore-win64 $gen $version
+          if ($LASTEXITCODE -ne 0) { throw "gen-wxs.py failed with $LASTEXITCODE" }
+          candle.exe -arch x64 -out $obj $gen
+          if ($LASTEXITCODE -ne 0) { throw "candle failed with $LASTEXITCODE" }
+          light.exe -sval -out $msi $obj
+          if ($LASTEXITCODE -ne 0) { throw "light failed with $LASTEXITCODE" }
+          if (-not (Test-Path $msi)) { throw "MSI was not produced at $msi" }
+          Get-Item $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+
+      - name: Assemble setup package
+        shell: bash
+        run: |
+          python3 installer/make-setup-package.py dist/Manticore-win64 dist/ManticoreSetup-publish "dist/Manticore-Setup-${{ steps.v.outputs.version }}-win64" "${{ steps.v.outputs.version }}"
+          powershell -NoProfile -Command "Compress-Archive -Path 'dist/Manticore-Setup-${{ steps.v.outputs.version }}-win64' -DestinationPath 'dist/Manticore-Setup-${{ steps.v.outputs.version }}-win64.zip' -Force"
+
+      - name: Upload MSI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: manticore-msi-${{ steps.v.outputs.version }}
+          path: |
+            dist/Manticore-${{ steps.v.outputs.version }}-win64.msi
+            dist/Manticore-Setup-${{ steps.v.outputs.version }}-win64.zip
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Manticore-${{ steps.v.outputs.version }}-win64.msi
+            dist/Manticore-Setup-${{ steps.v.outputs.version }}-win64.zip
+          generate_release_notes: true
