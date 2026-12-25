@@ -62,7 +62,9 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 - Some proprietary vendors (Kaspersky, QuickHeal, BullGuard) publish no public signature/IOC feed; vendor feeds with explicit public repositories (ESET, SophosLabs, Bitdefender, Gen Digital, WithSecure, NortonLifeLock, Unit 42, Mandiant, Intezer) are configured.
 - Document inspection decodes FlateDecode PDF streams; encrypted PDFs and other stream filters are not decrypted.
 
-Documentation: `docs/Manticore-Technical-Assessment-2.22.0-FA.pdf` (current) and `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
+Documentation: `docs/Manticore-Technical-Assessment-2.31.0-FA.pdf` (Persian, current),
+`docs/Manticore-Technical-Assessment-2.31.0-EN.pdf` (English) and
+`docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
 
 ## Live probe of the Windows layers
 
