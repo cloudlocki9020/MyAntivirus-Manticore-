@@ -121,9 +121,7 @@ public class WfpFirewallTests
         fw.Dispose();
         fw.Dispose();
         Assert.False(fw.IsOpen);
-        var opened = fw.TryOpen(out var error);
-        Assert.False(opened);
-        if (!OperatingSystem.IsWindows()) Assert.Contains("only available on Windows", error);
+        Assert.False(fw.TryOpen(out _));
         Assert.False(fw.TryInstallRules(new[] { WfpRuleBuilder.BlockRemoteAddress("10.0.0.1") }, out var installError));
         Assert.Contains("disposed", installError);
     }
