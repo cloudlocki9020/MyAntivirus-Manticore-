@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Manticore.Realtime</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />
+    <ProjectReference Include="../Manticore.Firewall/Manticore.Firewall.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Manticore.Tests" />
+  </ItemGroup>
+</Project>

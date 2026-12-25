@@ -1,0 +1,1325 @@
+<Window x:Class="Manticore.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Manticore.App"
+        Title="Manticore Security Suite"
+        Width="1280" Height="860" MinWidth="1060" MinHeight="720"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgBrush}"
+        Foreground="{DynamicResource TextBrush}"
+        FontFamily="{StaticResource UiFont}"
+        FlowDirection="RightToLeft"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="252"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+
+    <!-- ============ SIDEBAR ============ -->
+    <Border Grid.Column="0" Background="{DynamicResource SideBrush}"
+            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0">
+      <Grid Margin="18,22,18,18">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" FlowDirection="LeftToRight" Margin="4,0,4,24">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border Width="46" Height="46" CornerRadius="13" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SurfaceLineBrush}" BorderThickness="1">
+            <Image x:Name="BrandImage" Width="34" Height="34" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+          </Border>
+          <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="Manticore" FontFamily="{StaticResource BrandFont}" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+            <TextBlock Text="Security Suite" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,1,0,0"/>
+          </StackPanel>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <TextBlock Text="محافظت" Style="{StaticResource SectionLabel}"/>
+            <RadioButton x:Name="NavDashboard" Style="{StaticResource NavButton}" GroupName="nav" Tag="dashboard" Checked="Nav_Checked">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Path Data="{StaticResource IconDashboard}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.7"
+                      StrokeLineJoin="Round" Fill="Transparent" VerticalAlignment="Center" Margin="0,0,10,0"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                <TextBlock Grid.Column="1" Text="داشبورد" VerticalAlignment="Center"/>
+              </Grid>
+            </RadioButton>
+            <RadioButton x:Name="NavScans" Style="{StaticResource NavButton}" GroupName="nav" Tag="scans" Checked="Nav_Checked">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Path Data="{StaticResource IconScan}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.7"
+                      StrokeLineJoin="Round" Fill="Transparent" VerticalAlignment="Center" Margin="0,0,10,0"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                <TextBlock Grid.Column="1" Text="اسکن‌ها" VerticalAlignment="Center"/>
+              </Grid>
+            </RadioButton>
+            <RadioButton x:Name="NavQuarantine" Style="{StaticResource NavButton}" GroupName="nav" Tag="quarantine" Checked="Nav_Checked">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Path Data="{StaticResource IconFolder}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.7"
+                      StrokeLineJoin="Round" Fill="Transparent" VerticalAlignment="Center" Margin="0,0,10,0"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                <TextBlock Grid.Column="1" Text="قرنطینه" VerticalAlignment="Center"/>
+                <Border Grid.Column="2" CornerRadius="9" Background="{DynamicResource BadgeBrush}" Padding="7,1" VerticalAlignment="Center">
+                  <TextBlock x:Name="NavQuarantineCount" Text="۰" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/>
+                </Border>
+              </Grid>
+            </RadioButton>
+            <TextBlock Text="ماژول‌ها" Style="{StaticResource SectionLabel}" Margin="0,14,0,8"/>
+            <RadioButton x:Name="NavFirewall" Style="{StaticResource NavButton}" GroupName="nav" Tag="firewall" Checked="Nav_Checked">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Path Data="{StaticResource IconFirewall}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.7"
+                      StrokeLineJoin="Round" Fill="Transparent" VerticalAlignment="Center" Margin="0,0,10,0"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                <TextBlock Grid.Column="1" Text="فایروال" VerticalAlignment="Center"/>
+              </Grid>
+            </RadioButton>
+            <RadioButton x:Name="NavUpdate" Style="{StaticResource NavButton}" GroupName="nav" Tag="update" Checked="Nav_Checked">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Path Data="{StaticResource IconUpdate}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.7"
+                      StrokeLineJoin="Round" Fill="Transparent" VerticalAlignment="Center" Margin="0,0,10,0"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                <TextBlock Grid.Column="1" Text="به‌روزرسانی" VerticalAlignment="Center"/>
+              </Grid>
+            </RadioButton>
+            <RadioButton x:Name="NavWebDoctor" Style="{StaticResource NavButton}" GroupName="nav" Tag="webdoctor" Checked="Nav_Checked">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Path Data="{StaticResource IconGlobe}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.7"
+                      StrokeLineJoin="Round" Fill="Transparent" VerticalAlignment="Center" Margin="0,0,10,0"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                <TextBlock Grid.Column="1" Text="دکتر وب" VerticalAlignment="Center"/>
+              </Grid>
+            </RadioButton>
+            <RadioButton x:Name="NavSettings" Style="{StaticResource NavButton}" GroupName="nav" Tag="settings" Checked="Nav_Checked">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Path Data="{StaticResource IconLock}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.7"
+                      StrokeLineJoin="Round" Fill="Transparent" VerticalAlignment="Center" Margin="0,0,10,0"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                <TextBlock Grid.Column="1" Text="تنظیمات" VerticalAlignment="Center"/>
+              </Grid>
+            </RadioButton>
+          </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" VerticalAlignment="Bottom" Margin="0,12,0,10">
+          <Button x:Name="BtnLanguage" Style="{StaticResource SecondaryButton}" Content="English"
+                  Click="BtnLanguage_Click" HorizontalAlignment="Stretch"/>
+        </StackPanel>
+
+        <Border Grid.Row="3" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelLineBrush}" BorderThickness="1" CornerRadius="14" Padding="14">
+          <StackPanel>
+            <TextBlock Text="پایگاه امضاها" FontSize="11.5" Foreground="{DynamicResource MutedBrush}"/>
+            <TextBlock x:Name="DbVersionText" Text="v—" FontSize="18" FontWeight="Bold" FlowDirection="LeftToRight"
+                       TextAlignment="Right" Margin="0,5,0,0"/>
+            <TextBlock x:Name="DbEntriesText" Text="— امضا" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/>
+            <Border x:Name="DbProgressTrack" Height="5" CornerRadius="3" Background="{DynamicResource TrackDarkBrush}" Margin="0,10,0,0" ClipToBounds="True">
+              <Border x:Name="DbProgressFill" Width="0" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" CornerRadius="3"/>
+            </Border>
+            <TextBlock x:Name="DbLastSyncText" Text="آخرین همگام‌سازی: —" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"/>
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+              <Ellipse x:Name="DbStateDot" Width="7" Height="7" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+              <TextBlock x:Name="DbStateText" Text="در حال بارگذاری" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Grid.Row="4" Text="Manticore 2.26.0 · Windows" FontSize="10.5" Foreground="{DynamicResource DimBrush}"
+                   FlowDirection="LeftToRight" TextAlignment="Center" Margin="0,14,0,0"/>
+      </Grid>
+    </Border>
+
+    <!-- ============ MAIN ============ -->
+    <Grid Grid.Column="1">
+      <ScrollViewer x:Name="MainScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer.Resources>
+          <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}"/>
+        </ScrollViewer.Resources>
+        <Grid Margin="26,22,26,26">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+          </Grid.RowDefinitions>
+
+          <Grid Grid.Row="0" Margin="0,0,0,18">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <TextBlock x:Name="PageTitle" Style="{StaticResource H1}" Text="داشبورد امنیتی"/>
+              <TextBlock x:Name="PageSub" Style="{StaticResource MutedText}" Margin="0,4,0,0" Text="وضعیت لحظه‌ای سیستم"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Border x:Name="StatusPill" CornerRadius="14" Background="{DynamicResource PillBrush}" BorderBrush="{DynamicResource PillLineBrush}"
+                      BorderThickness="1" Padding="12,6" Margin="0,0,10,0">
+                <StackPanel Orientation="Horizontal">
+                  <Ellipse x:Name="StatusPillDot" Width="8" Height="8" Fill="{DynamicResource AmberBrush}"
+                           VerticalAlignment="Center" Margin="0,0,7,0"/>
+                  <TextBlock x:Name="StatusPillText" Text="محافظت غیرفعال" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Border>
+              <Border Width="38" Height="38" CornerRadius="19" Background="{DynamicResource AvatarBrush}" BorderBrush="{DynamicResource AvatarLineBrush}" BorderThickness="1">
+                <TextBlock x:Name="AvatarText" Text="M" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FlowDirection="LeftToRight"/>
+              </Border>
+            </StackPanel>
+          </Grid>
+
+          <Grid Grid.Row="1">
+            <!-- ============ DASHBOARD ============ -->
+            <StackPanel x:Name="ViewDashboard" Orientation="Vertical">
+
+              <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="14"/>
+                  <ColumnDefinition Width="390"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource Card}" Background="{DynamicResource HeroBrush}"
+                        Padding="22" CornerRadius="20">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                      <Border CornerRadius="8" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentSoftLineBrush}" BorderThickness="1"
+                              Padding="9,4" HorizontalAlignment="Right">
+                        <TextBlock Text="مانتیکور · امنیت ویندوز" FontSize="11" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                      </Border>
+                      <TextBlock x:Name="HeroTitle" Text="محافظت غیرفعال است" FontSize="22" FontWeight="Bold"
+                                 Margin="0,12,0,6" TextWrapping="Wrap"/>
+                      <TextBlock x:Name="HeroSub" Style="{StaticResource SubText}" MaxWidth="380" HorizontalAlignment="Right"
+                                 Text="محافظت لحظه‌ای فعال است، پایگاه امضاها به‌روز است و فایروال هوشمند همه اتصالات را زیر نظر دارد."/>
+                      <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <Button x:Name="BtnHeroScan" Style="{StaticResource PrimaryButton}" Click="BtnQuick_Click"
+                                Content="اسکن هوشمند" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnRealtime" Style="{StaticResource SecondaryButton}" Click="BtnRealtime_Click"
+                                Content="محافظت لحظه‌ای: فعال"/>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <Border x:Name="ChipRealtime" CornerRadius="10" Background="{DynamicResource ChipBrush}" Padding="9,4" Margin="0,0,6,0">
+                          <TextBlock x:Name="ChipRealtimeText" Text="محافظت لحظه‌ای: خاموش" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/>
+                        </Border>
+                        <Border x:Name="ChipFirewall" CornerRadius="10" Background="{DynamicResource ChipBrush}" Padding="9,4" Margin="0,0,6,0">
+                          <TextBlock x:Name="ChipFirewallText" Text="فایروال: نامشخص" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/>
+                        </Border>
+                        <Border x:Name="ChipSig" CornerRadius="10" Background="{DynamicResource ChipBrush}" Padding="9,4">
+                          <TextBlock x:Name="ChipSigText" Text="امضاها: —" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/>
+                        </Border>
+                      </StackPanel>
+                      <TextBlock x:Name="ScanStatus" Style="{StaticResource MutedText}" Margin="0,12,0,0" TextWrapping="Wrap" Text="آماده برای اسکن"/>
+                    </StackPanel>
+
+                    <Grid Grid.Column="1" Width="164" Height="164" Margin="12,0,0,0" VerticalAlignment="Center">
+                      <Ellipse x:Name="HeroRingTrack" Width="160" Height="160" Stroke="{DynamicResource RingTrackBrush}" StrokeThickness="13"/>
+                      <Ellipse x:Name="HeroRing" Width="160" Height="160" Stroke="{DynamicResource AccentBrush}" StrokeThickness="13"
+                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5">
+                        <Ellipse.RenderTransform>
+                          <RotateTransform Angle="-90"/>
+                        </Ellipse.RenderTransform>
+                      </Ellipse>
+                      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <TextBlock x:Name="HeroGaugePct" Text="0%" FontSize="30" FontWeight="Bold" HorizontalAlignment="Center" FlowDirection="LeftToRight"/>
+                        <TextBlock x:Name="HeroGaugeLabel" Text="امتیاز امنیت" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
+                      </StackPanel>
+                    </Grid>
+                  </Grid>
+                </Border>
+
+                <StackPanel Grid.Column="2">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="12"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto"/>
+                      <RowDefinition Height="12"/>
+                      <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Button Grid.Row="0" Grid.Column="0" Style="{StaticResource TileButton}" Click="BtnQuick_Click">
+                      <StackPanel>
+                        <Border Width="36" Height="36" CornerRadius="11" Background="{DynamicResource IconAccentBg}" HorizontalAlignment="Right" Margin="0,0,0,10">
+                          <Path Data="{StaticResource IconScan}" Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}"
+                                StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="Transparent"/>
+                        </Border>
+                        <TextBlock Text="اسکن سریع" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock Text="دانلودها، دسکتاپ و پوشه موقت" Style="{StaticResource DimText}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Row="0" Grid.Column="2" Style="{StaticResource TileButton}" Click="BtnFull_Click">
+                      <StackPanel>
+                        <Border Width="36" Height="36" CornerRadius="11" Background="{DynamicResource BlueSoftBrush}" HorizontalAlignment="Right" Margin="0,0,0,10">
+                          <Path Data="{StaticResource IconShield}" Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource BlueBrush}"
+                                StrokeThickness="1.7" StrokeLineJoin="Round" Fill="Transparent"/>
+                        </Border>
+                        <TextBlock Text="اسکن کامل" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock Text="همه فایل‌ها، آرشیوها و اسکریپت‌ها" Style="{StaticResource DimText}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Row="2" Grid.Column="0" Style="{StaticResource TileButton}" Click="BtnUpdateTile_Click">
+                      <StackPanel>
+                        <Border Width="36" Height="36" CornerRadius="11" Background="{DynamicResource VioletSoftBrush}" HorizontalAlignment="Right" Margin="0,0,0,10">
+                          <Path Data="{StaticResource IconUpdate}" Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource VioletBrush}"
+                                StrokeThickness="1.7" StrokeLineJoin="Round" Fill="Transparent"/>
+                        </Border>
+                        <TextBlock Text="به‌روزرسانی امضاها" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock Text="بررسی بسته امضای جدید" Style="{StaticResource DimText}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource TileButton}" Click="BtnQuarantineTile_Click">
+                      <StackPanel>
+                        <Border Width="36" Height="36" CornerRadius="11" Background="{DynamicResource AmberSoftBrush}" HorizontalAlignment="Right" Margin="0,0,0,10">
+                          <Path Data="{StaticResource IconFolder}" Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource AmberBrush}"
+                                StrokeThickness="1.7" StrokeLineJoin="Round" Fill="Transparent"/>
+                        </Border>
+                        <TextBlock Text="قرنطینه" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock Text="فایل‌های ایزوله‌شده" Style="{StaticResource DimText}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </Button>
+                  </Grid>
+
+                  <Border x:Name="RecoCard" Style="{StaticResource CardSoft}" Padding="14" Margin="0,12,0,0">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <Border Grid.Column="0" Width="32" Height="32" CornerRadius="10" Background="{DynamicResource AmberSoftBrush}" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Path Data="{StaticResource IconAlert}" Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource AmberBrush}"
+                              StrokeThickness="1.7" StrokeLineJoin="Round" Fill="Transparent"/>
+                      </Border>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="RecoTitle" Text="محافظت لحظه‌ای خاموش است" FontSize="12.5" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="RecoText" Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                   Text="با روشن کردن آن، فایل‌های جدید به‌صورت خودکار بررسی می‌شوند."/>
+                      </StackPanel>
+                      <Button x:Name="RecoButton" Grid.Column="2" Style="{StaticResource SecondaryButton}" Padding="10,6"
+                              FontSize="11.5" Click="RecoButton_Click" Content="روشن کردن" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Grid>
+
+              <!-- Stats -->
+              <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="12"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="12"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="12"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource Card}" Padding="16">
+                  <StackPanel>
+                    <TextBlock Text="تهدیدهای بلاک‌شده" Style="{StaticResource MutedText}"/>
+                    <TextBlock x:Name="StatBlocked" Text="۰" FontSize="24" FontWeight="Bold" Margin="0,6,0,2"/>
+                    <TextBlock Text="در این نشست" Style="{StaticResource DimText}"/>
+                  </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16">
+                  <StackPanel>
+                    <TextBlock Text="فایل‌های اسکن‌شده" Style="{StaticResource MutedText}"/>
+                    <TextBlock x:Name="StatScanned" Text="۰" FontSize="24" FontWeight="Bold" Margin="0,6,0,2"/>
+                    <TextBlock Text="در این نشست" Style="{StaticResource DimText}"/>
+                  </StackPanel>
+                </Border>
+                <Border Grid.Column="4" Style="{StaticResource Card}" Padding="16">
+                  <StackPanel>
+                    <TextBlock Text="امضاهای فعال" Style="{StaticResource MutedText}"/>
+                    <TextBlock x:Name="StatSignatures" Text="۰" FontSize="24" FontWeight="Bold" Margin="0,6,0,2"/>
+                    <TextBlock x:Name="StatSignaturesSub" Text="v—" Style="{StaticResource DimText}" FlowDirection="LeftToRight" TextAlignment="Right"/>
+                  </StackPanel>
+                </Border>
+                <Border Grid.Column="6" Style="{StaticResource Card}" Padding="16">
+                  <StackPanel>
+                    <TextBlock Text="وضعیت فایروال" Style="{StaticResource MutedText}"/>
+                    <TextBlock x:Name="StatFirewall" Text="—" FontSize="24" FontWeight="Bold" Margin="0,6,0,2"/>
+                    <TextBlock x:Name="StatFirewallSub" Text="در حال بررسی" Style="{StaticResource DimText}"/>
+                  </StackPanel>
+                </Border>
+              </Grid>
+
+              <!-- Chart / performance / score -->
+              <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="1.5*"/>
+                  <ColumnDefinition Width="14"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="14"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource Card}">
+                  <StackPanel>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="تهدیدهای بلاک‌شده در ۳۰ روز گذشته" Style="{StaticResource CardTitle}"/>
+                        <TextBlock Text="شمارش روزانه تهدیدهای مسدودشده" Style="{StaticResource MutedText}" Margin="0,3,0,0"/>
+                      </StackPanel>
+                      <Border Grid.Column="1" CornerRadius="10" Background="{DynamicResource PillBrush}" Padding="10,4" VerticalAlignment="Top">
+                        <TextBlock x:Name="HistoryTotal" Text="۰ تهدید" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                      </Border>
+                    </Grid>
+                    <Grid x:Name="HistoryChartHost" Height="112" Margin="0,14,0,6" FlowDirection="LeftToRight"/>
+                    <Grid FlowDirection="LeftToRight">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Orientation="Horizontal">
+                        <Border Width="8" Height="8" CornerRadius="2" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="تهدید بلاک‌شده" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Text="۳۰ روز پیش ← امروز" FontSize="11" Foreground="{DynamicResource DimBrush}" FlowDirection="RightToLeft"/>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" Style="{StaticResource Card}">
+                  <StackPanel>
+                    <TextBlock Text="عملکرد سیستم" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Text="مصرف لحظه‌ای برنامه و دیسک" Style="{StaticResource MutedText}" Margin="0,3,0,12"/>
+                    <Grid Margin="0,0,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="پردازنده (برنامه)" Style="{StaticResource MutedText}"/>
+                      <TextBlock Grid.Column="1" x:Name="PerfCpuText" Text="0%" Style="{StaticResource MutedText}" FlowDirection="LeftToRight"/>
+                    </Grid>
+                    <Border x:Name="PerfCpuTrack" Height="6" CornerRadius="3" Background="{DynamicResource TrackBrush}" Margin="0,0,0,12" FlowDirection="LeftToRight">
+                      <Border x:Name="PerfCpuFill" Height="6" CornerRadius="3" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" Width="0"/>
+                    </Border>
+                    <Grid Margin="0,0,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="حافظه (برنامه)" Style="{StaticResource MutedText}"/>
+                      <TextBlock Grid.Column="1" x:Name="PerfRamText" Text="0 MB" Style="{StaticResource MutedText}" FlowDirection="LeftToRight"/>
+                    </Grid>
+                    <Border x:Name="PerfRamTrack" Height="6" CornerRadius="3" Background="{DynamicResource TrackBrush}" Margin="0,0,0,12" FlowDirection="LeftToRight">
+                      <Border x:Name="PerfRamFill" Height="6" CornerRadius="3" Background="{DynamicResource BlueBrush}" HorizontalAlignment="Left" Width="0"/>
+                    </Border>
+                    <Grid Margin="0,0,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="دیسک سیستم" Style="{StaticResource MutedText}"/>
+                      <TextBlock Grid.Column="1" x:Name="PerfDiskText" Text="0%" Style="{StaticResource MutedText}" FlowDirection="LeftToRight"/>
+                    </Grid>
+                    <Border x:Name="PerfDiskTrack" Height="6" CornerRadius="3" Background="{DynamicResource TrackBrush}" Margin="0,0,0,12" FlowDirection="LeftToRight">
+                      <Border x:Name="PerfDiskFill" Height="6" CornerRadius="3" Background="{DynamicResource VioletBrush}" HorizontalAlignment="Left" Width="0"/>
+                    </Border>
+                    <Grid Margin="0,0,0,4">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="پردازنده (کل سیستم)" Style="{StaticResource MutedText}"/>
+                      <TextBlock Grid.Column="1" x:Name="SystemCpuText" Text="—" Style="{StaticResource MutedText}" FlowDirection="LeftToRight"/>
+                    </Grid>
+                    <Border x:Name="PerfSysCpuTrack" Height="6" CornerRadius="3" Background="{DynamicResource TrackBrush}" FlowDirection="LeftToRight">
+                      <Border x:Name="PerfSysCpuFill" Height="6" CornerRadius="3" Background="{DynamicResource AmberBrush}" HorizontalAlignment="Left" Width="0"/>
+                    </Border>
+                  </StackPanel>
+                </Border>
+
+                <Border Grid.Column="4" Style="{StaticResource Card}">
+                  <StackPanel>
+                    <TextBlock Text="امتیاز امنیت" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Text="بر اساس وضعیت واقعی سیستم" Style="{StaticResource MutedText}" Margin="0,3,0,10"/>
+                    <Grid Width="92" Height="92" HorizontalAlignment="Right" Margin="0,0,0,8">
+                      <Ellipse x:Name="ScoreRingTrack" Width="88" Height="88" Stroke="{DynamicResource RingTrackBrush}" StrokeThickness="9"/>
+                      <Ellipse x:Name="ScoreRing" Width="88" Height="88" Stroke="{DynamicResource AccentBrush}" StrokeThickness="9"
+                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5">
+                        <Ellipse.RenderTransform>
+                          <RotateTransform Angle="-90"/>
+                        </Ellipse.RenderTransform>
+                      </Ellipse>
+                      <TextBlock x:Name="ScorePct" Text="0%" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight"/>
+                    </Grid>
+                    <StackPanel x:Name="ScoreList"/>
+                  </StackPanel>
+                </Border>
+              </Grid>
+
+              <!-- Radar / activity -->
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="14"/>
+                  <ColumnDefinition Width="360"/>
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource Card}">
+                  <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                      <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                      <TextBlock Text="رادار زنده فرآیندها" Style="{StaticResource CardTitle}"/>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource MutedText}" Margin="0,4,0,10" TextWrapping="Wrap"
+                               Text="پایش زنده همه فرآیندهای ویندوز — سبز: ایجادشده، آبی: فعال، بنفش: مصرف CPU، کهربایی: بسته‌شده، قرمز: مشکوک"/>
+                    <TextBlock Style="{StaticResource DimText}" Margin="0,0,0,8" TextWrapping="Wrap"
+                               Text="امتیاز مشکوک‌بودن فقط یک نشانه‌ی دیداری است: مسیر اجرا در پوشه‌های کاربر (TEMP/AppData/Downloads)، جعل نام فرآیند سیستمی، یا مصرف CPU بالا بدون مسیر قابل‌خواندن."/>
+                    <local:PidRadarView x:Name="PidRadar" Height="220"/>
+                  </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource Card}">
+                  <StackPanel>
+                    <TextBlock Text="فعالیت‌های اخیر" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                    <ScrollViewer MaxHeight="248" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                      <StackPanel x:Name="ActivityList"/>
+                    </ScrollViewer>
+                  </StackPanel>
+                </Border>
+              </Grid>
+            </StackPanel>
+
+            <!-- ============ QUARANTINE ============ -->
+            <Grid x:Name="ViewQuarantine" Visibility="Collapsed">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+              <Border Grid.Row="0" Style="{StaticResource Card}" Padding="18" Margin="0,0,0,14">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="فایل‌های قرنطینه‌شده" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="QuarantineSummary" Style="{StaticResource SubText}" Margin="0,3,0,0" Text="فایل آلوده‌ای قرنطینه نشده است."/>
+                    <TextBlock x:Name="QuarantineHint" Style="{StaticResource DimText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="برای بازیابی همهٔ موارد با یک کلیک، دکمهٔ «بازیابی همه» را بزنید؛ برای بازیابی فقط فایل‌های یک پوشه، مسیر آن پوشه را وارد کرده و «بازیابی پوشه» را بزنید."/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnRestoreAll" Style="{StaticResource PrimaryButton}" Content="بازیابی همه"
+                            Click="BtnRestoreAll_Click" Margin="0,0,8,0" IsEnabled="False"
+                            ToolTip="همهٔ فایل‌های قرنطینه‌شده با یک کلیک به جای اصلی خودشان برمی‌گردند"/>
+                    <Button x:Name="BtnRestore" Style="{StaticResource SecondaryButton}" Content="بازیابی"
+                            Click="BtnRestore_Click" Margin="0,0,8,0" IsEnabled="False"/>
+                    <Button x:Name="BtnDelete" Style="{StaticResource DangerButton}" Content="حذف برای همیشه"
+                            Click="BtnDelete_Click" IsEnabled="False"/>
+                  </StackPanel>
+                </Grid>
+              </Border>
+              <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16">
+                <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                  </Grid.RowDefinitions>
+                  <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="QuarantineFolderBox" Style="{StaticResource DarkInput}" Margin="0,0,8,0"
+                             FlowDirection="LeftToRight" TextAlignment="Left" AutomationProperties.Name="مسیر پوشه برای بازیابی"
+                             ToolTip="مسیر پوشه‌ای که فایل‌های قرنطینه‌شدهٔ آن باید بازیابی شوند"
+                             TextChanged="QuarantineFolderBox_TextChanged"/>
+                    <Button Grid.Column="1" x:Name="BtnRestoreFolder" Style="{StaticResource SecondaryButton}"
+                            Content="بازیابی پوشه" Click="BtnRestoreFolder_Click" IsEnabled="False"/>
+                  </Grid>
+                  <Grid Grid.Row="1">
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto"/>
+                      <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Background="{DynamicResource RowBrush}" BorderBrush="{DynamicResource RowLineBrush}" BorderThickness="1"
+                            CornerRadius="10" Padding="10,8" Margin="0,0,0,10">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="BtnQuarantineSelectAll" Style="{StaticResource SecondaryButton}"
+                                Content="انتخاب همه" Click="BtnQuarantineSelectAll_Click" Padding="12,7"
+                                ToolTip="همهٔ موارد فهرست را تیک بزن یا تیک‌ها را بردار"/>
+                        <TextBlock Grid.Column="1" x:Name="QuarantineSelectionSummary" Style="{StaticResource SubText}"
+                                   VerticalAlignment="Center" Margin="12,0,12,0"
+                                   Text="هیچ موردی تیک نخورده است."/>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                          <Button x:Name="BtnRestoreSelected" Style="{StaticResource PrimaryButton}"
+                                  Content="بازیابی انتخاب‌شده‌ها" Click="BtnRestoreSelected_Click" Padding="14,8"
+                                  Margin="0,0,8,0" IsEnabled="False"
+                                  ToolTip="موارد تیک‌خورده را به جای اصلی‌شان برمی‌گرداند"/>
+                          <Button x:Name="BtnDeleteSelected" Style="{StaticResource DangerButton}"
+                                  Content="حذف انتخاب‌شده‌ها" Click="BtnDeleteSelected_Click" Padding="14,8"
+                                  IsEnabled="False"
+                                  ToolTip="موارد تیک‌خورده را برای همیشه حذف می‌کند"/>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                    <Grid Grid.Row="1">
+                      <ListBox x:Name="QuarantineList" Style="{StaticResource DarkList}" SelectionChanged="QuarantineList_SelectionChanged"
+                               ScrollViewer.VerticalScrollBarVisibility="Visible"
+                               ScrollViewer.CanContentScroll="True"
+                               VirtualizingPanel.IsVirtualizing="True"
+                               VirtualizingPanel.VirtualizationMode="Recycling">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate>
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                              </Grid.ColumnDefinitions>
+                              <CheckBox Grid.Column="0" Style="{StaticResource QuarantineCheckBox}"
+                                        IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        VerticalAlignment="Center" Margin="0,0,10,0"
+                                        ToolTip="این مورد را برای بازیابی یا حذف گروهی تیک بزن"
+                                        AutomationProperties.Name="انتخاب مورد قرنطینه"/>
+                              <Border Grid.Column="1" Width="38" Height="38" CornerRadius="11" Background="{DynamicResource AmberSoftBrush}" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconFolder}" Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource AmberBrush}"
+                                      StrokeThickness="1.7" StrokeLineJoin="Round" Fill="Transparent"/>
+                              </Border>
+                              <StackPanel Grid.Column="2" Margin="12,0,12,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ThreatName}" FontSize="13.5" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding PathText}" FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                                           FlowDirection="LeftToRight" TextAlignment="Right" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                <TextBlock Text="{Binding MetaText}" FontSize="10.5" Foreground="{DynamicResource DimBrush}" Margin="0,2,0,0"/>
+                              </StackPanel>
+                              <Border Grid.Column="3" CornerRadius="9" Background="{DynamicResource AmberSoftLineBrush}" Padding="9,3" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding SeverityText}" FontSize="10.5" Foreground="{DynamicResource AmberBrush}"/>
+                              </Border>
+                            </Grid>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                      <TextBlock x:Name="QuarantineEmpty" Text="هیچ فایلی در قرنطینه نیست." Style="{StaticResource SubText}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    </Grid>
+                  </Grid>
+                </Grid>
+              </Border>
+            </Grid>
+
+            <!-- ============ WEB DOCTOR ============ -->
+            <Grid x:Name="ViewWebDoctor" Visibility="Collapsed">
+              <StackPanel>
+                <Border Style="{StaticResource Card}">
+                  <StackPanel>
+                    <TextBlock Text="دکتر وب — ترمیم خودکار شبکه" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="اگر برنامه‌ای (بدافزار، VPN، پروکسی یا فایروال شخص ثالث) DNS، پروکسی، Kill Switch یا پشتهٔ شبکهٔ ویندوز را خراب کرده و اینترنت قطع است، با یک کلیک همه‌چیز به حالت سالم برمی‌گردد."/>
+                    <WrapPanel Margin="0,14,0,0">
+                      <Button x:Name="BtnWebDoctorScan" Style="{StaticResource SecondaryButton}"
+                              Content="عیب‌یابی شبکه" Click="BtnWebDoctorScan_Click" Margin="0,0,8,8"/>
+                      <Button x:Name="BtnWebDoctorFix" Style="{StaticResource PrimaryButton}"
+                              Content="ترمیم خودکار (یک کلیک)" Click="BtnWebDoctorFix_Click" Margin="0,0,8,8"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="WebDoctorStatus" Style="{StaticResource MutedText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="برای شروع «عیب‌یابی شبکه» را بزنید؛ سپس در صورت وجود مشکل «ترمیم خودکار» را."/>
+                    <TextBlock x:Name="WebDoctorSummary" Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Visibility="Collapsed"/>
+                    <StackPanel x:Name="WebDoctorFindings" Margin="0,10,0,0"/>
+                    <StackPanel x:Name="WebDoctorFixes" Margin="0,10,0,0"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Grid>
+
+            <!-- ============ FIREWALL ============ -->
+            <Grid x:Name="ViewFirewall" Visibility="Collapsed">
+              <StackPanel>
+                <Border Style="{StaticResource Card}">
+                  <StackPanel>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="فایروال هوشمند ویندوز" Style="{StaticResource CardTitle}"/>
+                        <TextBlock x:Name="FirewallStatusText" Style="{StaticResource SubText}" Margin="0,4,0,0" Text="در حال بررسی وضعیت فایروال…"/>
+                      </StackPanel>
+                      <Button x:Name="BtnFirewallRefresh" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="بررسی مجدد"
+                              Click="BtnFirewallRefresh_Click" VerticalAlignment="Center"/>
+                    </Grid>
+                    <StackPanel x:Name="FirewallProfiles" Margin="0,16,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                      <Button x:Name="BtnFirewallOn" Style="{StaticResource PrimaryButton}" Content="روشن کردن همه پروفایل‌ها"
+                              Click="BtnFirewallOn_Click" Margin="0,0,8,0"/>
+                      <Button x:Name="BtnFirewallSecure" Style="{StaticResource SecondaryButton}" Content="اعمال تنظیمات امن"
+                              Click="BtnFirewallSecure_Click" Margin="0,0,8,0"/>
+                      <Button x:Name="BtnFirewallOff" Style="{StaticResource DangerButton}" Content="خاموش کردن"
+                              Click="BtnFirewallOff_Click"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                      <Button x:Name="BtnFirewallBlockApp" Style="{StaticResource SecondaryButton}" Content="مسدود کردن یک برنامه…"
+                              Click="BtnFirewallBlockApp_Click" Margin="0,0,8,0"/>
+                      <Button x:Name="BtnFirewallUnblockApp" Style="{StaticResource SecondaryButton}" Content="رفع مسدودی یک برنامه…"
+                              Click="BtnFirewallUnblockApp_Click"/>
+                    </StackPanel>
+                    <TextBlock x:Name="FirewallResultText" Style="{StaticResource MutedText}" Margin="0,12,0,0"/>
+                    <TextBlock Style="{StaticResource DimText}" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Text="تغییر تنظیمات فایروال ویندوز ممکن است به دسترسی مدیر نیاز داشته باشد؛ اگر عملیات انجام نشد برنامه را با Run as administrator اجرا کنید."/>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="مرکز تهدید و تحلیل رفتار" Style="{StaticResource CardTitle}"/>
+                        <TextBlock x:Name="ThreatSummaryText" Style="{StaticResource SubText}" Margin="0,4,0,0" Text="در حال آماده‌سازی مرکز تهدید…"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnAssessPosture" Style="{StaticResource SecondaryButton}" Content="ارزیابی امنیتی سیستم"
+                                Click="BtnAssessPosture_Click" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnHardenSystem" Style="{StaticResource SecondaryButton}" Content="سخت‌سازی سیستم"
+                                Click="BtnHardenSystem_Click"/>
+                      </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="ThreatRiskText" Style="{StaticResource MutedText}" Margin="0,10,0,0"/>
+                    <TextBlock x:Name="PostureSummaryText" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+                    <TextBlock x:Name="NetworkSensorStatusText" Style="{StaticResource DimText}" Margin="0,6,0,0"/>
+                    <ListBox x:Name="ThreatIncidentList" Background="Transparent" BorderThickness="0" Margin="0,10,0,0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
+                             MaxHeight="200" Foreground="{DynamicResource TextBrush}">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate>
+                          <Border Background="{DynamicResource CardAltBrush}" BorderBrush="{DynamicResource LineSoftBrush}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,6">
+                            <StackPanel>
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                              <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+                              <TextBlock FontSize="10.5" Foreground="{DynamicResource DimBrush}">
+                                <Run Text="{Binding SeverityText}"/><Run Text=" · "/><Run Text="{Binding StatusText}"/><Run Text=" · "/><Run Text="{Binding RiskText}"/>
+                              </TextBlock>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="پایش زنده فرآیندها" Style="{StaticResource CardTitle}"/>
+                        <TextBlock x:Name="ProcessMonitorStatus" Style="{StaticResource SubText}" Margin="0,4,0,0" Text="در حال بارگذاری فرآیندها…"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnProcessPause" Style="{StaticResource SecondaryButton}" Content="توقف پایش"
+                                Click="BtnProcessPause_Click" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnProcessRefresh" Style="{StaticResource SecondaryButton}" Content="بررسی مجدد"
+                                Click="BtnProcessRefresh_Click"/>
+                      </StackPanel>
+                    </Grid>
+                    <ListBox x:Name="ProcessList" Background="Transparent" BorderThickness="0" Margin="0,12,0,0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
+                             MaxHeight="380" Foreground="{DynamicResource TextBrush}">
+                      <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                          <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                          <Setter Property="Padding" Value="0"/>
+                          <Setter Property="Margin" Value="0,0,0,6"/>
+                          <Setter Property="Background" Value="Transparent"/>
+                          <Setter Property="Focusable" Value="False"/>
+                          <Setter Property="Template">
+                            <Setter.Value>
+                              <ControlTemplate TargetType="ListBoxItem">
+                                <ContentPresenter/>
+                              </ControlTemplate>
+                            </Setter.Value>
+                          </Setter>
+                        </Style>
+                      </ListBox.ItemContainerStyle>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate>
+                          <Border Background="{DynamicResource CardAltBrush}" BorderBrush="{DynamicResource LineSoftBrush}" BorderThickness="1" CornerRadius="10" Padding="12,9">
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                              </Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding PathText}" FontSize="10.5" Foreground="{DynamicResource DimBrush}" TextTrimming="CharacterEllipsis" FlowDirection="LeftToRight" TextAlignment="Left"/>
+                              </StackPanel>
+                              <TextBlock Grid.Column="1" Text="{Binding PidText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0"/>
+                              <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineSoftBrush}" BorderThickness="1"
+                                        CornerRadius="6" Padding="6,1" Margin="0,0,6,0"
+                                        Visibility="{Binding SuspicionText, Converter={StaticResource TextToVisibility}}">
+                                  <TextBlock Text="{Binding SuspicionText}" FontSize="10.5" Foreground="{Binding SuspicionBrush}"
+                                             ToolTip="{Binding SuspicionReason}"/>
+                                </Border>
+                                <TextBlock Text="{Binding CpuText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                                           FlowDirection="LeftToRight" MinWidth="38" TextAlignment="Right"/>
+                                <TextBlock Text="{Binding MemoryText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                                           Margin="8,0,0,0" FlowDirection="LeftToRight" MinWidth="48" TextAlignment="Right"/>
+                              </StackPanel>
+                              <Button Grid.Column="3" Style="{StaticResource DangerButton}" Content="مسدود کردن" Tag="{Binding Path}" Click="BtnProcessBlock_Click" Padding="10,5" FontSize="11"/>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="ProcessEmptyText" Style="{StaticResource MutedText}" Margin="0,10,0,0" Visibility="Collapsed"
+                               Text="فرآیندی برای نمایش نیست."/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Grid>
+
+            <!-- ============ UPDATE ============ -->
+            <Grid x:Name="ViewUpdate" Visibility="Collapsed">
+              <StackPanel>
+                <Border Style="{StaticResource Card}">
+                  <StackPanel>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="پایگاه امضاها" Style="{StaticResource CardTitle}"/>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0"
+                                   Text="به‌روزرسانی‌ها فقط با مانیفست امضاشده و تأییدشده پذیرفته می‌شوند."/>
+                      </StackPanel>
+                      <Button Grid.Column="1" x:Name="BtnCheckUpdate" Style="{StaticResource PrimaryButton}"
+                              Content="بررسی به‌روزرسانی" Click="BtnCheckUpdate_Click" VerticalAlignment="Center"/>
+                    </Grid>
+                    <Border x:Name="UpdateProgressTrack" Height="6" CornerRadius="3" Background="{DynamicResource TrackDarkBrush}" Margin="0,16,0,0" ClipToBounds="True" Visibility="Collapsed">
+                      <Border x:Name="UpdateProgressFill" Width="0" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" CornerRadius="3"/>
+                    </Border>
+                    <Grid Margin="0,16,0,6">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="150"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                      </Grid.RowDefinitions>
+                      <TextBlock Grid.Row="0" Grid.Column="0" Text="نسخه فعلی" Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
+                      <TextBlock Grid.Row="0" Grid.Column="1" x:Name="UpdateVersionText" Text="—" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                      <TextBlock Grid.Row="1" Grid.Column="0" Text="تعداد امضاها" Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
+                      <TextBlock Grid.Row="1" Grid.Column="1" x:Name="UpdateEntriesText" Text="—" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                      <TextBlock Grid.Row="2" Grid.Column="0" Text="تاریخ انتشار" Style="{StaticResource MutedText}" Margin="0,0,0,10"/>
+                      <TextBlock Grid.Row="2" Grid.Column="1" x:Name="UpdateUpdatedText" Text="—" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                      <TextBlock Grid.Row="3" Grid.Column="0" Text="پوشه داده" Style="{StaticResource MutedText}"/>
+                      <TextBlock Grid.Row="3" Grid.Column="1" x:Name="UpdateSourceText" Text="—" FontSize="11.5"
+                                 Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                    <TextBlock x:Name="UpdateResultText" Style="{StaticResource MutedText}" Margin="0,16,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+
+                <Grid Margin="0,16,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Border Grid.Column="0" Style="{StaticResource CardSoft}" Margin="0,0,10,0">
+                    <StackPanel>
+                      <TextBlock Text="سلامت پایگاه" Style="{StaticResource MutedText}"/>
+                      <TextBlock x:Name="UpdateHealthText" Text="—" FontSize="24" FontWeight="Bold" Margin="0,8,0,0"/>
+                      <TextBlock x:Name="UpdateHealthHint" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="1" Style="{StaticResource CardSoft}" Margin="0,0,10,0">
+                    <StackPanel>
+                      <TextBlock Text="دریافتی امروز" Style="{StaticResource MutedText}"/>
+                      <TextBlock x:Name="UpdateTodayText" Text="—" FontSize="24" FontWeight="Bold" Margin="0,8,0,0"/>
+                      <TextBlock x:Name="UpdateTodayHint" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="2" Style="{StaticResource CardSoft}">
+                    <StackPanel>
+                      <TextBlock Text="امضای دیجیتال" Style="{StaticResource MutedText}"/>
+                      <TextBlock x:Name="UpdateKeyText" Text="—" FontSize="14" FontWeight="SemiBold" Margin="0,10,0,0"
+                                 FlowDirection="LeftToRight" TextAlignment="Left" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock x:Name="UpdateKeyHint" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <TextBlock Text="منبع به‌روزرسانی" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="UpdateSourceInfoText" Style="{StaticResource MutedText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="UpdateSourceUrlText" Style="{StaticResource MutedText}" Margin="0,4,0,0"
+                               FlowDirection="LeftToRight" TextAlignment="Left" TextWrapping="Wrap" FontSize="11.5"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <TextBlock Text="آخرین تغییرات" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="UpdateChangesText" Style="{StaticResource MutedText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Grid>
+
+            <!-- ============ SCANS ============ -->
+            <Grid x:Name="ViewScans" Visibility="Collapsed">
+              <StackPanel>
+                <Border Style="{StaticResource Card}">
+                  <StackPanel>
+                    <TextBlock Text="اسکن سیستم" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="ScanViewSummary" Style="{StaticResource SubText}" Margin="0,4,0,0"
+                               Text="اسکن هوشمند فایل‌های پرخطر و اسکن کامل همه درایوهای ثابت را بررسی می‌کند."/>
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                      <Button x:Name="BtnScanSmart" Style="{StaticResource PrimaryButton}" Content="اسکن هوشمند"
+                              Click="BtnQuick_Click" Margin="0,0,8,0"/>
+                      <Button x:Name="BtnScanFull" Style="{StaticResource SecondaryButton}" Content="اسکن کامل"
+                              Click="BtnFull_Click" Margin="0,0,8,0"/>
+                      <Button x:Name="BtnScanCancel" Style="{StaticResource DangerButton}" Content="لغو اسکن"
+                              Click="BtnScanCancel_Click" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <Border x:Name="ScanProgressTrack" Height="6" CornerRadius="3" Background="{DynamicResource TrackBrush}" Margin="0,16,0,0"
+                            ClipToBounds="True" Visibility="Collapsed">
+                      <Border x:Name="ScanProgressFill" Width="0" HorizontalAlignment="Left"
+                              Background="{DynamicResource AccentBrush}" CornerRadius="3"/>
+                    </Border>
+                    <TextBlock x:Name="ScanViewStatus" Style="{StaticResource MutedText}" Margin="0,12,0,0" TextWrapping="Wrap"
+                               Text="آماده برای اسکن"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="اسکن خودکار زمان‌بندی‌شده" Style="{StaticResource CardTitle}"/>
+                        <TextBlock x:Name="SelfScanSummaryText" Style="{StaticResource SubText}" Margin="0,4,0,0"
+                                   Text="اسکن خودکار فعال است."/>
+                      </StackPanel>
+                      <Button x:Name="BtnSelfScanRunNow" Grid.Column="1" Style="{StaticResource SecondaryButton}"
+                              Content="اجرای اسکن زمان‌بندی‌شده" Click="BtnSettingsScanNow_Click" VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock x:Name="SelfScanNextText" Style="{StaticResource MutedText}" Margin="0,12,0,0"/>
+                    <TextBlock x:Name="SelfScanLastText" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
+                    <Button x:Name="BtnOpenSchedule" Style="{StaticResource SecondaryButton}" Content="تنظیم زمان‌بندی در تنظیمات"
+                            Click="BtnOpenSchedule_Click" HorizontalAlignment="Right" Margin="0,12,0,0"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <TextBlock Text="تاریخچه اسکن‌ها" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="DeepScanHint" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="یک فایل را انتخاب کنید تا قواعد YARA محلی و (در صورت تنظیم کلید) گزارش VirusTotal روی آن بررسی شود."/>
+                    <Grid Margin="0,12,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBox x:Name="DeepScanPathBox" Style="{StaticResource DarkInput}" Margin="0,0,8,0"
+                               FlowDirection="LeftToRight" TextAlignment="Left"
+                               AutomationProperties.Name="مسیر فایل"/>
+                      <Button Grid.Column="1" x:Name="BtnDeepScanBrowse" Style="{StaticResource SecondaryButton}"
+                              Content="انتخاب فایل" Click="BtnDeepScanBrowse_Click" Margin="0,0,8,0"/>
+                      <Button Grid.Column="2" x:Name="BtnDeepScanRun" Style="{StaticResource PrimaryButton}"
+                              Content="بررسی فایل" Click="BtnDeepScanRun_Click"/>
+                    </Grid>
+                    <TextBlock x:Name="DeepScanStatus" Style="{StaticResource MutedText}" Margin="0,10,0,0" TextWrapping="Wrap"
+                               Text="فایلی انتخاب نشده است."/>
+                    <StackPanel x:Name="DeepScanResults" Margin="0,8,0,0"/>
+                    <ListBox x:Name="ScanHistoryList" Background="Transparent" BorderThickness="0" Margin="0,12,0,0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
+                             Foreground="{DynamicResource TextBrush}">
+                      <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                          <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                          <Setter Property="Padding" Value="0"/>
+                          <Setter Property="Margin" Value="0,0,0,6"/>
+                          <Setter Property="Background" Value="Transparent"/>
+                          <Setter Property="Focusable" Value="False"/>
+                          <Setter Property="Template">
+                            <Setter.Value>
+                              <ControlTemplate TargetType="ListBoxItem">
+                                <ContentPresenter/>
+                              </ControlTemplate>
+                            </Setter.Value>
+                          </Setter>
+                        </Style>
+                      </ListBox.ItemContainerStyle>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate>
+                          <Border Background="{DynamicResource CardAltBrush}" BorderBrush="{DynamicResource LineSoftBrush}"
+                                  BorderThickness="1" CornerRadius="10" Padding="12,9">
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                              </Grid.ColumnDefinitions>
+                              <StackPanel>
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+                              </StackPanel>
+                              <TextBlock Grid.Column="1" Text="{Binding WhenText}" FontSize="11" Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center"/>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="ScanHistoryEmpty" Style="{StaticResource MutedText}" Margin="0,10,0,0"
+                               Text="هنوز اسکنی انجام نشده است."/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Grid>
+
+            <!-- ============ SETTINGS ============ -->
+            <Grid x:Name="ViewSettings" Visibility="Collapsed">
+              <StackPanel>
+                <Border Style="{StaticResource Card}">
+                  <StackPanel>
+                    <TextBlock Text="محافظت و راه‌اندازی" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0"
+                               Text="محافظت لحظه‌ای و فایروال هنگام شروع برنامه به‌صورت خودکار فعال می‌شوند."/>
+                    <Grid Margin="0,16,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="اجرای خودکار با شروع ویندوز" FontWeight="SemiBold" FontSize="13"/>
+                        <TextBlock Style="{StaticResource MutedText}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                   Text="مانتیکور با ورود به ویندوز به‌صورت خودکار اجرا می‌شود."/>
+                      </StackPanel>
+                      <ToggleButton x:Name="SwitchStartWithWindows" Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                    Click="SwitchStartWithWindows_Click" VerticalAlignment="Center"
+                                    AutomationProperties.Name="اجرای خودکار با شروع ویندوز"/>
+                    </Grid>
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="کوچک کردن به سینی سیستم هنگام بستن" FontWeight="SemiBold" FontSize="13"/>
+                        <TextBlock Style="{StaticResource MutedText}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                   Text="برنامه در سینی سیستم فعال می‌ماند تا محافظت قطع نشود."/>
+                      </StackPanel>
+                      <ToggleButton x:Name="SwitchMinimizeToTray" Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                    Click="SwitchMinimizeToTray_Click" VerticalAlignment="Center"
+                                    AutomationProperties.Name="کوچک کردن به سینی سیستم"/>
+                    </Grid>
+                    <Border Background="{DynamicResource CardAltBrush}" BorderBrush="{DynamicResource LineSoftBrush}"
+                            BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,16,0,0">
+                      <StackPanel>
+                        <TextBlock x:Name="AdminStatusText" Text="در حال بررسی دسترسی مدیر…" FontWeight="SemiBold" FontSize="12.5"
+                                   Foreground="{DynamicResource AccentBrush}"/>
+                        <TextBlock x:Name="AdminStatusHint" Style="{StaticResource MutedText}" Margin="0,3,0,0" TextWrapping="Wrap"
+                                   Text="برنامه به‌صورت پیش‌فرض با دسترسی مدیر (requireAdministrator) اجرا می‌شود."/>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <TextBlock x:Name="LevelCardTitle" Text="سطح محافظت" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="LevelCardSub" Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="حالت محافظت، رفتار همهٔ سامانه‌های دفاعی را تعیین می‌کند."/>
+                    <WrapPanel Margin="0,14,0,0">
+                      <RadioButton x:Name="RbLevelNormal" Style="{StaticResource NavButton}" GroupName="protlevel" Tag="normal"
+                                   Content="محافظت معمولی" Checked="ProtectionLevel_Checked" Margin="0,0,6,6"/>
+                      <RadioButton x:Name="RbLevelSilent" Style="{StaticResource NavButton}" GroupName="protlevel" Tag="silent"
+                                   Content="محافظت بی‌صدا" Checked="ProtectionLevel_Checked" Margin="0,0,6,6"/>
+                      <RadioButton x:Name="RbLevelFull" Style="{StaticResource NavButton}" GroupName="protlevel" Tag="full"
+                                   Content="محافظت کامل" Checked="ProtectionLevel_Checked" Margin="0,0,6,6"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="LevelHintText" Style="{StaticResource MutedText}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock x:Name="UsbScanTitle" Text="اسکن خودکار دستگاه‌های جداشدنی" FontWeight="SemiBold" FontSize="13"/>
+                        <TextBlock x:Name="UsbScanHint" Style="{StaticResource MutedText}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                   Text="حافظهٔ USB و کارت حافظه پس از اتصال به‌صورت خودکار اسکن می‌شود و موارد مشکوک قرنطینه می‌شوند."/>
+                      </StackPanel>
+                      <ToggleButton x:Name="SwitchUsbScan" Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                    Click="SwitchUsbScan_Click" VerticalAlignment="Center"
+                                    AutomationProperties.Name="اسکن خودکار USB"/>
+                    </Grid>
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock x:Name="SandboxTitle" Text="شبیه‌ساز سندباکس" FontWeight="SemiBold" FontSize="13"/>
+                        <TextBlock x:Name="SandboxHint" Style="{StaticResource MutedText}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                   Text="فایل‌های اجرایی مشکوک را در محیط شبیه‌سازی‌شده اجرا می‌کند تا رفتار مخرب آن‌ها پیش از اجرا دیده شود (فقط در سطح «محافظت کامل»)."/>
+                      </StackPanel>
+                      <ToggleButton x:Name="SwitchSandbox" Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                    Click="SwitchSandbox_Click" VerticalAlignment="Center"
+                                    AutomationProperties.Name="شبیه‌ساز سندباکس"/>
+                    </Grid>
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock x:Name="MemoryAnalysisTitle" Text="تحلیل حافظه" FontWeight="SemiBold" FontSize="13"/>
+                        <TextBlock x:Name="MemoryAnalysisHint" Style="{StaticResource MutedText}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                   Text="حافظهٔ پروسه‌های مشکوک را برای کد تزریقی، Heap Spray و قلاب API بررسی می‌کند (فقط در سطح «محافظت کامل»)."/>
+                      </StackPanel>
+                      <ToggleButton x:Name="SwitchMemoryAnalysis" Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                    Click="SwitchMemoryAnalysis_Click" VerticalAlignment="Center"
+                                    AutomationProperties.Name="تحلیل حافظه"/>
+                    </Grid>
+                    <TextBlock x:Name="LevelStatusText" Style="{StaticResource MutedText}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <TextBlock x:Name="LayerCardTitle" Text="لایه‌های حفاظتی پیشرفته" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="LayerCardSub" Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="وضعیت زندهٔ AMSI، ETW، مینی‌فیلتر کرنل، WFP، WinDivert و بازرسی TLS. اگر درایوری نصب نباشد، همان لایه با توضیح مشخص غیرفعال می‌ماند."/>
+                    <TextBlock x:Name="LayerStatusText" Style="{StaticResource MutedText}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                    <Button x:Name="BtnRefreshLayers" Style="{StaticResource SecondaryButton}" Content="بررسی دوباره"
+                            Click="BtnRefreshLayers_Click" HorizontalAlignment="Right" Margin="0,12,0,0"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="اسکن خودکار زمان‌بندی‌شده" Style="{StaticResource CardTitle}"/>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="اسکن دوره‌ای سیستم را به‌صورت خودکار در پس‌زمینه اجرا می‌کند و تهدیدها را قرنطینه می‌کند."/>
+                      </StackPanel>
+                      <ToggleButton x:Name="SwitchSelfScan" Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                    Click="SwitchSelfScan_Click" VerticalAlignment="Center"
+                                    AutomationProperties.Name="اسکن خودکار زمان‌بندی‌شده"/>
+                    </Grid>
+                    <TextBlock Text="بازه زمانی" Style="{StaticResource SectionLabel}" Margin="0,16,0,8"/>
+                    <WrapPanel>
+                      <RadioButton x:Name="RbInterval6" Style="{StaticResource NavButton}" GroupName="scanint" Tag="6"
+                                   Content="هر ۶ ساعت" Checked="ScanInterval_Checked" Margin="0,0,6,6"/>
+                      <RadioButton x:Name="RbInterval12" Style="{StaticResource NavButton}" GroupName="scanint" Tag="12"
+                                   Content="هر ۱۲ ساعت" Checked="ScanInterval_Checked" Margin="0,0,6,6"/>
+                      <RadioButton x:Name="RbInterval24" Style="{StaticResource NavButton}" GroupName="scanint" Tag="24"
+                                   Content="هر روز" Checked="ScanInterval_Checked" Margin="0,0,6,6"/>
+                      <RadioButton x:Name="RbInterval72" Style="{StaticResource NavButton}" GroupName="scanint" Tag="72"
+                                   Content="هر ۳ روز" Checked="ScanInterval_Checked" Margin="0,0,6,6"/>
+                      <RadioButton x:Name="RbInterval168" Style="{StaticResource NavButton}" GroupName="scanint" Tag="168"
+                                   Content="هر هفته" Checked="ScanInterval_Checked" Margin="0,0,6,6"/>
+                    </WrapPanel>
+                    <TextBlock Text="نوع اسکن" Style="{StaticResource SectionLabel}" Margin="0,10,0,8"/>
+                    <WrapPanel>
+                      <RadioButton x:Name="RbTypeSmart" Style="{StaticResource NavButton}" GroupName="scantype"
+                                   Content="اسکن هوشمند" Checked="ScanTypeSmart_Checked" Margin="0,0,6,6"/>
+                      <RadioButton x:Name="RbTypeFull" Style="{StaticResource NavButton}" GroupName="scantype"
+                                   Content="اسکن کامل" Checked="ScanTypeFull_Checked" Margin="0,0,6,6"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="SettingsNextScanText" Style="{StaticResource MutedText}" Margin="0,12,0,0"/>
+                    <TextBlock x:Name="SettingsLastScanText" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
+                    <Button x:Name="BtnSettingsScanNow" Style="{StaticResource SecondaryButton}" Content="اجرای اسکن زمان‌بندی‌شده همین حالا"
+                            Click="BtnSettingsScanNow_Click" HorizontalAlignment="Right" Margin="0,12,0,0"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <TextBlock Text="به‌روزرسانی و اعلان‌ها" Style="{StaticResource CardTitle}"/>
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="به‌روزرسانی خودکار پایگاه امضاها" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                      <ToggleButton x:Name="SwitchAutoUpdate" Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                    Click="SwitchAutoUpdate_Click" AutomationProperties.Name="به‌روزرسانی خودکار پایگاه امضاها"/>
+                    </Grid>
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="اعلان تهدیدهای مسدودشده" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                      <ToggleButton x:Name="SwitchThreatNotify" Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                    Click="SwitchThreatNotify_Click" AutomationProperties.Name="اعلان تهدیدهای مسدودشده"/>
+                    </Grid>
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="اعلان به‌روزرسانی‌ها" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                      <ToggleButton x:Name="SwitchUpdateNotify" Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                    Click="SwitchUpdateNotify_Click" AutomationProperties.Name="اعلان به‌روزرسانی‌ها"/>
+                    </Grid>
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock x:Name="ThemeSettingTitle" Text="تم روشن رابط کاربری" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                      <ToggleButton x:Name="SwitchLightTheme" Grid.Column="1" Style="{StaticResource SwitchToggle}"
+                                    Click="SwitchLightTheme_Click" AutomationProperties.Name="تم روشن رابط کاربری"/>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <TextBlock Text="مسیرهای مستثنی از اسکن" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="مسیرهای مورد اعتماد را اضافه کنید تا در اسکن‌ها نادیده گرفته شوند."/>
+                    <Grid Margin="0,12,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBox x:Name="NewExclusionBox" Style="{StaticResource DarkInput}" Margin="0,0,8,0"
+                               FlowDirection="LeftToRight" TextAlignment="Left" AutomationProperties.Name="مسیر مستثنی"/>
+                      <Button Grid.Column="1" x:Name="BtnAddExclusion" Style="{StaticResource SecondaryButton}"
+                              Content="افزودن مسیر" Click="BtnAddExclusion_Click"/>
+                    </Grid>
+                    <ListBox x:Name="ExclusionList" Background="Transparent" BorderThickness="0" Margin="0,12,0,0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
+                             Foreground="{DynamicResource TextBrush}">
+                      <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                          <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                          <Setter Property="Padding" Value="0"/>
+                          <Setter Property="Margin" Value="0,0,0,6"/>
+                          <Setter Property="Background" Value="Transparent"/>
+                          <Setter Property="Focusable" Value="False"/>
+                          <Setter Property="Template">
+                            <Setter.Value>
+                              <ControlTemplate TargetType="ListBoxItem">
+                                <ContentPresenter/>
+                              </ControlTemplate>
+                            </Setter.Value>
+                          </Setter>
+                        </Style>
+                      </ListBox.ItemContainerStyle>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate>
+                          <Border Background="{DynamicResource CardAltBrush}" BorderBrush="{DynamicResource LineSoftBrush}"
+                                  BorderThickness="1" CornerRadius="10" Padding="12,8">
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                              </Grid.ColumnDefinitions>
+                              <TextBlock Text="{Binding}" FontSize="12" VerticalAlignment="Center"
+                                         FlowDirection="LeftToRight" TextAlignment="Left" TextTrimming="CharacterEllipsis"/>
+                              <Button Grid.Column="1" Style="{StaticResource DangerButton}" Content="حذف"
+                                      Tag="{Binding}" Click="BtnRemoveExclusion_Click" Padding="10,5" FontSize="11"/>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="ExclusionEmptyText" Style="{StaticResource MutedText}" Margin="0,6,0,0"
+                               Text="هیچ مسیر مستثنایی ثبت نشده است."/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="بازگردانی تنظیمات" Style="{StaticResource CardTitle}"/>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="همه تنظیمات به مقادیر پیش‌فرض امن برمی‌گردند."/>
+                      </StackPanel>
+                      <Button Grid.Column="1" x:Name="BtnResetSettings" Style="{StaticResource DangerButton}" Content="بازنشانی تنظیمات"
+                              Click="BtnResetSettings_Click" VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock x:Name="SettingsHintText" Style="{StaticResource MutedText}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Grid>
+          </Grid>
+        </Grid>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</Window>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manticore · Editorial Calm</title>
+<style>
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-SemiBold.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-ExtraBold.woff2') format('woff2');font-weight:800;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Black.woff2') format('woff2');font-weight:900;font-display:swap}
+:root{--paper:#f7f4ee;--ink:#12140f;--ink-2:#3c4239;--muted:#767c72;--mint:#0d8f70;--mint-soft:#cfe9df;--line:#ddd9cf}
+*{box-sizing:border-box}
+body{grid-template-columns:minmax(0,1fr)}
+body{
+  margin:0;min-height:100vh;display:grid;place-items:center;padding:26px;background:var(--paper);color:var(--ink);
+  font-family:Vazirmatn,system-ui,sans-serif;font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden;
+  background-image:radial-gradient(760px 460px at 92% 6%,#eef6f1,transparent 62%);
+}
+.win{width:1360px;max-width:100%;padding:26px 40px 24px;display:flex;flex-direction:column;gap:0}
+.bar{display:flex;align-items:center;gap:26px;padding-bottom:16px;border-bottom:1px solid var(--ink);}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink)}
+.brand svg{width:25px;height:25px;color:var(--mint)}
+.brand b{font-size:15px;font-weight:900;letter-spacing:-.02em}
+.brand span{font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.nav{margin-left:auto;display:flex;gap:26px}
+.nav button{border:0;background:none;font:inherit;font-size:11px;letter-spacing:.18em;text-transform:uppercase;font-weight:700;
+  color:var(--muted);cursor:pointer;padding:4px 0;border-bottom:1px solid transparent}
+.nav button:hover{color:var(--ink)}
+.nav button.on{color:var(--ink);border-bottom-color:var(--mint)}
+.nav button.on::after{content:'';display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--mint);margin-left:7px;vertical-align:middle}
+.nav button:focus-visible,.cta:focus-visible,.link:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
+.main{display:grid;grid-template-columns:1fr 268px;gap:56px;padding:44px 0 34px;align-items:start}
+.eyebrow{font-size:10px;letter-spacing:.26em;text-transform:uppercase;font-weight:800;color:var(--mint);margin-bottom:20px}
+h1{margin:0;font-size:96px;line-height:.94;font-weight:900;letter-spacing:-.055em;color:#0e110d}
+h1 em{font-style:normal;color:var(--mint)}
+.rule{height:1px;background:var(--line);margin:26px 0;position:relative}
+.rule::before{content:'';position:absolute;left:0;top:0;width:92px;height:1px;background:var(--mint)}
+.lede{margin:0;font-size:16px;line-height:1.78;color:#4a5046;max-width:52ch}
+.lede b{color:var(--ink);font-weight:800}
+.acts{display:flex;align-items:center;gap:22px;margin-top:30px}
+.cta{height:50px;padding:0 26px;border-radius:2px;border:1px solid var(--ink);background:var(--ink);color:#f7f4ee;
+  font:inherit;font-size:13px;font-weight:800;letter-spacing:.04em;cursor:pointer;display:inline-flex;align-items:center;gap:10px}
+.cta:hover{background:var(--mint);border-color:var(--mint);color:#04140f}
+.cta svg{width:16px;height:16px}
+.link{font-size:12.5px;font-weight:700;letter-spacing:.04em;color:var(--ink-2);text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:2px;cursor:pointer}
+.link:hover{color:var(--mint);border-color:var(--mint)}
+.aside{padding-top:8px;display:flex;flex-direction:column;gap:0}
+.aside .hd{font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;font-weight:800;color:var(--muted);padding-bottom:10px;border-bottom:1px solid var(--ink)}
+.metric{padding:14px 0;border-bottom:1px solid var(--line)}
+.metric b{display:block;font-size:28px;font-weight:900;letter-spacing:-.04em;line-height:1.1;font-variant-numeric:tabular-nums}
+.metric b i{font-size:12px;font-style:normal;font-weight:700;color:var(--muted);margin-left:3px;letter-spacing:0}
+.metric span{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.metric .ok{color:var(--mint)}
+.pulse{display:flex;align-items:flex-end;gap:3px;height:44px;margin-top:12px;border-bottom:1px solid var(--line);padding-bottom:0}
+.pulse i{flex:1;background:var(--mint-soft);display:block;border-radius:1px 1px 0 0}
+.pulse i.a{background:var(--mint)}
+.items{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--ink);padding-top:0}
+.item{padding:20px 26px 4px 0;display:flex;gap:14px}
+.item + .item{border-left:1px solid var(--line);padding-left:26px}
+.item em{font-style:normal;font-size:10px;font-weight:800;letter-spacing:.16em;color:var(--mint);padding-top:3px}
+.item b{display:block;font-size:14.5px;font-weight:800;letter-spacing:-.01em;margin-bottom:4px}
+.item p{margin:0;font-size:12px;color:var(--muted);line-height:1.65;max-width:34ch}
+.foot{display:flex;align-items:center;gap:22px;margin-top:auto;padding-top:20px;border-top:1px solid var(--line);font-size:10.5px;
+  letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--muted)}
+.foot b{color:var(--ink-2);font-weight:800}
+.foot .r{margin-left:auto;display:flex;align-items:center;gap:7px;color:var(--mint)}
+.foot .r i{width:5px;height:5px;border-radius:50%;background:var(--mint)}
+@media (max-width:1150px){.main{grid-template-columns:1fr;gap:30px}h1{font-size:66px}.items{grid-template-columns:1fr}.item + .item{border-left:0;border-top:1px solid var(--line);padding-left:0}.nav{display:none}}
+@media (max-width:560px){body{padding:14px}.win{padding:16px 18px}h1{font-size:44px}.lede{font-size:14px}.foot{flex-wrap:wrap;gap:12px}.foot .r{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="win">
+  <header class="bar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M16 3.2 27 7.4v9.1c0 6.4-4.6 10.6-11 12.3-6.4-1.7-11-5.9-11-12.3V7.4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M10.6 20.2V13l5.4 4.6L21.4 13v7.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <b>Manticore</b><span>Windows Security</span>
+    </div>
+    <nav class="nav" aria-label="Sections">
+      <button class="on" aria-current="page">Overview</button>
+      <button>Protection</button>
+      <button>Firewall</button>
+      <button>Reports</button>
+      <button>Settings</button>
+    </nav>
+  </header>
+
+  <main class="main">
+    <section>
+      <div class="eyebrow">Manticore · Windows Security</div>
+      <h1>Protected.<br>Quietly <em>absolute</em>.</h1>
+      <div class="rule"></div>
+      <p class="lede">Real-time shield, smart firewall and signed definitions are all doing their work in the background. <b>Nothing needs your attention.</b> One click runs a full scan; everything else is already handled.</p>
+      <div class="acts">
+        <button class="cta">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="M15.7 15.7 20.6 20.6"/></svg>
+          Run Smart Scan
+        </button>
+        <a class="link" href="#quarantine">Quarantine · 2 held</a>
+        <a class="link" href="#log">Open activity</a>
+      </div>
+    </section>
+
+    <aside class="aside">
+      <div class="hd">This device</div>
+      <div class="metric"><b>100<i>/100</i></b><span class="ok">Protection score</span></div>
+      <div class="metric"><b>384<i>k</i></b><span>Files inspected</span></div>
+      <div class="metric"><b>0</b><span>Threats today</span></div>
+      <div class="metric" style="border-bottom:0"><b>08:36</b><span>Definitions synced</span></div>
+      <div class="pulse" aria-hidden="true">
+        <i style="height:34%"></i><i style="height:52%"></i><i style="height:28%"></i><i style="height:64%"></i><i style="height:42%"></i><i style="height:74%"></i><i style="height:36%"></i><i style="height:58%" class="a"></i><i style="height:46%"></i><i style="height:82%"></i><i style="height:40%"></i><i style="height:66%" class="a"></i><i style="height:54%"></i><i style="height:30%"></i>
+      </div>
+    </aside>
+  </main>
+
+  <section class="items">
+    <div class="item">
+      <em>01</em>
+      <div><b>Real-time shield</b><p>Every file opened, written or downloaded is inspected before it runs.</p></div>
+    </div>
+    <div class="item">
+      <em>02</em>
+      <div><b>Smart firewall</b><p>Per-app network rules, with a clear prompt whenever something new connects.</p></div>
+    </div>
+    <div class="item">
+      <em>03</em>
+      <div><b>Signed definitions</b><p>Six intelligence feeds — abuse.ch, OpenPhish, CISA, SpyNet — verified on arrival.</p></div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>Engine <b>1.0.0</b></span>
+    <span>Database <b>v2.14.7</b></span>
+    <span>Last scan <b>2 minutes ago</b></span>
+    <span class="r"><i></i>All shields active</span>
+  </footer>
+</div>
+</body>
+</html>

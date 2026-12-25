@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Manticore logo">
+  <defs>
+    <linearGradient id="mcGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7fe4c8"/>
+      <stop offset=".55" stop-color="#3ccfa3"/>
+      <stop offset="1" stop-color="#1f8f74"/>
+    </linearGradient>
+    <linearGradient id="mcFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0e2a22"/>
+      <stop offset="1" stop-color="#071510"/>
+    </linearGradient>
+  </defs>
+
+  <!-- shield -->
+  <path d="M64 6 L114 24 V60 C114 92 94 110 64 122 C34 110 14 92 14 60 V24 Z"
+        fill="url(#mcFace)" stroke="url(#mcGrad)" stroke-width="5" stroke-linejoin="round"/>
+
+  <!-- manticore ear tufts / wings -->
+  <path d="M34 44 L24 30 L40 36 Z" fill="url(#mcGrad)" opacity=".85"/>
+  <path d="M94 44 L104 30 L88 36 Z" fill="url(#mcGrad)" opacity=".85"/>
+
+  <!-- head -->
+  <path d="M40 48 L64 40 L88 48 L82 74 L64 92 L46 74 Z"
+        fill="none" stroke="url(#mcGrad)" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- eyes -->
+  <path d="M50 58 l8 4 -8 4 z" fill="#7fe4c8"/>
+  <path d="M78 58 l-8 4 8 4 z" fill="#7fe4c8"/>
+
+  <!-- nose + fangs -->
+  <path d="M60 72 h8 l-4 5 z" fill="#3ccfa3"/>
+  <path d="M56 80 l3 7 3 -5" fill="none" stroke="#3ccfa3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M72 80 l-3 7 -3 -5" fill="none" stroke="#3ccfa3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- stinger tail -->
+  <path d="M88 78 C102 84 104 70 96 64" fill="none" stroke="url(#mcGrad)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M96 64 l8 -2 -4 8 z" fill="#7fe4c8"/>
+
+  <!-- scan sweep -->
+  <path d="M30 98 H98" stroke="#3ccfa3" stroke-width="3" stroke-linecap="round" opacity=".55" stroke-dasharray="2 6"/>
+</svg>

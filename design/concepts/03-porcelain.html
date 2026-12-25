@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manticore · Porcelain Day</title>
+<style>
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-SemiBold.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-ExtraBold.woff2') format('woff2');font-weight:800;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Black.woff2') format('woff2');font-weight:900;font-display:swap}
+:root{
+  --paper:#f2f6f4;--card:#ffffff;--ink:#0f201b;--ink-2:#38524b;--muted:#556c63;
+  --mint:#0e9e7b;--mint-deep:#067a5c;--mint-wash:#e6f7f0;--mint-edge:#c6ecdf;
+  --line:#e3ece8;--warn:#a5701a;--shadow:0 10px 30px rgba(15,45,38,.07);
+}
+*{box-sizing:border-box}
+body{grid-template-columns:minmax(0,1fr)}
+body{
+  margin:0;min-height:100vh;display:grid;place-items:center;padding:28px;background:var(--paper);color:var(--ink);
+  font-family:Vazirmatn,system-ui,sans-serif;font-size:14px;line-height:1.65;-webkit-font-smoothing:antialiased;overflow-x:hidden;
+  background-image:radial-gradient(900px 460px at 88% -8%,#e2f4ee,transparent 62%),radial-gradient(700px 420px at -6% 100%,#eaf1ff,transparent 60%);
+}
+.win{width:1360px;max-width:100%;background:rgba(255,255,255,.86);border:1px solid #e6eeea;border-radius:24px;
+  box-shadow:0 40px 90px rgba(15,45,38,.1);overflow:hidden;backdrop-filter:blur(12px)}
+.bar{display:flex;align-items:center;gap:18px;padding:16px 26px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.7)}
+.brand{display:flex;align-items:center;gap:10px}
+.brand svg{width:27px;height:27px;color:var(--mint)}
+.brand b{font-size:16px;font-weight:900;letter-spacing:-.03em}
+.brand span{font-size:10.5px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase;font-weight:600;border-left:1px solid var(--line);padding-left:11px}
+.nav{display:flex;gap:4px;margin-left:20px;background:#f4f8f6;border:1px solid var(--line);border-radius:13px;padding:4px}
+.nav button{height:34px;padding:0 15px;border:0;border-radius:10px;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer}
+.nav button:hover{background:#eaf4f0;color:var(--ink)}
+.nav button.on{background:#fff;color:var(--mint-deep);box-shadow:0 2px 8px rgba(15,45,38,.09)}
+.nav button.on::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--mint);margin-right:7px;vertical-align:middle}
+.ava{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted)}
+.ava i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:12px;color:#fff;background:linear-gradient(150deg,#3fd3ab,var(--mint-deep))}
+.main{padding:34px 34px 30px;display:flex;flex-direction:column;gap:26px}
+.hero{display:grid;grid-template-columns:auto 1fr;gap:44px;align-items:center}
+.halo{position:relative;width:246px;height:246px;display:grid;place-items:center}
+.halo::before{content:'';position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,var(--mint-wash),rgba(230,247,240,0) 70%)}
+.halo::after{content:'';position:absolute;inset:22px;border-radius:50%;border:1.5px dashed var(--mint-edge);animation:spin 40s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.disc{position:relative;width:158px;height:158px;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(160deg,#ffffff,#f0fbf7);border:1px solid #dcf1e8;box-shadow:0 18px 40px rgba(14,158,123,.16),inset 0 2px 0 #fff}
+.disc svg{width:64px;height:64px;color:var(--mint)}
+.disc .check{position:absolute;right:-6px;bottom:6px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(150deg,#3fd3ab,var(--mint-deep));color:#fff;border:3px solid #fff;box-shadow:0 8px 18px rgba(14,158,123,.3)}
+.disc .check svg{width:20px;height:20px;color:#fff}
+.eyebrow{font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;font-weight:800;color:var(--mint-deep);margin-bottom:10px}
+h1{margin:0 0 12px;font-size:40px;font-weight:900;letter-spacing:-.045em;line-height:1.14;color:#0c1c18}
+.lede{margin:0;font-size:14.5px;color:#4e6a63;max-width:56ch;line-height:1.72}
+.acts{display:flex;align-items:center;gap:12px;margin-top:24px;flex-wrap:wrap}
+.cta{height:50px;padding:0 26px;border:0;border-radius:14px;font:inherit;font-size:15px;font-weight:800;color:#fff;cursor:pointer;
+  background:linear-gradient(150deg,#1ab894,var(--mint-deep));box-shadow:0 14px 28px rgba(14,158,123,.26);display:inline-flex;align-items:center;gap:10px}
+.cta:hover{background:linear-gradient(150deg,#16a382,#05664d)}
+.ghost{height:50px;padding:0 20px;border-radius:14px;border:1px solid #dbe8e3;background:#fff;color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.ghost:hover{border-color:var(--mint-edge);background:#f7fdfa}
+.cta:focus-visible,.ghost:focus-visible,.nav button:focus-visible,.link:focus-visible{outline:2px solid var(--mint-deep);outline-offset:3px}
+.meta{margin-top:18px;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.meta b{color:var(--ink-2);font-weight:700}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
+.card .hd{display:flex;align-items:center;gap:11px}
+.ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:var(--mint-deep);background:var(--mint-wash);border:1px solid var(--mint-edge)}
+.ic svg{width:19px;height:19px}
+.card b{font-size:14.5px;font-weight:800;letter-spacing:-.01em}
+.card p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.65}
+.sw{margin-left:auto;width:40px;height:23px;border-radius:20px;background:linear-gradient(90deg,var(--mint),#34c9a1);position:relative;flex:none;border:0;cursor:pointer}
+.sw::after{content:'';position:absolute;top:3px;right:3px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw[aria-checked="false"]{background:#cfdcd7}
+.sw[aria-checked="false"]::after{right:auto;left:3px}
+.row{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink-2);margin-top:2px}
+.tag{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mint-deep);background:var(--mint-wash);
+  border:1px solid var(--mint-edge);border-radius:6px;padding:2px 7px}
+.bar-area{display:flex;align-items:flex-end;gap:3px;height:26px;margin-top:6px}
+.bar-area i{flex:1;background:linear-gradient(180deg,#7fdec4,#dff4ec);border-radius:2px;display:block}
+.strip{display:flex;align-items:center;gap:16px;border:1px solid var(--line);border-radius:18px;background:#fff;padding:16px 20px}
+.strip .t{font-size:12.5px;color:var(--muted)}
+.strip .t b{display:block;font-size:13.5px;color:var(--ink);font-weight:800;letter-spacing:-.01em}
+.prog{flex:1;height:7px;border-radius:6px;background:#eef5f2;overflow:hidden}
+.prog i{display:block;height:100%;width:92%;border-radius:6px;background:linear-gradient(90deg,var(--mint-deep),#45d2ab)}
+.strip .v{font-size:12.5px;font-weight:800;color:var(--mint-deep);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion: reduce){.halo::after{animation:none}}
+@media (max-width:1150px){.hero{grid-template-columns:1fr;gap:22px}.cards{grid-template-columns:1fr}.nav{display:none}h1{font-size:32px}}
+@media (max-width:560px){body{padding:12px}.main{padding:20px}.bar{padding:12px 16px}.halo{width:200px;height:200px}.disc{width:130px;height:130px}.disc svg{width:52px;height:52px}h1{font-size:26px}.strip{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<div class="win">
+  <header class="bar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M16 3.2 27 7.4v9.1c0 6.4-4.6 10.6-11 12.3-6.4-1.7-11-5.9-11-12.3V7.4z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+        <path d="M10.6 20.2V13l5.4 4.6L21.4 13v7.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <b>Manticore</b><span>Windows Security</span>
+    </div>
+    <nav class="nav" aria-label="Sections">
+      <button class="on" aria-current="page">Overview</button>
+      <button>Protection</button>
+      <button>Firewall</button>
+      <button>Updates</button>
+    </nav>
+    <div class="ava"><span>This device</span><i>MK</i></div>
+  </header>
+
+  <main class="main">
+    <section class="hero">
+      <div class="halo">
+        <div class="disc">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2.6 20.5 5.9v6.6c0 4.9-3.5 8.2-8.5 9.4-5-1.2-8.5-4.5-8.5-9.4V5.9z"/>
+            <path d="m8.2 12.2 2.6 2.6 5-5.2" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m4.8 12.6 4.6 4.6L19.2 7"/></svg></span>
+        </div>
+      </div>
+      <div>
+        <div class="eyebrow">Manticore · Windows Security</div>
+        <h1>You're protected,<br>nothing needs your attention</h1>
+        <p class="lede">Real-time shield active, signature database current, and the smart firewall watching every connection. One glance tells you everything; one click runs a full scan.</p>
+        <div class="acts">
+          <button class="cta">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="M15.7 15.7 20.6 20.6"/></svg>
+            Run Smart Scan
+          </button>
+          <button class="ghost">Custom scan…</button>
+        </div>
+        <div class="meta">Last full scan <b>2 minutes ago</b> · 384,201 files · no threats found</div>
+      </div>
+    </section>
+
+    <section class="cards">
+      <article class="card">
+        <div class="hd">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.2 20 6v6.2c0 4.6-3.3 7.7-8 8.9-4.7-1.2-8-4.3-8-8.9V6z"/><path d="m8.6 12 2.4 2.4 4.4-4.6"/></svg></span>
+          <b>Real-time shield</b>
+          <button class="sw" role="switch" aria-checked="true" aria-label="Real-time shield"></button>
+        </div>
+        <p>Every file opened, written or downloaded is inspected before it can run.</p>
+        <div class="bar-area" aria-hidden="true"><i style="height:42%"></i><i style="height:60%"></i><i style="height:34%"></i><i style="height:76%"></i><i style="height:50%"></i><i style="height:68%"></i><i style="height:44%"></i><i style="height:84%"></i><i style="height:56%"></i><i style="height:38%"></i><i style="height:64%"></i><i style="height:48%"></i></div>
+      </article>
+
+      <article class="card">
+        <div class="hd">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.4" y="4.6" width="17.2" height="6" rx="1.6"/><rect x="3.4" y="13.4" width="17.2" height="6" rx="1.6"/><path d="M7 7.6h.01M7 16.4h.01" stroke-linecap="round"/></svg></span>
+          <b>Smart firewall</b>
+          <button class="sw" role="switch" aria-checked="true" aria-label="Smart firewall"></button>
+        </div>
+        <p>Per-app network rules, with a clear prompt whenever something new connects.</p>
+        <div class="row"><span class="tag">42 rules</span><span>3 blocked today</span></div>
+      </article>
+
+      <article class="card">
+        <div class="hd">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.2 4.4v4.2h-4.2"/></svg></span>
+          <b>Definitions</b>
+          <span class="tag" style="margin-left:auto">Current</span>
+        </div>
+        <p>Signed feeds from abuse.ch, OpenPhish, CISA and SpyNet communities.</p>
+        <div class="row"><span>14.2M signatures · updated 08:36</span></div>
+      </article>
+    </section>
+
+    <section class="strip">
+      <div class="t"><b>Signature database</b>v2.14.7 · 6 feeds synced</div>
+      <div class="prog" role="img" aria-label="Database currency 92 percent"><i></i></div>
+      <div class="v">92% of next cycle</div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,516 @@
+using System.Collections.Concurrent;
+using Manticore.Core;
+using Manticore.Core.Models;
+using Manticore.Core.Quarantine;
+using Manticore.Core.ThreatManagement;
+using Manticore.Firewall;
+
+namespace Manticore.Realtime;
+
+public enum RealtimeState { Stopped, Running }
+
+public sealed class RealTimeProtector : IDisposable
+{
+    private readonly Func<string, bool>? _isExcluded;
+    private readonly ManticoreEngine _engine;
+    private readonly QuarantineManager _quarantine;
+    private readonly ThreatManager? _threatManager;
+    private readonly List<FileSystemWatcher> _watchers = new();
+    private readonly BlockingCollection<string> _queue = new(new ConcurrentQueue<string>(), 10_000);
+    private readonly CancellationTokenSource _cts = new();
+    private readonly Task _worker;
+    private readonly HashSet<string> _roots = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _gate = new();
+
+    private long _filesChecked;
+    private long _threatsBlocked;
+    private long _lastFileActivityTicks;
+    private int _watchFailures;
+    private int _restarts;
+
+    /// <summary>زمان آخرین رخداد فایل‌سیستم (UTC ticks) — برای تشخیص «ساکت شدن» پایش.</summary>
+    public DateTime LastFileActivityUtc => new(Interlocked.Read(ref _lastFileActivityTicks), DateTimeKind.Utc);
+    public int WatcherCount { get { lock (_gate) return _watchers.Count; } }
+    public int WatchFailures => Volatile.Read(ref _watchFailures);
+    public int WatchRestarts => Volatile.Read(ref _restarts);
+
+    public RealtimeState State { get; private set; } = RealtimeState.Stopped;
+    public long FilesChecked => Interlocked.Read(ref _filesChecked);
+    public long ThreatsBlocked => Interlocked.Read(ref _threatsBlocked);
+
+    public RansomwareBehaviorGuard BehaviorGuard { get; }
+
+    public event Action<ThreatInfo>? ThreatDetected;
+    public event Action<AnomalyFinding>? AnomalyDetected;
+    public event Action<string>? FileChecked;
+    public event Action<string>? Error;
+
+    public RealTimeProtector(ManticoreEngine engine, QuarantineManager? quarantine = null,
+        ThreatManager? threatManager = null, RansomwareBehaviorGuard? behaviorGuard = null,
+        Func<string, bool>? isExcluded = null)
+    {
+        _engine = engine;
+        _quarantine = quarantine ?? new QuarantineManager();
+        _threatManager = threatManager;
+        BehaviorGuard = behaviorGuard ?? new RansomwareBehaviorGuard();
+        _isExcluded = isExcluded;
+        _worker = Task.Factory.StartNew(ProcessLoop, _cts.Token,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+    }
+
+    public void Watch(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            if (!Directory.Exists(path)) return;
+            var full = Path.GetFullPath(path);
+            lock (_gate)
+            {
+                if (_roots.Contains(full)) return;
+                _roots.Add(full);
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException
+            or IOException or UnauthorizedAccessException)
+        {
+            RaiseError($"Watch failed for {path}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// یک پایشگر برای ریشهٔ داده‌شده می‌سازد، رخدادهایش را به صف/رفتار وصل
+    /// می‌کند و به فهرست می‌افزاید. کد تکراری CommitWatchers و EnsureWatchersAlive
+    /// این‌جا یکی شده تا رفتار هر دو مسیر یکی بماند (قبلاً دو نسخهٔ جدا با
+    /// احتمال واگرایی بودند).
+    /// </summary>
+    private void AttachWatcher(string root)
+    {
+        FileSystemWatcher? watcher = null;
+        try
+        {
+            watcher = new FileSystemWatcher(root)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+                InternalBufferSize = 64 * 1024
+            };
+            RansomwareCanary.Deploy(root);
+            watcher.Created += (_, e) =>
+            {
+                Interlocked.Exchange(ref _lastFileActivityTicks, DateTime.UtcNow.Ticks);
+                RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
+                Enqueue(e.FullPath);
+            };
+            watcher.Changed += (_, e) =>
+            {
+                RecordFileBehavior(e.FullPath, BehavioralEventType.FileWrite);
+                Enqueue(e.FullPath);
+            };
+            watcher.Deleted += (_, e) =>
+            {
+                RecordFileBehavior(e.FullPath, BehavioralEventType.FileDelete);
+                if (RansomwareCanary.IsCanaryPath(e.FullPath)) Enqueue(e.FullPath);
+            };
+            watcher.Renamed += (_, e) =>
+            {
+                RecordFileBehavior(e.FullPath, BehavioralEventType.FileRename);
+                if (RansomwareCanary.IsCanaryPath(e.OldFullPath)) Enqueue(e.OldFullPath);
+                Enqueue(e.FullPath);
+            };
+            watcher.Error += (_, e) => OnWatcherError(root, e.GetException());
+            watcher.EnableRaisingEvents = true;
+            _watchers.Add(watcher);
+            watcher = null;
+        }
+        finally
+        {
+            try { watcher?.Dispose(); } catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
+        }
+    }
+
+    /// <summary>آیا پایشگری برای این ریشه ثبت شده؟ (بدون LINQ؛ زیر _gate صدا زده می‌شود)</summary>
+    private bool HasWatcherLocked(string root)
+    {
+        for (var i = 0; i < _watchers.Count; i++)
+            if (string.Equals(_watchers[i].Path, root, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
+    }
+
+    public void CommitWatchers()
+    {
+        var failures = new List<string>();
+        lock (_gate)
+        {
+            foreach (var root in _roots)
+            {
+                try
+                {
+                    if (HasWatcherLocked(root)) continue;
+                    AttachWatcher(root);
+                }
+                catch (Exception ex)
+                {
+                    Interlocked.Increment(ref _watchFailures);
+                    failures.Add($"{root}: {ex.Message}");
+                }
+            }
+            State = RealtimeState.Running;
+        }
+
+        foreach (var failure in failures) RaiseError($"Could not watch {failure}");
+    }
+
+    /// <summary>
+    /// ریکاوری پایش: FileSystemWatcher در بافر سرریز (رخداد ازدست‌رفته) یا
+    /// خطای دسترسی خاموش می‌ماند و دیگر رخدادی نمی‌دهد. این متد پایشگرهای
+    /// مرده را بازسازی می‌کند تا محافظت لحظه‌ای بدون دخالت کاربر خودش برگردد.
+    /// </summary>
+    public int EnsureWatchersAlive()
+    {
+        var repaired = 0;
+        lock (_gate)
+        {
+            if (State != RealtimeState.Running) return 0;
+            // بدون ToList و Any: فهرست ریشه‌ها پیمایش می‌شود و تطبیق پایشگر با
+            // حلقه انجام می‌شود (این متد در تیک‌های پایش هم صدا زده می‌شود).
+            foreach (var root in _roots)
+            {
+                if (HasWatcherLocked(root)) continue;
+                try
+                {
+                    AttachWatcher(root);
+                    repaired++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                    or NotSupportedException or PlatformNotSupportedException)
+                {
+                    Interlocked.Increment(ref _watchFailures);
+                    RaiseError($"Could not re-arm watcher for {root}: {ex.Message}");
+                }
+            }
+        }
+        if (repaired > 0)
+        {
+            Interlocked.Increment(ref _restarts);
+            RaiseError($"Re-armed {repaired} file-system watcher(s) after a failure.");
+        }
+        return repaired;
+    }
+
+    /// <summary>برای تست: وضعیت را بدون بازسازی پایشگرها به Running برمی‌گرداند.</summary>
+    internal void RestoreRunningForTests() => State = RealtimeState.Running;
+
+    /// <summary>بافر سرریز یا خطای پایشگر: پایشگر را دور بینداز تا در تیک بعدی از نو ساخته شود.</summary>
+    private void OnWatcherError(string root, Exception? error)
+    {
+        Interlocked.Increment(ref _watchFailures);
+        RaiseError($"File-system watcher error for {root}: {error?.Message}");
+        lock (_gate)
+        {
+            // جمع‌آوری بدون LINQ، سپس حذف و Dispose.
+            var dead = new List<FileSystemWatcher>();
+            foreach (var watcher in _watchers)
+                if (string.Equals(watcher.Path, root, StringComparison.OrdinalIgnoreCase))
+                    dead.Add(watcher);
+            foreach (var watcher in dead)
+            {
+                _watchers.Remove(watcher);
+                try { watcher.EnableRaisingEvents = false; } catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
+                try { watcher.Dispose(); } catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
+            }
+        }
+    }
+
+    public void StartDefaultScope()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(home))
+        {
+            Watch(Path.Combine(home, "Downloads"));
+            Watch(Path.Combine(home, "Desktop"));
+            Watch(Path.Combine(home, "Documents"));
+        }
+        // پوشهٔ Temp عمداً پایش نمی‌شود: مرورگرها، نصب‌کننده‌ها و کامپایلرها هزاران فایل
+        // در آن می‌نویسند و اسکن لحظه‌ای آن‌ها CPU را به‌شدت بالا می‌برد.
+        CommitWatchers();
+    }
+
+    public void Stop()
+    {
+        lock (_gate)
+        {
+            State = RealtimeState.Stopped;
+            foreach (var w in _watchers)
+            {
+                try { w.EnableRaisingEvents = false; } catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
+                try { w.Dispose(); } catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
+            }
+            _watchers.Clear();
+        }
+    }
+
+    private void Enqueue(string path)
+    {
+        try
+        {
+            if (_queue.IsAddingCompleted) return;
+            if (RansomwareCanary.IsCanaryPath(path)) { _queue.TryAdd(path); return; }
+            if (_isExcluded is not null && _isExcluded(path)) return;
+            var ext = Path.GetExtension(path);
+            if (ext is ".tmp" or ".log" or ".manticore" or ".aqz" or ".part" or ".crdownload") return;
+            // فقط فایل‌هایی که می‌توانند کد اجرا یا اسکریپت باشند در صف لحظه‌ای جا می‌گیرند؛
+            // نوشتن صدها فایل داده/کش در Downloads و Temp هیچ ارزش امنیتی ندارد و CPU را می‌خورد.
+            if (!IsScannableExtension(ext)) return;
+            // سقف صف: اگر کارگر عقب افتاد، به‌جای انباشتن هزاران مسیر، اضافه‌ها رها می‌شوند.
+            if (_queue.Count > 512) return;
+            _queue.TryAdd(path);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or ArgumentException)
+        {
+            // خطای افزودن به صف نباید بی‌صدا گم شود؛ در لاگ عملیاتی ثبت می‌شود.
+            Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector.Queue", ex, path);
+        }
+    }
+
+    /// <summary>
+    /// پسوندهای قابل‌اجرا/اسکریپت که ارزش اسکن لحظه‌ای دارند. فایل‌های داده، تصویر،
+    /// ویدیو و کش دیگر در لحظه اسکن نمی‌شوند (سرعت و CPU به‌شدت بهتر می‌شود).
+    /// </summary>
+    private static readonly HashSet<string> ScannableExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".dll", ".sys", ".scr", ".com", ".pif", ".cpl", ".ocx", ".drv", ".msi", ".msp", ".msu",
+        ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta",
+        ".jar", ".reg", ".lnk", ".sct", ".msc", ".inf", ".xll",
+        ".zip", ".rar", ".7z", ".cab", ".iso", ".img", ".tar", ".gz", ".xz"
+    };
+
+    private static bool IsScannableExtension(string ext) => !string.IsNullOrEmpty(ext) && ScannableExtensions.Contains(ext);
+
+    private async Task ProcessLoop()
+    {
+        try
+        {
+            foreach (var path in _queue.GetConsumingEnumerable(_cts.Token))
+            {
+                try
+                {
+                    // انصاف: صف بلادرنگ می‌تواند پشت سر هم پر شود (کپی/استخراج آرشیو).
+                    // پیش از هر فایل یک نفس کوتاه می‌گیریم تا اسکن پس‌زمینه سهم
+                    // پردازنده را به پنجره و ماوس واگذار کند.
+                    Manticore.Core.Scheduling.ScanFairness.Shared.Yield(_cts.Token);
+                    // فایل تازه‌ساخته‌شده معمولاً هنوز در حال نوشته‌شدن است؛ یک تأخیر
+                    // کوتاه از اسکن ناقص/قفل‌شده جلوگیری می‌کند. اما اگر فایل همین
+                    // حالا تغییر نکرده (مثلاً رخداد دیر رسیده یا فایل از قبل قدیمی است)
+                    // این تأخیر صرفاً کارگر را عقب می‌اندازد، پس فقط وقتی لازم است
+                    // که فایل جوان باشد.
+                    if (IsYoungFile(path)) await Task.Delay(250, _cts.Token);
+
+                    // canary hit: raise the critical alert before anything else runs
+                    if (RansomwareCanary.IsCanaryPath(path))
+                    {
+                        // our own deploy writes fire Created/Changed — never alert on those
+                        if (!RansomwareCanary.IsSelfWrite(path, DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(250)))
+                        {
+                            var ransom = RansomwareCanary.ThreatFor(path);
+                            // مسیر مستثنا (allowlist) حتی برای canary هم قرنطینه نمی‌شود.
+                            if (File.Exists(path) && !(_isExcluded is not null && _isExcluded(path)))
+                            {
+                                try { _quarantine.Quarantine(ransom); }
+                                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                                { RaiseError($"Canary quarantine failed for {path}: {ex.Message}"); }
+                            }
+                            Interlocked.Increment(ref _threatsBlocked);
+                            ReportFileThreat(ransom.FilePath, "Ransomware.Canary", ransom.Severity, ransom.Details);
+                            RaiseThreat(ransom);
+                        }
+                        continue;
+                    }
+
+                    if (!File.Exists(path)) continue;
+                    // یک فایل در ثانیه‌های پیاپی چند رخداد (Created/Changed/Renamed) می‌دهد؛
+                    // اسکن تکراری همان مسیر در پنجرهٔ ۲ ثانیه‌ای فقط CPU می‌خورد.
+                    if (!MarkRecentScan(path)) continue;
+                    Interlocked.Increment(ref _filesChecked);
+                    var result = await ScanWithRetryAsync(path).ConfigureAwait(false);
+                    RaiseFileChecked(path);
+                    if (result.IsThreat && result.Threat is { } threat)
+                    {
+                        // قرنطینه فقط برای تشخیص‌های قطعی (امضا/قاعده) یا هیوریستیک بحرانی؛
+                        // هیوریستیک «بالا» دیگر فایل برنامه‌های نصب‌شدهٔ کاربر را قرنطینه نمی‌کند
+                        // (علت انبوه‌شدن قرنطینه در نصب واقعی) — فقط گزارش می‌شود.
+                        if ((threat.DetectionType != DetectionType.Heuristic
+                            || threat.Severity >= ThreatSeverity.Critical)
+                            && !(_isExcluded is not null && _isExcluded(path)))
+                        {
+                            try { _quarantine.Quarantine(threat); }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                            {
+                                RaiseError($"Quarantine failed for {path}: {ex.Message}");
+                                continue;
+                            }
+                            Interlocked.Increment(ref _threatsBlocked);
+                        }
+                        ReportFileThreat(threat.FilePath, threat.ThreatName, threat.Severity, threat.Details);
+                        RaiseThreat(threat);
+                    }
+                }
+                catch (OperationCanceledException) { break; }
+                catch (ObjectDisposedException) { break; }
+                catch (Exception ex) { RaiseError(ex.Message); }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    /// <summary>
+    /// فایلی که هنوز در حال کپی/نوشتن است (قفل یا ناقص) را رها نمی‌کنیم؛
+    /// با تاخیر محدود دوباره تلاش می‌کنیم تا اسکن‌نشدن به معنای «پاک» تمام نشود.
+    /// </summary>
+    // دوپوشش پاک‌سازی: هر ۲۵۶ فراخوانی (نه هر بار) و فقط تا سقف ۱۰۲۴ ورودی.
+    // پاک‌سازی قبلی در هر بار پر شدن ۱۰۲۴، یک List کامل از LINQ می‌ساخت.
+    private readonly Dictionary<string, long> _recentScans = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _recentGate = new();
+    private long _recentScanCalls;
+
+    /// <summary>ثبت زمان آخرین اسکن یک مسیر؛ اگر در ۲ ثانیهٔ گذشته اسکن شده باشد false.</summary>
+    private bool MarkRecentScan(string path)
+    {
+        var now = Environment.TickCount64;
+        lock (_recentGate)
+        {
+            if (_recentScans.TryGetValue(path, out var last) && now - last < 2000) return false;
+            _recentScans[path] = now;
+            // پاک‌سازی دورهای (نه در هر درج): ورودی‌های کهنه‌تر از ۱۰ ثانیه.
+            if ((++_recentScanCalls & 0xFF) == 0 || _recentScans.Count > 1024)
+            {
+                List<string>? stale = null;
+                foreach (var kv in _recentScans)
+                {
+                    if (now - kv.Value <= 10_000) continue;
+                    (stale ??= new List<string>()).Add(kv.Key);
+                }
+                if (stale is not null)
+                    foreach (var key in stale) _recentScans.Remove(key);
+            }
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// آیا فایل در ۵ ثانیهٔ گذشته نوشته/تغییر کرده؟ (برای تصمیم به تأخیر کوتاه
+    /// پیش از اسکن). خطای دسترسی → false تا اسکن بلافاصله انجام شود.
+    /// </summary>
+    private static bool IsYoungFile(string path)
+    {
+        try
+        {
+            var stamp = File.GetLastWriteTimeUtc(path);
+            return (DateTime.UtcNow - stamp) < TimeSpan.FromSeconds(5);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<FileScanResult> ScanWithRetryAsync(string path)
+    {
+        var attempts = 0;
+        while (true)
+        {
+            // در پایش لحظه‌ای فایل‌های بزرگ (نصب‌کننده‌ها، آرشیوها) را کامل در حافظه نمی‌خوانیم؛
+            // 20MB هم در هر نوشتن حافظه و CPU زیادی می‌گیرد. سقف لحظه‌ای 32MiB است و
+            // بقیه را اسکن کامل می‌بیند.
+            long len = 0;
+            try { len = new FileInfo(path).Length; } catch (Exception) { }
+            if (len > 32L * 1024 * 1024) return new FileScanResult { FilePath = path, Status = FileScanStatus.Skipped };
+            var result = _engine.ScanFile(path, _cts.Token);
+            if (result.Status == FileScanStatus.Completed || ++attempts >= 5) return result;
+            await Task.Delay(400, _cts.Token).ConfigureAwait(false);
+            if (!File.Exists(path)) return result;
+        }
+    }
+
+    private void RecordFileBehavior(string path, BehavioralEventType type)
+    {
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            IReadOnlyList<AnomalyFinding> findings = type switch
+            {
+                BehavioralEventType.FileWrite => BehaviorGuard.RecordWrite(path, now),
+                BehavioralEventType.FileRename => BehaviorGuard.RecordRename(path, now),
+                BehavioralEventType.FileDelete => BehaviorGuard.RecordDelete(path, now),
+                _ => Array.Empty<AnomalyFinding>()
+            };
+            foreach (var finding in findings)
+            {
+                ReportFinding(finding);
+                try { AnomalyDetected?.Invoke(finding); } catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
+                RaiseThreat(new ThreatInfo
+                {
+                    FilePath = finding.FilePath.Length > 0 ? finding.FilePath : finding.ProcessName,
+                    ThreatName = $"Behavior.{finding.Code}",
+                    DetectionType = DetectionType.Heuristic,
+                    Severity = finding.Severity,
+                    Evidence = finding.Evidence,
+                    Details = $"{finding.Title} ({finding.MitreTechnique}) — {finding.Evidence}",
+                });
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            RaiseError($"Behavioural analysis failed: {ex.Message}");
+        }
+    }
+
+    private void ReportFileThreat(string filePath, string threatName, ThreatSeverity severity, string details)
+    {
+        if (_threatManager is null || string.IsNullOrWhiteSpace(filePath)) return;
+        try
+        {
+            _threatManager.Report(new ThreatInfo
+            {
+                FilePath = filePath,
+                ThreatName = threatName,
+                DetectionType = DetectionType.Heuristic,
+                Severity = severity,
+                Details = details,
+            });
+        }
+        catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
+    }
+
+    private void ReportFinding(AnomalyFinding finding)
+    {
+        if (_threatManager is null) return;
+        try { _threatManager.Report(finding); } catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
+    }
+
+    private void RaiseThreat(ThreatInfo threat)
+    {
+        try { ThreatDetected?.Invoke(threat); } catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
+    }
+
+    private void RaiseFileChecked(string path)
+    {
+        try { FileChecked?.Invoke(path); } catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
+    }
+
+    private void RaiseError(string message)
+    {
+        try { Error?.Invoke(message); } catch (Exception logEx) { Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector", logEx); }
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        try { _queue.CompleteAdding(); } catch (ObjectDisposedException) { }
+        try { _cts.Cancel(); } catch (ObjectDisposedException) { }
+        try { _worker.Wait(TimeSpan.FromSeconds(2)); } catch (Exception ex) when (ex is AggregateException or ObjectDisposedException) { }
+        _cts.Dispose();
+    }
+}

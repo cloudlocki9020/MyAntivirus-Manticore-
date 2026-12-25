@@ -1,0 +1,23 @@
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+
+# GitHub blocks files over 100 MB; installers are release assets, not git blobs
+dist/*.msi
+dist/*.zip
+
+# Compiled payloads are release assets, never git blobs (they made the repo ~250 MB)
+dist/Manticore-win64/
+
+# Local artifacts that are never part of a release
+OPTIMIZATION-NOTES.md
+data/signatures.json.bak
+data/threat-intel.json
+--report
+livetest/
+livetest-report.json
+
+# ابزار WiX دانلودشده برای ساخت MSI (۱۱۶ مگابایت، جزو سورس نیست)
+tools/wix/

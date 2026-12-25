@@ -1,0 +1,60 @@
+using Microsoft.Win32;
+
+namespace Manticore.Core.Settings;
+
+/// <summary>
+/// Registers Manticore to start with Windows for the current user. The run
+/// command is built as a pure function so it can be checked without touching
+/// the registry.
+/// </summary>
+public static class StartupRegistration
+{
+    public const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    public const string ValueName = "Manticore";
+
+    public static string BuildRunCommand(string exePath)
+    {
+        var clean = (exePath ?? string.Empty).Trim().Trim('"');
+        if (string.IsNullOrWhiteSpace(clean)) return string.Empty;
+        return "\"" + clean + "\"";
+    }
+
+    public static bool TryApply(bool enabled, string exePath, out string message)
+    {
+        var command = BuildRunCommand(exePath);
+        if (enabled && string.IsNullOrWhiteSpace(command))
+        {
+            message = "Executable path is empty.";
+            return false;
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            message = "Startup registration is only available on Windows.";
+            return false;
+        }
+
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true)
+                ?? Registry.CurrentUser.CreateSubKey(RunKeyPath);
+            if (enabled)
+            {
+                key.SetValue(ValueName, command, RegistryValueKind.String);
+                message = "Startup entry registered.";
+            }
+            else
+            {
+                if (key.GetValue(ValueName) is not null) key.DeleteValue(ValueName, throwOnMissingValue: false);
+                message = "Startup entry removed.";
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException
+            or PlatformNotSupportedException or NotSupportedException or IOException)
+        {
+            message = ex.Message;
+            return false;
+        }
+    }
+}

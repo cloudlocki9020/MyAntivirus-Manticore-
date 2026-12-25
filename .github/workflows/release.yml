@@ -1,0 +1,106 @@
+name: Release
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish app (win-x64, self-contained)
+        run: dotnet publish src/Manticore.App/Manticore.App.csproj -c Release -r win-x64 --self-contained true -o dist/Manticore-win64
+
+      - name: Publish CLI
+        run: dotnet publish src/Manticore.Cli/Manticore.Cli.csproj -c Release -r win-x64 --self-contained true -o dist/Manticore-win64/cli
+
+      - name: Publish setup UI (for the MSI uninstaller entry)
+        run: dotnet publish src/Manticore.Setup/Manticore.Setup.csproj -c Release -r win-x64 --self-contained true -o dist/ManticoreSetup-publish
+
+      - name: Install WiX toolset (v3, via Chocolatey)
+        shell: pwsh
+        run: |
+          choco install -y wixtoolset --no-progress 2>&1 | Write-Host
+          $dirs = @(
+            "C:\Program Files (x86)\WiX Toolset v3.11\bin",
+            "C:\Program Files (x86)\WiX Toolset v3.14\bin",
+            "C:\Program Files\WiX Toolset v3.11\bin"
+          )
+          $found = $dirs | Where-Object { Test-Path (Join-Path $_ "candle.exe") } | Select-Object -First 1
+          if (-not $found) {
+            $found = (Get-ChildItem -Path C:\ -Filter candle.exe -Recurse -ErrorAction SilentlyContinue |
+                      Select-Object -First 1).DirectoryName
+          }
+          if (-not $found) { throw "candle.exe not found after installing WiX" }
+          Write-Host "WiX bin: $found"
+          $found | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Build MSI installer (WiX v3)
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          $gen = Join-Path $env:RUNNER_TEMP "manticore.wxs"
+          $obj = Join-Path $env:RUNNER_TEMP "manticore.wixobj"
+          $msi = Join-Path (Get-Location) "dist\Manticore-$version-win64.msi"
+          python installer/gen-wxs.py dist/Manticore-win64 $gen $version
+          if ($LASTEXITCODE -ne 0) { throw "gen-wxs.py failed with $LASTEXITCODE" }
+          candle.exe -arch x64 -out $obj $gen
+          if ($LASTEXITCODE -ne 0) { throw "candle failed with $LASTEXITCODE" }
+          light.exe -sval -out $msi $obj
+          if ($LASTEXITCODE -ne 0) { throw "light failed with $LASTEXITCODE" }
+          if (-not (Test-Path $msi)) { throw "MSI was not produced at $msi" }
+          Get-Item $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+
+      - name: Assemble setup package
+        shell: bash
+        run: |
+          # zip روی runner ویندوزی نیست؛ همان Compress-Archive پاورشل استفاده می‌شود.
+          python3 installer/make-setup-package.py dist/Manticore-win64 dist/ManticoreSetup-publish "dist/Manticore-Setup-${{ github.ref_name }}-win64" "${GITHUB_REF_NAME#v}"
+          powershell -NoProfile -Command "Compress-Archive -Path 'dist/Manticore-Setup-${{ github.ref_name }}-win64' -DestinationPath 'dist/Manticore-Setup-${{ github.ref_name }}-win64.zip' -Force"
+
+      - name: Zip payload
+        shell: pwsh
+        run: Compress-Archive -Path dist/Manticore-win64 -DestinationPath "Manticore-${{ github.ref_name }}-win64.zip"
+
+      - name: Sign binaries (optional)
+        # امضا فقط وقتی اعمال می‌شود که راز امضا تنظیم شده باشد؛ شرط در خود اسکریپت بررسی می‌شود
+        continue-on-error: true
+        shell: pwsh
+        env:
+          SIGNING_CERT_PFX: ${{ secrets.SIGNING_CERT_PFX }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          if (-not $env:SIGNING_CERT_PFX) { Write-Host 'no signing cert configured; skipping signing'; exit 0 }
+          $pfx = Join-Path $env:RUNNER_TEMP 'manticore.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_PFX))
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+          if (-not $signtool) { Write-Host 'signtool not found; skipping'; exit 0 }
+          $files = Get-ChildItem dist/Manticore-win64 -Recurse -Include *.exe,*.dll | Where-Object { $_.Name -match '^Manticore' }
+          foreach ($f in $files) {
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $f.FullName
+          }
+          # بستهٔ MSI هم امضا می‌شود (اگر ساخته شده باشد)
+          foreach ($m in (Get-ChildItem dist -Filter *.msi -ErrorAction SilentlyContinue)) {
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $m.FullName
+          }
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Manticore-*-win64.zip
+            dist/Manticore-*-win64.msi
+            dist/Manticore-Setup-*-win64.zip
+          generate_release_notes: true

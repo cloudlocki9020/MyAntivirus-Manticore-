@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manticore · Aurora Shield</title>
+<style>
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-SemiBold.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-ExtraBold.woff2') format('woff2');font-weight:800;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url('../fonts/Vazirmatn-Black.woff2') format('woff2');font-weight:900;font-display:swap}
+:root{
+  --ink:#eaf3ef;--muted:#9fb6ae;--faint:#71877f;
+  --mint:#3ccfa3;--mint-soft:#9bf0d8;--violet:#a78bfa;--cyan:#38d0e0;
+  --line:rgba(155,240,216,.15);--glass:rgba(12,21,26,.6);
+}
+*{box-sizing:border-box}
+body{grid-template-columns:minmax(0,1fr)}
+body{
+  margin:0;min-height:100vh;display:grid;place-items:center;padding:26px;background:#04070a;
+  color:var(--ink);font-family:Vazirmatn,system-ui,sans-serif;font-size:14px;line-height:1.6;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;
+}
+.sky{position:fixed;inset:0;z-index:0;overflow:hidden}
+.sky i{position:absolute;display:block;border-radius:50%;filter:blur(66px)}
+.s1{width:660px;height:520px;left:-12%;top:-22%;background:radial-gradient(circle,rgba(60,207,163,.5),transparent 66%)}
+.s2{width:520px;height:460px;right:-8%;top:2%;background:radial-gradient(circle,rgba(167,139,250,.32),transparent 66%)}
+.s3{width:720px;height:400px;left:24%;bottom:-26%;background:radial-gradient(circle,rgba(56,208,224,.2),transparent 64%)}
+.win{
+  position:relative;z-index:2;width:1360px;max-width:100%;min-height:820px;
+  display:grid;grid-template-columns:84px 1fr;
+  background:linear-gradient(158deg,rgba(20,31,37,.82),rgba(8,13,16,.92));
+  border:1px solid var(--line);border-radius:22px;overflow:hidden;
+  box-shadow:0 44px 130px rgba(0,0,0,.78),inset 0 1px 0 rgba(255,255,255,.06);
+  backdrop-filter:blur(20px);
+}
+.rail{
+  display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 0 20px;
+  border-right:1px solid rgba(255,255,255,.055);background:linear-gradient(180deg,rgba(255,255,255,.035),transparent 70%);
+}
+.mark{width:34px;height:34px;color:var(--mint-soft);margin-bottom:20px;filter:drop-shadow(0 0 14px rgba(60,207,163,.5))}
+.rbtn{
+  width:46px;height:46px;border:1px solid transparent;border-radius:13px;display:grid;place-items:center;
+  color:var(--faint);background:none;cursor:pointer;transition:color .18s,background .18s;
+}
+.rbtn svg{width:21px;height:21px}
+.rbtn:hover{color:var(--ink);background:rgba(155,240,216,.08)}
+.rbtn.on{color:#04120d;background:linear-gradient(150deg,var(--mint-soft),var(--mint));box-shadow:0 10px 26px rgba(60,207,163,.34)}
+.rbtn.on:hover{background:linear-gradient(150deg,var(--mint-soft),var(--mint))}
+.rail .sp{flex:1}
+.ava{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:12px;color:#04120d;background:linear-gradient(150deg,#c9f7e7,var(--mint))}
+.main{padding:24px 30px 26px;display:flex;flex-direction:column;gap:22px;min-width:0}
+.top{display:flex;align-items:center;gap:16px}
+.who{display:flex;flex-direction:column;line-height:1.25}
+.who b{font-size:15.5px;font-weight:800;letter-spacing:-.02em}
+.who span{font-size:11px;color:var(--faint);letter-spacing:.13em;text-transform:uppercase;font-weight:600}
+.search{
+  margin-left:auto;display:flex;align-items:center;gap:9px;height:38px;padding:0 14px;border-radius:11px;
+  border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.03);color:var(--faint);font-size:12.5px;min-width:230px;
+}
+.search svg{width:15px;height:15px}
+.pill{
+  display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 13px;border-radius:11px;
+  border:1px solid rgba(155,240,216,.2);background:rgba(60,207,163,.09);color:var(--mint-soft);
+  font-size:11.5px;font-weight:700;letter-spacing:.06em;
+}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 3px rgba(60,207,163,.18)}
+.hero{display:grid;grid-template-columns:320px 1fr;gap:34px;align-items:center}
+.ringwrap{position:relative;display:grid;place-items:center;padding:6px}
+.ringwrap::after{
+  content:'';position:absolute;width:330px;height:330px;border-radius:50%;
+  background:radial-gradient(circle,rgba(60,207,163,.26),transparent 62%);filter:blur(24px);
+}
+.ring{
+  position:relative;width:282px;height:282px;border-radius:50%;display:grid;place-items:center;
+  background:conic-gradient(from 200deg,#2fe0b0,#9bf0d8 28%,#a78bfa 55%,#38d0e0 74%,#2fe0b0 100%);
+  box-shadow:0 0 70px rgba(60,207,163,.28);animation:spin 30s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ringin{
+  width:242px;height:242px;border-radius:50%;display:grid;align-content:center;justify-items:center;gap:1px;
+  background:radial-gradient(circle at 50% 36%,#0e1c20,#060c0f 74%);
+  box-shadow:inset 0 0 40px rgba(0,0,0,.75);animation:spin 30s linear infinite reverse;
+}
+.num{font-size:52px;font-weight:900;letter-spacing:-.05em;line-height:1;font-variant-numeric:tabular-nums}
+.num i{font-size:22px;font-style:normal;color:var(--muted);margin-left:2px}
+.cap{font-size:11px;letter-spacing:.2em;text-transform:uppercase;font-weight:700;color:var(--mint-soft);margin-top:8px}
+.sub{font-size:11.5px;color:var(--faint);margin-top:1px}
+.eyebrow{font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;font-weight:700;color:var(--mint);margin-bottom:12px}
+h1{margin:0 0 12px;font-size:37px;font-weight:900;letter-spacing:-.045em;line-height:1.16;color:#f3faf7}
+.lede{margin:0;max-width:52ch;font-size:14px;color:var(--muted);line-height:1.75}
+.acts{display:flex;align-items:center;gap:12px;margin-top:22px}
+.cta{
+  height:46px;padding:0 22px;border:0;border-radius:12px;cursor:pointer;font:inherit;font-weight:800;font-size:14px;
+  color:#04120d;background:linear-gradient(150deg,#a9f4dd,var(--mint) 62%);
+  box-shadow:0 14px 34px rgba(60,207,163,.3);display:inline-flex;align-items:center;gap:9px;
+}
+.cta svg{width:17px;height:17px}
+.ghost{
+  height:46px;padding:0 18px;border-radius:12px;border:1px solid rgba(255,255,255,.1);
+  background:rgba(255,255,255,.03);color:var(--ink);font:inherit;font-weight:600;font-size:13.5px;cursor:pointer;
+}
+.ghost:hover{border-color:rgba(155,240,216,.35);background:rgba(155,240,216,.06)}
+.cta:focus-visible,.ghost:focus-visible,.rbtn:focus-visible{outline:2px solid var(--mint-soft);outline-offset:3px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:26px;border-top:1px solid rgba(255,255,255,.07);padding-top:16px}
+.st{padding-inline-end:16px}
+.st + .st{border-left:1px solid rgba(255,255,255,.07);padding-inline-start:18px}
+.st b{display:block;font-size:19px;font-weight:900;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.st span{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{
+  position:relative;padding:17px 18px 16px;border-radius:15px;border:1px solid rgba(255,255,255,.07);
+  background:linear-gradient(160deg,rgba(255,255,255,.05),rgba(255,255,255,.015));overflow:hidden;
+}
+.card::before{content:'';position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,rgba(155,240,216,.45),transparent)}
+.ch{display:flex;align-items:center;gap:10px;margin-bottom:9px}
+.ic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:var(--mint-soft);background:rgba(60,207,163,.12);border:1px solid rgba(60,207,163,.2)}
+.ic svg{width:17px;height:17px}
+.ch b{font-size:13.5px;font-weight:700;letter-spacing:-.01em}
+.ch .stt{margin-left:auto;font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--mint);display:flex;align-items:center;gap:5px}
+.card p{margin:0;font-size:12px;color:var(--faint);line-height:1.6}
+.tog{width:34px;height:19px;border-radius:20px;background:linear-gradient(90deg,var(--mint),var(--mint-soft));position:relative;flex:none}
+.tog::after{content:'';position:absolute;top:2.5px;right:2.5px;width:14px;height:14px;border-radius:50%;background:#04120d}
+.ch .tog{margin-left:auto}
+.spark{display:flex;align-items:flex-end;gap:2.5px;height:20px;margin-top:12px}
+.spark i{display:block;width:4px;border-radius:1px;background:linear-gradient(180deg,var(--mint-soft),rgba(60,207,163,.25))}
+@media (prefers-reduced-motion: reduce){.ring,.ringin{animation:none}}
+@media (max-width:1180px){
+  .win{grid-template-columns:64px 1fr;min-height:0}
+  .hero{grid-template-columns:1fr;gap:24px;justify-items:start}
+  .cards{grid-template-columns:1fr}
+  .search{display:none}
+  h1{font-size:30px}
+}
+@media (max-width:560px){
+  body{padding:12px}
+  .win{grid-template-columns:1fr}
+  .rail{flex-direction:row;overflow-x:auto;scrollbar-width:none;border-right:0;border-bottom:1px solid rgba(255,255,255,.06);padding:10px 12px;gap:4px}
+  .rail::-webkit-scrollbar{display:none}
+  .mark{margin:0 6px 0 0;width:22px;height:22px}
+  .rbtn{width:38px;height:38px;border-radius:11px}
+  .rbtn svg{width:18px;height:18px}
+  .ava{width:30px;height:30px;font-size:11px}
+  .rail .sp{display:none}
+  .main{padding:16px}
+  .ring{width:220px;height:220px}.ringin{width:188px;height:188px}.num{font-size:40px}
+  h1{font-size:25px}
+  .stats{grid-template-columns:1fr;padding-top:12px}
+  .st{padding-inline-end:0}
+  .st + .st{border-left:0;border-top:1px solid rgba(255,255,255,.07);padding-inline-start:0;padding-top:9px;margin-top:9px}
+  .st b{display:inline;font-size:17px;margin-inline-end:8px}
+  .st span{font-size:10px}
+}
+</style>
+</head>
+<body>
+<div class="sky"><i class="s1"></i><i class="s2"></i><i class="s3"></i></div>
+
+<div class="win">
+  <nav class="rail" aria-label="Primary">
+    <svg class="mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M16 3.2 27 7.4v9.1c0 6.4-4.6 10.6-11 12.3-6.4-1.7-11-5.9-11-12.3V7.4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M10.6 20.2V13l5.4 4.6L21.4 13v7.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <button class="rbtn on" aria-label="Overview" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.6 10.4 12 3.8l8.4 6.6V20a.9.9 0 0 1-.9.9H4.5A.9.9 0 0 1 3.6 20z"/><path d="M9.4 20.9v-6.3h5.2v6.3"/></svg>
+    </button>
+    <button class="rbtn" aria-label="Smart scan">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="M15.7 15.7 20.6 20.6"/></svg>
+    </button>
+    <button class="rbtn" aria-label="Firewall">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3.2 20 6v6.2c0 4.6-3.3 7.7-8 8.9-4.7-1.2-8-4.3-8-8.9V6z"/><path d="M8.4 12.2h7.2"/></svg>
+    </button>
+    <button class="rbtn" aria-label="Quarantine">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.8" y="5.4" width="16.4" height="13.2" rx="2"/><path d="M8 10.4h8M8 14h5"/></svg>
+    </button>
+    <button class="rbtn" aria-label="Updates">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.2 4.4v4.2h-4.2"/></svg>
+    </button>
+    <span class="sp"></span>
+    <span class="ava">MK</span>
+  </nav>
+
+  <div class="main">
+    <header class="top">
+      <div class="who"><b>Manticore</b><span>Windows Security</span></div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="M15.7 15.7 20.6 20.6"/></svg>
+        Search files, rules, threats
+      </div>
+      <span class="pill"><i class="dot"></i>Shield active</span>
+    </header>
+
+    <section class="hero">
+      <div class="ringwrap">
+        <div class="ring">
+          <div class="ringin">
+            <div class="num">100<i>%</i></div>
+            <div class="cap">Protected</div>
+            <div class="sub">4 of 4 shields on</div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="eyebrow">Manticore · Windows Security</div>
+        <h1>Your system is protected</h1>
+        <p class="lede">Real-time shield active, signature database current, and the smart firewall watching every connection. One glance tells you everything; one click runs a full scan.</p>
+        <div class="acts">
+          <button class="cta">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.6 12.6 4.7 4.7L19.4 7"/></svg>
+            Run Smart Scan
+          </button>
+          <button class="ghost">Quarantine · 2</button>
+        </div>
+        <div class="stats">
+          <div class="st"><b>14.2M</b><span>Signatures</span></div>
+          <div class="st"><b>0</b><span>Threats today</span></div>
+          <div class="st"><b>2m ago</b><span>Last scan</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cards">
+      <article class="card">
+        <div class="ch">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.2 20 6v6.2c0 4.6-3.3 7.7-8 8.9-4.7-1.2-8-4.3-8-8.9V6z"/><path d="m8.6 12 2.4 2.4 4.4-4.6"/></svg></span>
+          <b>Real-time shield</b>
+          <span class="tog" role="img" aria-label="On"></span>
+        </div>
+        <p>Every file opened, written or downloaded is inspected before it runs.</p>
+        <div class="spark" aria-hidden="true"><i style="height:40%"></i><i style="height:62%"></i><i style="height:35%"></i><i style="height:80%"></i><i style="height:52%"></i><i style="height:70%"></i><i style="height:44%"></i><i style="height:90%"></i><i style="height:58%"></i><i style="height:38%"></i><i style="height:66%"></i><i style="height:48%"></i></div>
+      </article>
+
+      <article class="card">
+        <div class="ch">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.4" y="4.6" width="17.2" height="6" rx="1.6"/><rect x="3.4" y="13.4" width="17.2" height="6" rx="1.6"/><path d="M7 7.6h.01M7 16.4h.01"/></svg></span>
+          <b>Smart firewall</b>
+          <span class="stt"><i class="dot"></i>42 rules</span>
+        </div>
+        <p>Per-app network rules with live alerts on anything unusual.</p>
+        <div class="spark" aria-hidden="true"><i style="height:70%"></i><i style="height:44%"></i><i style="height:86%"></i><i style="height:30%"></i><i style="height:62%"></i><i style="height:52%"></i><i style="height:76%"></i><i style="height:38%"></i><i style="height:58%"></i><i style="height:82%"></i><i style="height:46%"></i><i style="height:64%"></i></div>
+      </article>
+
+      <article class="card">
+        <div class="ch">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.2 4.4v4.2h-4.2"/></svg></span>
+          <b>Definitions</b>
+          <span class="stt"><i class="dot"></i>Current</span>
+        </div>
+        <p>Signed feeds from abuse.ch, OpenPhish, CISA and SpyNet communities.</p>
+        <div class="spark" aria-hidden="true"><i style="height:52%"></i><i style="height:74%"></i><i style="height:40%"></i><i style="height:66%"></i><i style="height:88%"></i><i style="height:56%"></i><i style="height:34%"></i><i style="height:72%"></i><i style="height:50%"></i><i style="height:84%"></i><i style="height:60%"></i><i style="height:42%"></i></div>
+      </article>
+    </section>
+  </div>
+</div>
+</body>
+</html>

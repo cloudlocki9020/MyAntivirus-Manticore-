@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>brand/Manticore.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>Manticore.App</RootNamespace>
+    <AssemblyName>Manticore</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- WPF and WinForms both enable implicit usings; the WinForms ones make
+         Application/UserControl/Color/MessageBox ambiguous across the project. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- تست‌های واحد App (تبدیل ارقام فارسی، پیام‌های به‌روزرسانی) به متدهای internal نیاز دارند. -->
+    <InternalsVisibleTo Include="Manticore.App.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Compiled into the assembly so the window and the tray always have the
+         mark, even in a build whose exe carries no icon resource. -->
+    <Resource Include="brand/Manticore.ico" />
+    <Resource Include="brand/manticore-logo-light.png" />
+    <Resource Include="fonts/*.ttf" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />
+    <ProjectReference Include="../Manticore.Realtime/Manticore.Realtime.csproj" />
+    <ProjectReference Include="../Manticore.Firewall/Manticore.Firewall.csproj" />
+    <ProjectReference Include="../Manticore.Update/Manticore.Update.csproj" />
+  </ItemGroup>
+</Project>

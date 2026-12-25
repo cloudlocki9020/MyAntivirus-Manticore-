@@ -1,0 +1,3621 @@
+{
+  "Version": "2.15.0",
+  "UpdatedAt": "2026-12-18T00:00:00Z",
+  "Entries": [
+    {
+      "Name": "Script.PowerShell.EncodedDownload",
+      "Rule": "rule PS_Encoded_Download { meta: family = \"PowerShellDownloader\" strings: $ps = \"powershell\" nocase ascii $enc = \"-enc\" nocase ascii $b64 = \"FromBase64String\" nocase ascii $dl = \"DownloadString\" nocase ascii condition: all of them and filesize < 5MB }",
+      "Severity": "High",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "PowerShellDownloader",
+      "Description": "Encoded PowerShell command that downloads and executes a remote payload."
+    },
+    {
+      "Name": "Script.VBS.AutoOpen.Shell",
+      "Rule": "rule VBS_AutoOpen_Shell { meta: family = \"VbsDropper\" strings: $a = \"AutoOpen\" nocase ascii $b = \"CreateObject\" nocase ascii $c = \"Shell.Application\" nocase ascii $d = \"WScript.Shell\" nocase ascii condition: 3 of them and filesize < 2MB }",
+      "Severity": "Medium",
+      "Confidence": 65,
+      "Vendor": "manticore-rules",
+      "Family": "VbsDropper",
+      "Description": "VBScript dropper combining Office auto-exec entry points with WSH shell objects."
+    },
+    {
+      "Name": "Script.JScript.ActiveX.WScript",
+      "Rule": "rule JS_ActiveX_WScript { meta: family = \"JsDropper\" strings: $a = \"ActiveXObject\" nocase ascii $b = \"WScript.Shell\" nocase ascii $c = \"Run\" nocase ascii condition: all of them and filesize < 2MB }",
+      "Severity": "Medium",
+      "Confidence": 60,
+      "Vendor": "manticore-rules",
+      "Family": "JsDropper",
+      "Description": "JScript/WSH launcher combining ActiveX automation with command execution."
+    },
+    {
+      "Name": "Credential.Mimikatz.Sekurlsa",
+      "Rule": "rule Mimikatz_Sekurlsa { meta: family = \"Mimikatz\" strings: $a = \"sekurlsa::logonpasswords\" nocase ascii $b = \"mimikatz\" nocase ascii condition: all of them }",
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "manticore-rules",
+      "Family": "Mimikatz",
+      "Description": "Credential dumping tool signature (sekurlsa logonpasswords module)."
+    },
+    {
+      "Name": "Ransomware.Note.EncryptedFiles",
+      "Rule": "rule Ransom_Note { meta: family = \"RansomNote\" strings: $a = \"your files have been encrypted\" nocase ascii $b = \"bitcoin\" nocase ascii condition: all of them and filesize < 256KB }",
+      "Severity": "High",
+      "Confidence": 55,
+      "Vendor": "manticore-rules",
+      "Family": "RansomNote",
+      "Description": "Ransom note text pattern; low confidence, log-only in practice."
+    },
+    {
+      "Name": "Wiper.RawDisk.Write",
+      "Rule": "rule Wiper_RawDisk { meta: family = \"Wiper\" strings: $a = \"PhysicalDrive0\" nocase ascii $b = \"WriteFile\" ascii condition: all of them and filesize < 4MB }",
+      "Severity": "Critical",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Wiper",
+      "Description": "Direct raw-disk write pattern typical of wipers."
+    },
+    {
+      "Name": "Loader.Process.InjectionApiSet",
+      "Rule": "rule Inject_ApiSet { meta: family = \"ProcessInjector\" strings: $a = \"VirtualAllocEx\" ascii $b = \"WriteProcessMemory\" ascii $c = \"CreateRemoteThread\" ascii condition: all of them and filesize < 8MB }",
+      "Severity": "High",
+      "Confidence": 65,
+      "Vendor": "manticore-rules",
+      "Family": "ProcessInjector",
+      "Description": "Classic three-call remote process injection API set."
+    },
+    {
+      "Name": "Ransomware.WannaCry",
+      "Rule": "rule WCry_Ransom { meta: family = \"WannaCry\" description = \"WannaCry/WanaCrypt0r ransomware artifacts\" strings: $a = \"WanaCrypt0r\" nocase ascii $b = \".WNCRY\" nocase ascii $c = \"tasksche.exe\" nocase ascii $d = \"@WanaCrypt0r2.0\" ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "WannaCry",
+      "Description": "WannaCry ransomware (EternalBlue worm component, .WNCRY extension, tasksche service)."
+    },
+    {
+      "Name": "Ransomware.LockBit",
+      "Rule": "rule LockBit_Ransom { meta: family = \"LockBit\" description = \"LockBit ransomware note and extension markers\" strings: $a = \"LockBit\" nocase ascii $b = \".lockbit\" nocase ascii $c = \"Restore-My-Files.txt\" nocase ascii $d = \"lockbit3\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "LockBit",
+      "Description": "LockBit 2.0/3.0 ransomware (affiliate builder, restore note, .lockbit extension)."
+    },
+    {
+      "Name": "Ransomware.BlackCat.ALPHV",
+      "Rule": "rule BlackCat_Ransom { meta: family = \"BlackCat\" strings: $a = \"ALPHV\" ascii $b = \".alphv\" ascii $c = \"BlackCat\" ascii $d = \"RECOVER-FILES\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "BlackCat",
+      "Description": "BlackCat/ALPHV ransomware (Rust encryptor, .alphv extension, RECOVER-FILES note)."
+    },
+    {
+      "Name": "Ransomware.Conti",
+      "Rule": "rule Conti_Ransom { meta: family = \"Conti\" strings: $a = \"CONTI\" ascii $b = \".conti\" nocase ascii $c = \"conti_v3\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Conti",
+      "Description": "Conti ransomware (leaked builder v2/v3, .conti extension)."
+    },
+    {
+      "Name": "Ransomware.REvil.Sodinokibi",
+      "Rule": "rule REvil_Ransom { meta: family = \"REvil\" strings: $a = \"sodinokibi\" nocase ascii $b = \".sodinokibi\" nocase ascii $c = \"REvil\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "REvil",
+      "Description": "REvil/Sodinokibi ransomware (Sodinokibi core, .sodinokibi extension)."
+    },
+    {
+      "Name": "Ransomware.Ryuk",
+      "Rule": "rule Ryuk_Ransom { meta: family = \"Ryuk\" strings: $a = \"RyukReadMe\" nocase ascii $b = \".ryk\" nocase ascii $c = \"UNIQUE_ID_DO_NOT_REMOVE\" ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Ryuk",
+      "Description": "Ryuk ransomware (RyukReadMe note, .ryk extension, marker file)."
+    },
+    {
+      "Name": "Ransomware.Hive",
+      "Rule": "rule Hive_Ransom { meta: family = \"Hive\" strings: $a = \"HOW_TO_DECRYPT\" nocase ascii $b = \".hive\" nocase ascii $c = \"hiveLeak\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Hive",
+      "Description": "Hive ransomware (HOW_TO_DECRYPT note, .hive extension, HiveLeak leak site marker)."
+    },
+    {
+      "Name": "Ransomware.Clop",
+      "Rule": "rule Clop_Ransom { meta: family = \"Clop\" strings: $a = \"ClopReadMe\" nocase ascii $b = \".clop\" nocase ascii $c = \"CL0P^_-LEAK\" ascii $d = \"Cl0p\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Clop",
+      "Description": "Cl0p ransomware (ClopReadMe note, .clop extension, Cl0p leak branding)."
+    },
+    {
+      "Name": "Ransomware.Phobos",
+      "Rule": "rule Phobos_Ransom { meta: family = \"Phobos\" strings: $a = \".phobos\" nocase ascii $b = \"Phobos\" nocase ascii $c = \"Egregor\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Phobos",
+      "Description": "Phobos ransomware family (Dharma-derived, .phobos extension, Egregor lineage markers)."
+    },
+    {
+      "Name": "Ransomware.GandCrab",
+      "Rule": "rule GandCrab_Ransom { meta: family = \"GandCrab\" strings: $a = \"GandCrab\" nocase ascii $b = \".GDCB\" nocase ascii $c = \"GANDCRAB V5\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "GandCrab",
+      "Description": "GandCrab ransomware (v5 ransomware-as-a-service, .GDCB extension)."
+    },
+    {
+      "Name": "Ransomware.Babuk",
+      "Rule": "rule Babuk_Ransom { meta: family = \"Babuk\" strings: $a = \".babuk\" nocase ascii $b = \"Babuk\" nocase ascii $c = \"How To Restore Your Files.txt\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Babuk",
+      "Description": "Babuk ransomware (leaked builder, .babuk extension, restore note)."
+    },
+    {
+      "Name": "Ransomware.BlackBasta",
+      "Rule": "rule BlackBasta_Ransom { meta: family = \"BlackBasta\" strings: $a = \"BlackBasta\" nocase ascii $b = \".basta\" nocase ascii condition: all of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "BlackBasta",
+      "Description": "Black Basta ransomware (Conti-derived, .basta extension)."
+    },
+    {
+      "Name": "Ransomware.Akira",
+      "Rule": "rule Akira_Ransom { meta: family = \"Akira\" strings: $a = \".akira\" nocase ascii $b = \"akira_readme.txt\" nocase ascii $c = \"Akira\" ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Akira",
+      "Description": "Akira ransomware (Windows and ESXi encryptor, .akira extension, akira_readme.txt)."
+    },
+    {
+      "Name": "Ransomware.Stop.Djvu",
+      "Rule": "rule StopDjvu_Ransom { meta: family = \"StopDjvu\" strings: $a = \".djvu\" nocase ascii $b = \"_readme.txt\" nocase ascii $c = \"djvu\" nocase ascii condition: 2 of them and filesize < 4MB }",
+      "Severity": "Critical",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "StopDjvu",
+      "Description": "STOP/Djvu ransomware (most common consumer ransomware, _readme.txt note, .djvu family)."
+    },
+    {
+      "Name": "Ransomware.Maze",
+      "Rule": "rule Maze_Ransom { meta: family = \"Maze\" strings: $a = \"DECRYPT-FILES.txt\" nocase ascii $b = \"Maze\" nocase ascii condition: all of them and filesize < 4MB }",
+      "Severity": "Critical",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Maze",
+      "Description": "Maze ransomware (double-extortion pioneer, DECRYPT-FILES.txt note)."
+    },
+    {
+      "Name": "Behavior.Ransomware.ShadowCopyDeletion",
+      "Rule": "rule Ransom_Recovery_Kill { meta: family = \"RansomwareBehavior\" strings: $a = \"vssadmin delete shadows\" nocase ascii $b = \"wbadmin delete catalog\" nocase ascii $c = \"recoveryenabled no\" nocase ascii $d = \"wevtutil cl\" nocase ascii condition: 2 of them and filesize < 1MB }",
+      "Severity": "Critical",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "RansomwareBehavior",
+      "Description": "Pre-encryption recovery sabotage: shadow copy deletion, backup catalog wipe, WinRE disable, log clearing."
+    },
+    {
+      "Name": "Wiper.HermeticWiper",
+      "Rule": "rule Hermetic_Wiper { meta: family = \"HermeticWiper\" strings: $a = \"HermeticWiper\" nocase ascii $b = \"HermeticWizard\" nocase ascii $c = \"HermeticRansom\" nocase ascii condition: any of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "HermeticWiper",
+      "Description": "HermeticWiper family used against Ukraine (disk-corrupting driver, wizard and fake ransom components)."
+    },
+    {
+      "Name": "Wiper.NotPetya",
+      "Rule": "rule NotPetya_Wiper { meta: family = \"NotPetya\" strings: $a = \"perfc.dat\" nocase ascii $b = \"Misha\" ascii $c = \"Petwrap\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "NotPetya",
+      "Description": "NotPetya/ExPetr wiper (perfc.dat dropper, Misha loader, Petwrap component)."
+    },
+    {
+      "Name": "Infostealer.RedLine",
+      "Rule": "rule RedLine_Stealer { meta: family = \"RedLine\" strings: $a = \"RedLine Stealer\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "RedLine",
+      "Description": "RedLine infostealer (browser credentials, cookies, crypto wallets)."
+    },
+    {
+      "Name": "Infostealer.AgentTesla",
+      "Rule": "rule AgentTesla_Stealer { meta: family = \"AgentTesla\" strings: $a = \"AgentTesla\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "AgentTesla",
+      "Description": "Agent Tesla .NET keylogger and credential stealer (mail, FTP and Telegram exfiltration)."
+    },
+    {
+      "Name": "Infostealer.Formbook",
+      "Rule": "rule Formbook_Stealer { meta: family = \"Formbook\" strings: $a = \"Formbook\" nocase ascii $b = \"XLoader\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "Formbook",
+      "Description": "Formbook/XLoader form grabber and credential stealer."
+    },
+    {
+      "Name": "Infostealer.Lumma",
+      "Rule": "rule Lumma_Stealer { meta: family = \"Lumma\" strings: $a = \"LummaC2\" nocase ascii $b = \"Lumma Stealer\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Lumma",
+      "Description": "LummaC2 infostealer (widely sold MaaS stealer, browser session theft)."
+    },
+    {
+      "Name": "Infostealer.Raccoon",
+      "Rule": "rule Raccoon_Stealer { meta: family = \"Raccoon\" strings: $a = \"Raccoon Stealer\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Raccoon",
+      "Description": "Raccoon Stealer v1/v2 (credential and cookie stealer sold as a service)."
+    },
+    {
+      "Name": "Infostealer.HawkEye",
+      "Rule": "rule HawkEye_Keylogger { meta: family = \"HawkEye\" strings: $a = \"HawkEye Keylogger\" nocase ascii $b = \"Hawkeye\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "HawkEye",
+      "Description": "HawkEye keylogger and credential harvester."
+    },
+    {
+      "Name": "RAT.njRAT",
+      "Rule": "rule njRAT_Remote { meta: family = \"njRAT\" strings: $a = \"njRAT\" nocase ascii $b = \"[endof]\" ascii condition: all of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "njRAT",
+      "Description": "njRAT/Bladabindi remote access trojan (message delimiter [endof], .NET client)."
+    },
+    {
+      "Name": "RAT.Quasar",
+      "Rule": "rule Quasar_RAT { meta: family = \"Quasar\" strings: $a = \"Quasar.Client\" ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Quasar",
+      "Description": "Quasar open-source RAT client assembly."
+    },
+    {
+      "Name": "RAT.AsyncRAT",
+      "Rule": "rule AsyncRAT_Remote { meta: family = \"AsyncRAT\" strings: $a = \"AsyncRAT\" nocase ascii $b = \"AsyncClient\" ascii condition: all of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "AsyncRAT",
+      "Description": "AsyncRAT remote access trojan (open-source, async client/server)."
+    },
+    {
+      "Name": "RAT.Remcos",
+      "Rule": "rule Remcos_RAT { meta: family = \"Remcos\" strings: $a = \"Remcos\" nocase ascii $b = \"Remcos_Mutex\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Remcos",
+      "Description": "Remcos commercial RAT (Breaking Security remote control, mutex marker)."
+    },
+    {
+      "Name": "RAT.DCRat",
+      "Rule": "rule DCRat_Remote { meta: family = \"DCRat\" strings: $a = \"DCRatClient\" ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "DCRat",
+      "Description": "DCRat (Dark Crystal RAT) client assembly."
+    },
+    {
+      "Name": "Loader.Emotet",
+      "Rule": "rule Emotet_Loader { meta: family = \"Emotet\" strings: $a = \"Emotet\" nocase ascii condition: any of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Emotet",
+      "Description": "Emotet loader/dropper (epoch-based C2, spam and second-stage delivery)."
+    },
+    {
+      "Name": "Loader.Qakbot",
+      "Rule": "rule Qakbot_Loader { meta: family = \"Qakbot\" strings: $a = \"QakBot\" nocase ascii $b = \"Qakbot\" nocase ascii $c = \"qbot\" nocase ascii condition: any of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Qakbot",
+      "Description": "Qakbot/Qbot banker and loader (thread hijacking, credential theft)."
+    },
+    {
+      "Name": "Loader.IcedID",
+      "Rule": "rule IcedID_Loader { meta: family = \"IcedID\" strings: $a = \"IcedID\" nocase ascii $b = \"BokBot\" nocase ascii condition: any of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "IcedID",
+      "Description": "IcedID/BokBot banking trojan and loader used to stage ransomware."
+    },
+    {
+      "Name": "Loader.CobaltStrike.Beacon",
+      "Rule": "rule CobaltStrike_Beacon { meta: family = \"CobaltStrike\" strings: $a = \"msagent_\" ascii $b = \"MSSE-\" ascii $c = \"beacon.dll\" nocase ascii condition: 2 of them and filesize < 16MB }",
+      "Severity": "Critical",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "CobaltStrike",
+      "Description": "Cobalt Strike beacon (named pipe msagent, MSSE- profile, beacon DLL) used by most ransomware affiliates."
+    },
+    {
+      "Name": "Botnet.Mirai",
+      "Rule": "rule Mirai_Botnet { meta: family = \"Mirai\" strings: $a = \"Mirai\" nocase ascii $b = \"/bin/busybox\" ascii $c = \"ECCHI\" ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Mirai",
+      "Description": "Mirai IoT botnet (busybox dropper, ECCHI anti-honeypot marker, DDoS payload)."
+    },
+    {
+      "Name": "Miner.XMRig",
+      "Rule": "rule XMRig_Miner { meta: family = \"XMRig\" strings: $a = \"xmrig\" nocase ascii $b = \"stratum+tcp://\" ascii $c = \"donate-level\" nocase ascii condition: 2 of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "XMRig",
+      "Description": "XMRig Monero miner (stratum pool connection, donate-level config)."
+    },
+    {
+      "Name": "Miner.Stratum.Cryptonight",
+      "Rule": "rule Cryptonight_Miner { meta: family = \"CryptoMiner\" strings: $a = \"stratum+tcp://\" ascii $b = \"cryptonight\" nocase ascii condition: all of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "CryptoMiner",
+      "Description": "Generic CryptoNight miner talking to a stratum pool."
+    },
+    {
+      "Name": "PUA.WebMiner.CoinHive",
+      "Rule": "rule CoinHive_WebMiner { meta: family = \"WebMiner\" strings: $a = \"coinhive.min.js\" nocase ascii $b = \"CoinHive.Anonymous\" nocase ascii $c = \"cryptonight\" nocase ascii condition: 2 of them and filesize < 2MB }",
+      "Severity": "Medium",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "WebMiner",
+      "Description": "In-browser cryptojacking script (CoinHive API, CryptoNight hashing)."
+    },
+    {
+      "Name": "HackTool.LaZagne",
+      "Rule": "rule LaZagne_Dumper { meta: family = \"LaZagne\" strings: $a = \"LaZagne\" nocase ascii condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "LaZagne",
+      "Description": "LaZagne credential recovery tool (browser, mail, database and Windows secrets)."
+    },
+    {
+      "Name": "Webshell.ChinaChopper",
+      "Rule": "rule ChinaChopper_Shell { meta: family = \"ChinaChopper\" strings: $a = \"@eval($_POST\" ascii $b = \"<?php @eval\" ascii $c = \"eval(Request[\" nocase ascii condition: any of them and filesize < 512KB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "ChinaChopper",
+      "Description": "China Chopper one-line webshell (PHP eval of POST body, ASPX eval of Request)."
+    },
+    {
+      "Name": "Webshell.c99",
+      "Rule": "rule c99_r57_Shell { meta: family = \"PHPShell\" strings: $a = \"c99shell\" nocase ascii $b = \"r57shell\" nocase ascii condition: any of them and filesize < 1MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "PHPShell",
+      "Description": "c99/r57 PHP webshell families."
+    },
+    {
+      "Name": "Webshell.ASPX.Command",
+      "Rule": "rule ASPX_Command_Shell { meta: family = \"ASPXShell\" strings: $a = \"<%@ Page\" ascii $b = \"ProcessStartInfo\" ascii $c = \"cmd.exe\" nocase ascii $d = \"Request.Form\" ascii condition: 3 of them and filesize < 512KB }",
+      "Severity": "High",
+      "Confidence": 65,
+      "Vendor": "manticore-rules",
+      "Family": "ASPXShell",
+      "Description": "ASPX command shell: page directive, process launch, cmd.exe, form input."
+    },
+    {
+      "Name": "Exploit.Log4Shell",
+      "Rule": "rule Log4Shell_JNDI { meta: family = \"Log4Shell\" strings: $a = \"jndi:ldap:\" ascii $b = \"jndi:rmi:\" ascii $c = \"jndi:dns:\" ascii condition: any of them and filesize < 2MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "Log4Shell",
+      "Description": "CVE-2021-44228 Log4Shell JNDI lookup payload.",
+      "Cve": "CVE-2021-44228"
+    },
+    {
+      "Name": "Exploit.ProxyLogon.Webshell",
+      "Rule": "rule ProxyLogon_Shell { meta: family = \"ProxyLogon\" strings: $a = \"Request.ServerVariables\" ascii $b = \"Server.CreateObject\" ascii $c = \"@eval\" ascii condition: 2 of them and filesize < 256KB }",
+      "Severity": "Critical",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "ProxyLogon",
+      "Description": "CVE-2021-26855 Exchange ProxyLogon webshell (server variables plus dynamic eval).",
+      "Cve": "CVE-2021-26855"
+    },
+    {
+      "Name": "Exploit.EternalBlue",
+      "Rule": "rule EternalBlue_Exploit { meta: family = \"EternalBlue\" strings: $a = \"Eternalblue\" nocase ascii $b = \"DoublePulsar\" nocase ascii $c = \"MS17-010\" nocase ascii condition: any of them and filesize < 8MB }",
+      "Severity": "High",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "EternalBlue",
+      "Description": "MS17-010 EternalBlue exploit and DoublePulsar backdoor tooling.",
+      "Cve": "CVE-2017-0144"
+    },
+    {
+      "Name": "Script.HTA.Dropper",
+      "Rule": "rule HTA_Dropper { meta: family = \"HtaDropper\" strings: $a = \"WScript.Shell\" nocase ascii $b = \"mshta\" nocase ascii $c = \"<hta:\" nocase ascii condition: 2 of them and filesize < 2MB }",
+      "Severity": "High",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "HtaDropper",
+      "Description": "HTML application dropper (hta: tags plus WScript shell execution)."
+    },
+    {
+      "Name": "Script.PowerShell.HiddenCradle",
+      "Rule": "rule PS_Hidden_Cradle { meta: family = \"PowerShellCradle\" strings: $a = \"-w hidden\" nocase ascii $b = \"Invoke-WebRequest\" nocase ascii $c = \"Invoke-Expression\" nocase ascii $d = \"DownloadString\" nocase ascii condition: 2 of them and filesize < 1MB }",
+      "Severity": "High",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "PowerShellCradle",
+      "Description": "Hidden-window PowerShell download-and-execute cradle."
+    },
+    {
+      "Name": "HackTool.Certutil.Decode",
+      "Rule": "rule Certutil_Decode { meta: family = \"CertutilAbuse\" strings: $a = \"certutil -urlcache\" nocase ascii $b = \"certutil -decode\" nocase ascii $c = \"certutil.exe -urlcache\" nocase ascii condition: any of them and filesize < 1MB }",
+      "Severity": "Medium",
+      "Confidence": 60,
+      "Vendor": "manticore-rules",
+      "Family": "CertutilAbuse",
+      "Description": "LOLBin certutil abuse to download or base64-decode a payload."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.AmsiBypass",
+      "Rule": "rule AMSI_Bypass { meta: family = \"AmsiBypass\" strings: $a = \"AmsiScanBuffer\" ascii $b = \"VirtualProtect\" ascii $c = \"amsi.dll\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "AmsiBypass",
+      "Description": "AMSI bypass: AmsiScanBuffer patch through VirtualProtect on amsi.dll."
+    },
+    {
+      "Name": "Behavior.Credential.LsassDump",
+      "Rule": "rule Lsass_Dump { meta: family = \"CredentialDump\" strings: $a = \"MiniDumpWriteDump\" ascii $b = \"lsass.exe\" nocase ascii $c = \"dbghelp.dll\" nocase ascii condition: 2 of them and filesize < 8MB }",
+      "Severity": "Critical",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "CredentialDump",
+      "Description": "LSASS memory dump through MiniDumpWriteDump (credential theft staging)."
+    },
+    {
+      "Name": "Trojan.RunPE.Hollowing",
+      "Rule": "rule RunPE_Hollowing { meta: family = \"RunPE\" strings: $a = \"NtUnmapViewOfSection\" ascii $b = \"SetThreadContext\" ascii $c = \"ResumeThread\" ascii $d = \"VirtualAllocEx\" ascii condition: 3 of them and filesize < 8MB }",
+      "Severity": "High",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "RunPE",
+      "Description": "Process hollowing / RunPE loader sequence (unmap, remap, redirect thread, resume)."
+    },
+    {
+      "Name": "Ransomware.DarkSide",
+      "Rule": "rule DarkSide_Ransomware { meta: family = \"DarkSide\" strings: $a = \"DarkSide\" nocase ascii $b = \"darkside_readme\" nocase ascii $c = \".darkside\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "DarkSide",
+      "Description": "DarkSide ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Avaddon",
+      "Rule": "rule Avaddon_Ransomware { meta: family = \"Avaddon\" strings: $a = \"Avaddon\" nocase ascii $b = \".avdn\" nocase ascii $c = \"avaddon_readme.txt\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Avaddon",
+      "Description": "Avaddon ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Royal",
+      "Rule": "rule Royal_Ransomware { meta: family = \"Royal\" strings: $a = \"Royal ransomware\" nocase ascii $b = \".royal\" nocase ascii $c = \"royal_decrypt\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Royal",
+      "Description": "Royal ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.BlackSuit",
+      "Rule": "rule BlackSuit_Ransomware { meta: family = \"BlackSuit\" strings: $a = \"BlackSuit\" nocase ascii $b = \".blacksuit\" nocase ascii $c = \"BlackSuitReadMe\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "BlackSuit",
+      "Description": "BlackSuit ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Play",
+      "Rule": "rule Play_Ransomware { meta: family = \"Play\" strings: $a = \"PLAY Ransomware\" nocase ascii $b = \".play\" nocase ascii $c = \"play_ransom_note\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Play",
+      "Description": "Play ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Qilin",
+      "Rule": "rule Qilin_Ransomware { meta: family = \"Qilin\" strings: $a = \"Qilin ransomware\" nocase ascii $b = \".qilin\" nocase ascii $c = \"qilin_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Qilin",
+      "Description": "Qilin ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Rhysida",
+      "Rule": "rule Rhysida_Ransomware { meta: family = \"Rhysida\" strings: $a = \"Rhysida\" nocase ascii $b = \".rhysida\" nocase ascii $c = \"Rhysida-\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Rhysida",
+      "Description": "Rhysida ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Cactus",
+      "Rule": "rule Cactus_Ransomware { meta: family = \"Cactus\" strings: $a = \"Cactus ransomware\" nocase ascii $b = \".cactus\" nocase ascii $c = \"cactus_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Cactus",
+      "Description": "Cactus ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Medusa",
+      "Rule": "rule Medusa_Ransomware { meta: family = \"Medusa\" strings: $a = \"Medusa ransomware\" nocase ascii $b = \".medusa\" nocase ascii $c = \"medusa_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Medusa",
+      "Description": "Medusa ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Lorenz",
+      "Rule": "rule Lorenz_Ransomware { meta: family = \"Lorenz\" strings: $a = \"Lorenz ransomware\" nocase ascii $b = \".lorenz\" nocase ascii $c = \"LorenzReadMe\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Lorenz",
+      "Description": "Lorenz ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Nefilim",
+      "Rule": "rule Nefilim_Ransomware { meta: family = \"Nefilim\" strings: $a = \"Nefilim\" nocase ascii $b = \".NEFILIM\" nocase ascii $c = \"NefilimReadMe\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Nefilim",
+      "Description": "Nefilim ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Netwalker",
+      "Rule": "rule Netwalker_Ransomware { meta: family = \"Netwalker\" strings: $a = \"Netwalker\" nocase ascii $b = \".netwalker\" nocase ascii $c = \"netwalker_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Netwalker",
+      "Description": "Netwalker ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.RagnarLocker",
+      "Rule": "rule RagnarLocker_Ransomware { meta: family = \"RagnarLocker\" strings: $a = \"RagnarLocker\" nocase ascii $b = \".ragnar\" nocase ascii $c = \"RagnarLockerNote\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "RagnarLocker",
+      "Description": "RagnarLocker ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.ViceSociety",
+      "Rule": "rule ViceSociety_Ransomware { meta: family = \"ViceSociety\" strings: $a = \"Vice Society\" nocase ascii $b = \".vicesociety\" nocase ascii $c = \"vice_society\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "ViceSociety",
+      "Description": "ViceSociety ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.BianLian",
+      "Rule": "rule BianLian_Ransomware { meta: family = \"BianLian\" strings: $a = \"BianLian\" nocase ascii $b = \".bianlian\" nocase ascii $c = \"BianLianReadMe\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "BianLian",
+      "Description": "BianLian ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Makop",
+      "Rule": "rule Makop_Ransomware { meta: family = \"Makop\" strings: $a = \"Makop ransomware\" nocase ascii $b = \".makop\" nocase ascii $c = \"readme-makop\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Makop",
+      "Description": "Makop ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Memento",
+      "Rule": "rule Memento_Ransomware { meta: family = \"Memento\" strings: $a = \"Memento ransomware\" nocase ascii $b = \".memento\" nocase ascii $c = \"memento_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Memento",
+      "Description": "Memento ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.NoEscape",
+      "Rule": "rule NoEscape_Ransomware { meta: family = \"NoEscape\" strings: $a = \"NoEscape\" nocase ascii $b = \".noescape\" nocase ascii $c = \"NoEscape_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "NoEscape",
+      "Description": "NoEscape ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Trigona",
+      "Rule": "rule Trigona_Ransomware { meta: family = \"Trigona\" strings: $a = \"Trigona\" nocase ascii $b = \".trigona\" nocase ascii $c = \"trigona_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Trigona",
+      "Description": "Trigona ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Cuba",
+      "Rule": "rule Cuba_Ransomware { meta: family = \"Cuba\" strings: $a = \"Cuba ransomware\" nocase ascii $b = \".cuba\" nocase ascii $c = \"cuba_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Cuba",
+      "Description": "Cuba ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Dharma",
+      "Rule": "rule Dharma_Ransomware { meta: family = \"Dharma\" strings: $a = \"Dharma ransomware\" nocase ascii $b = \".dharma\" nocase ascii $c = \"dharma_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Dharma",
+      "Description": "Dharma ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.Rorschach",
+      "Rule": "rule Rorschach_Ransomware { meta: family = \"Rorschach\" strings: $a = \"Rorschach\" nocase ascii $b = \".rorschach\" nocase ascii $c = \"RorschachReadMe\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Rorschach",
+      "Description": "Rorschach ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.HuntersInternational",
+      "Rule": "rule Hunters_International_Ransomware { meta: family = \"HuntersInternational\" strings: $a = \"Hunters International\" nocase ascii $b = \".hunters\" nocase ascii $c = \"HuntersReadMe\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "HuntersInternational",
+      "Description": "HuntersInternational ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Ransomware.8Base",
+      "Rule": "rule EightBase_Ransomware { meta: family = \"8Base\" strings: $a = \"8Base ransomware\" nocase ascii $b = \".8base\" nocase ascii $c = \"8base_readme\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "8Base",
+      "Description": "8Base ransomware artifact strings and encrypted-file marker."
+    },
+    {
+      "Name": "Infostealer.Vidar",
+      "Rule": "rule Vidar_Stealer { meta: family = \"VidarStealer\" strings: $a = \"Vidar Stealer\" nocase ascii $b = \"vidar.txt\" nocase ascii $c = \"Vidar grabber\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "VidarStealer",
+      "Description": "Vidar credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.StealC",
+      "Rule": "rule StealC_Stealer { meta: family = \"StealCStealer\" strings: $a = \"StealC stealer\" nocase ascii $b = \"stealc_panel\" nocase ascii $c = \"StealC\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "StealCStealer",
+      "Description": "StealC credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.Azorult",
+      "Rule": "rule Azorult_Stealer { meta: family = \"AzorultStealer\" strings: $a = \"Azorult stealer\" nocase ascii $b = \"azorult\" nocase ascii $c = \"Azorult\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "AzorultStealer",
+      "Description": "Azorult credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.CryptBot",
+      "Rule": "rule CryptBot_Stealer { meta: family = \"CryptBotStealer\" strings: $a = \"CryptBot stealer\" nocase ascii $b = \"cryptbot\" nocase ascii $c = \"CryptBot\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "CryptBotStealer",
+      "Description": "CryptBot credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.Titan",
+      "Rule": "rule Titan_Stealer { meta: family = \"TitanStealer\" strings: $a = \"Titan Stealer\" nocase ascii $b = \"titan_stealer\" nocase ascii $c = \"TitanStealer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "TitanStealer",
+      "Description": "Titan credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.WhiteSnake",
+      "Rule": "rule WhiteSnake_Stealer { meta: family = \"WhiteSnakeStealer\" strings: $a = \"WhiteSnake Stealer\" nocase ascii $b = \"whitesnake\" nocase ascii $c = \"WhiteSnake\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "WhiteSnakeStealer",
+      "Description": "WhiteSnake credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.Pony",
+      "Rule": "rule Pony_Stealer { meta: family = \"PonyStealer\" strings: $a = \"Pony Stealer\" nocase ascii $b = \"PonyFormGrabber\" nocase ascii $c = \"pony_stealer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "PonyStealer",
+      "Description": "Pony credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.LokiBot",
+      "Rule": "rule LokiBot_Stealer { meta: family = \"LokiBotStealer\" strings: $a = \"LokiBot\" nocase ascii $b = \"lokibot\" nocase ascii $c = \"Loki Password Recovery\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "LokiBotStealer",
+      "Description": "LokiBot credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.SnakeKeylogger",
+      "Rule": "rule Snake_Keylogger { meta: family = \"SnakeKeyloggerStealer\" strings: $a = \"Snake Keylogger\" nocase ascii $b = \"snake_keylogger\" nocase ascii $c = \"SnakeLogger\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "SnakeKeyloggerStealer",
+      "Description": "SnakeKeylogger credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.MassLogger",
+      "Rule": "rule MassLogger_Stealer { meta: family = \"MassLoggerStealer\" strings: $a = \"MassLogger\" nocase ascii $b = \"masslogger\" nocase ascii $c = \"MassLogger stealer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "MassLoggerStealer",
+      "Description": "MassLogger credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.Aurora",
+      "Rule": "rule Aurora_Stealer { meta: family = \"AuroraStealer\" strings: $a = \"Aurora Stealer\" nocase ascii $b = \"aurora_stealer\" nocase ascii $c = \"AuroraStealer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "AuroraStealer",
+      "Description": "Aurora credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.Meta",
+      "Rule": "rule Meta_Stealer { meta: family = \"MetaStealer\" strings: $a = \"Meta Stealer\" nocase ascii $b = \"meta_stealer\" nocase ascii $c = \"MetaStealer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "MetaStealer",
+      "Description": "Meta credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.Taurus",
+      "Rule": "rule Taurus_Stealer { meta: family = \"TaurusStealer\" strings: $a = \"Taurus Stealer\" nocase ascii $b = \"taurus_stealer\" nocase ascii $c = \"TaurusStealer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "TaurusStealer",
+      "Description": "Taurus credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "Infostealer.SNode",
+      "Rule": "rule SNode_Keylogger { meta: family = \"SNodeStealer\" strings: $a = \"SNode Keylogger\" nocase ascii $b = \"snode_keylogger\" nocase ascii $c = \"SNode\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "SNodeStealer",
+      "Description": "SNode credential and browser-data stealer indicators."
+    },
+    {
+      "Name": "RAT.XWorm",
+      "Rule": "rule XWorm_RAT { meta: family = \"XWorm\" strings: $a = \"XWorm RAT\" nocase ascii $b = \"xworm\" nocase ascii $c = \"XWorm\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "XWorm",
+      "Description": "XWorm remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.VenomRAT",
+      "Rule": "rule VenomRAT { meta: family = \"VenomRAT\" strings: $a = \"Venom RAT\" nocase ascii $b = \"venomrat\" nocase ascii $c = \"VenomRAT\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "VenomRAT",
+      "Description": "VenomRAT remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.NanoCore",
+      "Rule": "rule NanoCore_RAT { meta: family = \"NanoCore\" strings: $a = \"NanoCore RAT\" nocase ascii $b = \"NanoCore.Client\" nocase ascii $c = \"NanoCore\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "NanoCore",
+      "Description": "NanoCore remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.DarkComet",
+      "Rule": "rule DarkComet_RAT { meta: family = \"DarkComet\" strings: $a = \"DarkComet RAT\" nocase ascii $b = \"DarkComet\" nocase ascii $c = \"DCReGate\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "DarkComet",
+      "Description": "DarkComet remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.Orcus",
+      "Rule": "rule Orcus_RAT { meta: family = \"Orcus\" strings: $a = \"Orcus RAT\" nocase ascii $b = \"OrcusServer\" nocase ascii $c = \"Orcus\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Orcus",
+      "Description": "Orcus remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.RevengeRAT",
+      "Rule": "rule Revenge_RAT { meta: family = \"RevengeRAT\" strings: $a = \"Revenge RAT\" nocase ascii $b = \"RevengeRAT\" nocase ascii $c = \"Revenge_RAT\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "RevengeRAT",
+      "Description": "RevengeRAT remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.Gh0stRAT",
+      "Rule": "rule Gh0st_RAT { meta: family = \"Gh0stRAT\" strings: $a = \"Gh0st RAT\" nocase ascii $b = \"Gh0stClient\" nocase ascii $c = \"gh0st.dll\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Gh0stRAT",
+      "Description": "Gh0stRAT remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.PlugX",
+      "Rule": "rule PlugX_RAT { meta: family = \"PlugX\" strings: $a = \"PlugX RAT\" nocase ascii $b = \"PlugX\" nocase ascii $c = \"Korplug\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "PlugX",
+      "Description": "PlugX remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.ShadowPad",
+      "Rule": "rule ShadowPad_RAT { meta: family = \"ShadowPad\" strings: $a = \"ShadowPad RAT\" nocase ascii $b = \"ShadowPad\" nocase ascii $c = \"shadowpad\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "ShadowPad",
+      "Description": "ShadowPad remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.BitRAT",
+      "Rule": "rule BitRAT { meta: family = \"BitRAT\" strings: $a = \"BitRAT Client\" nocase ascii $b = \"BitRAT\" nocase ascii $c = \"bitrat\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "BitRAT",
+      "Description": "BitRAT remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.SectopRAT",
+      "Rule": "rule SectopRAT { meta: family = \"SectopRAT\" strings: $a = \"SectopRAT\" nocase ascii $b = \"Sectop RAT\" nocase ascii $c = \"SectopRATClient\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "SectopRAT",
+      "Description": "SectopRAT remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.WarzoneRAT",
+      "Rule": "rule Warzone_RAT { meta: family = \"WarzoneRAT\" strings: $a = \"Warzone RAT\" nocase ascii $b = \"WarzoneRAT\" nocase ascii $c = \"WarzoneClient\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "WarzoneRAT",
+      "Description": "WarzoneRAT remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.NetWire",
+      "Rule": "rule NetWire_RAT { meta: family = \"NetWire\" strings: $a = \"NetWire RAT\" nocase ascii $b = \"NetWire\" nocase ascii $c = \"NetWireRC\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "NetWire",
+      "Description": "NetWire remote-access trojan indicators."
+    },
+    {
+      "Name": "RAT.PoisonIvy",
+      "Rule": "rule PoisonIvy_RAT { meta: family = \"PoisonIvy\" strings: $a = \"Poison Ivy\" nocase ascii $b = \"PoisonIvy\" nocase ascii $c = \"PoisonIvy RAT\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "PoisonIvy",
+      "Description": "PoisonIvy remote-access trojan indicators."
+    },
+    {
+      "Name": "Loader.BumbleBee",
+      "Rule": "rule BumbleBee_Loader { meta: family = \"BumbleBee\" strings: $a = \"BumbleBee loader\" nocase ascii $b = \"BumbleBee\" nocase ascii $c = \"bumblebee_loader\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "BumbleBee",
+      "Description": "BumbleBee loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.Latrodectus",
+      "Rule": "rule Latrodectus_Loader { meta: family = \"Latrodectus\" strings: $a = \"Latrodectus loader\" nocase ascii $b = \"Latrodectus\" nocase ascii $c = \"latrodectus\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Latrodectus",
+      "Description": "Latrodectus loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.Pikabot",
+      "Rule": "rule Pikabot_Loader { meta: family = \"Pikabot\" strings: $a = \"PikaBot\" nocase ascii $b = \"Pikabot\" nocase ascii $c = \"pikabot\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Pikabot",
+      "Description": "Pikabot loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.DarkGate",
+      "Rule": "rule DarkGate_Loader { meta: family = \"DarkGate\" strings: $a = \"DarkGate loader\" nocase ascii $b = \"DarkGate\" nocase ascii $c = \"darkgate\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "DarkGate",
+      "Description": "DarkGate loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.SmokeLoader",
+      "Rule": "rule Smoke_Loader { meta: family = \"SmokeLoader\" strings: $a = \"Smoke Loader\" nocase ascii $b = \"smokeloader\" nocase ascii $c = \"SmokeLoader\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "SmokeLoader",
+      "Description": "SmokeLoader loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.Amadey",
+      "Rule": "rule Amadey_Loader { meta: family = \"Amadey\" strings: $a = \"Amadey loader\" nocase ascii $b = \"Amadey\" nocase ascii $c = \"amadey\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Amadey",
+      "Description": "Amadey loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.SystemBC",
+      "Rule": "rule SystemBC_Proxy { meta: family = \"SystemBC\" strings: $a = \"SystemBC proxy\" nocase ascii $b = \"SystemBC\" nocase ascii $c = \"systembc\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "SystemBC",
+      "Description": "SystemBC loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.GuLoader",
+      "Rule": "rule GuLoader { meta: family = \"GuLoader\" strings: $a = \"GuLoader\" nocase ascii $b = \"guloader\" nocase ascii $c = \"GuLoader loader\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "GuLoader",
+      "Description": "GuLoader loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.PrivateLoader",
+      "Rule": "rule PrivateLoader { meta: family = \"PrivateLoader\" strings: $a = \"PrivateLoader\" nocase ascii $b = \"private_loader\" nocase ascii $c = \"PrivateLoader loader\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "PrivateLoader",
+      "Description": "PrivateLoader loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.ZLoader",
+      "Rule": "rule ZLoader { meta: family = \"ZLoader\" strings: $a = \"ZLoader\" nocase ascii $b = \"zloader\" nocase ascii $c = \"ZLoader loader\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "ZLoader",
+      "Description": "ZLoader loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.Dridex",
+      "Rule": "rule Dridex { meta: family = \"Dridex\" strings: $a = \"Dridex loader\" nocase ascii $b = \"Dridex\" nocase ascii $c = \"dridex\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Dridex",
+      "Description": "Dridex loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.TrickBot",
+      "Rule": "rule TrickBot { meta: family = \"TrickBot\" strings: $a = \"TrickBot loader\" nocase ascii $b = \"TrickBot\" nocase ascii $c = \"trickbot\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "TrickBot",
+      "Description": "TrickBot loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.BazarLoader",
+      "Rule": "rule BazarLoader { meta: family = \"BazarLoader\" strings: $a = \"BazarLoader\" nocase ascii $b = \"bazarloader\" nocase ascii $c = \"BazarLoader loader\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "BazarLoader",
+      "Description": "BazarLoader loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.Ursnif",
+      "Rule": "rule Ursnif_Loader { meta: family = \"Ursnif\" strings: $a = \"Ursnif\" nocase ascii $b = \"ursnif\" nocase ascii $c = \"Gozi Ursnif\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Ursnif",
+      "Description": "Ursnif loader or dropper indicators."
+    },
+    {
+      "Name": "Loader.Meterpreter",
+      "Rule": "rule Meterpreter { meta: family = \"Meterpreter\" strings: $a = \"Meterpreter\" nocase ascii $b = \"metsrv\" nocase ascii $c = \"meterpreter\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Meterpreter",
+      "Description": "Meterpreter loader or dropper indicators."
+    },
+    {
+      "Name": "Botnet.Mozi",
+      "Rule": "rule Mozi_Botnet { meta: family = \"Mozi\" strings: $a = \"Mozi botnet\" nocase ascii $b = \"Mozi.m\" nocase ascii $c = \"Mozi\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "Mozi",
+      "Description": "Mozi IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.Gafgyt",
+      "Rule": "rule Gafgyt_Botnet { meta: family = \"Gafgyt\" strings: $a = \"Gafgyt\" nocase ascii $b = \"Bashlite\" nocase ascii $c = \"gafgyt\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "Gafgyt",
+      "Description": "Gafgyt IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.Hajime",
+      "Rule": "rule Hajime_Botnet { meta: family = \"Hajime\" strings: $a = \"Hajime botnet\" nocase ascii $b = \".hajime\" nocase ascii $c = \"Hajime\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "Hajime",
+      "Description": "Hajime IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.Muhstik",
+      "Rule": "rule Muhstik_Botnet { meta: family = \"Muhstik\" strings: $a = \"Muhstik botnet\" nocase ascii $b = \"Muhstik\" nocase ascii $c = \"muhstik\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "Muhstik",
+      "Description": "Muhstik IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.EnemyBot",
+      "Rule": "rule EnemyBot { meta: family = \"EnemyBot\" strings: $a = \"EnemyBot\" nocase ascii $b = \"enemybot\" nocase ascii $c = \"EnemyBot botnet\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "EnemyBot",
+      "Description": "EnemyBot IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.Condi",
+      "Rule": "rule Condi_Botnet { meta: family = \"Condi\" strings: $a = \"Condi botnet\" nocase ascii $b = \"Condi malware\" nocase ascii $c = \"Condi\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "Condi",
+      "Description": "Condi IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.DarkNexus",
+      "Rule": "rule DarkNexus_Botnet { meta: family = \"DarkNexus\" strings: $a = \"Dark Nexus\" nocase ascii $b = \"darknexus\" nocase ascii $c = \"DarkNexus botnet\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "DarkNexus",
+      "Description": "DarkNexus IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Botnet.JenX",
+      "Rule": "rule JenX_Botnet { meta: family = \"JenX\" strings: $a = \"JenX botnet\" nocase ascii $b = \"jenx botnet\" nocase ascii $c = \"JenX\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "JenX",
+      "Description": "JenX IoT/Internet botnet indicators."
+    },
+    {
+      "Name": "Miner.LemonDuck",
+      "Rule": "rule LemonDuck_Miner { meta: family = \"LemonDuck\" strings: $a = \"Lemon Duck\" nocase ascii $b = \"lemonduck\" nocase ascii $c = \"LemonDuck miner\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "LemonDuck",
+      "Description": "LemonDuck cryptomining component indicators."
+    },
+    {
+      "Name": "Miner.Kinsing",
+      "Rule": "rule Kinsing_Miner { meta: family = \"Kinsing\" strings: $a = \"Kinsing miner\" nocase ascii $b = \"kinsing\" nocase ascii $c = \"Kinsing\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "Kinsing",
+      "Description": "Kinsing cryptomining component indicators."
+    },
+    {
+      "Name": "Miner.TeamTNT",
+      "Rule": "rule TeamTNT_Miner { meta: family = \"TeamTNT\" strings: $a = \"TeamTNT miner\" nocase ascii $b = \"TeamTNT\" nocase ascii $c = \"teamtnt\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "TeamTNT",
+      "Description": "TeamTNT cryptomining component indicators."
+    },
+    {
+      "Name": "Miner.Watchdog",
+      "Rule": "rule Watchdog_Miner { meta: family = \"Watchdog\" strings: $a = \"Watchdog miner\" nocase ascii $b = \"watchdog_miner\" nocase ascii $c = \"XMRig Watchdog\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "Watchdog",
+      "Description": "Watchdog cryptomining component indicators."
+    },
+    {
+      "Name": "Miner.CoinMiner",
+      "Rule": "rule CoinMiner { meta: family = \"CoinMiner\" strings: $a = \"CoinMiner module\" nocase ascii $b = \"CoinMiner\" nocase ascii $c = \"coinminer\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "CoinMiner",
+      "Description": "CoinMiner cryptomining component indicators."
+    },
+    {
+      "Name": "HackTool.SharpHound",
+      "Rule": "rule SharpHound { meta: family = \"SharpHound\" strings: $a = \"SharpHound\" nocase ascii $b = \"BloodHound\" nocase ascii $c = \"sharphound.exe\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "SharpHound",
+      "Description": "SharpHound offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Rubeus",
+      "Rule": "rule Rubeus { meta: family = \"Rubeus\" strings: $a = \"rubeus.exe\" nocase ascii $b = \"Rubeus kerberoast\" nocase ascii $c = \"Rubeus\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Rubeus",
+      "Description": "Rubeus offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Certify",
+      "Rule": "rule Certify { meta: family = \"Certify\" strings: $a = \"Certify.exe\" nocase ascii $b = \"Certify find\" nocase ascii $c = \"Certify tool\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Certify",
+      "Description": "Certify offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.CrackMapExec",
+      "Rule": "rule CrackMapExec { meta: family = \"CrackMapExec\" strings: $a = \"CrackMapExec\" nocase ascii $b = \"crackmapexec\" nocase ascii $c = \"CrackMapExec.py\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "CrackMapExec",
+      "Description": "CrackMapExec offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Impacket",
+      "Rule": "rule Impacket { meta: family = \"Impacket\" strings: $a = \"Impacket\" nocase ascii $b = \"impacket\" nocase ascii $c = \"secretsdump.py\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Impacket",
+      "Description": "Impacket offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.SecretsDump",
+      "Rule": "rule SecretsDump { meta: family = \"SecretsDump\" strings: $a = \"secretsdump.py\" nocase ascii $b = \"secretsdump\" nocase ascii $c = \"secretsdump -just-dc\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "SecretsDump",
+      "Description": "SecretsDump offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.ProcDump",
+      "Rule": "rule ProcDump { meta: family = \"ProcDump\" strings: $a = \"procdump.exe\" nocase ascii $b = \"ProcDump\" nocase ascii $c = \"procdump -ma\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "ProcDump",
+      "Description": "ProcDump offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Nmap",
+      "Rule": "rule Nmap { meta: family = \"Nmap\" strings: $a = \"Nmap scan report\" nocase ascii $b = \"nmap.exe\" nocase ascii $c = \"Nmap\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Nmap",
+      "Description": "Nmap offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.WCE",
+      "Rule": "rule WCE { meta: family = \"WCE\" strings: $a = \"wce.exe\" nocase ascii $b = \"Windows Credentials Editor\" nocase ascii $c = \"wce -w\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "WCE",
+      "Description": "WCE offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Pwdump",
+      "Rule": "rule Pwdump { meta: family = \"Pwdump\" strings: $a = \"pwdump7\" nocase ascii $b = \"pwdump\" nocase ascii $c = \"fgexec\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Pwdump",
+      "Description": "Pwdump offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.NCrack",
+      "Rule": "rule NCrack { meta: family = \"NCrack\" strings: $a = \"ncrack.exe\" nocase ascii $b = \"NCrack\" nocase ascii $c = \"ncrack\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "NCrack",
+      "Description": "NCrack offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.John",
+      "Rule": "rule JohnTheRipper { meta: family = \"John\" strings: $a = \"john.exe\" nocase ascii $b = \"John the Ripper\" nocase ascii $c = \"john --format\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "John",
+      "Description": "John offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Hashcat",
+      "Rule": "rule Hashcat { meta: family = \"Hashcat\" strings: $a = \"hashcat.exe\" nocase ascii $b = \"Hashcat\" nocase ascii $c = \"hashcat -m\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Hashcat",
+      "Description": "Hashcat offensive security tool indicators."
+    },
+    {
+      "Name": "HackTool.Metasploit",
+      "Rule": "rule Metasploit { meta: family = \"Metasploit\" strings: $a = \"msfvenom\" nocase ascii $b = \"Metasploit\" nocase ascii $c = \"msfvenom -p\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Metasploit",
+      "Description": "Metasploit offensive security tool indicators."
+    },
+    {
+      "Name": "Webshell.Behinder",
+      "Rule": "rule Behinder_Webshell { meta: family = \"Behinder\" strings: $a = \"BehinderShell\" nocase ascii $b = \"behinder\" nocase ascii $c = \"Behinder\" ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "Behinder",
+      "Description": "Behinder encrypted webshell client/server indicators."
+    },
+    {
+      "Name": "Webshell.Godzilla",
+      "Rule": "rule Godzilla_Webshell { meta: family = \"Godzilla\" strings: $a = \"GodzillaShell\" nocase ascii $b = \"Godzilla\" nocase ascii $c = \"godzilla\" ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "Godzilla",
+      "Description": "Godzilla webshell management panel indicators."
+    },
+    {
+      "Name": "Webshell.WSO",
+      "Rule": "rule WSO_Webshell { meta: family = \"WSO\" strings: $a = \"WSO 2.\" nocase ascii $b = \"wso.php\" nocase ascii $c = \"WSO shell\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "WSO",
+      "Description": "WSO PHP webshell artifacts."
+    },
+    {
+      "Name": "Webshell.b374k",
+      "Rule": "rule b374k_Webshell { meta: family = \"b374k\" strings: $a = \"b374k shell\" nocase ascii $b = \"b374k.php\" nocase ascii $c = \"b374k\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "b374k",
+      "Description": "b374k PHP webshell artifacts."
+    },
+    {
+      "Name": "Webshell.r57",
+      "Rule": "rule r57_Webshell { meta: family = \"r57\" strings: $a = \"r57shell\" nocase ascii $b = \"r57.php\" nocase ascii $c = \"r57 shell\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "r57",
+      "Description": "r57 PHP webshell artifacts."
+    },
+    {
+      "Name": "Webshell.JSP.Exec",
+      "Rule": "rule JSP_Webshell_Exec { meta: family = \"JspWebshell\" strings: $a = \"Runtime.getRuntime().exec(request.getParameter\" ascii condition: 1 of them }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "JspWebshell",
+      "Description": "JSP webshell executing request-controlled commands."
+    },
+    {
+      "Name": "Webshell.PHP.EvalRequest",
+      "Rule": "rule PHP_Webshell_EvalRequest { meta: family = \"PhpWebshell\" strings: $a = \"eval($_REQUEST[\" ascii $b = \"assert($_REQUEST[\" ascii $c = \"shell_exec($_REQUEST[\" nocase ascii condition: 1 of them }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "PhpWebshell",
+      "Description": "PHP webshell evaluating request parameters."
+    },
+    {
+      "Name": "Webshell.PHP.Passthru",
+      "Rule": "rule PHP_Webshell_Passthru { meta: family = \"PhpWebshell\" strings: $a = \"passthru($_GET[\" nocase ascii $b = \"shell_exec($_REQUEST[\" nocase ascii $c = \"popen($_POST[\" nocase ascii condition: 1 of them }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "PhpWebshell",
+      "Description": "PHP webshell passthru/shell_exec on request input."
+    },
+    {
+      "Name": "Webshell.ASP.ShellExec",
+      "Rule": "rule ASP_Webshell_ShellExec { meta: family = \"AspWebshell\" strings: $a = \"WSCRIPT.SHELL\" nocase ascii $b = \"Request.Item\" nocase ascii $c = \"Server.CreateObject\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "AspWebshell",
+      "Description": "Classic ASP webshell spawning a shell."
+    },
+    {
+      "Name": "Exploit.ProxyShell",
+      "Rule": "rule ProxyShell { meta: family = \"ProxyShell\" strings: $a = \"autodiscover/autodiscover.json\" nocase ascii $b = \"mapi/nspi\" nocase ascii $c = \"ProxyShell\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "ProxyShell",
+      "Description": "Exchange ProxyShell exploit request chain.",
+      "Cve": "CVE-2021-34473"
+    },
+    {
+      "Name": "Exploit.PrintNightmare",
+      "Rule": "rule PrintNightmare { meta: family = \"PrintNightmare\" strings: $a = \"CVE-2021-34527\" nocase ascii $b = \"PrintNightmare\" nocase ascii $c = \"MS-RPRN\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "PrintNightmare",
+      "Description": "Windows PrintNightmare exploitation indicators.",
+      "Cve": "CVE-2021-34527"
+    },
+    {
+      "Name": "Exploit.Spring4Shell",
+      "Rule": "rule Spring4Shell { meta: family = \"Spring4Shell\" strings: $a = \"spring.cloud.function.routing-expression\" nocase ascii $b = \"class.module.classLoader\" nocase ascii $c = \"Spring4Shell\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "Spring4Shell",
+      "Description": "Spring4Shell class-loader exploit payload.",
+      "Cve": "CVE-2022-22965"
+    },
+    {
+      "Name": "Exploit.Shellshock",
+      "Rule": "rule Shellshock { meta: family = \"Shellshock\" strings: $a = \"() { :;};\" ascii $b = \"Shellshock\" nocase ascii condition: 1 of them }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "Shellshock",
+      "Description": "Bash Shellshock environment function payload.",
+      "Cve": "CVE-2014-6271"
+    },
+    {
+      "Name": "Exploit.Heartbleed",
+      "Rule": "rule Heartbleed { meta: family = \"Heartbleed\" strings: $a = \"CVE-2014-0160\" nocase ascii $b = \"OpenSSL heartbeat\" nocase ascii $c = \"Heartbleed\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 75,
+      "Vendor": "manticore-rules",
+      "Family": "Heartbleed",
+      "Description": "Heartbleed TLS heartbeat exploitation indicators.",
+      "Cve": "CVE-2014-0160"
+    },
+    {
+      "Name": "Exploit.Zerologon",
+      "Rule": "rule Zerologon { meta: family = \"Zerologon\" strings: $a = \"CVE-2020-1472\" nocase ascii $b = \"Zerologon\" nocase ascii $c = \"Netlogon elevation\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "Zerologon",
+      "Description": "Zerologon Netlogon privilege escalation indicators.",
+      "Cve": "CVE-2020-1472"
+    },
+    {
+      "Name": "Exploit.Follina",
+      "Rule": "rule Follina { meta: family = \"Follina\" strings: $a = \"ms-msdt:/id\" nocase ascii $b = \"CVE-2022-30190\" nocase ascii $c = \"Follina\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "Follina",
+      "Description": "Follina MSDT remote code execution URI.",
+      "Cve": "CVE-2022-30190"
+    },
+    {
+      "Name": "Exploit.BlueKeep",
+      "Rule": "rule BlueKeep { meta: family = \"BlueKeep\" strings: $a = \"CVE-2019-0708\" nocase ascii $b = \"BlueKeep\" nocase ascii $c = \"MS_T120\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "BlueKeep",
+      "Description": "BlueKeep RDP pre-auth RCE indicators.",
+      "Cve": "CVE-2019-0708"
+    },
+    {
+      "Name": "Exploit.Struts2.OGNL",
+      "Rule": "rule Struts2_OGNL { meta: family = \"Struts2\" strings: $a = \"ognl.OgnlContext\" nocase ascii $b = \"Struts2\" nocase ascii $c = \"struts2-rest-showcase\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Struts2",
+      "Description": "Apache Struts OGNL injection payload.",
+      "Cve": "CVE-2017-5638"
+    },
+    {
+      "Name": "Exploit.SQLInjection.Automated",
+      "Rule": "rule SQLInjection_Automated { meta: family = \"SqlInjection\" strings: $a = \"sqlmap\" nocase ascii $b = \"information_schema.tables\" nocase ascii $c = \"UNION SELECT\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "SqlInjection",
+      "Description": "Automated SQL injection tooling payload."
+    },
+    {
+      "Name": "Script.PowerShell.DownloadCradle",
+      "Rule": "rule PS_DownloadCradle { meta: family = \"PowerShellDownloader\" strings: $a = \"DownloadFile(\" nocase ascii $b = \"Start-Process\" nocase ascii $c = \"powershell -nop\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "PowerShellDownloader",
+      "Description": "PowerShell download-and-execute cradle."
+    },
+    {
+      "Name": "Script.PowerShell.CredentialDump",
+      "Rule": "rule PS_CredentialDump { meta: family = \"PowerShellCredential\" strings: $a = \"Invoke-Mimikatz\" nocase ascii $b = \"DumpCreds\" nocase ascii $c = \"Out-EncryptedScript\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "PowerShellCredential",
+      "Description": "PowerShell credential dumping toolkit usage."
+    },
+    {
+      "Name": "Script.Mshta.Remote",
+      "Rule": "rule Mshta_Remote { meta: family = \"Mshta\" strings: $a = \"mshta http\" nocase ascii $b = \"mshta.exe\" nocase ascii $c = \"vbscript:Execute\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Mshta",
+      "Description": "mshta remote script execution."
+    },
+    {
+      "Name": "Script.Regsvr32.Squiblydoo",
+      "Rule": "rule Regsvr32_Squiblydoo { meta: family = \"Squiblydoo\" strings: $a = \"regsvr32 /s /n /u /i:\" nocase ascii $b = \"scrobj.dll\" nocase ascii $c = \"Regsvr32\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Squiblydoo",
+      "Description": "regsvr32 squiblydoo scriptlet execution."
+    },
+    {
+      "Name": "Script.Bitsadmin.Transfer",
+      "Rule": "rule Bitsadmin_Transfer { meta: family = \"Bitsadmin\" strings: $a = \"bitsadmin /transfer\" nocase ascii $b = \"bitsadmin /create\" nocase ascii $c = \"bitsadmin.exe\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "Bitsadmin",
+      "Description": "BITSAdmin background file transfer abuse."
+    },
+    {
+      "Name": "Script.WMI.ProcessCreate",
+      "Rule": "rule WMI_ProcessCreate { meta: family = \"WmiExecution\" strings: $a = \"wmic process call create\" nocase ascii $b = \"win32_process\" nocase ascii $c = \"Create(\" ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "WmiExecution",
+      "Description": "WMI process creation abuse."
+    },
+    {
+      "Name": "Script.CurlPipeShell",
+      "Rule": "rule Curl_Pipe_Shell { meta: family = \"ShellDownloader\" strings: $a = \"curl -fsSL\" nocase ascii $b = \"| bash\" ascii $c = \"wget -qO-\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "ShellDownloader",
+      "Description": "Shell one-liner downloading and piping a script."
+    },
+    {
+      "Name": "Script.HTML.Dropper",
+      "Rule": "rule HTML_Dropper { meta: family = \"HtmlDropper\" strings: $a = \"Msxml2.XMLHTTP\" nocase ascii $b = \"ADODB.Stream\" nocase ascii $c = \"WScript.Shell\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "HtmlDropper",
+      "Description": "HTML/JS dropper fetching and launching a payload."
+    },
+    {
+      "Name": "Script.VBS.Download",
+      "Rule": "rule VBS_Download { meta: family = \"VbsDownloader\" strings: $a = \"MSXML2.ServerXMLHTTP\" nocase ascii $b = \"ADODB.Stream\" nocase ascii $c = \"Scripting.FileSystemObject\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "VbsDownloader",
+      "Description": "VBScript downloader staging a payload."
+    },
+    {
+      "Name": "Script.JS.Download",
+      "Rule": "rule JS_Download { meta: family = \"JsDownloader\" strings: $a = \"Microsoft.XMLHTTP\" nocase ascii $b = \"WScript.CreateObject\" nocase ascii $c = \"ADODB.Stream\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "JsDownloader",
+      "Description": "JScript downloader staging a payload."
+    },
+    {
+      "Name": "Script.Batch.DefenderDisable",
+      "Rule": "rule Batch_DefenderDisable { meta: family = \"DefenseEvasion\" strings: $a = \"sc stop WinDefend\" nocase ascii $b = \"netsh advfirewall set\" nocase ascii $c = \"Set-MpPreference -Disable\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "DefenseEvasion",
+      "Description": "Batch script disabling Windows security services."
+    },
+    {
+      "Name": "Behavior.Persistence.RunKey",
+      "Rule": "rule Persistence_RunKey { meta: family = \"Persistence\" strings: $a = \"CurrentVersion\\\\Run\" nocase ascii $b = \"RunOnce\" ascii $c = \"HKCU:Software\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "Persistence",
+      "Description": "Registry Run-key persistence installation."
+    },
+    {
+      "Name": "Behavior.Persistence.ScheduledTask",
+      "Rule": "rule Persistence_Schtasks { meta: family = \"Persistence\" strings: $a = \"schtasks /create\" nocase ascii $b = \"schtasks.exe\" nocase ascii $c = \"/sc onlogon\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "Persistence",
+      "Description": "Scheduled task persistence via schtasks."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.DisableDefender",
+      "Rule": "rule Disable_Defender { meta: family = \"DefenseEvasion\" strings: $a = \"DisableAntiSpyware\" nocase ascii $b = \"DisableRealtimeMonitoring\" nocase ascii $c = \"Set-MpPreference\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "DefenseEvasion",
+      "Description": "Tampering with Windows Defender protection settings."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.DisableFirewall",
+      "Rule": "rule Disable_Firewall { meta: family = \"DefenseEvasion\" strings: $a = \"netsh advfirewall set allprofiles state off\" nocase ascii $b = \"netsh firewall set opmode disable\" nocase ascii $c = \"Set-NetFirewallProfile -Enabled False\" nocase ascii condition: 1 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "DefenseEvasion",
+      "Description": "Turning off Windows Firewall via commands."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.UACBypass.Fodhelper",
+      "Rule": "rule UACBypass_Fodhelper { meta: family = \"UacBypass\" strings: $a = \"fodhelper.exe\" nocase ascii $b = \"ms-settings\" nocase ascii $c = \"DelegationExecute\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "UacBypass",
+      "Description": "fodhelper UAC bypass registry hijack."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.UACBypass.ComputerDefaults",
+      "Rule": "rule UACBypass_ComputerDefaults { meta: family = \"UacBypass\" strings: $a = \"computerdefaults.exe\" nocase ascii $b = \"ms-settings\" nocase ascii $c = \"HKCU:Software\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "UacBypass",
+      "Description": "computerdefaults UAC bypass registry hijack."
+    },
+    {
+      "Name": "Behavior.Persistence.WMIEventConsumer",
+      "Rule": "rule Persistence_WMI { meta: family = \"Persistence\" strings: $a = \"ActiveScriptEventConsumer\" nocase ascii $b = \"__EventFilter\" nocase ascii $c = \"CommandLineEventConsumer\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Persistence",
+      "Description": "WMI event subscription persistence."
+    },
+    {
+      "Name": "Behavior.Credential.DCSync",
+      "Rule": "rule Credential_DCSync { meta: family = \"DCSync\" strings: $a = \"DCSync\" nocase ascii $b = \"DRSUAPI\" nocase ascii $c = \"GetNCChanges\" nocase ascii condition: 2 of them }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "DCSync",
+      "Description": "DCSync directory replication credential theft."
+    },
+    {
+      "Name": "Behavior.Credential.Kerberoast",
+      "Rule": "rule Credential_Kerberoast { meta: family = \"Kerberoast\" strings: $a = \"kerberoast\" nocase ascii $b = \"KerberosRequestorSecurityToken\" nocase ascii $c = \"TGS-REQ\" nocase ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "Kerberoast",
+      "Description": "Kerberoasting service ticket requests."
+    },
+    {
+      "Name": "Behavior.Credential.BrowserData",
+      "Rule": "rule Credential_BrowserData { meta: family = \"BrowserStealer\" strings: $a = \"Login Data\" ascii $b = \"Local State\" ascii $c = \"Web Data\" ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "BrowserStealer",
+      "Description": "Browser credential store harvesting."
+    },
+    {
+      "Name": "Behavior.Credential.Wallet",
+      "Rule": "rule Credential_Wallet { meta: family = \"WalletStealer\" strings: $a = \"wallet.dat\" nocase ascii $b = \"electrum\" nocase ascii $c = \"Keystore\" ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "WalletStealer",
+      "Description": "Cryptocurrency wallet file harvesting."
+    },
+    {
+      "Name": "Behavior.Keylogger.API",
+      "Rule": "rule Behavior_Keylogger { meta: family = \"Keylogger\" strings: $a = \"SetWindowsHookEx\" ascii $b = \"GetAsyncKeyState\" ascii $c = \"GetKeyboardState\" ascii condition: 3 of them }",
+      "Severity": "Medium",
+      "Confidence": 62,
+      "Vendor": "manticore-rules",
+      "Family": "Keylogger",
+      "Description": "Low-level keyboard hook and polling API combination."
+    },
+    {
+      "Name": "Behavior.ScreenCapture",
+      "Rule": "rule Behavior_ScreenCapture { meta: family = \"ScreenCapture\" strings: $a = \"BitBlt\" ascii $b = \"GetDC\" ascii $c = \"CreateCompatibleBitmap\" ascii condition: 3 of them }",
+      "Severity": "Medium",
+      "Confidence": 60,
+      "Vendor": "manticore-rules",
+      "Family": "ScreenCapture",
+      "Description": "Screen capture API sequence."
+    },
+    {
+      "Name": "Behavior.Ransomware.WallpaperChange",
+      "Rule": "rule Ransomware_Wallpaper { meta: family = \"Ransomware\" strings: $a = \"SPI_SETDESKWALLPAPER\" nocase ascii $b = \"SystemParametersInfo\" ascii $c = \"ransom note\" nocase ascii condition: 2 of them }",
+      "Severity": "Medium",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "Ransomware",
+      "Description": "Ransomware wallpaper change to display ransom note."
+    },
+    {
+      "Name": "Behavior.AntiAnalysis.DebuggerCheck",
+      "Rule": "rule AntiAnalysis_Debugger { meta: family = \"AntiAnalysis\" strings: $a = \"IsDebuggerPresent\" ascii $b = \"CheckRemoteDebuggerPresent\" ascii $c = \"NtQueryInformationProcess\" ascii condition: 2 of them }",
+      "Severity": "Low",
+      "Confidence": 55,
+      "Vendor": "manticore-rules",
+      "Family": "AntiAnalysis",
+      "Description": "Anti-debugging API combination."
+    },
+    {
+      "Name": "Exploit.NextJS.MiddlewareBypass",
+      "Rule": "rule NextJS_MiddlewareBypass { meta: family = \"NextJS\" strings: $a = \"x-middleware-subrequest\" nocase ascii $b = \"middleware:middleware:middleware:middleware:middleware\" ascii condition: all of them and filesize < 1MB }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "NextJS",
+      "Description": "CVE-2025-29927 Next.js middleware authorization bypass request header.",
+      "Cve": "CVE-2025-29927"
+    },
+    {
+      "Name": "Exploit.SharePoint.ToolShell",
+      "Rule": "rule SharePoint_ToolShell { meta: family = \"SharePoint\" strings: $a = \"spinstall0.aspx\" nocase ascii $b = \"ToolPane.aspx?DisplayMode=Edit\" nocase ascii condition: any of them and filesize < 1MB }",
+      "Severity": "Critical",
+      "Confidence": 88,
+      "Vendor": "manticore-rules",
+      "Family": "SharePoint",
+      "Description": "CVE-2025-53770 SharePoint ToolShell webshell and exploit artifacts.",
+      "Cve": "CVE-2025-53770"
+    },
+    {
+      "Name": "Exploit.MOVEit.LEMURLOOT",
+      "Rule": "rule MOVEit_LEMURLOOT { meta: family = \"MOVEit\" strings: $a = \"X-siLock-Comment\" ascii $b = \"X-siLock-Step1\" ascii $c = \"X-siLock-Step2\" ascii condition: any of them and filesize < 1MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "MOVEit",
+      "Description": "CVE-2023-34362 MOVEit Transfer LEMURLOOT webshell markers.",
+      "Cve": "CVE-2023-34362"
+    },
+    {
+      "Name": "Exploit.Confluence.OGNL",
+      "Rule": "rule Confluence_OGNL { meta: family = \"Confluence\" strings: $a = \"@org.apache.commons.io.IOUtils\" ascii $b = \"%{(#a=\" ascii $c = \"ognl.OgnlContext\" ascii condition: any of them and filesize < 1MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Confluence",
+      "Description": "CVE-2022-26134 Confluence OGNL injection payload.",
+      "Cve": "CVE-2022-26134"
+    },
+    {
+      "Name": "Exploit.Confluence.SetupRestore",
+      "Rule": "rule Confluence_SetupRestore { meta: family = \"Confluence\" strings: $a = \"json/setup-restore\" nocase ascii $b = \"X-Atlassian-Token\" nocase ascii condition: all of them and filesize < 1MB }",
+      "Severity": "High",
+      "Confidence": 82,
+      "Vendor": "manticore-rules",
+      "Family": "Confluence",
+      "Description": "CVE-2023-22518 Confluence setup-restore authorization bypass.",
+      "Cve": "CVE-2023-22518"
+    },
+    {
+      "Name": "Behavior.Ransomware.BcdEditRecovery",
+      "Rule": "rule Ransom_BcdEdit { meta: family = \"RansomwareBehavior\" strings: $a = \"bcdedit /set {default} recoveryenabled no\" nocase ascii $b = \"bcdedit /set recoveryenabled no\" nocase ascii $c = \"bootstatuspolicy ignoreallfailures\" nocase ascii condition: any of them and filesize < 1MB }",
+      "Severity": "High",
+      "Confidence": 78,
+      "Vendor": "manticore-rules",
+      "Family": "RansomwareBehavior",
+      "Description": "Ransomware disabling Windows recovery through bcdedit."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.EventLogClear",
+      "Rule": "rule EventLog_Clear { meta: family = \"DefenseEvasion\" strings: $a = \"wevtutil cl\" nocase ascii $b = \"Clear-EventLog\" nocase ascii $c = \"Remove-EventLog\" nocase ascii $d = \"wevtutil.exe clear-log\" nocase ascii condition: any of them and filesize < 1MB }",
+      "Severity": "High",
+      "Confidence": 72,
+      "Vendor": "manticore-rules",
+      "Family": "DefenseEvasion",
+      "Description": "Event log clearing to destroy forensic evidence."
+    },
+    {
+      "Name": "Behavior.Credential.LsassComsvcs",
+      "Rule": "rule Lsass_Comsvcs { meta: family = \"CredentialDump\" strings: $a = \"comsvcs.dll\" nocase ascii $b = \"MiniDump\" ascii condition: all of them and filesize < 2MB }",
+      "Severity": "Critical",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "CredentialDump",
+      "Description": "LSASS memory dump via comsvcs.dll MiniDump."
+    },
+    {
+      "Name": "Script.PowerShell.WebClientCradle",
+      "Rule": "rule PS_WebClient_Cradle { meta: family = \"PowerShellDownloader\" strings: $a = \"Net.WebClient\" nocase ascii $b = \"DownloadString\" nocase ascii $c = \"Invoke-Expression\" nocase ascii condition: 2 of them and filesize < 512KB }",
+      "Severity": "High",
+      "Confidence": 80,
+      "Vendor": "manticore-rules",
+      "Family": "PowerShellDownloader",
+      "Description": "PowerShell .NET WebClient download cradle."
+    },
+    {
+      "Name": "EICAR-Test-File",
+      "Sha256": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+      "Md5": "44d88612fea8a8f36de82e1278abb02f",
+      "pattern": "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*",
+      "Rule": "rule EICAR_Test_File { meta: family = \"TestFile\" strings: $a = \"X5O!P%@AP[4\\\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*\" ascii condition: all of them }",
+      "Severity": "Low",
+      "Confidence": 100,
+      "Vendor": "manticore-rules",
+      "Family": "TestFile",
+      "Description": "Standard EICAR antivirus test file (hash, pattern and rule)."
+    },
+    {
+      "Name": "Ransomware.WannaCry.WideMarkers",
+      "Rule": "rule WannaCry_Wide_Markers { meta: family = \"Ransomware\" strings: $a = { 57 00 61 00 6E 00 61 00 43 00 72 00 79 00 70 00 74 00 30 00 72 00 } $b = { 40 00 57 00 61 00 6E 00 61 00 44 00 65 00 63 00 72 00 79 00 70 00 74 00 6F 00 72 00 40 00 } condition: any of them and filesize < 16MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "Ransomware",
+      "Description": "WannaCry UTF-16LE markers for binaries that store strings wide."
+    },
+    {
+      "Name": "Behavior.Ransomware.ShadowCopyDeletion.Wide",
+      "Rule": "rule ShadowCopy_Deletion_Wide { meta: family = \"Behavior\" strings: $a = { 76 00 73 00 73 00 61 00 64 00 6D 00 69 00 6E 00 20 00 64 00 65 00 6C 00 65 00 74 00 65 00 20 00 73 00 68 00 61 00 64 00 6F 00 77 00 73 00 } $b = { 77 00 62 00 61 00 64 00 6D 00 69 00 6E 00 20 00 64 00 65 00 6C 00 65 00 74 00 65 00 20 00 63 00 61 00 74 00 61 00 6C 00 6F 00 67 00 } condition: any of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Behavior",
+      "Description": "UTF-16LE shadow copy deletion commands embedded in binaries."
+    },
+    {
+      "Name": "Behavior.DefenseEvasion.BcdeditRecovery.Wide",
+      "Rule": "rule Bcdedit_Recovery_Wide { meta: family = \"Behavior\" strings: $a = { 62 00 63 00 64 00 65 00 64 00 69 00 74 00 20 00 2F 00 73 00 65 00 74 00 } $b = { 72 00 65 00 63 00 6F 00 76 00 65 00 72 00 79 00 65 00 6E 00 61 00 62 00 6C 00 65 00 64 00 20 00 6E 00 6F 00 } condition: all of them and filesize < 16MB }",
+      "Severity": "High",
+      "Confidence": 85,
+      "Vendor": "manticore-rules",
+      "Family": "Behavior",
+      "Description": "UTF-16LE bcdedit recovery-disable sequence used by ransomware."
+    },
+    {
+      "Name": "Behavior.Credential.Mimikatz.Wide",
+      "Rule": "rule Mimikatz_Wide { meta: family = \"Behavior\" strings: $a = { 73 00 65 00 6B 00 75 00 72 00 6C 00 73 00 61 00 3A 00 3A 00 6C 00 6F 00 67 00 6F 00 6E 00 70 00 61 00 73 00 73 00 77 00 6F 00 72 00 64 00 73 00 } $b = { 6C 00 73 00 61 00 64 00 75 00 6D 00 70 00 3A 00 3A 00 73 00 61 00 6D 00 } condition: any of them and filesize < 16MB }",
+      "Severity": "Critical",
+      "Confidence": 90,
+      "Vendor": "manticore-rules",
+      "Family": "Behavior",
+      "Description": "UTF-16LE Mimikatz credential dump commands."
+    },
+    {
+      "Name": "Script.PowerShell.EncodedCommand.Wide",
+      "Rule": "rule PowerShell_Encoded_Wide { meta: family = \"PowerShellDownloader\" strings: $a = { 70 00 6F 00 77 00 65 00 72 00 73 00 68 00 65 00 6C 00 6C 00 ?? ?? 2D 00 65 00 6E 00 63 00 } $b = { 70 00 6F 00 77 00 65 00 72 00 73 00 68 00 65 00 6C 00 6C 00 2E 00 65 00 78 00 65 00 20 00 2D 00 65 00 6E 00 63 00 } $c = { 2D 00 65 00 6E 00 63 00 6F 00 64 00 65 00 64 00 63 00 6F 00 6D 00 6D 00 61 00 6E 00 64 00 } condition: any of them and filesize < 5MB }",
+      "Severity": "High",
+      "Confidence": 70,
+      "Vendor": "manticore-rules",
+      "Family": "PowerShellDownloader",
+      "Description": "UTF-16LE encoded PowerShell command markers (hex with wildcard)."
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.001",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "f6b80af66cebe53a6b7e3d3d4feb2eead1da216608b6785d3d9e593a3261dbbf"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.002",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "f623dc161d4383e4d66d4d4321aa8b60300328e3d087565d65768f7d241c2a50"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.003",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "a7933ce38ddd89fb38a74b46eb82d9da9b85ac8c04c646501a4ba1dd9a373ef2"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.004",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "d5ab64052df63bc012acd6533332d5ac30188b47b9bc253b63559d41a24eb18c"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.005",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "68bb0a6f1353a91ba7d50bc8743e61a520b60f0b814e2459d53f994521e2ded6"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.006",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "51d65406058c4f173b736e3b90c8dbdfae6b2248fc2c4a089d61e49b2906f488"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.007",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "fb07b7ae72ced82f0b551becb384f98d12aae1690cc4667180920f7649a543be"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.008",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "4b5b52f551ba8ea42c3162e92dd06bebd5c66a5dc43ec2af51b5b5211a1f075f"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.009",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "0b061be290060b8e424ee714ae751f9a9f710a6f55a0f1cdb6db4149e36f514c"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.010",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "c769330b4381788cf2909b49bbb0c3eb1bc28c638156015dbd69a2f9a3a32d94"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.011",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "66bb7ca7502a42524976b34e3b35a798660299cb71ae22100f1cf9e57d330d27"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.012",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "c782c7ad58a155b052f3749c83e0bd463268974e26a2c98d6aeccd8b4f4a0925"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.013",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "ac15192e2079587b969fc2f299d833dd63fbd631c93b2a96592fd20a5765ef09"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.014",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "495a3194c32f15d4db1b22586b6d12d3100c876ec3aa94c12df6323eafbc7633"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.015",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "e4ffb57da2025900636038ce631fd8563c59eb02cace1b2b3533abc5385981ca"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.016",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "3952290ef7944253b260367fbcdb554480791cdcdb3cd0a08f2684c72349694d"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.017",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "749b0e8c8c8b7dda8c2063c708047cfe95afa0a4d86886b31a12f3018396e67c"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.018",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "86850f1bdabc76bc3d56b9394cc69ff3f8950ae3eeb3800a00d84cd46499782f"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.019",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "0311891f4aa763ca8eda01d9efaf859d3046bed43824ea3fe030a5a281a55672"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.020",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "0fdde8b81158417180274dafbb79c0e7fbde1d24459dcf2c152956b640f962b2"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.021",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "f8236fc01d4efaa48f032e301be2ebba4036b2cd945982a29046eca03944d2ae"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.022",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "d68f668b4240f9518e4f80499d93d8c5a1eddece0771658c33ae916cc54f5a66"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.023",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "72388919cac2881dcbd32c4b118db9a48ee6b6779e46847c25ac0d5a72772f86"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.024",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "993ba1dd5f8ab42ef160969dcc115ef7ef3ccd6774550930388d4fd4fd7a699b"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.025",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "ead8a2a17d53d04e5d3b8ab9a67270c2ce4429187a64cee2806927afa753c128"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.026",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "e8cdc0697748e702cf2916a2c5670325a891402ee38c98d91873a0f03e3f9025"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.027",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "cf2bcaadf826b5e9c71960c9f3b360027dc30e802d03a33627bbff0a591287dd"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.028",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "b157a9e4aa6becf6f82248905aaa22c1eed01463dfc7acfda044aadc22c75c2d"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.029",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "308270717c1c5f4f2472b3b58d20b68b93f0c5865fd00b5d885073654743acc5"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.030",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "1f9d4f265cb8981c057d144026b2938422721f25e45d6198724c270eb2f48bcd"
+    },
+    {
+      "Name": "Rootkit.BlackLotus.Sample.031",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "BlackLotus",
+      "Description": "BlackLotus UEFI bootkit sample hash from ESET malware-ioc (public).",
+      "Sha256": "1f43703d2171ab90e98357b6dfdf824417baa191a59419c27fce42cbafdb7ecf"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.001",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "fa8de430fb491d898ee4e557977f036f2aae5f019c3b0552c9e0223da748fc27"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.002",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "27dd9de09e22efa2ef12e9e2f462fa9da83684bdb4ec900dd86439c5758107d9"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.003",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "0860f29226069a732f988cb70ea6d51057d204d421bb709b8e759376b0c4d201"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.004",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "c3b2c7bbd2aa1e3100b9382ed78dfa0041af764e0e02013acdf282410b302ead"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.005",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "d0e9f0c79da838bd71a1c4ba6c5c9382569941dc38e7fa2c92009b364673d498"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.006",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "dcbfd12321fa7c4fa9a72486ced578fdc00dcee79e6d95aa481791f044a55af3"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.007",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "b6fff95a74f9847f1a4282b38f148d80e4684d9c35d9ae79fad813d5dc0fd7a9"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.008",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "d403ded7c4acfffe8dc2a3ad8fb848f08388b4c3452104f6970835913d92166c"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.009",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "a97b1a792f7b53929a1c01bad9fc2bd606a15e8e32755daa15570e356baa0112"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.010",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "b0b3f0d6e6c593e2a2046833080574f98566c48a1eda865b2e110cd41bf31a31"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.011",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "24e11c80f1d4c1e9db654d54cc784db6b5f4a126f9fe5e26c269fdc4009c8f29"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.012",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "1a09ce8a9210d2530d6ce1d59bfae2ac617ac89558cdcdcac15392d176e70c8d"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.013",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "a9dc96d45702538c2086a749ba2fb467ba8d8b603e513bdef62a024dfeb124cb"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.014",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "6507caba5835cad645ae80a081b98284032e286d97dabb98bbfeb76c3d51a094"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.015",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "13468ebe5d47d57d62777043c80784cbf475fb2de1df4546a307807bd2376b45"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.016",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "539cdc37c34eebb28a74f0dceeee0331e6ac6f4682e55fddd69d6f9de7ab9b77"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.017",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "0bd7698910df2faa37791c861df9c5a913328f04ded261a6b18b541036482458"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.018",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "b4f755c91c2790f4ab9bac4ee60725132323e13a2688f3d8939ae9ed4793d014"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.019",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "6bbec6b2927325891cc008d3378d30941fe9d21e5c9bd6459e8e3ba8c78833c2"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.020",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "60ee6fdca66444bdc2e4b00dc67a1b0fdee5a3cd9979815e0aab9ce6435262c6"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.021",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "a50cb9ce1f01ea335c95870484903734ba9cd732e7b3db16cd962878bac3a767"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.022",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "bebe0be0cf8349706b2feb789572e035955209d5bf5d5fea0e5d29a7fbfdc7c4"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.023",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "63047199037892f66dc083420e2fc60655a770756848c1f07adc2eb7d4a385d0"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.024",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "37bf2c811842972314956434449fd294e793b43c1a7b37cfe41af4fcc07d329d"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.025",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "dcbc770aeea8ad4c3f45b89535b4cb3592d6c627d6cf92ec7dfe2f8b41cda998"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.026",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "ec2f14916e0b52fb727111962dff9846839137968e32269a82288aee9f227bd4"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.027",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "8c488b029188e3280ed3614346575a4a390e0dda002bca08c0335210a6202949"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.028",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "bc8fec92eee715e77c762693f1ae2bbcd6a3f3127f1226a847a8efdc272e2cbc"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.029",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "df47a939809f925475bc19804319652635848b8f346fb7dfd8c95c620595fe9f"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.030",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "1c8869abf756e77e1b6d7d0ad5ca8f1cdce1a111315c3703e212fb3db174a6d5"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.031",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "81e96c07e6c9cb02f72c0943a42ff9f8f09a09c508f8bbaa1142a9ee4f1326cf"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.032",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "566ab945f61be016bfd9e83cc1b64f783b9b8deb891e6d504d3442bc8281b092"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.033",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "4771572667b0704c1285e361840fe4fbe2d9375028475738c5ea47d59a33b45d"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.034",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "e05de3e4a03369192856a167f2865eab3062a102b23bfdde5c0f622b39cd159a"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.035",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "d2e947a39714478983764b270985d2529ff682ffec9ebac792158353caf90ed3"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.036",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "2e75deac828111d224c2e6f08662a25e6ccf1c2b7aa938d8d35ae08560ae278a"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.037",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "dfa8a85e26c07a348a854130c652dcc6d29b203ee230ce0603c83d9f11bbcacc"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.038",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "eae782130b06d95f3373ff7d5c0977a8019960bdf80614c1aa7e324dc350428a"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.039",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "ecd2c8e79554f226b69bed7357f61c75f1f1a42f1010d7baa72abe661a6c0587"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.040",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "3d13f2e5b241168005425b15410556bcf26d04078da6b2ef42bc0c2be7654bf8"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.041",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "aeaca9985b50ebe1db0fcda9b3fbf02275d17737b748963b63c14da3e988d801"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.042",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "500f426f98d4c00d29825f976b9457a274aed781a560a60e89cba4805cd47186"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.043",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "a979c5094f75548043a22b174aa10e1f2025371bd9e1249679f052b168e194b3"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.044",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "20ac1420eade0bdb464cd9f6d26a84094271b252c0650a7853721d8e928f6e6c"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.045",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "f3fadcb721f30568bc5b79dfc66e4932165be1e7a3799d146cf5a9232898425d"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.046",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "fc28ad61fc748c08e8714cb247e741b736ebf0d9dfbcc3579f66fe3168326f61"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.047",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "54c4ce98970a44f92be748ebda9fcfb7b30e08d98491e7735be6dd287189cea3"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.048",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "91acb0d56771af0196e34ac95194b3d0bf3200bc5f6208caf3a91286958876f9"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.049",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "5f6b2a0d1d966fc4f1ed292b46240767f4acb06c13512b0061b434ae2a692fa1"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.050",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "63d0b28114f6277b901132bc1cc1f541a594ee72f27d95653c54e1b73382a5f6"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.051",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "63911ebce691c4b7c9582f37f63f6f439d2ce56e992bfbdcf812132512e753eb"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.052",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "5a414a39851c4e22d4f9383211dfc080e16e2caffd90fa06dcbe51d11fdb0d6c"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.053",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "dd2c989e93ae3d0ab9f43991eee33c7e4cf8794ab469196dccc7c26dd2a1411a"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.054",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "7ea33696c91761e95697549e0b0f84db2cf4033216cd16c3264b10daa31f598c"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.055",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "cfc60d5db3bfb4ec462d5e4bd5222f04d7383d2c1aec1dc2a23e3c74a166a93d"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.056",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "4bcd11142d5b9f96730715905152a645a1bf487921dd65618c354281512a4ae7"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.057",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "d93f22d46090bfc19ef51963a781eeb864390c66d9347e86e03bba25a1fc29c5"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.058",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "060448ffd71fe2edbb5fe7c6298ad2b077e57fa6ed6d4250fbd799dd85488843"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.059",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "715f69916db9ff8fedf6630307f4ebb84aae6653fd0e593036517c5040d84dbe"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.060",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "07393ac2e890772f70adf9e8d3aa07ab2f98e2726e3be275276dadd00daf5fc6"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.061",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "d0e019229493a1cfb3ffc918a2d8ffcbaee31f9132293c95b1f8c1fd6d595054"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.062",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "e031299fa1381b40c660b8cd831bb861654f900a1e2952b1a76bedf140972a81"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.063",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "02c7cf55fd5c5809ce2dce56085ba43795f2480423a4256537bfdfda0df85592"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.064",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "37f15647c26d475db805048d6592aa153533ac5f4373145c75e24012a51ad9f8"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.065",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "634795a3acbae8964bb31e3ebed7f29208844978a512fc26a8b9a51901f9cab9"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.066",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "0356f5fa9907ea060a7d6964e65f019896deb1c7e303b7ba04da1458dc73a842"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.067",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "f50791f9909c542e4abb5e3f760c896995758a832b0699c23ca54b579a9f2108"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.068",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "bf28267386a010197a50b65f24e815aa527f2adbc53c609d2b2a4f999a639413"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.069",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "50539deb509814d4f5c5fe98aedb6f49d5b2f4c495e5e086dac8556c2e47b8e8"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.070",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "6ccc375923a00571dffca613a036f77a9fc1ee22d1fddffb90ab7adfbb6b75f1"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.071",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "c19d266af9e33dae096e45e7624ab3a3f642c8de580e902fec9dac11bcb8d3fd"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.072",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "430cbf950f9cea3f77374145f488a104f4ab664edca448effacbf2f8ba01b901"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.073",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "1289ee3d29967f491542c0bdeff6974aad6b37932e91ff9c746fb220d5edb407"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.074",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "ddab96e4a8e909065e05c4b6a73ba351ea45ad4806258f41ac3cecbcae8671a6"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.075",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "44e8d3ffa0989176e62b8462b3d14ad38ede5f859fd3d5eb387050f751080aa2"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.076",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "69d5123a277dc1f618be5edcc95938a0df148c856d2e1231a07e2743bd683e01"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.077",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "eb4e174db15646f71cb1d2c471e5794a8429ca29369c8eff6042122cc6dc6845"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.078",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "fc2dbfda41860b2385314c87e81f1ebb4f9ae1106b697e019841d8c3bf402570"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.079",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "8bca0031f3b691421cb15f9c6e71ce193355d2d8cf2b190438b6962761d0c6bb"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.080",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "471fbdc52b501dfe6275a32f89a8a6b02a2aa9a0e70937f5de610b4185334668"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.081",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "9e5fbd79d8febe7a162cd5200041772db60dc83244605b1ff37ef8d14334f512"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.082",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "b677cce4a844495a20eed2486ef71f4782c06630df34a6ce085880a045a07902"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.083",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "5de030c64647459c3ae29f610281473e7611a6bb68bfb900d97dbf6fff6f56e6"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.084",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "9dc9f765503afe2e36f3abb4db75872ff9b4032348e2bc92625b1afb06c62785"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.085",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "8f0674cb85f28b2619a6e0ddc74ce71e92ce4c3162056ef65ff2777104d20109"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.086",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "730a0e3daf0b54f065bdd2ca427fbe10e8d4e28646a5dc40cbcfb15e1702ed9a"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.087",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "261b0a5912965ea95b8ae02aae1e761a61f9ad3a9fb85ef781e62013d6a21368"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.088",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "82c4e9bc100533482a15a1d756d55e1a604d330eff8fbc0e13c4b166ac2c9bd3"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.089",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "f9c0303d07800ed7cba1394cd326bbe8f49c7c5e0e062be59a9749f6c51c6e69"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.090",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "d2a6064429754571682f475b6b67f36526f1573d846182aab3516c2637fa1e81"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.091",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "4c52957270e63efa4b81a1c6551c706b82951f019b682219096e67182a727eab"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.092",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "fd8b2ea9a2e8a67e4cb3904b49c789d57ed9b1ce5bebfe54fe3d98214d6a0f61"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.093",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "c9ef265fc0a174f3033ff21b8f0274224eb7154dca97f15cba598952be2fbace"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.094",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "4dd8ab2471337a56b431433b7e8db2a659dc5d9dc5481b4209c4cddd07d6dc2b"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.095",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "69940a20ab9abb31a03fcefe6de92a16ed474bbdff3288498851afc12a834261"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.096",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "dea4e560017b4da05e8fd0a03ba74239723349934ee8fbd201a79be1ecf1c32d"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.097",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "ba1c02aa6c12794a33c4742e62cbda3c17def08732f3fbaeb801f1806770b9a0"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.098",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "b1800cb1d4b755e05b0fca251b8c6da96bb85f8042f2d755b7f607cbeef58db8"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.099",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "a13aa88c32eb020071c2c92f5364fd98f6dead7bcf71320731f05cd0a34a59db"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.100",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "da43d39c749c121e99bba00ce809ca63794df3f704e7ad4077094abde4cf2a73"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.101",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "b23193bff95c4e65af0c9848036eb80ef006503a78be842e921035f8d77eb5de"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.102",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "378ef276eeaa4a29dab46d114710fc14ba0a9f964f6d949bcbc5ed3267579892"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.103",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "7c4101caf833aa9025fec4f04a637c049c929459ad3e4023ba27ac72bde7638d"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.104",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "03cb76bdc619fac422d2b954adfa511e7ecabc106adce804b1834581b5913bca"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.105",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "3e23201e6c52470e73a92af2ded12e6a5d1ad39538f41e762ca1c4b8d93c6d8d"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.106",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "a2c9041ee1918523e67dbaf1c514f98609d4dbe451ba08657653bb41946fc89d"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.107",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "fbd5c2cf1c1f17402cc313fe3266b097a46e08f48b971570ef4667fbfd6b7301"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.108",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "853dbbba09e2463c45c0ad913d15d67d15792d888f81b4908b2216859342aa04"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.109",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "94c220653ea7421c60e3eafd753a9ae9d69b475d61230f2f403789d326309c24"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.110",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "fb3a3339e2ba82cb3dcdc43d0e49e7b8a26ced3a587f5ee15a256aee062e6e05"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.111",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "12572c2fc2b0298ffd4305ca532317dc8b97ddfd0a05671066fe594997ec38f5"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.112",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "99d3f03fc6f048c74e58da6fb7ea1e831ba31d58194ad2463a7a6cd55da5f96b"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.113",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "f18fe2853ef0d4898085cc5581ae35b83fc6d1c46563dbc8da1b79ef9ef678eb"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.114",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "31dd3e3c05fabbfeafbcb7f5616dba30bbb2b1fc77dba6f0250a2c3270c0dd6b"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.115",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "e00eaf295a28f5497dbb5cb8f647537b6e55dd66613505389c24e658d150972c"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.116",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "6562e2ac60afa314cd463f771fcfb8be70f947f6e2b314b0c48187eebb33dd82"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.117",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "2c81023a146d2b5003d2b0c617ebf2eb1501dc6e55fc6326e834f05f5558c0ec"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.118",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "c431ae04c79ade56e1902094acf51e5bf6b54d65363dfa239d59f31c27989fde"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.119",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "b1900cb7d1216d1dbc19b4c6c8567d48215148034a41913cc6e59958445aebde"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.120",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "0abda721c4f1ca626f5d8bd2ce186aa98b197ca68d53e81cf152c32230345071"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.121",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "ea957d663dbc0b28844f6aa7dfdc5ac0110a4004ac46c87d0f1aa943ef253cfe"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.122",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "79a508ba42247ddf92accbf5987b1ffc7ba20cd11806d332979d8a8fe85abb04"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.123",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "500fa112a204b6abb365101013a17749ce83403c30cd37f7c6f94e693c2d492f"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.124",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "dd8facad6c0626b6c94e1cc891698d4982782a5564aae696a218c940b7b8d084"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.125",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "0ac7b666814fd016b3d21d7812f4a272104511f90ca666fa13e9fb6cefa603c7"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.126",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "c6a9db52a3855d980a7f383dbe2fb70300a12b7a3a4f0a995e2ebdef769eaaca"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.127",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "e1b1143c0003c6905227df37d40aacbaecc2be8b9d86547650fe11bd47ca6989"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.128",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "68065abd6482405614d245537600ea60857c6ec9febac4870486b5227589d35c"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.129",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "1faf645c2b43cd78cc70df6bcbcd95e38f19d16ca2101de0b6a8fc31cac24c37"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.130",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "c2551c4e6521ac72982cb952503a2e6f016356e02ee31dea36c713141d4f3785"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.131",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "6236a1bdd76ed90659a36f58b3e073623c34c6436d26413c8eca95f3266cc6fc"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.132",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "eb6620442c3ab327f3ccff1cc6d63d6ffe7729186f7e8ac1dbbbfddd971528f0"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.133",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "972e907a901a7716f3b8f9651eadd65a0ce09bbc78a1ceacff6f52056af8e8f4"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.134",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "9faeb1c8a4b9827f025a63c086d87c409a369825428634b2b01314460a332c6c"
+    },
+    {
+      "Name": "Rootkit.LoJax.Sednit.Sample.135",
+      "Rule": null,
+      "Severity": "Critical",
+      "Confidence": 95,
+      "Vendor": "eset-malware-ioc",
+      "Family": "LoJax",
+      "Description": "LoJax/Sednit UEFI rootkit campaign sample hash from ESET malware-ioc (public).",
+      "Sha256": "2eabe990f91bfc480c09db02a4de43116b40da2d6eaad00a034adf4214dac4d1"
+    },
+    {
+      "Name": "Rootkit.Driver.Service.Persistence",
+      "Rule": "rule Rootkit_Driver_Service_Persistence { strings: $img = \"System32\\\\drivers\" ascii wide nocase $svc = \"SYSTEM\\\\CurrentControlSet\\\\Services\" ascii wide nocase $start = \"Start\" ascii $type = \"ImagePath\" ascii condition: $img and $svc and $start and $type }",
+      "Severity": "High",
+      "Confidence": 65,
+      "Vendor": "manticore-rules",
+      "Family": "Rootkit-Tools",
+      "Description": "Driver auto-start persistence with service ImagePath configuration (typical rootkit install)."
+    },
+    {
+      "Name": "Rootkit.SSPI.CredentialHook",
+      "Rule": "rule Rootkit_SSPI_CredentialHook { strings: $a = \"LsaApLogonUserEx2\" ascii $b = \"SpAcceptCredentials\" ascii $c = \"msv1_0.dll\" ascii $d = \"UNIQUE-SAM-OBJECT\" ascii condition: 3 of them and filesize < 8MB }",
+      "Severity": "High",
+      "Confidence": 60,
+      "Vendor": "manticore-rules",
+      "Family": "Credential-Rootkit",
+      "Description": "LSA/SSPI hooking strings used by credential-harvesting SSP rootkits."
+    },
+    {
+      "Name": "Rootkit.DKOM.EprocessUnlink",
+      "Rule": "rule Rootkit_DKOM_EprocessUnlink { strings: $a = \"ActiveProcessLinks\" ascii $b = \"UniqueProcessId\" ascii $c = \"PsActiveProcessHead\" ascii $d = \"LIST_ENTRY\" ascii condition: 2 of them }",
+      "Severity": "High",
+      "Confidence": 60,
+      "Vendor": "manticore-rules",
+      "Family": "Rootkit-Tools",
+      "Description": "DKOM EPROCESS unlink primitives used to hide processes from enumeration."
+    },
+    {
+      "Name": "Rootkit.Sudo.Backdoor.Linux",
+      "Rule": "rule Rootkit_Sudo_Backdoor_Linux { strings: $a = \"/usr/sbin/sshd\" ascii $b = \" PermitRootLogin\" ascii $c = \"pam_unix\" ascii $d = \"authorized_keys\" ascii condition: 3 of them and filesize < 4MB }",
+      "Severity": "High",
+      "Confidence": 55,
+      "Vendor": "manticore-rules",
+      "Family": "Rootkit-Tools",
+      "Description": "Trojanized sshd/PAM backdoor persistence pattern (Linux rootkit)."
+    }
+  ]
+}

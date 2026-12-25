@@ -1,0 +1,3006 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manticore — Windows Security</title>
+<link rel="icon" href="public/brand/favicon.png" type="image/png">
+<style>
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+  @font-face { font-family: 'Kablammo'; src: url('fonts/Kablammo.ttf') format('truetype'); font-weight: 400 900; font-display: swap; }
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-SemiBold.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+  @font-face { font-family: 'Vazirmatn'; src: url('fonts/Vazirmatn-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+
+  :root {
+    --bg: #0F1115;
+    --side: #0C0E12;
+    --surface: #151A21;
+    --surface-2: #1A2029;
+    --surface-3: #202834;
+    --line: #262E39;
+    --line-soft: #1E252E;
+    --fg: #E8ECEF;
+    --heading: #F4F7F8;
+    --muted: #98A4B3;
+    --dim: #8491A1;
+    --accent: #3CCFA3;
+    --accent-2: #2FB58C;
+    --accent-ink: #042116;
+    --accent-soft: rgba(60, 207, 163, .12);
+    --accent-line: rgba(60, 207, 163, .35);
+    --amber: #F2B33D;
+    --amber-soft: rgba(242, 179, 61, .13);
+    --amber-line: rgba(242, 179, 61, .35);
+    --red: #FF6B6B;
+    --red-soft: rgba(255, 107, 107, .13);
+    --red-line: rgba(255, 107, 107, .32);
+    --blue: #5B9DFF;
+    --blue-soft: rgba(91, 157, 255, .13);
+    --blue-line: rgba(91, 157, 255, .32);
+    --radius: 10px;
+    --radius-sm: 8px;
+    --shadow: 0 14px 36px rgba(0, 0, 0, .35);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: 'Vazirmatn', Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  h1, h2, h3, h4 { color: var(--heading); margin: 0; font-weight: 700; letter-spacing: -0.015em; }
+  p { margin: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  ::selection { background: rgba(60, 207, 163, .28); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .hidden { display: none !important; }
+
+  /* ---------- shell ---------- */
+  .app { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; }
+  .side {
+    background: var(--side);
+    border-inline-end: 1px solid var(--line-soft);
+    padding: 22px 16px 18px;
+    display: flex; flex-direction: column; gap: 20px;
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; padding: 0 6px; }
+  .brand-mark { width: 38px; height: 38px; border-radius: 10px; background: #10161C; border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; flex: none; }
+  .brand-mark img { width: 30px; height: auto; display: block; }
+  .brand h1 { font-family: 'Kablammo', 'Vazirmatn', sans-serif; font-size: 19px; line-height: 1.15; }
+  .brand span { display: block; color: var(--muted); font-size: 11.5px; margin-top: 1px; }
+  .nav-group { display: flex; flex-direction: column; gap: 6px; }
+  .nav-label { font-size: 10.5px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); padding: 0 8px; }
+  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav button {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; padding: 9px 10px; border-radius: var(--radius);
+    background: transparent; border: 1px solid transparent; color: var(--muted);
+    font-size: 13.5px; font-weight: 500; text-align: start;
+    transition: background .16s ease, color .16s ease, border-color .16s ease;
+  }
+  .nav button svg { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .nav button:hover { background: var(--surface); color: var(--fg); }
+  .nav button.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line); font-weight: 600; }
+  .nav .count { margin-inline-start: auto; background: var(--surface-3); color: var(--muted); border-radius: 999px; padding: 1px 7px; font-size: 10.5px; font-weight: 600; min-width: 20px; text-align: center; }
+  .nav button.active .count { background: var(--accent); color: var(--accent-ink); }
+
+  .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+  .lang-btn { width: 100%; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: var(--fg); font-size: 12.5px; font-weight: 600; transition: border-color .16s ease, background .16s ease; }
+  .lang-btn:hover { border-color: var(--accent-line); background: var(--surface-2); }
+  .mini-card { background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 11px 12px; display: flex; flex-direction: column; gap: 7px; font-size: 11.5px; }
+  .mini-card .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); }
+  .mini-card .row b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bar { height: 5px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+  .side-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--dim); font-size: 11px; padding: 0 2px; }
+  .admin-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent); font-size: 10.5px; font-weight: 600; }
+  .side-status { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius); background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent); font-size: 12px; font-weight: 600; line-height: 1.3; }
+  .side-status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); flex: none; }
+  .side-status.warn { border-color: var(--amber-line); background: var(--amber-soft); color: var(--amber); }
+  .side-status.warn .dot { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
+  .side-status.bad { border-color: var(--red-line); background: var(--red-soft); color: var(--red); }
+  .side-status.bad .dot { background: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
+
+  main { min-width: 0; padding: 26px 32px 48px; max-width: 1360px; width: 100%; }
+
+  .topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
+  .page-title { font-size: 21px; }
+  .page-sub { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+  .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); background: var(--surface); color: var(--fg); white-space: nowrap; }
+  .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); flex: none; }
+  .pill.warn { border-color: var(--amber-line); background: var(--amber-soft); color: var(--amber); }
+  .pill.warn .dot { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
+  .pill.bad { border-color: var(--red-line); background: var(--red-soft); color: var(--red); }
+  .pill.bad .dot { background: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
+
+  /* ---------- views & cards ---------- */
+  .view { display: none; }
+  .view.active { display: flex; flex-direction: column; gap: 16px; animation: viewIn .22s ease; }
+  @keyframes viewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  .card { background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 18px; }
+  .card-2 { background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 14px; }
+  .card-title { font-size: 14px; font-weight: 700; color: var(--heading); }
+  .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .card-sub { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-line); padding: 4px 10px; border-radius: 999px; }
+  .muted { color: var(--muted); }
+  .dim { color: var(--dim); }
+  .small { font-size: 12px; }
+  .mono { font-family: Consolas, "SFMono-Regular", Menlo, monospace; font-size: 11.5px; direction: ltr; unicode-bidi: embed; overflow-wrap: anywhere; }
+
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+
+  /* ---------- buttons ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 8px 15px; border-radius: var(--radius); border: 1px solid transparent; font-size: 13px; font-weight: 600; line-height: 1.2; transition: background .16s ease, border-color .16s ease, color .16s ease, opacity .16s ease; white-space: nowrap; }
+  .btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .btn-primary { background: var(--accent); color: var(--accent-ink); }
+  .btn-primary:hover { background: #4edbb2; }
+  .btn-secondary { background: var(--surface-2); border-color: var(--line); color: var(--fg); }
+  .btn-secondary:hover { border-color: var(--accent-line); background: var(--surface-3); }
+  .btn-ghost { background: transparent; color: var(--muted); border-color: transparent; }
+  .btn-ghost:hover { background: var(--surface-2); color: var(--fg); }
+  .btn-danger { background: var(--red-soft); border-color: var(--red-line); color: var(--red); }
+  .btn-danger:hover { background: rgba(255, 107, 107, .22); }
+  .btn-sm { min-height: 30px; padding: 4px 10px; font-size: 12px; border-radius: var(--radius-sm); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  /* ---------- switches ---------- */
+  .switch { position: relative; width: 44px; height: 26px; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--line); flex: none; padding: 0; transition: background .18s ease, border-color .18s ease; }
+  .switch::after { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); transition: transform .18s ease, background .18s ease; }
+  .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+  .switch[aria-checked="true"]::after { transform: translateX(18px); background: var(--accent-ink); }
+  [dir="rtl"] .switch[aria-checked="true"]::after { transform: translateX(-18px); }
+  .switch:disabled { opacity: .6; cursor: default; }
+
+  .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line-soft); }
+  .setting-row:first-of-type { border-top: 0; }
+  .setting-row .st-main { min-width: 0; }
+  .setting-row .st-title { font-size: 13px; font-weight: 600; color: var(--fg); }
+  .setting-row .st-desc { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .setting-row .st-ctrl { display: flex; align-items: center; gap: 8px; flex: none; }
+
+  /* ---------- hero ---------- */
+  .hero { position: relative; overflow: hidden; background: linear-gradient(135deg, #16241F 0%, #131A21 48%, #11161C 100%); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+  .hero::before { content: ""; position: absolute; inset: -40% -10% auto auto; width: 420px; height: 420px; background: radial-gradient(circle, rgba(60, 207, 163, .14), transparent 65%); pointer-events: none; }
+  .hero-grid { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: 22px; align-items: center; }
+  .hero h1 { font-size: clamp(25px, 3vw, 34px); margin: 12px 0 8px; line-height: 1.15; }
+  .hero-body { color: var(--muted); font-size: 13.5px; max-width: 560px; }
+  .hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .hero-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .hero-list li { display: flex; align-items: flex-start; gap: 9px; font-size: 12.5px; color: var(--fg); }
+  .hero-list .chk { width: 17px; height: 17px; border-radius: 50%; background: var(--accent-soft); border: 1px solid var(--accent-line); display: grid; place-items: center; flex: none; margin-top: 1px; }
+  .hero-list .chk svg { width: 10px; height: 10px; stroke: var(--accent); stroke-width: 2.4; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .hero-list li.off .chk { background: var(--amber-soft); border-color: var(--amber-line); }
+  .hero-list li.off .chk svg { stroke: var(--amber); }
+
+  .gauge-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+  .gauge { position: relative; width: 176px; height: 176px; }
+  .gauge svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .gauge .track { stroke: var(--surface-3); stroke-width: 8; fill: none; }
+  .gauge .value { stroke: var(--accent); stroke-width: 8; fill: none; stroke-linecap: round; transition: stroke-dashoffset .5s ease, stroke .3s ease; }
+  .gauge-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .gauge-center b { font-size: 34px; color: var(--heading); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .gauge-center b span { font-size: 15px; font-weight: 600; color: var(--muted); }
+  .gauge-center small { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .gauge-state { font-size: 12px; font-weight: 600; color: var(--accent); }
+
+  /* ---------- modules ---------- */
+  .module { display: flex; flex-direction: column; gap: 10px; }
+  .module-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .module-ico { width: 34px; height: 34px; border-radius: var(--radius-sm); background: var(--accent-soft); border: 1px solid var(--accent-line); display: grid; place-items: center; flex: none; }
+  .module-ico svg { width: 18px; height: 18px; stroke: var(--accent); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .module-ico.warn { background: var(--amber-soft); border-color: var(--amber-line); }
+  .module-ico.warn svg { stroke: var(--amber); }
+  .module h3 { font-size: 13.5px; }
+  .module p { font-size: 12px; color: var(--muted); }
+  .status-line { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--accent); }
+  .status-line.warn { color: var(--amber); }
+  .status-line.bad { color: var(--red); }
+  .status-line .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  /* ---------- stats ---------- */
+  .stat { background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; }
+  .stat .k { font-size: 11.5px; color: var(--muted); }
+  .stat .v { font-size: 21px; font-weight: 800; color: var(--heading); font-variant-numeric: tabular-nums; line-height: 1.25; overflow-wrap: anywhere; }
+  .stat .s { font-size: 11px; color: var(--dim); }
+
+  /* ---------- quick tiles ---------- */
+  .tile { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 13px 14px; color: var(--fg); transition: border-color .16s ease, background .16s ease; }
+  .tile:hover { border-color: var(--accent-line); background: var(--surface-2); }
+  .tile .t-ico { width: 32px; height: 32px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); display: grid; place-items: center; flex: none; }
+  .tile .t-ico svg { width: 17px; height: 17px; stroke: var(--accent); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tile b { display: block; font-size: 12.5px; font-weight: 600; }
+  .tile span { display: block; font-size: 11px; color: var(--muted); }
+
+  /* ---------- chart ---------- */
+  .chart-wrap { width: 100%; direction: ltr; }
+  .chart-wrap svg { width: 100%; height: 132px; display: block; }
+  .chart-axis { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--dim); margin-top: 6px; direction: ltr; }
+
+  /* ---------- lists & rows ---------- */
+  .feed { display: flex; flex-direction: column; gap: 8px; max-height: 268px; overflow-y: auto; padding-inline-end: 2px; }
+  .feed-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line-soft); }
+  .feed-item .fdot { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--accent); }
+  .feed-item.warn .fdot { background: var(--amber); }
+  .feed-item.bad .fdot { background: var(--red); }
+  .feed-item .ftext { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+  .feed-item .ftime { font-size: 10.5px; color: var(--dim); margin-top: 1px; }
+  .row-list { display: flex; flex-direction: column; gap: 8px; }
+  .row-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 11px 12px; background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); }
+  .row-item .r-title { font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+  .row-item .r-sub { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .row-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 22px 12px; color: var(--muted); font-size: 12.5px; border: 1px dashed var(--line); border-radius: var(--radius); }
+  .empty svg { width: 26px; height: 26px; stroke: var(--dim); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---------- inputs ---------- */
+  .input { width: 100%; min-height: 38px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 11px; color: var(--fg); font-size: 13px; transition: border-color .16s ease; }
+  .input::placeholder { color: var(--dim); }
+  .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .input.ltr { direction: ltr; text-align: left; }
+  .field-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .field-row .input { flex: 1 1 220px; }
+
+  /* ---------- progress ---------- */
+  .progress { height: 7px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+  .progress > i { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--accent); transition: width .12s linear; }
+  .progress.indeterminate > i { width: 38%; animation: indet 1.1s ease-in-out infinite; }
+  @keyframes indet { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
+  [dir="rtl"] .progress.indeterminate > i { animation-direction: reverse; }
+
+  .notice { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); overflow-wrap: anywhere; }
+  .notice.success { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+  .notice.warn { border-color: var(--amber-line); background: var(--amber-soft); color: var(--amber); }
+  .notice.error { border-color: var(--red-line); background: var(--red-soft); color: var(--red); }
+  .notice.info { border-color: var(--blue-line); background: var(--blue-soft); color: var(--blue); }
+
+  /* ---------- segmented ---------- */
+  .seg { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .seg-btn { padding: 7px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; transition: all .16s ease; }
+  .seg-btn:hover { color: var(--fg); border-color: var(--accent-line); }
+  .seg-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+
+  /* ---------- scan choice ---------- */
+  .scan-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .scan-opt { display: flex; align-items: flex-start; gap: 10px; text-align: start; padding: 13px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); transition: border-color .16s ease, background .16s ease; }
+  .scan-opt:hover { border-color: var(--accent-line); }
+  .scan-opt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .scan-opt .radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--dim); margin-top: 2px; flex: none; position: relative; }
+  .scan-opt[aria-pressed="true"] .radio { border-color: var(--accent); }
+  .scan-opt[aria-pressed="true"] .radio::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: var(--accent); }
+  .scan-opt b { display: block; font-size: 13px; }
+  .scan-opt span { display: block; font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+
+  /* ---------- table-ish rows ---------- */
+  .table-head, .trow { display: grid; align-items: center; gap: 10px; }
+  .proc-cols { grid-template-columns: minmax(0, 1.7fr) 74px 82px 66px minmax(0, 1fr) auto; }
+  .table-head { padding: 0 12px 8px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); font-weight: 600; }
+  .trow { padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); margin-bottom: 6px; font-size: 12px; }
+  .trow .pname { font-weight: 600; overflow-wrap: anywhere; }
+  .trow .ppath { font-size: 10.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .trow .num { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .trow .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line); width: fit-content; }
+  .trow .tag.unknown { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-line); }
+  .trow .tag.blocked { background: var(--red-soft); color: var(--red); border-color: var(--red-line); }
+
+  /* ---------- profile cards ---------- */
+  .profile { background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 13px; display: flex; flex-direction: column; gap: 6px; }
+  .profile .p-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .profile b { font-size: 12.5px; }
+  .profile .p-policy { font-size: 11px; color: var(--muted); }
+
+  /* ---------- toast ---------- */
+  .toast-host { display: flex; flex-direction: column; gap: 8px; max-width: 100%; pointer-events: none; }
+  .toast-host:empty { display: none; }
+  .toast-host:not(:empty) { margin-bottom: 14px; }
+  .toast-item { background: #1D2530; border: 1px solid var(--line); color: var(--fg); padding: 10px 13px; border-radius: var(--radius); box-shadow: var(--shadow); font-size: 12.5px; display: flex; align-items: center; gap: 8px; animation: toastIn .2s ease; overflow-wrap: anywhere; }
+  .toast-item.success { border-color: var(--accent-line); }
+  .toast-item.warn { border-color: var(--amber-line); }
+  .toast-item.error { border-color: var(--red-line); }
+  .toast-item .tdot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+  .toast-item.warn .tdot { background: var(--amber); }
+  .toast-item.error .tdot { background: var(--red); }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  /* ---------- misc ---------- */
+  .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; font-size: 12px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; color: var(--fg); overflow-wrap: anywhere; }
+  .divider { height: 1px; background: var(--line-soft); margin: 14px 0; }
+  .inline-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: var(--surface-3); color: var(--muted); border: 1px solid var(--line); }
+  .inline-badge.good { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line); }
+  .inline-badge.warn { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-line); }
+  .inline-badge.bad { background: var(--red-soft); color: var(--red); border-color: var(--red-line); }
+  .section-label { font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--dim); margin: 16px 0 8px; }
+  .section-label:first-child { margin-top: 0; }
+
+  /* ---------- security advisor ---------- */
+  .advisor { background: linear-gradient(135deg, rgba(245, 183, 77, .11), rgba(245, 183, 77, .03)); border: 1px solid var(--amber-line); border-radius: var(--radius); padding: 14px 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  .advisor-main { display: flex; gap: 11px; min-width: 0; flex: 1 1 280px; }
+  .advisor-ico { width: 30px; height: 30px; border-radius: 8px; background: var(--amber-soft); border: 1px solid var(--amber-line); display: grid; place-items: center; flex: none; }
+  .advisor-ico svg { width: 16px; height: 16px; stroke: var(--amber); fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .advisor-title { font-size: 13px; font-weight: 700; color: var(--amber); }
+  .advisor-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .advisor-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .advisor-list li { font-size: 12px; color: var(--fg); background: rgba(15, 17, 21, .38); border: 1px solid var(--line-soft); border-radius: 999px; padding: 3px 9px; overflow-wrap: anywhere; }
+  .advisor .btn { flex: none; }
+
+  /* ---------- protection layers ---------- */
+  .layer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .layer { display: flex; flex-direction: column; gap: 7px; text-align: start; padding: 13px; border-radius: var(--radius); border: 1px solid var(--line-soft); background: var(--surface-2); color: var(--fg); font: inherit; cursor: pointer; transition: border-color .16s ease, background .16s ease; min-width: 0; }
+  .layer:hover { border-color: var(--accent-line); background: var(--surface-3); }
+  .layer-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .layer-ico { width: 28px; height: 28px; border-radius: 8px; background: var(--accent-soft); border: 1px solid var(--accent-line); display: grid; place-items: center; flex: none; }
+  .layer-ico svg { width: 15px; height: 15px; stroke: var(--accent); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .layer-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line); white-space: nowrap; }
+  .layer-badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .layer b { font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+  .layer .layer-desc { font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .layer.off { border-color: var(--amber-line); }
+  .layer.off .layer-ico { background: var(--amber-soft); border-color: var(--amber-line); }
+  .layer.off .layer-ico svg { stroke: var(--amber); }
+  .layer.off .layer-badge { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-line); }
+  .layer-count { font-size: 12px; font-weight: 600; color: var(--muted); }
+
+  /* ---------- scan stages & telemetry ---------- */
+  .scan-stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .stage { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line-soft); background: var(--surface-2); font-size: 12px; color: var(--dim); min-width: 0; }
+  .stage-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); flex: none; display: grid; place-items: center; }
+  .stage.active { border-color: var(--accent-line); color: var(--fg); background: var(--accent-soft); }
+  .stage.active .stage-dot { border-color: var(--accent); }
+  .stage.active .stage-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulseDot 1.1s ease-in-out infinite; }
+  .stage.done { color: var(--muted); border-color: var(--line); }
+  .stage.done .stage-dot { background: var(--accent); border-color: var(--accent); }
+  .stage.done .stage-dot::after { content: ""; width: 7px; height: 4px; border-inline-start: 2px solid var(--accent-ink); border-bottom: 2px solid var(--accent-ink); transform: rotate(-45deg) translateY(-1px); }
+  .stage span { overflow-wrap: anywhere; }
+  .scan-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  .scan-metric { background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); padding: 8px 10px; min-width: 0; }
+  .scan-metric small { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
+  .scan-metric b { font-size: 13px; color: var(--heading); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  @keyframes pulseDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.7); } }
+
+  /* ---------- activity filters ---------- */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .chip { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; min-height: 32px; transition: background .16s ease, border-color .16s ease, color .16s ease; }
+  .chip:hover { color: var(--fg); border-color: var(--accent-line); }
+  .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+
+  /* ---------- threat intelligence feeds ---------- */
+  .ti-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ti-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); min-width: 0; }
+  .ti-item b { display: block; font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+  .ti-item small { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; }
+  .ti-badge { flex: none; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line); white-space: nowrap; }
+  .ti-live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--accent); }
+  .ti-live .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulseDot 1.6s ease-in-out infinite; }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1120px) {
+    .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: 1fr; }
+    .layer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 980px) {
+    .app { grid-template-columns: 1fr; }
+    .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; border-inline-end: 0; border-bottom: 1px solid var(--line-soft); }
+    .brand { padding: 0; }
+    .nav-label { display: none; }
+    .nav-group { flex: 1 1 100%; order: 3; }
+    .nav { flex-direction: row; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+    .nav button { width: auto; white-space: nowrap; padding: 8px 11px; }
+    .side-foot { margin: 0 0 0 auto; flex-direction: row; align-items: center; flex-wrap: wrap; }
+    .side-foot .mini-card, .side-meta .version { display: none; }
+    .lang-btn { width: auto; padding: 7px 11px; }
+    main { padding: 18px 16px 40px; }
+    .hero-grid { grid-template-columns: 1fr; }
+    .gauge-wrap { order: 2; padding-top: 4px; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .proc-cols { grid-template-columns: minmax(0, 1fr) auto auto; }
+    .proc-cols > .col-optional { display: none; }
+    .table-head.proc-cols { display: none; }
+  }
+  @media (max-width: 560px) {
+    .grid-4 { grid-template-columns: 1fr 1fr; }
+    .grid-3 { grid-template-columns: 1fr; }
+    .scan-choice { grid-template-columns: 1fr; }
+    .card { padding: 14px; }
+    .hero { padding: 18px; }
+    .scan-opt { padding: 11px; }
+    .row-item { grid-template-columns: 1fr; }
+    .row-item .row-actions { justify-content: flex-start; }
+    .field-row .btn { flex: 1 1 auto; }
+    .page-title { font-size: 18px; }
+    .layer-grid, .ti-grid { grid-template-columns: 1fr; }
+    .scan-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .scan-metric { padding: 7px 8px; }
+    .advisor { padding: 12px 13px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><img src="public/brand/manticore-logo-light.png" alt="" width="313" height="203"></div>
+      <div>
+        <h1>Manticore</h1>
+        <span data-i18n="brand.sub">Windows Security</span>
+      </div>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-label" data-i18n="nav.protection">Protection</div>
+      <nav class="nav" id="navMain" aria-label="Main navigation" tabindex="0">
+        <button type="button" class="active" data-view="overview" aria-current="page">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
+          <span data-i18n="nav.overview">Overview</span>
+        </button>
+        <button type="button" data-view="scans">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M8.5 11h5M11 8.5v5"/></svg>
+          <span data-i18n="nav.scans">Scans</span>
+        </button>
+        <button type="button" data-view="firewall">
+          <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/><path d="M9.5 12l1.8 1.8 3.4-3.6"/></svg>
+          <span data-i18n="nav.firewall">Firewall</span>
+          <span class="count" id="navFwCount">3</span>
+        </button>
+        <button type="button" data-view="quarantine">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg>
+          <span data-i18n="nav.quarantine">Quarantine</span>
+          <span class="count" id="navQCount">2</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-label" data-i18n="nav.system">System</div>
+      <nav class="nav" aria-label="System navigation">
+        <button type="button" data-view="updates">
+          <svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8"/><path d="M4 8v4h4"/><path d="M12 8v4l3 2"/></svg>
+          <span data-i18n="nav.updates">Updates</span>
+        </button>
+        <button type="button" data-view="settings">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          <span data-i18n="nav.settings">Settings</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="side-foot">
+      <div class="side-status" id="sideStatus" role="status">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="sideStatusText" data-i18n="hero.protected">Your system is protected</span>
+      </div>
+      <div class="side-meta">
+        <span class="admin-chip" data-i18n="badge.admin">Administrator</span>
+        <span class="version">v2.15.0</span>
+      </div>
+      <button type="button" class="lang-btn" id="langBtn" data-i18n="lang.switch">فارسی</button>
+      <div class="mini-card">
+        <div class="row"><span data-i18n="db.title">Signature database</span><b id="dbVer">v2.15.0</b></div>
+        <div class="bar"><i id="dbBar" style="width:100%"></i></div>
+        <div class="row"><span data-i18n="db.sigs">Signatures</span><b id="dbCount">381</b></div>
+        <div class="row"><span data-i18n="db.updated">Updated</span><b data-i18n="db.updatedValue">Just now</b></div>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="toast-host" id="toastHost" role="status" aria-live="polite"></div>
+
+    <header class="topbar">
+      <div>
+        <h2 class="page-title" id="pageTitle" data-i18n="page.overview">Overview</h2>
+        <p class="page-sub" id="pageSub" data-i18n="page.overviewSub">Protection status at a glance</p>
+      </div>
+      <div class="topbar-right">
+        <span class="pill" id="statusPill"><span class="dot"></span><span id="statusPillText" data-i18n="status.protected">Protected</span></span>
+        <span class="pill" id="schedulePill"><span class="dot" style="background:var(--blue);box-shadow:0 0 0 3px var(--blue-soft)"></span><span id="schedulePillText"></span></span>
+      </div>
+    </header>
+
+    <!-- ================= OVERVIEW ================= -->
+    <section class="view active" id="view-overview" aria-labelledby="heroTitle">
+      <div class="hero">
+        <div class="hero-grid">
+          <div>
+            <span class="eyebrow" data-i18n="hero.eyebrow">Manticore · Windows Security</span>
+            <h1 id="heroTitle">Your system is protected</h1>
+            <p class="hero-body" data-i18n="hero.body">Real-time shield active, signature database current, and the smart firewall watching every connection. One glance tells you everything; one click runs a full scan.</p>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-primary" id="btnSmartScan">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+                <span data-i18n="hero.cta">Run Smart Scan</span>
+              </button>
+              <button type="button" class="btn btn-secondary" id="btnFullScan" data-i18n="hero.full">Full Scan</button>
+              <button type="button" class="btn btn-ghost" id="btnUpdateSigs" data-i18n="hero.update">Update signatures</button>
+            </div>
+            <ul class="hero-list" id="heroList">
+              <li id="heroItemRealtime"><span class="chk"><svg viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5"/></svg></span><span data-i18n="item.realtime">Real-time protection and automatic quarantine for suspicious files</span></li>
+              <li id="heroItemFirewall"><span class="chk"><svg viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5"/></svg></span><span data-i18n="item.firewall">Smart firewall with per-app network rules and live alerts</span></li>
+              <li id="heroItemSigs"><span class="chk"><svg viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5"/></svg></span><span data-i18n="item.signatures">Signed, automatic malware-definition updates</span></li>
+            </ul>
+          </div>
+          <div class="gauge-wrap">
+            <div class="gauge" role="img" id="scoreGauge" aria-label="Security score 100 out of 100">
+              <svg viewBox="0 0 160 160" aria-hidden="true">
+                <circle class="track" cx="80" cy="80" r="66"/>
+                <circle class="value" id="scoreRing" cx="80" cy="80" r="66" stroke-dasharray="414.69" stroke-dashoffset="0"/>
+              </svg>
+              <div class="gauge-center">
+                <b><span id="scoreNum">100</span><span>%</span></b>
+                <small data-i18n="gauge.score">Security score</small>
+              </div>
+            </div>
+            <span class="gauge-state" id="gaugeState" data-i18n="gauge.state">All protections active</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="advisor hidden" id="advisor" role="region" aria-label="Security recommendations">
+        <div class="advisor-main">
+          <span class="advisor-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg></span>
+          <div>
+            <div class="advisor-title" data-i18n="advisor.title">Action recommended</div>
+            <div class="advisor-sub" id="advisorSub"></div>
+            <ul class="advisor-list" id="advisorList"></ul>
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnFixAll" data-i18n="advisor.fixAll">Fix all</button>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="layers.title">Protection layers</h3>
+            <p class="card-sub" data-i18n="layers.sub">Defense-in-depth across files, memory, network and removable devices. Select a layer to switch it on or off.</p>
+          </div>
+          <span class="layer-count" id="layerCount"></span>
+        </div>
+        <div class="layer-grid" id="layerGrid"></div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card module">
+          <div class="module-top">
+            <div class="module-ico" id="icoRealtime"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
+            <button type="button" class="switch" role="switch" id="swRealtime" data-toggle="realtimeOn" aria-checked="true" aria-label="Real-time protection"></button>
+          </div>
+          <h3 data-i18n="mod.realtime.title">Real-time protection</h3>
+          <p data-i18n="mod.realtime.desc">Monitors downloads, desktop and temp folders; suspicious files are quarantined automatically.</p>
+          <span class="status-line" id="rtStatus"><span class="dot"></span><span data-i18n="mod.realtime.on">Active · auto-quarantine on</span></span>
+        </div>
+        <div class="card module">
+          <div class="module-top">
+            <div class="module-ico" id="icoFirewall"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></div>
+            <button type="button" class="switch" role="switch" id="swFirewall" data-toggle="firewallOn" aria-checked="true" aria-label="Smart firewall"></button>
+          </div>
+          <h3 data-i18n="mod.firewall.title">Smart firewall</h3>
+          <p data-i18n="mod.firewall.desc">Per-app network rules with live process monitoring and instant block actions.</p>
+          <span class="status-line" id="fwStatus"><span class="dot"></span><span id="fwStatusText"></span></span>
+          <button type="button" class="btn btn-secondary btn-sm" data-nav="firewall" data-i18n="mod.firewall.open">Open firewall &amp; process monitor</button>
+        </div>
+        <div class="card module">
+          <div class="module-top">
+            <div class="module-ico" id="icoSigs"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 8l7-5 7 5M5 16l7 5 7-5"/></svg></div>
+            <span class="inline-badge good" id="sigBadge" data-i18n="mod.sigs.badge">Signed</span>
+          </div>
+          <h3 data-i18n="mod.sigs.title">Malware definitions</h3>
+          <p id="sigDetail"></p>
+          <span class="status-line" id="sigStatus"><span class="dot"></span><span id="sigStatusText"></span></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnUpdateSigs2" data-i18n="mod.sigs.update">Check &amp; update signatures</button>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <div class="stat"><span class="k" data-i18n="stat.blocked">Threats blocked</span><span class="v" id="statBlocked">0</span><span class="s" data-i18n="stat.blockedSub">Last 30 days</span></div>
+        <div class="stat"><span class="k" data-i18n="stat.scanned">Files scanned</span><span class="v" id="statScanned">0</span><span class="s" data-i18n="stat.scannedSub">This session</span></div>
+        <div class="stat"><span class="k" data-i18n="stat.signatures">Active signatures</span><span class="v" id="statSignatures">381</span><span class="s" id="statSignaturesSub">v2.15.0</span></div>
+        <div class="stat"><span class="k" data-i18n="stat.nextScan">Next self-scan</span><span class="v" id="statNextScan" style="font-size:15px;line-height:1.35">—</span><span class="s" id="statNextScanSub">—</span></div>
+      </div>
+
+      <div class="grid-4">
+        <button type="button" class="tile" id="tileSmartScan">
+          <span class="t-ico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></span>
+          <span><b data-i18n="tile.smart">Smart scan</b><span data-i18n="tile.smartSub">High-risk locations · ~20s</span></span>
+        </button>
+        <button type="button" class="tile" id="tileFullScan">
+          <span class="t-ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
+          <span><b data-i18n="tile.full">Full scan</b><span data-i18n="tile.fullSub">All fixed drives</span></span>
+        </button>
+        <button type="button" class="tile" data-nav="firewall">
+          <span class="t-ico"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/></svg></span>
+          <span><b data-i18n="tile.processes">Process monitor</b><span data-i18n="tile.processesSub">Live firewall process watch</span></span>
+        </button>
+        <button type="button" class="tile" data-nav="quarantine">
+          <span class="t-ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg></span>
+          <span><b data-i18n="tile.quarantine">Quarantine</b><span id="tileQuarantineSub"></span></span>
+        </button>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title" data-i18n="chart.title">Threats blocked · 30 days</h3>
+              <p class="card-sub" id="chartSub"></p>
+            </div>
+            <span class="pill"><span class="dot"></span><span id="chartTotal">0</span></span>
+          </div>
+          <div class="chart-wrap">
+            <svg id="chart" viewBox="0 0 600 132" preserveAspectRatio="none" role="img" aria-label="Threats blocked over the last 30 days"></svg>
+            <div class="chart-axis"><span data-i18n="chart.old">30 days ago</span><span data-i18n="chart.today">Today</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title" data-i18n="activity.title">Recent activity</h3>
+              <p class="card-sub" data-i18n="activity.sub">Live events from protection modules</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnClearActivity" data-i18n="activity.clear">Clear</button>
+          </div>
+          <div class="chips" id="activityFilters" role="group" aria-label="Filter activity" data-i18n-aria="activity.filterLabel">
+            <button type="button" class="chip" data-act-filter="all" aria-pressed="true" data-i18n="activity.all">All</button>
+            <button type="button" class="chip" data-act-filter="threats" aria-pressed="false" data-i18n="activity.threats">Threats</button>
+            <button type="button" class="chip" data-act-filter="scans" aria-pressed="false" data-i18n="activity.scans">Scans</button>
+            <button type="button" class="chip" data-act-filter="system" aria-pressed="false" data-i18n="activity.system">System</button>
+          </div>
+          <div class="feed" id="activityList"></div>
+          <div class="empty hidden" id="activityEmpty">
+            <svg viewBox="0 0 24 24"><path d="M12 8v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>
+            <span id="activityEmptyText" data-i18n="activity.empty">No activity yet. Events will appear here as Manticore works.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title" data-i18n="ov.proc.title">Live process watch</h3>
+              <p class="card-sub" data-i18n="ov.proc.sub">Top processes by memory, monitored by the firewall</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" data-nav="firewall" data-i18n="ov.proc.open">Open monitor</button>
+          </div>
+          <div class="row-list" id="procPreview"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title" data-i18n="ov.sched.title">Scheduled self-scan</h3>
+              <p class="card-sub" data-i18n="ov.sched.sub">Automatic background scan of your system</p>
+            </div>
+            <button type="button" class="switch" role="switch" id="swSelfScanOv" aria-checked="true" aria-label="Scheduled self-scan"></button>
+          </div>
+          <div class="row-list">
+            <div class="row-item">
+              <div>
+                <div class="r-title" id="ovScheduleState">—</div>
+                <div class="r-sub" id="ovScheduleNext">—</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnOvRunScan" data-i18n="ov.sched.run">Run now</button>
+            </div>
+            <div class="row-item">
+              <div>
+                <div class="r-title" data-i18n="ov.sched.tipTitle">Never miss a scan</div>
+                <div class="r-sub" data-i18n="ov.sched.tipSub">Choose daily, weekly or custom intervals in Settings.</div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-nav="settings" data-i18n="ov.sched.open">Open settings</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SCANS ================= -->
+    <section class="view" id="view-scans" aria-label="Scans">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="scans.title">System scan</h3>
+            <p class="card-sub" data-i18n="scans.sub">Smart scan checks high-risk locations. Full scan covers every fixed drive.</p>
+          </div>
+        </div>
+        <div class="scan-choice" role="group" aria-label="Scan type">
+          <button type="button" class="scan-opt" id="scanSmart" aria-pressed="true">
+            <span class="radio" aria-hidden="true"></span>
+            <span><b data-i18n="scans.smart">Smart scan</b><span data-i18n="scans.smartDesc">Downloads, desktop, startup and temp folders · about 20 seconds</span></span>
+          </button>
+          <button type="button" class="scan-opt" id="scanFull" aria-pressed="false">
+            <span class="radio" aria-hidden="true"></span>
+            <span><b data-i18n="scans.full">Full scan</b><span data-i18n="scans.fullDesc">Every file on all fixed drives · may take several minutes</span></span>
+          </button>
+        </div>
+        <div class="actions" style="margin-top:14px">
+          <button type="button" class="btn btn-primary" id="btnStartScan" data-i18n="scans.start">Start scan</button>
+          <button type="button" class="btn btn-secondary hidden" id="btnPauseScan" aria-pressed="false" data-i18n="scans.pause">Pause scan</button>
+          <button type="button" class="btn btn-danger hidden" id="btnCancelScan" data-i18n="scans.cancel">Cancel scan</button>
+        </div>
+        <div id="scanProgressWrap" class="hidden" style="margin-top:16px">
+          <div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:6px">
+            <span class="small" id="scanStatusText" role="status" aria-live="polite"></span>
+            <b class="small" id="scanPercent" style="font-variant-numeric:tabular-nums">0%</b>
+          </div>
+          <div class="progress" role="progressbar" aria-label="Scan progress" data-i18n-aria="scans.progressLabel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="scanProgressBar"><i id="scanBar"></i></div>
+          <div class="scan-stages" id="scanStages" role="list" aria-label="Scan stages" data-i18n-aria="scans.stagesLabel">
+            <div class="stage" data-stage="0" role="listitem"><span class="stage-dot" aria-hidden="true"></span><span data-i18n="scans.stage1">Startup &amp; memory</span></div>
+            <div class="stage" data-stage="1" role="listitem"><span class="stage-dot" aria-hidden="true"></span><span data-i18n="scans.stage2">Downloads &amp; temp</span></div>
+            <div class="stage" data-stage="2" role="listitem"><span class="stage-dot" aria-hidden="true"></span><span data-i18n="scans.stage3">System files</span></div>
+            <div class="stage" data-stage="3" role="listitem"><span class="stage-dot" aria-hidden="true"></span><span data-i18n="scans.stage4">Finalizing</span></div>
+          </div>
+          <div class="scan-metrics">
+            <div class="scan-metric"><small data-i18n="scans.metricFiles">Files checked</small><b id="scanFilesLive">0</b></div>
+            <div class="scan-metric"><small data-i18n="scans.metricThreats">Threats found</small><b id="scanThreatsLive">0</b></div>
+            <div class="scan-metric"><small data-i18n="scans.metricElapsed">Elapsed</small><b id="scanElapsed">0s</b></div>
+          </div>
+          <p class="small dim mono" id="scanFileText" style="margin-top:8px"></p>
+        </div>
+        <div class="notice success hidden" id="scanResult" style="margin-top:14px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+          <span id="scanResultText"></span>
+          <button type="button" class="btn btn-secondary btn-sm hidden" id="btnScanResultAction"></button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="scans.schedTitle">Scheduled self-scan</h3>
+            <p class="card-sub" id="scSchedSub"></p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnOpenScheduleSettings" data-i18n="scans.schedOpen">Schedule settings</button>
+        </div>
+        <div class="grid-2">
+          <div class="card-2">
+            <div class="small muted" data-i18n="scans.next">Next scan</div>
+            <div id="scNext" style="font-weight:600;margin-top:3px">—</div>
+            <div class="small muted" style="margin-top:10px" data-i18n="scans.last">Last scheduled scan</div>
+            <div id="scLast" style="font-weight:600;margin-top:3px">—</div>
+          </div>
+          <div class="card-2">
+            <div class="small muted" data-i18n="scans.howTitle">How it works</div>
+            <p class="small" style="margin-top:4px" data-i18n="scans.how">Manticore runs the scan in the background, quarantines anything malicious and records the result in scan history. Missed scans run at the next launch.</p>
+            <button type="button" class="btn btn-primary btn-sm" id="btnRunScheduled" style="margin-top:10px" data-i18n="scans.runNow">Run scheduled scan now</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="scans.historyTitle">Scan history</h3>
+            <p class="card-sub" data-i18n="scans.historySub">Completed scans with files, threats and duration</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnClearHistory" data-i18n="scans.clearHistory">Clear history</button>
+        </div>
+        <div class="row-list" id="scanHistory"></div>
+        <div class="empty hidden" id="scanHistoryEmpty">
+          <svg viewBox="0 0 24 24"><path d="M12 8v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>
+          <span data-i18n="scans.historyEmptyTitle">No scans yet</span>
+          <span class="small dim" data-i18n="scans.historyEmptySub">Run a smart scan to check your system in seconds.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= FIREWALL ================= -->
+    <section class="view" id="view-firewall" aria-label="Firewall">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="fw.title">Windows Firewall</h3>
+            <p class="card-sub" id="fwStateSub">—</p>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btnFwOn" data-i18n="fw.turnOn">Turn on all profiles</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnFwSecure" data-i18n="fw.secure">Apply secure defaults</button>
+          </div>
+        </div>
+        <div class="grid-3" id="fwProfiles">
+          <div class="profile" id="profDomain">
+            <div class="p-head"><b data-i18n="fw.domain">Domain network</b><span class="inline-badge good" id="profDomainBadge">On</span></div>
+            <span class="p-policy" data-i18n="fw.policy">Inbound: block · Outbound: allow</span>
+          </div>
+          <div class="profile" id="profPrivate">
+            <div class="p-head"><b data-i18n="fw.private">Private network</b><span class="inline-badge good" id="profPrivateBadge">On</span></div>
+            <span class="p-policy" data-i18n="fw.policy">Inbound: block · Outbound: allow</span>
+          </div>
+          <div class="profile" id="profPublic">
+            <div class="p-head"><b data-i18n="fw.public">Public network</b><span class="inline-badge good" id="profPublicBadge">On</span></div>
+            <span class="p-policy" data-i18n="fw.policy">Inbound: block · Outbound: allow</span>
+          </div>
+        </div>
+        <div class="notice hidden" id="fwFeedback" style="margin-top:12px" role="status"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="fw.blockTitle">Block an application</h3>
+            <p class="card-sub" data-i18n="fw.blockSub">Create inbound and outbound block rules for an executable path</p>
+          </div>
+        </div>
+        <div class="field-row">
+          <input class="input ltr" id="blockPath" type="text" placeholder="C:\Program Files\App\app.exe" aria-label="Application path">
+          <button type="button" class="btn btn-danger" id="btnBlockApp" data-i18n="fw.block">Block app</button>
+        </div>
+        <p class="small hidden" id="blockMsg" style="margin-top:8px" role="status"></p>
+        <div class="section-label" data-i18n="fw.blockedTitle">Blocked applications</div>
+        <div class="row-list" id="blockedList"></div>
+        <div class="empty hidden" id="blockedEmpty">
+          <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/><path d="M9.5 12l1.8 1.8 3.4-3.6"/></svg>
+          <span data-i18n="fw.blockedEmptyTitle">No applications are blocked</span>
+          <span class="small dim" data-i18n="fw.blockedEmptySub">Per-app rules you create appear here and can be removed anytime.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="fw.procTitle">Process monitor</h3>
+            <p class="card-sub" id="procStatus">—</p>
+          </div>
+          <div class="actions">
+            <input class="input" id="procSearch" type="search" placeholder="Filter processes…" aria-label="Filter processes" style="min-height:34px;width:180px;flex:0 1 180px">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnProcPause" data-i18n="fw.pause">Pause</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnProcRefresh" data-i18n="fw.refresh">Refresh</button>
+          </div>
+        </div>
+        <div class="table-head proc-cols">
+          <span data-i18n="fw.colProcess">Process</span>
+          <span data-i18n="fw.colPid">PID</span>
+          <span class="col-optional" data-i18n="fw.colMem">Memory</span>
+          <span class="col-optional" data-i18n="fw.colCpu">CPU</span>
+          <span class="col-optional" data-i18n="fw.colStatus">Status</span>
+          <span class="sr-only" data-i18n="fw.colAction">Action</span>
+        </div>
+        <div id="procList"></div>
+        <div class="empty hidden" id="procEmpty">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          <span data-i18n="fw.procEmptyTitle">No processes match your filter</span>
+          <span class="small dim" data-i18n="fw.procEmptySub">Clear the search box to see every monitored process.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= QUARANTINE ================= -->
+    <section class="view" id="view-quarantine" aria-label="Quarantine">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="q.title">Quarantine</h3>
+            <p class="card-sub" id="qSummary">—</p>
+          </div>
+          <button type="button" class="btn btn-danger btn-sm" id="btnEmptyQuarantine" data-i18n="q.deleteAll">Delete all</button>
+        </div>
+        <div class="row-list" id="quarantineList"></div>
+        <div class="empty hidden" id="quarantineEmpty">
+          <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/><path d="M9.5 12l1.8 1.8 3.4-3.6"/></svg>
+          <span data-i18n="q.emptyTitle">Quarantine is empty</span>
+          <span class="small dim" data-i18n="q.emptySub">Suspicious files are isolated here automatically. You can restore or delete them anytime.</span>
+        </div>
+        <p class="small dim" style="margin-top:12px" data-i18n="q.note">Quarantined files are encrypted with AES-256-GCM and cannot run while isolated.</p>
+      </div>
+    </section>
+
+    <!-- ================= UPDATES ================= -->
+    <section class="view" id="view-updates" aria-label="Updates">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title" data-i18n="upd.title">Signature updates</h3>
+              <p class="card-sub" data-i18n="upd.sub">Signed manifests are verified before every update</p>
+            </div>
+            <span class="inline-badge good" id="updBadge">v2.15.0</span>
+          </div>
+          <dl class="kv">
+            <dt data-i18n="upd.version">Current version</dt><dd id="updVersion">v2.15.0</dd>
+            <dt data-i18n="upd.count">Signatures</dt><dd id="updCount">381</dd>
+            <dt data-i18n="upd.published">Published</dt><dd id="updPublished">2026-12-18</dd>
+            <dt data-i18n="upd.key">Signing key</dt><dd class="mono" id="updKey">manticore-master-2026q4v3</dd>
+            <dt data-i18n="upd.source">Update source</dt><dd class="mono" id="updSource">raw.githubusercontent.com/cloudlocki9020/MyAntivirus-Manticore-/main/data</dd>
+          </dl>
+          <div class="divider"></div>
+          <div class="actions">
+            <button type="button" class="btn btn-primary" id="btnCheckUpdate" data-i18n="upd.check">Check for updates</button>
+            <button type="button" class="btn btn-secondary hidden" id="btnRetryUpdate" data-i18n="upd.retry">Retry</button>
+          </div>
+          <div id="updProgressWrap" class="hidden" style="margin-top:12px">
+            <div class="progress indeterminate" role="progressbar" aria-label="Checking for updates"><i></i></div>
+          </div>
+          <div class="notice hidden" id="updStatus" style="margin-top:12px" role="status"></div>
+          <div class="setting-row" style="margin-top:14px;border-top:1px solid var(--line-soft)">
+            <div class="st-main">
+              <div class="st-title" data-i18n="upd.autoTitle">Automatic signature updates</div>
+              <div class="st-desc" data-i18n="upd.autoDesc">Download and verify new definitions silently</div>
+            </div>
+            <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="autoUpdateSignatures" aria-checked="true" aria-label="Automatic signature updates"></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="st-main">
+              <div class="st-title" data-i18n="upd.channel">Update channel</div>
+              <div class="st-desc" data-i18n="upd.channelDesc">Stable receives verified releases; Beta gets earlier builds</div>
+            </div>
+            <div class="st-ctrl">
+              <div class="seg" role="group" aria-label="Update channel">
+                <button type="button" class="seg-btn" data-channel="stable" aria-pressed="true" data-i18n="upd.channelStable">Stable</button>
+                <button type="button" class="seg-btn" data-channel="beta" aria-pressed="false" data-i18n="upd.channelBeta">Beta</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="card-title" data-i18n="upd.healthTitle">Database health</h3>
+          <div class="row-list" style="margin-top:12px">
+            <div class="row-item">
+              <div><div class="r-title" data-i18n="upd.h1">Database integrity</div><div class="r-sub" data-i18n="upd.h1Sub">SHA-256 matches the signed manifest</div></div>
+              <span class="inline-badge good" data-i18n="upd.ok">OK</span>
+            </div>
+            <div class="row-item">
+              <div><div class="r-title" data-i18n="upd.h2">Manifest signature</div><div class="r-sub" data-i18n="upd.h2Sub">Verified with the installed public key</div></div>
+              <span class="inline-badge good" data-i18n="upd.ok">OK</span>
+            </div>
+            <div class="row-item">
+              <div><div class="r-title" data-i18n="upd.h3">Last check</div><div class="r-sub" id="updLastCheck">—</div></div>
+              <span class="inline-badge good" data-i18n="upd.h3Badge">Up to date</span>
+            </div>
+          </div>
+          <div class="section-label" style="margin-top:16px" data-i18n="upd.changelogTitle">What's new in v2.7.0</div>
+          <div class="row-list">
+            <div class="row-item"><div><div class="r-title" data-i18n="chg.1">Precision Workspace dashboard</div><div class="r-sub" data-i18n="chg.1Sub">Protection score, layer controls and one-tap fixes in a single calm view.</div></div></div>
+            <div class="row-item"><div><div class="r-title" data-i18n="chg.2">Staged scan tracker</div><div class="r-sub" data-i18n="chg.2Sub">Watch files, threats and elapsed time with pause and resume during a scan.</div></div></div>
+            <div class="row-item"><div><div class="r-title" data-i18n="chg.3">Signed definitions</div><div class="r-sub" id="chg.signatures">—</div></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="ti.title">Public threat intelligence feeds</h3>
+            <p class="card-sub" data-i18n="ti.sub">27 public feeds are polled by the update engine and merged without shrinking the local database.</p>
+          </div>
+          <span class="ti-live"><span class="dot" aria-hidden="true"></span><span data-i18n="ti.live">Live</span></span>
+        </div>
+        <div class="ti-grid">
+          <div class="ti-item"><div><b><bdi>abuse.ch URLhaus</bdi></b><small data-i18n="ti.f1">Malware distribution URLs</small></div><span class="ti-badge" data-i18n="ti.synced">Synced</span></div>
+          <div class="ti-item"><div><b><bdi>abuse.ch ThreatFox</bdi></b><small data-i18n="ti.f2">Indicator-of-compromise exchange</small></div><span class="ti-badge" data-i18n="ti.synced">Synced</span></div>
+          <div class="ti-item"><div><b><bdi>CISA KEV</bdi></b><small data-i18n="ti.f3">Known exploited vulnerabilities</small></div><span class="ti-badge" data-i18n="ti.synced">Synced</span></div>
+          <div class="ti-item"><div><b><bdi>OpenPhish</bdi></b><small data-i18n="ti.f4">Verified phishing sites</small></div><span class="ti-badge" data-i18n="ti.synced">Synced</span></div>
+          <div class="ti-item"><div><b><bdi>Spamhaus DROP</bdi></b><small data-i18n="ti.f5">Hijacked netblocks</small></div><span class="ti-badge" data-i18n="ti.synced">Synced</span></div>
+          <div class="ti-item"><div><b><bdi>FireHOL Level 1</bdi></b><small data-i18n="ti.f6">Aggregated attacker networks</small></div><span class="ti-badge" data-i18n="ti.synced">Synced</span></div>
+          <div class="ti-item"><div><b><bdi>abuse.ch Feodo Tracker</bdi></b><small data-i18n="ti.f7">Botnet command-and-control hosts</small></div><span class="ti-badge" data-i18n="ti.synced">Synced</span></div>
+        </div>
+        <p class="small dim" style="margin-top:10px" data-i18n="ti.note">Feed data is normalized into signed Manticore signatures before it reaches the scanner.</p>
+      </div>
+    </section>
+
+    <!-- ================= SETTINGS ================= -->
+    <section class="view" id="view-settings" aria-label="Settings">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="set.protTitle">Protection &amp; startup</h3>
+            <p class="card-sub" data-i18n="set.protSub">Manticore protects your PC from the moment Windows starts</p>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="set.startWin">Start with Windows</div>
+            <div class="st-desc" data-i18n="set.startWinDesc">Launch Manticore automatically when you sign in (registered for the current user)</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" id="swStartWithWindows" data-toggle="startWithWindows" aria-checked="true" aria-label="Start with Windows"></button></div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="set.admin">Run as administrator</div>
+            <div class="st-desc" data-i18n="set.adminDesc">Requested by the app manifest on launch (requireAdministrator)</div>
+          </div>
+          <div class="st-ctrl"><span class="inline-badge good" data-i18n="set.adminBadge">Always on</span><button type="button" class="switch" role="switch" aria-checked="true" disabled aria-label="Run as administrator"></button></div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="set.autoRealtime">Enable real-time protection at launch</div>
+            <div class="st-desc" data-i18n="set.autoRealtimeDesc">Protection starts by itself — no button to press</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="autoRealtime" aria-checked="true" aria-label="Enable real-time protection at launch"></button></div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="set.tray">Minimize to system tray on close</div>
+            <div class="st-desc" data-i18n="set.trayDesc">Keep protection running in the background when you close the window</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="minimizeToTray" aria-checked="true" aria-label="Minimize to system tray"></button></div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="set.canary">Ransomware canary</div>
+            <div class="st-desc" data-i18n="set.canaryDesc">Watch decoy files and warn immediately if a process tries to modify them</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="canary" aria-checked="true" aria-label="Ransomware canary"></button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="set.scanTitle">Scheduled self-scan</h3>
+            <p class="card-sub" data-i18n="set.scanSub">Automatically scan your system on a schedule and quarantine threats</p>
+          </div>
+          <button type="button" class="switch" role="switch" id="swSelfScan" data-toggle="selfScanEnabled" aria-checked="true" aria-label="Scheduled self-scan"></button>
+        </div>
+        <div class="section-label" data-i18n="set.interval">Interval</div>
+        <div class="seg" role="group" aria-label="Scan interval" id="intervalSeg">
+          <button type="button" class="seg-btn" data-interval="6" aria-pressed="false" data-i18n="int.6">Every 6 hours</button>
+          <button type="button" class="seg-btn" data-interval="12" aria-pressed="false" data-i18n="int.12">Every 12 hours</button>
+          <button type="button" class="seg-btn" data-interval="24" aria-pressed="true" data-i18n="int.24">Every day</button>
+          <button type="button" class="seg-btn" data-interval="72" aria-pressed="false" data-i18n="int.72">Every 3 days</button>
+          <button type="button" class="seg-btn" data-interval="168" aria-pressed="false" data-i18n="int.168">Every week</button>
+        </div>
+        <div class="section-label" data-i18n="set.scanType">Scan type</div>
+        <div class="seg" role="group" aria-label="Scan type" id="scanTypeSeg">
+          <button type="button" class="seg-btn" data-scantype="smart" aria-pressed="true" data-i18n="scans.smart">Smart scan</button>
+          <button type="button" class="seg-btn" data-scantype="full" aria-pressed="false" data-i18n="scans.full">Full scan</button>
+        </div>
+        <div class="setting-row" style="margin-top:14px">
+          <div class="st-main">
+            <div class="st-title" data-i18n="set.missed">Run missed scan on launch</div>
+            <div class="st-desc" data-i18n="set.missedDesc">If the PC was off when a scan was due, start it at the next launch</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="missedScanOnLaunch" aria-checked="true" aria-label="Run missed scan on launch"></button></div>
+        </div>
+        <div class="grid-2" style="margin-top:12px">
+          <div class="card-2">
+            <div class="small muted" data-i18n="scans.next">Next scan</div>
+            <div id="setNextScan" style="font-weight:600;margin-top:3px">—</div>
+          </div>
+          <div class="card-2">
+            <div class="small muted" data-i18n="scans.last">Last scheduled scan</div>
+            <div id="setLastScan" style="font-weight:600;margin-top:3px">—</div>
+          </div>
+        </div>
+        <div class="actions" style="margin-top:12px">
+          <button type="button" class="btn btn-secondary btn-sm" id="btnSettingsRunScan" data-i18n="set.runNow">Run scheduled scan now</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="set.notifyTitle">Updates &amp; notifications</h3>
+            <p class="card-sub" data-i18n="set.notifySub">Choose what Manticore updates and when it alerts you</p>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="upd.autoTitle">Automatic signature updates</div>
+            <div class="st-desc" data-i18n="upd.autoDesc">Download and verify new definitions silently</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="autoUpdateSignatures" aria-checked="true" aria-label="Automatic signature updates"></button></div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="set.updateAlerts">Update notifications</div>
+            <div class="st-desc" data-i18n="set.updateAlertsDesc">Notify me when a new signature version is installed</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="updateAlerts" aria-checked="true" aria-label="Update notifications"></button></div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="set.threatAlerts">Threat alerts</div>
+            <div class="st-desc" data-i18n="set.threatAlertsDesc">Show a notification whenever a threat is blocked or quarantined</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="threatAlerts" aria-checked="true" aria-label="Threat alerts"></button></div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="set.weekly">Weekly security summary</div>
+            <div class="st-desc" data-i18n="set.weeklyDesc">A short recap of scans, blocked threats and firewall activity</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="weeklyReport" aria-checked="false" aria-label="Weekly security summary"></button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="set.exclTitle">Scan exclusions</h3>
+            <p class="card-sub" data-i18n="set.exclSub">Trusted folders that are skipped during every scan</p>
+          </div>
+        </div>
+        <div class="field-row">
+          <input class="input ltr" id="exclusionInput" type="text" placeholder="C:\Projects\trusted" aria-label="Exclusion path">
+          <button type="button" class="btn btn-secondary" id="btnAddExclusion" data-i18n="set.addExclusion">Add path</button>
+        </div>
+        <p class="small hidden" id="exclusionMsg" style="margin-top:8px" role="status"></p>
+        <div class="row-list" id="exclusionList" style="margin-top:12px"></div>
+        <div class="empty hidden" id="exclusionEmpty">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg>
+          <span data-i18n="set.exclEmptyTitle">No exclusions added</span>
+          <span class="small dim" data-i18n="set.exclEmptySub">Folders you trust will not be scanned for threats.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="set.layersTitle">Defense layers</h3>
+            <p class="card-sub" data-i18n="set.layersSub">Enable or disable individual shields. Turning one off lowers your protection score.</p>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="layer.web.title">Web &amp; phishing shield</div>
+            <div class="st-desc" data-i18n="layer.web.desc">Blocks known malicious URLs and hosts before browsers or apps connect</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="webShieldOn" aria-checked="true" aria-label="Web and phishing shield"></button></div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="layer.usb.title">USB &amp; removable media</div>
+            <div class="st-desc" data-i18n="layer.usb.desc">Scans removable drives for autorun malware before files are opened</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="usbScanOn" aria-checked="true" aria-label="USB and removable media protection"></button></div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="layer.sandbox.title">Sandbox analysis</div>
+            <div class="st-desc" data-i18n="layer.sandbox.desc">Detonates suspicious files in isolation and records their behavior</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="sandboxOn" aria-checked="true" aria-label="Sandbox analysis"></button></div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="layer.behavior.title">Memory &amp; behavior engine</div>
+            <div class="st-desc" data-i18n="layer.behavior.desc">Detects injected code, abnormal memory addressing and keyloggers</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="switch" role="switch" data-toggle="behaviorOn" aria-checked="true" aria-label="Memory and behavior engine"></button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" data-i18n="set.advTitle">Language &amp; reset</h3>
+            <p class="card-sub" data-i18n="set.advSub">Interface language and restoring safe defaults</p>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="set.lang">Interface language</div>
+            <div class="st-desc" data-i18n="set.langDesc">Switch between English and Persian (right-to-left)</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="btn btn-secondary btn-sm" id="btnLangSetting" data-i18n="lang.switch">فارسی</button></div>
+        </div>
+        <div class="setting-row">
+          <div class="st-main">
+            <div class="st-title" data-i18n="set.reset">Restore default settings</div>
+            <div class="st-desc" data-i18n="set.resetDesc">Turn startup, daily self-scan, firewall and protections back on with safe defaults</div>
+          </div>
+          <div class="st-ctrl"><button type="button" class="btn btn-danger btn-sm" id="btnResetSettings" data-i18n="set.resetBtn">Reset settings</button></div>
+        </div>
+        <p class="small" id="setHint" style="margin-top:10px" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+(function () {
+  'use strict';
+
+  var RING = 414.69;
+  var STORAGE_KEY = 'manticore.precision.v1';
+
+  function qs(sel, root) { return (root || document).querySelector(sel); }
+  function qsa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function nowIso() { return new Date().toISOString(); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  var EN = {
+    'brand.sub': 'Windows Security',
+    'nav.protection': 'Protection', 'nav.overview': 'Overview', 'nav.scans': 'Scans', 'nav.firewall': 'Firewall', 'nav.quarantine': 'Quarantine',
+    'nav.system': 'System', 'nav.updates': 'Updates', 'nav.settings': 'Settings',
+    'badge.admin': 'Administrator',
+    'lang.switch': 'فارسی',
+    'db.title': 'Signature database', 'db.sigs': 'Signatures', 'db.updated': 'Updated', 'db.updatedValue': 'Just now',
+    'page.overview': 'Overview', 'page.overviewSub': 'Protection status at a glance',
+    'page.scans': 'Scans', 'page.scansSub': 'Run smart or full scans and review history',
+    'page.firewall': 'Firewall', 'page.firewallSub': 'Profiles, per-app rules and live process monitoring',
+    'page.quarantine': 'Quarantine', 'page.quarantineSub': 'Isolated threats you can restore or delete',
+    'page.updates': 'Updates', 'page.updatesSub': 'Signed malware definition updates',
+    'page.settings': 'Settings', 'page.settingsSub': 'Startup, scheduled self-scan, notifications and exclusions',
+    'status.protected': 'Protected', 'status.attention': 'Attention needed', 'status.atRisk': 'At risk',
+    'hero.eyebrow': 'Manticore · Windows Security',
+    'hero.protected': 'Your system is protected', 'hero.attention': 'Some protections need attention', 'hero.off': 'Protection is turned off',
+    'hero.body': 'Real-time shield active, signature database current, and the smart firewall watching every connection. One glance tells you everything; one click runs a full scan.',
+    'hero.cta': 'Run Smart Scan', 'hero.full': 'Full Scan', 'hero.update': 'Update signatures',
+    'item.realtime': 'Real-time protection and automatic quarantine for suspicious files',
+    'item.firewall': 'Smart firewall with per-app network rules and live alerts',
+    'item.signatures': 'Signed, automatic malware-definition updates',
+    'gauge.score': 'Security score', 'gauge.state': 'All protections active', 'gauge.stateOff': 'Protections are off',
+    'mod.realtime.title': 'Real-time protection',
+    'mod.realtime.desc': 'Monitors downloads, desktop and temp folders; suspicious files are quarantined automatically.',
+    'mod.realtime.on': 'Active · auto-quarantine on', 'mod.realtime.off': 'Off · suspicious files are not checked',
+    'mod.firewall.title': 'Smart firewall',
+    'mod.firewall.desc': 'Per-app network rules with live process monitoring and instant block actions.',
+    'mod.firewall.open': 'Open firewall & process monitor', 'mod.firewall.on': 'Active · {n} apps blocked',
+    'mod.firewall.onOne': 'Active · 1 app blocked',
+    'mod.sigs.badge': 'Signed', 'mod.sigs.title': 'Malware definitions', 'mod.sigs.update': 'Check & update signatures',
+    'mod.sigs.detail': 'Version {version} · {count} signatures · updated {published}',
+    'mod.sigs.statusOn': 'Signed and current', 'mod.sigs.statusManual': 'Manual updates',
+    'stat.blocked': 'Threats blocked', 'stat.blockedSub': 'Last 30 days',
+    'stat.scanned': 'Files scanned', 'stat.scannedSub': 'This session',
+    'stat.signatures': 'Active signatures', 'stat.nextScan': 'Next self-scan',
+    'tile.smart': 'Smart scan', 'tile.smartSub': 'High-risk locations · ~20s',
+    'tile.full': 'Full scan', 'tile.fullSub': 'All fixed drives',
+    'tile.processes': 'Process monitor', 'tile.processesSub': 'Live firewall process watch',
+    'tile.quarantine': 'Quarantine', 'tile.quarantineSub': '{n} files isolated', 'tile.quarantineSubOne': '1 file isolated',
+    'chart.title': 'Threats blocked · 30 days', 'chart.old': '30 days ago', 'chart.today': 'Today',
+    'chart.sub': 'Total blocked in the last 30 days: {n}',
+    'activity.title': 'Recent activity', 'activity.sub': 'Live events from protection modules',
+    'activity.clear': 'Clear', 'activity.empty': 'No activity yet. Events will appear here as Manticore works.',
+    'ov.proc.title': 'Live process watch', 'ov.proc.sub': 'Top processes by memory, monitored by the firewall', 'ov.proc.open': 'Open monitor',
+    'ov.sched.title': 'Scheduled self-scan', 'ov.sched.sub': 'Automatic background scan of your system',
+    'ov.sched.run': 'Run now', 'ov.sched.tipTitle': 'Never miss a scan',
+    'ov.sched.tipSub': 'Choose daily, weekly or custom intervals in Settings.', 'ov.sched.open': 'Open settings',
+    'ov.sched.due': 'Due now', 'ov.sched.every': 'Runs every {interval}', 'ov.sched.off': 'Scheduled self-scan is off',
+    'top.schedOn': 'Next self-scan: {when}', 'top.schedOff': 'Self-scan off',
+    'scans.title': 'System scan',
+    'scans.sub': 'Smart scan checks high-risk locations. Full scan covers every fixed drive.',
+    'scans.smart': 'Smart scan', 'scans.smartDesc': 'Downloads, desktop, startup and temp folders · about 20 seconds',
+    'scans.full': 'Full scan', 'scans.fullDesc': 'Every file on all fixed drives · may take several minutes',
+    'scans.start': 'Start scan', 'scans.cancel': 'Cancel scan',
+    'scans.schedTitle': 'Scheduled self-scan', 'scans.schedOpen': 'Schedule settings',
+    'scans.next': 'Next scan', 'scans.last': 'Last scheduled scan', 'scans.howTitle': 'How it works',
+    'scans.how': 'Manticore runs the scan in the background, quarantines anything malicious and records the result in scan history. Missed scans run at the next launch.',
+    'scans.runNow': 'Run scheduled scan now',
+    'scans.historyTitle': 'Scan history', 'scans.historySub': 'Completed scans with files, threats and duration',
+    'scans.clearHistory': 'Clear history',
+    'scans.historyEmptyTitle': 'No scans yet', 'scans.historyEmptySub': 'Run a smart scan to check your system in seconds.',
+    'scans.cancelled': 'Scan cancelled.', 'scans.viewQuarantine': 'View quarantine',
+    'scans.scanning': '{mode} · scanning', 'scans.eligible': 'Scanning {files} files',
+    'scans.completeClean': '{mode} finished — {files} files checked, no threats found ({duration}).',
+    'scans.completeThreats': '{mode} finished — {files} files checked, {threats} threat(s) quarantined ({duration}).',
+    'scans.schedSubOn': 'Runs automatically every {interval}. Next run: {when}.',
+    'scans.schedSubOff': 'Scheduled scans are paused. Turn them on in Schedule settings.',
+    'scans.toastClean': '{mode} complete — no threats found',
+    'scans.toastThreat': '{mode} found {n} threat(s) and moved them to quarantine',
+    'scans.busy': 'A scan is already running.',
+    'scans.histScheduled': 'Scheduled', 'scans.histManual': 'Manual',
+    'scans.histSmart': 'Smart scan', 'scans.histFull': 'Full scan',
+    'scans.histLine': '{files} files · {threats} threats · {duration}',
+    'scans.histClean': 'No threats', 'scans.histFound': '{n} quarantined',
+    'fw.title': 'Windows Firewall', 'fw.turnOn': 'Turn on all profiles', 'fw.secure': 'Apply secure defaults',
+    'fw.domain': 'Domain network', 'fw.private': 'Private network', 'fw.public': 'Public network',
+    'fw.policy': 'Inbound: block · Outbound: allow',
+    'fw.blockTitle': 'Block an application',
+    'fw.blockSub': 'Create inbound and outbound block rules for an executable path',
+    'fw.block': 'Block app', 'fw.blockedTitle': 'Blocked applications',
+    'fw.blockedEmptyTitle': 'No applications are blocked',
+    'fw.blockedEmptySub': 'Per-app rules you create appear here and can be removed anytime.',
+    'fw.procTitle': 'Process monitor', 'fw.pause': 'Pause', 'fw.refresh': 'Refresh',
+    'fw.colProcess': 'Process', 'fw.colPid': 'PID', 'fw.colMem': 'Memory', 'fw.colCpu': 'CPU',
+    'fw.colStatus': 'Status', 'fw.colAction': 'Action',
+    'fw.procEmptyTitle': 'No processes match your filter',
+    'fw.procEmptySub': 'Clear the search box to see every monitored process.',
+    'fw.on': 'On', 'fw.off': 'Off',
+    'fw.stateAllOn': 'All three profiles are active and protecting your connections',
+    'fw.statePartial': 'Some firewall profiles are off — turn them on or apply secure defaults',
+    'fw.stateOff': 'The firewall is off. Turn it on to block unwanted inbound connections.',
+    'fw.busy': 'Updating firewall…',
+    'fw.feedbackOn': 'Windows Firewall is on for all profiles.',
+    'fw.feedbackOff': 'Windows Firewall was turned off from this screen.',
+    'fw.feedbackSecure': 'Secure defaults applied: inbound blocked, outbound allowed on all profiles.',
+    'fw.feedbackAlreadyOn': 'The firewall is already on for every profile.',
+    'fw.blockedAdded': 'Blocked {path} with inbound and outbound rules.',
+    'fw.blockedInvalid': 'Enter a full executable path, for example C:\\Program Files\\App\\app.exe.',
+    'fw.blockedDuplicate': '{name} is already blocked.',
+    'fw.unblock': 'Unblock', 'fw.unblocked': 'Removed firewall rules for {name}.',
+    'fw.procWatching': 'Watching {n} processes · updates every 2 seconds',
+    'fw.procPaused': 'Monitoring paused · {n} processes listed',
+    'fw.procRefreshed': 'Process list refreshed.',
+    'fw.trusted': 'Trusted', 'fw.unknown': 'Unknown', 'fw.blockedLabel': 'Blocked',
+    'fw.blockRow': 'Block', 'fw.unblockBtn': 'Unblock',
+    'fw.procEmptySearch': 'No processes match “{q}”.',
+    'fw.pauseLabel': 'Pause', 'fw.resumeLabel': 'Resume',
+    'q.title': 'Quarantine', 'q.deleteAll': 'Delete all',
+    'q.emptyTitle': 'Quarantine is empty',
+    'q.emptySub': 'Suspicious files are isolated here automatically. You can restore or delete them anytime.',
+    'q.note': 'Quarantined files are encrypted with AES-256-GCM and cannot run while isolated.',
+    'q.summary': '{n} file(s) isolated · encrypted with AES-256-GCM', 'q.summaryOne': '1 file isolated · encrypted with AES-256-GCM',
+    'q.restore': 'Restore', 'q.delete': 'Delete',
+    'q.restored': 'Restored {file}.', 'q.deleted': 'Deleted {file} permanently.',
+    'q.deletedAll': 'All quarantined files were deleted.',
+    'q.confirmDeleteAll': 'Confirm delete all', 'q.alreadyEmpty': 'Quarantine is already empty.',
+    'q.added': 'Quarantined {file} ({threat}).',
+    'upd.title': 'Signature updates', 'upd.sub': 'Signed manifests are verified before every update',
+    'upd.version': 'Current version', 'upd.count': 'Signatures', 'upd.published': 'Published',
+    'upd.key': 'Signing key', 'upd.source': 'Update source',
+    'upd.check': 'Check for updates', 'upd.retry': 'Retry',
+    'upd.autoTitle': 'Automatic signature updates', 'upd.autoDesc': 'Download and verify new definitions silently',
+    'upd.channel': 'Update channel', 'upd.channelDesc': 'Stable receives verified releases; Beta gets earlier builds',
+    'upd.channelStable': 'Stable', 'upd.channelBeta': 'Beta',
+    'upd.healthTitle': 'Database health',
+    'upd.h1': 'Database integrity', 'upd.h1Sub': 'SHA-256 matches the signed manifest',
+    'upd.h2': 'Manifest signature', 'upd.h2Sub': 'Verified with the installed public key',
+    'upd.h3': 'Last check', 'upd.h3Badge': 'Up to date', 'upd.ok': 'Verified',
+    'upd.changelogTitle': "What's new in v2.7.0",
+    'chg.1': 'Precision Workspace dashboard',
+    'chg.1Sub': 'Protection score, layer controls and one-tap fixes in a single calm view.',
+    'chg.2': 'Staged scan tracker', 'chg.2Sub': 'Watch files, threats and elapsed time with pause and resume during a scan.',
+    'chg.3': 'Signed definitions', 'chg.signaturesText': '{count} signatures in the current package — published {published}.',
+    'upd.checking': 'Contacting update server and verifying signature…',
+    'upd.upToDate': 'Manticore {version} is up to date — {count} signatures verified.',
+    'upd.offline': 'Cannot reach the update server. Check your internet connection and try again.',
+    'upd.updating': 'Downloading definitions…', 'upd.updateDone': 'Updated to {version} — {count} signatures.',
+    'upd.neverChecked': 'Never checked', 'upd.channelSaved': 'Update channel set to {channel}.',
+    'set.protTitle': 'Protection & startup', 'set.protSub': 'Manticore protects your PC from the moment Windows starts',
+    'set.startWin': 'Start with Windows',
+    'set.startWinDesc': 'Launch Manticore automatically when you sign in (registered for the current user)',
+    'set.admin': 'Run as administrator', 'set.adminDesc': 'Requested by the app manifest on launch (requireAdministrator)',
+    'set.adminBadge': 'Always on',
+    'set.autoRealtime': 'Enable real-time protection at launch',
+    'set.autoRealtimeDesc': 'Protection starts by itself — no button to press',
+    'set.tray': 'Minimize to system tray on close',
+    'set.trayDesc': 'Keep protection running in the background when you close the window',
+    'set.canary': 'Ransomware canary', 'set.canaryDesc': 'Watch decoy files and warn immediately if a process tries to modify them',
+    'set.scanTitle': 'Scheduled self-scan', 'set.scanSub': 'Automatically scan your system on a schedule and quarantine threats',
+    'set.interval': 'Interval', 'set.scanType': 'Scan type',
+    'set.missed': 'Run missed scan on launch', 'set.missedDesc': 'If the PC was off when a scan was due, start it at the next launch',
+    'set.runNow': 'Run scheduled scan now',
+    'int.6': 'Every 6 hours', 'int.12': 'Every 12 hours', 'int.24': 'Every day', 'int.72': 'Every 3 days', 'int.168': 'Every week',
+    'set.notifyTitle': 'Updates & notifications', 'set.notifySub': 'Choose what Manticore updates and when it alerts you',
+    'set.updateAlerts': 'Update notifications', 'set.updateAlertsDesc': 'Notify me when a new signature version is installed',
+    'set.threatAlerts': 'Threat alerts', 'set.threatAlertsDesc': 'Show a notification whenever a threat is blocked or quarantined',
+    'set.weekly': 'Weekly security summary', 'set.weeklyDesc': 'A short recap of scans, blocked threats and firewall activity',
+    'set.exclTitle': 'Scan exclusions', 'set.exclSub': 'Trusted folders that are skipped during every scan',
+    'set.addExclusion': 'Add path', 'set.exclEmptyTitle': 'No exclusions added', 'set.exclEmptySub': 'Folders you trust will not be scanned for threats.',
+    'set.advTitle': 'Language & reset', 'set.advSub': 'Interface language and restoring safe defaults',
+    'set.lang': 'Interface language', 'set.langDesc': 'Switch between English and Persian (right-to-left)',
+    'set.reset': 'Restore default settings',
+    'set.resetDesc': 'Turn startup, daily self-scan, firewall and protections back on with safe defaults',
+    'set.resetBtn': 'Reset settings',
+    'set.saved': 'Saved.', 'set.startOn': 'Manticore will start with Windows.', 'set.startOff': 'Start with Windows is off.',
+    'set.startFail': 'Could not update the startup entry on this system.',
+    'set.rtOn': 'Real-time protection is on.', 'set.rtOff': 'Real-time protection is off — your files are not being checked.',
+    'set.selfScanOn': 'Scheduled self-scan is on — {interval}.', 'set.selfScanOff': 'Scheduled self-scan is off.',
+    'set.excludedAdded': 'Added exclusion: {path}', 'set.excludedInvalid': 'Enter a folder path to exclude.',
+    'set.excludedExists': 'That folder is already excluded.', 'set.excludedRemoved': 'Removed exclusion: {path}',
+    'set.resetConfirm': 'Confirm reset', 'set.resetDone': 'Settings restored to safe defaults.',
+    'set.scanningNow': 'Starting scheduled scan…', 'set.intervalSet': 'Self-scan interval: {interval}',
+    'set.scanTypeSet': 'Scan type: {type}',
+    'time.justNow': 'Just now', 'time.minAgo': '{n} min ago', 'time.hourAgo': '{n} h ago', 'time.dayAgo': '{n} d ago', 'time.never': 'Never',
+    'proc.searchPlaceholder': 'Filter processes…',
+    'act.seed1': 'Real-time shield started with Windows',
+    'act.seed2': 'Signature pack v2.15.0 verified — 381 signatures',
+    'act.seed3': 'Blocked free_vpn_setup.exe — outbound connection to unknown host',
+    'act.seed4': 'Scheduled smart scan completed — 18,420 files, 0 threats',
+    'act.scanStart': 'Started {mode}',
+    'act.scanDone': '{mode} finished — {files} files, no threats',
+    'act.scanThreat': '{mode} found {threat} in {file}',
+    'act.scanScheduled': 'Scheduled {mode} finished automatically',
+    'act.scanCancelled': '{mode} cancelled',
+    'act.threatBlocked': 'Blocked {threat} in {file}',
+    'act.restored': 'Restored {file} from quarantine',
+    'act.deleted': 'Deleted {file} from quarantine',
+    'act.deletedAll': 'Emptied quarantine ({n} files)',
+    'act.blockedApp': 'Blocked app in firewall: {name}',
+    'act.unblockedApp': 'Removed firewall block for {name}',
+    'act.firewallOn': 'Smart firewall turned on for all profiles',
+    'act.firewallOff': 'Smart firewall turned off',
+    'act.firewallSecure': 'Firewall secure defaults applied',
+    'act.realtimeOn': 'Real-time protection enabled',
+    'act.realtimeOff': 'Real-time protection paused',
+    'act.startupOn': 'Start with Windows enabled',
+    'act.startupOff': 'Start with Windows disabled',
+    'act.exclusionAdded': 'Scan exclusion added: {path}',
+    'act.exclusionRemoved': 'Scan exclusion removed: {path}',
+    'act.settingsReset': 'Settings restored to default',
+    'act.updateChecked': 'Signature check passed — v{version} ({count} signatures)',
+    'act.updateFailed': 'Update check failed — server unreachable',
+    'act.signatureUpdate': 'Updated signatures to v{version}',
+    'act.selfScanSaved': 'Self-scan set to {interval}, {type}',
+    'act.blockFailed': 'Firewall change failed on this system',
+    'act.quarantined': 'Quarantined {file} ({threat})',
+    'advisor.title': 'Action recommended',
+    'advisor.sub': '{n} protection layer(s) need attention before your score reaches 100.',
+    'advisor.fixAll': 'Fix all',
+    'advisor.fixed': 'All protection layers restored and enabled.',
+    'advisor.sigs': 'Signature database is empty',
+    'advisor.scanDue': 'No scan in the last 7 days',
+    'layers.title': 'Protection layers',
+    'layers.sub': 'Defense-in-depth across files, memory, network and removable devices. Select a layer to switch it on or off.',
+    'layers.active': 'Active', 'layers.off': 'Off',
+    'layers.count': '{n} of {total} active',
+    'layers.switchedOn': '{layer} enabled', 'layers.switchedOff': '{layer} disabled',
+    'layer.realtime': 'Real-time protection',
+    'layer.web': 'Web shield', 'layer.web.title': 'Web & phishing shield',
+    'layer.web.desc': 'Blocks known malicious URLs and hosts before browsers or apps connect',
+    'layer.ransom': 'Ransomware canary', 'layer.ransom.title': 'Ransomware canary',
+    'layer.ransom.desc': 'Decoy files alert on suspicious mass encryption',
+    'layer.usb': 'USB shield', 'layer.usb.title': 'USB & removable media',
+    'layer.usb.desc': 'Scans removable drives for autorun malware before files are opened',
+    'layer.sandbox': 'Sandbox', 'layer.sandbox.title': 'Sandbox analysis',
+    'layer.sandbox.desc': 'Detonates suspicious files in isolation and records their behavior',
+    'layer.behavior': 'Behavior engine', 'layer.behavior.title': 'Memory & behavior engine',
+    'layer.behavior.desc': 'Detects injected code, abnormal memory addressing and keyloggers',
+    'layer.network': 'Network firewall', 'layer.network.title': 'Network & packet inspection',
+    'layer.network.desc': 'Deep packet inspection on active connections with stateful filtering',
+    'act.layerOn': '{layer} enabled', 'act.layerOff': '{layer} disabled',
+    'act.layersRestored': 'All protection layers restored and enabled',
+    'scans.progressLabel': 'Scan progress', 'scans.stagesLabel': 'Scan stages',
+    'scans.stage1': 'Startup & memory', 'scans.stage2': 'Downloads & temp',
+    'scans.stage3': 'System files', 'scans.stage4': 'Finalizing',
+    'scans.metricFiles': 'Files checked', 'scans.metricThreats': 'Threats found', 'scans.metricElapsed': 'Elapsed',
+    'scans.pause': 'Pause scan', 'scans.resume': 'Resume scan', 'scans.paused': 'Scan paused',
+    'scans.pausedToast': 'Scan paused.', 'scans.resumedToast': 'Scan resumed.',
+    'act.scanPaused': '{mode} paused',
+    'activity.all': 'All', 'activity.threats': 'Threats', 'activity.scans': 'Scans', 'activity.system': 'System',
+    'activity.filterEmpty': 'No events match this filter.',
+    'activity.filterLabel': 'Filter activity',
+    'ti.title': 'Public threat intelligence feeds',
+    'ti.sub': '27 public feeds are polled by the update engine and merged without shrinking the local database.',
+    'ti.live': 'Live', 'ti.synced': 'Synced',
+    'ti.f1': 'Malware distribution URLs', 'ti.f2': 'Indicator-of-compromise exchange',
+    'ti.f3': 'Known exploited vulnerabilities', 'ti.f4': 'Verified phishing sites',
+    'ti.f5': 'Hijacked netblocks', 'ti.f6': 'Aggregated attacker networks',
+    'ti.f7': 'Botnet command-and-control hosts',
+    'ti.note': 'Feed data is normalized into signed Manticore signatures before it reaches the scanner.',
+    'set.layersTitle': 'Defense layers',
+    'set.layersSub': 'Enable or disable individual shields. Turning one off lowers your protection score.'
+  };
+
+  var FA = {
+    'brand.sub': 'امنیت ویندوز',
+    'nav.protection': 'محافظت', 'nav.overview': 'نمای کلی', 'nav.scans': 'اسکن‌ها', 'nav.firewall': 'فایروال', 'nav.quarantine': 'قرنطینه',
+    'nav.system': 'سیستم', 'nav.updates': 'به‌روزرسانی‌ها', 'nav.settings': 'تنظیمات',
+    'badge.admin': 'مدیر سیستم',
+    'lang.switch': 'English',
+    'db.title': 'پایگاه امضاها', 'db.sigs': 'امضاها', 'db.updated': 'به‌روزرسانی', 'db.updatedValue': 'همین حالا',
+    'page.overview': 'نمای کلی', 'page.overviewSub': 'وضعیت محافظت در یک نگاه',
+    'page.scans': 'اسکن‌ها', 'page.scansSub': 'اجرای اسکن هوشمند یا کامل و مرور تاریخچه',
+    'page.firewall': 'فایروال', 'page.firewallSub': 'پروفایل‌ها، قوانین هر برنامه و پایش زنده پردازش‌ها',
+    'page.quarantine': 'قرنطینه', 'page.quarantineSub': 'تهدیدهای جداشده که می‌توانید بازیابی یا حذف کنید',
+    'page.updates': 'به‌روزرسانی‌ها', 'page.updatesSub': 'به‌روزرسانی امضاشده پایگاه بدافزار',
+    'page.settings': 'تنظیمات', 'page.settingsSub': 'راه‌اندازی، اسکن خودکار، اعلان‌ها و موارد مستثنی',
+    'status.protected': 'محافظت‌شده', 'status.attention': 'نیازمند توجه', 'status.atRisk': 'در خطر',
+    'hero.eyebrow': 'مانتیکور · امنیت ویندوز',
+    'hero.protected': 'سیستم شما محافظت می‌شود', 'hero.attention': 'برخی محافظت‌ها نیاز به توجه دارند', 'hero.off': 'محافظت خاموش است',
+    'hero.body': 'سپر لحظه‌ای فعال است، پایگاه امضاها به‌روز است و فایروال هوشمند همه اتصالات را زیر نظر دارد. یک نگاه همه چیز را نشان می‌دهد؛ یک کلیک اسکن کامل را اجرا می‌کند.',
+    'hero.cta': 'اجرای اسکن هوشمند', 'hero.full': 'اسکن کامل', 'hero.update': 'به‌روزرسانی امضاها',
+    'item.realtime': 'محافظت لحظه‌ای و قرنطینه خودکار فایل‌های مشکوک',
+    'item.firewall': 'فایروال هوشمند با قوانین شبکه برای هر برنامه و هشدارهای زنده',
+    'item.signatures': 'به‌روزرسانی خودکار و امضاشده پایگاه بدافزار',
+    'gauge.score': 'امتیاز امنیتی', 'gauge.state': 'همه محافظت‌ها فعال‌اند', 'gauge.stateOff': 'محافظت‌ها خاموش‌اند',
+    'mod.realtime.title': 'محافظت لحظه‌ای',
+    'mod.realtime.desc': 'دانلودها، دسکتاپ و پوشه‌های موقت را بررسی می‌کند؛ فایل‌های مشکوک به‌طور خودکار قرنطینه می‌شوند.',
+    'mod.realtime.on': 'فعال · قرنطینه خودکار روشن', 'mod.realtime.off': 'خاموش · فایل‌های مشکوک بررسی نمی‌شوند',
+    'mod.firewall.title': 'فایروال هوشمند',
+    'mod.firewall.desc': 'قوانین شبکه برای هر برنامه با پایش زنده پردازش‌ها و مسدودسازی فوری.',
+    'mod.firewall.open': 'باز کردن فایروال و پایش پردازش‌ها', 'mod.firewall.on': 'فعال · {n} برنامه مسدود شده',
+    'mod.firewall.onOne': 'فعال · ۱ برنامه مسدود شده',
+    'mod.sigs.badge': 'امضاشده', 'mod.sigs.title': 'پایگاه بدافزار', 'mod.sigs.update': 'بررسی و به‌روزرسانی امضاها',
+    'mod.sigs.detail': 'نسخه {version} · {count} امضا · به‌روزرسانی {published}',
+    'mod.sigs.statusOn': 'امضاشده و به‌روز', 'mod.sigs.statusManual': 'به‌روزرسانی دستی',
+    'stat.blocked': 'تهدیدهای مسدودشده', 'stat.blockedSub': '۳۰ روز گذشته',
+    'stat.scanned': 'فایل‌های اسکن‌شده', 'stat.scannedSub': 'این نشست',
+    'stat.signatures': 'امضاهای فعال', 'stat.nextScan': 'اسکن خودکار بعدی',
+    'tile.smart': 'اسکن هوشمند', 'tile.smartSub': 'مکان‌های پرخطر · حدود ۲۰ ثانیه',
+    'tile.full': 'اسکن کامل', 'tile.fullSub': 'همه درایوهای ثابت',
+    'tile.processes': 'پایش پردازش‌ها', 'tile.processesSub': 'پایش زنده پردازش‌ها توسط فایروال',
+    'tile.quarantine': 'قرنطینه', 'tile.quarantineSub': '{n} فایل قرنطینه شده', 'tile.quarantineSubOne': '۱ فایل قرنطینه شده',
+    'chart.title': 'تهدیدهای مسدودشده · ۳۰ روز', 'chart.old': '۳۰ روز پیش', 'chart.today': 'امروز',
+    'chart.sub': 'مجموع مسدودشده در ۳۰ روز گذشته: {n}',
+    'activity.title': 'فعالیت‌های اخیر', 'activity.sub': 'رویدادهای زنده ماژول‌های محافظت',
+    'activity.clear': 'پاک کردن', 'activity.empty': 'هنوز فعالیتی ثبت نشده است. رویدادها هنگام کار مانتیکور اینجا نمایش داده می‌شوند.',
+    'ov.proc.title': 'پایش زنده پردازش‌ها', 'ov.proc.sub': 'پردازش‌های اصلی بر اساس حافظه، تحت پایش فایروال', 'ov.proc.open': 'باز کردن پایشگر',
+    'ov.sched.title': 'اسکن خودکار زمان‌بندی‌شده', 'ov.sched.sub': 'اسکن خودکار پس‌زمینه سیستم',
+    'ov.sched.run': 'اجرای فوری', 'ov.sched.tipTitle': 'هیچ اسکنی را از دست ندهید',
+    'ov.sched.tipSub': 'فاصله روزانه، هفتگی یا سفارشی را در تنظیمات انتخاب کنید.', 'ov.sched.open': 'باز کردن تنظیمات',
+    'ov.sched.due': 'سررسید شده', 'ov.sched.every': 'اجرا هر {interval}', 'ov.sched.off': 'اسکن خودکار خاموش است',
+    'top.schedOn': 'اسکن خودکار بعدی: {when}', 'top.schedOff': 'اسکن خودکار خاموش',
+    'scans.title': 'اسکن سیستم',
+    'scans.sub': 'اسکن هوشمند مکان‌های پرخطر را بررسی می‌کند و اسکن کامل همه درایوهای ثابت را پوشش می‌دهد.',
+    'scans.smart': 'اسکن هوشمند', 'scans.smartDesc': 'دانلودها، دسکتاپ، استارتاپ و پوشه‌های موقت · حدود ۲۰ ثانیه',
+    'scans.full': 'اسکن کامل', 'scans.fullDesc': 'همه فایل‌ها روی درایوهای ثابت · ممکن است چند دقیقه طول بکشد',
+    'scans.start': 'شروع اسکن', 'scans.cancel': 'لغو اسکن',
+    'scans.schedTitle': 'اسکن خودکار زمان‌بندی‌شده', 'scans.schedOpen': 'تنظیمات زمان‌بندی',
+    'scans.next': 'اسکن بعدی', 'scans.last': 'آخرین اسکن زمان‌بندی‌شده', 'scans.howTitle': 'نحوه کار',
+    'scans.how': 'مانتیکور اسکن را در پس‌زمینه اجرا می‌کند، موارد مخرب را قرنطینه می‌کند و نتیجه را در تاریخچه ثبت می‌کند. اسکن‌های ازدست‌رفته در راه‌اندازی بعدی اجرا می‌شوند.',
+    'scans.runNow': 'اجرای اسکن زمان‌بندی‌شده همین حالا',
+    'scans.historyTitle': 'تاریخچه اسکن', 'scans.historySub': 'اسکن‌های تکمیل‌شده با تعداد فایل، تهدید و مدت زمان',
+    'scans.clearHistory': 'پاک کردن تاریخچه',
+    'scans.historyEmptyTitle': 'هنوز اسکنی انجام نشده', 'scans.historyEmptySub': 'برای بررسی سریع سیستم یک اسکن هوشمند اجرا کنید.',
+    'scans.cancelled': 'اسکن لغو شد.', 'scans.viewQuarantine': 'مشاهده قرنطینه',
+    'scans.scanning': '{mode} · در حال اسکن', 'scans.eligible': 'اسکن {files} فایل',
+    'scans.completeClean': '{mode} پایان یافت — {files} فایل بررسی شد، تهدیدی یافت نشد ({duration}).',
+    'scans.completeThreats': '{mode} پایان یافت — {files} فایل بررسی شد، {threats} تهدید قرنطینه شد ({duration}).',
+    'scans.schedSubOn': 'اجرای خودکار هر {interval}. اجرای بعدی: {when}.',
+    'scans.schedSubOff': 'اسکن‌های زمان‌بندی‌شده متوقف‌اند. آن‌ها را در تنظیمات زمان‌بندی روشن کنید.',
+    'scans.toastClean': '{mode} کامل شد — تهدیدی یافت نشد',
+    'scans.toastThreat': '{mode} {n} تهدید یافت و به قرنطینه منتقل کرد',
+    'scans.busy': 'یک اسکن در حال اجراست.',
+    'scans.histScheduled': 'زمان‌بندی‌شده', 'scans.histManual': 'دستی',
+    'scans.histSmart': 'اسکن هوشمند', 'scans.histFull': 'اسکن کامل',
+    'scans.histLine': '{files} فایل · {threats} تهدید · {duration}',
+    'scans.histClean': 'بدون تهدید', 'scans.histFound': '{n} قرنطینه‌شده',
+    'fw.title': 'فایروال ویندوز', 'fw.turnOn': 'روشن کردن همه پروفایل‌ها', 'fw.secure': 'اعمال تنظیمات امن پیش‌فرض',
+    'fw.domain': 'شبکه دامنه', 'fw.private': 'شبکه خصوصی', 'fw.public': 'شبکه عمومی',
+    'fw.policy': 'ورودی: مسدود · خروجی: مجاز',
+    'fw.blockTitle': 'مسدودسازی یک برنامه',
+    'fw.blockSub': 'ایجاد قوانین مسدودسازی ورودی و خروجی برای مسیر فایل اجرایی',
+    'fw.block': 'مسدودسازی برنامه', 'fw.blockedTitle': 'برنامه‌های مسدودشده',
+    'fw.blockedEmptyTitle': 'هیچ برنامه‌ای مسدود نیست',
+    'fw.blockedEmptySub': 'قوانین هر برنامه‌ای که ایجاد کنید اینجا نمایش داده می‌شود و هر زمان قابل حذف است.',
+    'fw.procTitle': 'پایش پردازش‌ها', 'fw.pause': 'توقف', 'fw.refresh': 'بازخوانی',
+    'fw.colProcess': 'پردازش', 'fw.colPid': 'شناسه', 'fw.colMem': 'حافظه', 'fw.colCpu': 'پردازنده',
+    'fw.colStatus': 'وضعیت', 'fw.colAction': 'عملیات',
+    'fw.procEmptyTitle': 'پردازشی با فیلتر شما مطابقت ندارد',
+    'fw.procEmptySub': 'برای دیدن همه پردازش‌های تحت پایش، کادر جستجو را پاک کنید.',
+    'fw.on': 'روشن', 'fw.off': 'خاموش',
+    'fw.stateAllOn': 'هر سه پروفایل فعال‌اند و اتصالات شما را محافظت می‌کنند',
+    'fw.statePartial': 'برخی پروفایل‌های فایروال خاموش‌اند — آن‌ها را روشن کنید یا تنظیمات امن پیش‌فرض را اعمال کنید',
+    'fw.stateOff': 'فایروال خاموش است. برای مسدودسازی اتصالات ورودی ناخواسته آن را روشن کنید.',
+    'fw.busy': 'در حال به‌روزرسانی فایروال…',
+    'fw.feedbackOn': 'فایروال ویندوز برای همه پروفایل‌ها روشن است.',
+    'fw.feedbackOff': 'فایروال ویندوز از این صفحه خاموش شد.',
+    'fw.feedbackSecure': 'تنظیمات امن اعمال شد: ورودی مسدود، خروجی مجاز در همه پروفایل‌ها.',
+    'fw.feedbackAlreadyOn': 'فایروال از قبل برای همه پروفایل‌ها روشن است.',
+    'fw.blockedAdded': '{path} با قوانین ورودی و خروجی مسدود شد.',
+    'fw.blockedInvalid': 'مسیر کامل فایل اجرایی را وارد کنید، مثلاً C:\\Program Files\\App\\app.exe.',
+    'fw.blockedDuplicate': '{name} از قبل مسدود است.',
+    'fw.unblock': 'رفع مسدودسازی', 'fw.unblocked': 'قوانین فایروال برای {name} حذف شد.',
+    'fw.procWatching': 'پایش {n} پردازش · به‌روزرسانی هر ۲ ثانیه',
+    'fw.procPaused': 'پایش متوقف شد · {n} پردازش فهرست شده',
+    'fw.procRefreshed': 'فهرست پردازش‌ها بازخوانی شد.',
+    'fw.trusted': 'قابل اعتماد', 'fw.unknown': 'ناشناخته', 'fw.blockedLabel': 'مسدود',
+    'fw.blockRow': 'مسدود', 'fw.unblockBtn': 'رفع مسدود',
+    'fw.procEmptySearch': 'هیچ پردازشی با «{q}» مطابقت ندارد.',
+    'fw.pauseLabel': 'توقف', 'fw.resumeLabel': 'ادامه',
+    'q.title': 'قرنطینه', 'q.deleteAll': 'حذف همه',
+    'q.emptyTitle': 'قرنطینه خالی است',
+    'q.emptySub': 'فایل‌های مشکوک به‌طور خودکار اینجا جدا می‌شوند. هر زمان می‌توانید آن‌ها را بازیابی یا حذف کنید.',
+    'q.note': 'فایل‌های قرنطینه‌شده با AES-256-GCM رمزنگاری می‌شوند و تا وقتی جدا هستند اجرا نمی‌شوند.',
+    'q.summary': '{n} فایل جدا شده · رمزنگاری‌شده با AES-256-GCM', 'q.summaryOne': '۱ فایل جدا شده · رمزنگاری‌شده با AES-256-GCM',
+    'q.restore': 'بازیابی', 'q.delete': 'حذف',
+    'q.restored': '{file} بازیابی شد.', 'q.deleted': '{file} برای همیشه حذف شد.',
+    'q.deletedAll': 'همه فایل‌های قرنطینه‌شده حذف شدند.',
+    'q.confirmDeleteAll': 'تأیید حذف همه', 'q.alreadyEmpty': 'قرنطینه از قبل خالی است.',
+    'q.added': '{file} قرنطینه شد ({threat}).',
+    'upd.title': 'به‌روزرسانی امضاها', 'upd.sub': 'مانیفست‌های امضاشده پیش از هر به‌روزرسانی بررسی می‌شوند',
+    'upd.version': 'نسخه فعلی', 'upd.count': 'امضاها', 'upd.published': 'تاریخ انتشار',
+    'upd.key': 'کلید امضا', 'upd.source': 'منبع به‌روزرسانی',
+    'upd.check': 'بررسی به‌روزرسانی', 'upd.retry': 'تلاش دوباره',
+    'upd.autoTitle': 'به‌روزرسانی خودکار امضاها', 'upd.autoDesc': 'دانلود و بررسی بی‌صدای تعاریف جدید',
+    'upd.channel': 'کانال به‌روزرسانی', 'upd.channelDesc': 'پایدار نسخه‌های تأییدشده را دریافت می‌کند؛ بتا نسخه‌های زودتر را',
+    'upd.channelStable': 'پایدار', 'upd.channelBeta': 'بتا',
+    'upd.healthTitle': 'سلامت پایگاه داده',
+    'upd.h1': 'یکپارچگی پایگاه داده', 'upd.h1Sub': 'SHA-256 با مانیفست امضاشده مطابقت دارد',
+    'upd.h2': 'امضای مانیفست', 'upd.h2Sub': 'با کلید عمومی نصب‌شده بررسی شد',
+    'upd.h3': 'آخرین بررسی', 'upd.h3Badge': 'به‌روز', 'upd.ok': 'تأییدشده',
+    'upd.changelogTitle': 'تازه‌های نسخه ۲.۶.۰',
+    'chg.1': 'داشبورد فضای کاری دقیق',
+    'chg.1Sub': 'امتیاز محافظت، کنترل لایه‌ها و رفع یک‌ضربه‌ای در یک نمای آرام و روشن.',
+    'chg.2': 'پایش مرحله‌ای اسکن', 'chg.2Sub': 'فایل‌ها، تهدیدها و زمان سپری‌شده را هنگام اسکن ببینید و اسکن را متوقف یا ادامه دهید.',
+    'chg.3': 'تعاریف امضاشده', 'chg.signaturesText': '{count} امضا در بسته فعلی — منتشرشده در {published}.',
+    'upd.checking': 'در حال اتصال به سرور و بررسی امضا…',
+    'upd.upToDate': 'مانتیکور {version} به‌روز است — {count} امضا تأیید شد.',
+    'upd.offline': 'دسترسی به سرور به‌روزرسانی ممکن نیست. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.',
+    'upd.updating': 'در حال دانلود تعاریف…', 'upd.updateDone': 'به نسخه {version} به‌روزرسانی شد — {count} امضا.',
+    'upd.neverChecked': 'هرگز بررسی نشده', 'upd.channelSaved': 'کانال به‌روزرسانی روی {channel} تنظیم شد.',
+    'set.protTitle': 'محافظت و راه‌اندازی', 'set.protSub': 'مانتیکور از لحظه روشن شدن ویندوز از رایانه شما محافظت می‌کند',
+    'set.startWin': 'اجرا با ویندوز',
+    'set.startWinDesc': 'اجرای خودکار مانتیکور هنگام ورود (برای کاربر فعلی ثبت می‌شود)',
+    'set.admin': 'اجرا به‌عنوان مدیر', 'set.adminDesc': 'توسط مانیفست برنامه هنگام اجرا درخواست می‌شود (requireAdministrator)',
+    'set.adminBadge': 'همیشه فعال',
+    'set.autoRealtime': 'فعال‌سازی محافظت لحظه‌ای هنگام اجرا',
+    'set.autoRealtimeDesc': 'محافظت خودبه‌خود شروع می‌شود — بدون نیاز به کلیک',
+    'set.tray': 'کوچک‌سازی به سینی سیستم هنگام بستن',
+    'set.trayDesc': 'با بستن پنجره، محافظت در پس‌زمینه فعال می‌ماند',
+    'set.canary': 'تله باج‌افزار', 'set.canaryDesc': 'فایل‌های طعمه را پایش می‌کند و در صورت تلاش برای تغییر آن‌ها فوراً هشدار می‌دهد',
+    'set.scanTitle': 'اسکن خودکار زمان‌بندی‌شده', 'set.scanSub': 'اسکن خودکار سیستم طبق زمان‌بندی و قرنطینه تهدیدها',
+    'set.interval': 'فاصله', 'set.scanType': 'نوع اسکن',
+    'set.missed': 'اجرای اسکن ازدست‌رفته هنگام راه‌اندازی', 'set.missedDesc': 'اگر هنگام سررسید اسکن، رایانه خاموش بوده، در راه‌اندازی بعدی اجرا شود',
+    'set.runNow': 'اجرای اسکن زمان‌بندی‌شده همین حالا',
+    'int.6': 'هر ۶ ساعت', 'int.12': 'هر ۱۲ ساعت', 'int.24': 'هر روز', 'int.72': 'هر ۳ روز', 'int.168': 'هر هفته',
+    'set.notifyTitle': 'به‌روزرسانی و اعلان‌ها', 'set.notifySub': 'انتخاب کنید مانتیکور چه چیزهایی را به‌روزرسانی کند و چه زمانی هشدار دهد',
+    'set.updateAlerts': 'اعلان به‌روزرسانی', 'set.updateAlertsDesc': 'هنگام نصب نسخه جدید امضاها به من اطلاع بده',
+    'set.threatAlerts': 'هشدار تهدید', 'set.threatAlertsDesc': 'هر زمان تهدیدی مسدود یا قرنطینه شد اعلان نمایش بده',
+    'set.weekly': 'خلاصه هفتگی امنیت', 'set.weeklyDesc': 'مرور کوتاهی از اسکن‌ها، تهدیدهای مسدودشده و فعالیت فایروال',
+    'set.exclTitle': 'موارد مستثنی اسکن', 'set.exclSub': 'پوشه‌های مورد اعتماد که در هر اسکن نادیده گرفته می‌شوند',
+    'set.addExclusion': 'افزودن مسیر', 'set.exclEmptyTitle': 'موردی اضافه نشده', 'set.exclEmptySub': 'پوشه‌هایی که به آن‌ها اعتماد دارید برای تهدید اسکن نمی‌شوند.',
+    'set.advTitle': 'زبان و بازنشانی', 'set.advSub': 'زبان رابط کاربری و بازگردانی تنظیمات امن پیش‌فرض',
+    'set.lang': 'زبان رابط کاربری', 'set.langDesc': 'جابه‌جایی بین انگلیسی و فارسی (راست‌به‌چپ)',
+    'set.reset': 'بازگردانی تنظیمات پیش‌فرض',
+    'set.resetDesc': 'راه‌اندازی، اسکن روزانه، فایروال و محافظت‌ها را با پیش‌فرض‌های امن دوباره روشن می‌کند',
+    'set.resetBtn': 'بازنشانی تنظیمات',
+    'set.saved': 'ذخیره شد.', 'set.startOn': 'مانتیکور با ویندوز اجرا می‌شود.', 'set.startOff': 'اجرا با ویندوز خاموش است.',
+    'set.startFail': 'به‌روزرسانی ورودی راه‌اندازی در این سیستم ممکن نشد.',
+    'set.rtOn': 'محافظت لحظه‌ای روشن است.', 'set.rtOff': 'محافظت لحظه‌ای خاموش است — فایل‌های شما بررسی نمی‌شوند.',
+    'set.selfScanOn': 'اسکن خودکار روشن است — {interval}.', 'set.selfScanOff': 'اسکن خودکار خاموش است.',
+    'set.excludedAdded': 'مستثنی اضافه شد: {path}', 'set.excludedInvalid': 'یک مسیر پوشه برای مستثنی کردن وارد کنید.',
+    'set.excludedExists': 'این پوشه از قبل مستثنی شده است.', 'set.excludedRemoved': 'مستثنی حذف شد: {path}',
+    'set.resetConfirm': 'تأیید بازنشانی', 'set.resetDone': 'تنظیمات به پیش‌فرض‌های امن بازگردانده شد.',
+    'set.scanningNow': 'در حال شروع اسکن زمان‌بندی‌شده…', 'set.intervalSet': 'فاصله اسکن خودکار: {interval}',
+    'set.scanTypeSet': 'نوع اسکن: {type}',
+    'time.justNow': 'همین حالا', 'time.minAgo': '{n} دقیقه پیش', 'time.hourAgo': '{n} ساعت پیش', 'time.dayAgo': '{n} روز پیش', 'time.never': 'هرگز',
+    'proc.searchPlaceholder': 'فیلتر پردازش‌ها…',
+    'act.seed1': 'سپر لحظه‌ای همراه با ویندوز آغاز شد',
+    'act.seed2': 'بسته امضای نسخه ۲.۳.۰ تأیید شد — ۱۹۶ امضا',
+    'act.seed3': 'free_vpn_setup.exe مسدود شد — اتصال خروجی به میزبان ناشناس',
+    'act.seed4': 'اسکن هوشمند زمان‌بندی‌شده کامل شد — ۱۸٬۴۲۰ فایل، بدون تهدید',
+    'act.scanStart': 'شروع {mode}',
+    'act.scanDone': '{mode} پایان یافت — {files} فایل، بدون تهدید',
+    'act.scanThreat': '{mode} {threat} را در {file} یافت',
+    'act.scanScheduled': 'اسکن زمان‌بندی‌شده {mode} به‌طور خودکار پایان یافت',
+    'act.scanCancelled': '{mode} لغو شد',
+    'act.threatBlocked': '{threat} در {file} مسدود شد',
+    'act.restored': '{file} از قرنطینه بازیابی شد',
+    'act.deleted': '{file} از قرنطینه حذف شد',
+    'act.deletedAll': 'قرنطینه خالی شد ({n} فایل)',
+    'act.blockedApp': 'برنامه در فایروال مسدود شد: {name}',
+    'act.unblockedApp': 'مسدودسازی فایروال برای {name} حذف شد',
+    'act.firewallOn': 'فایروال هوشمند برای همه پروفایل‌ها روشن شد',
+    'act.firewallOff': 'فایروال هوشمند خاموش شد',
+    'act.firewallSecure': 'تنظیمات امن فایروال اعمال شد',
+    'act.realtimeOn': 'محافظت لحظه‌ای فعال شد',
+    'act.realtimeOff': 'محافظت لحظه‌ای متوقف شد',
+    'act.startupOn': 'اجرا با ویندوز فعال شد',
+    'act.startupOff': 'اجرا با ویندوز غیرفعال شد',
+    'act.exclusionAdded': 'مستثنی اسکن اضافه شد: {path}',
+    'act.exclusionRemoved': 'مستثنی اسکن حذف شد: {path}',
+    'act.settingsReset': 'تنظیمات به پیش‌فرض بازگردانده شد',
+    'act.updateChecked': 'بررسی امضا موفق — نسخه {version} ({count} امضا)',
+    'act.updateFailed': 'بررسی به‌روزرسانی ناموفق — سرور در دسترس نیست',
+    'act.signatureUpdate': 'امضاها به نسخه {version} به‌روزرسانی شد',
+    'act.selfScanSaved': 'اسکن خودکار روی {interval}، {type} تنظیم شد',
+    'act.blockFailed': 'تغییر فایروال در این سیستم ناموفق بود',
+    'act.quarantined': '{file} قرنطینه شد ({threat})',
+    'advisor.title': 'اقدام توصیه‌شده',
+    'advisor.sub': '{n} لایهٔ محافظت باید فعال شود تا امتیاز امنیتی به ۱۰۰ برسد.',
+    'advisor.fixAll': 'رفع همه',
+    'advisor.fixed': 'همه لایه‌های محافظت بازیابی و فعال شدند.',
+    'advisor.sigs': 'پایگاه امضاها خالی است',
+    'advisor.scanDue': 'در ۷ روز گذشته اسکنی انجام نشده',
+    'layers.title': 'لایه‌های محافظت',
+    'layers.sub': 'دفاع چندلایه از فایل‌ها، حافظه، شبکه و دستگاه‌های جداشدنی. برای روشن یا خاموش کردن، روی لایه بزنید.',
+    'layers.active': 'فعال', 'layers.off': 'خاموش',
+    'layers.count': '{n} از {total} فعال',
+    'layers.switchedOn': '{layer} فعال شد', 'layers.switchedOff': '{layer} خاموش شد',
+    'layer.realtime': 'محافظت لحظه‌ای',
+    'layer.web': 'سپر وب', 'layer.web.title': 'سپر وب و فیشینگ',
+    'layer.web.desc': 'نشانی‌ها و میزبان‌های مخرب شناخته‌شده را پیش از اتصال مرورگر یا برنامه مسدود می‌کند',
+    'layer.ransom': 'تله باج‌افزار', 'layer.ransom.title': 'تله باج‌افزار',
+    'layer.ransom.desc': 'فایل‌های طعمه در برابر رمزنگاری انبوه مشکوک هشدار می‌دهند',
+    'layer.usb': 'محافظ USB', 'layer.usb.title': 'USB و رسانه‌های جداشدنی',
+    'layer.usb.desc': 'درایوهای جداشدنی را پیش از باز شدن فایل‌ها برای بدافزار autorun اسکن می‌کند',
+    'layer.sandbox': 'سندباکس', 'layer.sandbox.title': 'تحلیل در سندباکس',
+    'layer.sandbox.desc': 'فایل‌های مشکوک را در محیط ایزوله اجرا و رفتارشان را ثبت می‌کند',
+    'layer.behavior': 'موتور رفتار', 'layer.behavior.title': 'موتور حافظه و رفتار',
+    'layer.behavior.desc': 'کد تزریق‌شده، آدرس‌دهی غیرعادی حافظه و کیلاگرها را شناسایی می‌کند',
+    'layer.network': 'فایروال شبکه', 'layer.network.title': 'بازرسی شبکه و بسته‌ها',
+    'layer.network.desc': 'بازرسی عمیق بسته‌ها روی اتصال‌های فعال همراه با فیلتر وضعیتی',
+    'act.layerOn': '{layer} فعال شد', 'act.layerOff': '{layer} خاموش شد',
+    'act.layersRestored': 'همه لایه‌های محافظت بازیابی و فعال شدند',
+    'scans.progressLabel': 'پیشرفت اسکن', 'scans.stagesLabel': 'مراحل اسکن',
+    'scans.stage1': 'راه‌اندازی و حافظه', 'scans.stage2': 'دانلودها و فایل موقت',
+    'scans.stage3': 'فایل‌های سیستمی', 'scans.stage4': 'جمع‌بندی',
+    'scans.metricFiles': 'فایل‌های بررسی‌شده', 'scans.metricThreats': 'تهدیدهای یافت‌شده', 'scans.metricElapsed': 'زمان سپری‌شده',
+    'scans.pause': 'توقف اسکن', 'scans.resume': 'ادامه اسکن', 'scans.paused': 'اسکن متوقف شد',
+    'scans.pausedToast': 'اسکن متوقف شد.', 'scans.resumedToast': 'اسکن از سر گرفته شد.',
+    'act.scanPaused': 'اسکن {mode} متوقف شد',
+    'activity.all': 'همه', 'activity.threats': 'تهدیدها', 'activity.scans': 'اسکن‌ها', 'activity.system': 'سیستم',
+    'activity.filterEmpty': 'رویدادی با این فیلتر مطابقت ندارد.',
+    'activity.filterLabel': 'فیلتر فعالیت',
+    'ti.title': 'خوراک‌های هوش تهدید عمومی',
+    'ti.sub': '۲۷ خوراک عمومی توسط موتور به‌روزرسانی بررسی و بدون کاهش پایگاه محلی ادغام می‌شوند.',
+    'ti.live': 'زنده', 'ti.synced': 'همگام',
+    'ti.f1': 'نشانی‌های توزیع بدافزار', 'ti.f2': 'تبادل نشانه‌های نفوذ',
+    'ti.f3': 'آسیب‌پذیری‌های در حال بهره‌برداری', 'ti.f4': 'سایت‌های فیشینگ تأییدشده',
+    'ti.f5': 'بلاک‌های شبکه ربوده‌شده', 'ti.f6': 'شبکه‌های مهاجم تجمیع‌شده',
+    'ti.f7': 'میزبان‌های فرمان‌وکنترل بات‌نت',
+    'ti.note': 'داده خوراک‌ها پیش از رسیدن به اسکنر به امضاهای امضاشدهٔ Manticore تبدیل می‌شود.',
+    'set.layersTitle': 'لایه‌های دفاعی',
+    'set.layersSub': 'هر سپر را جداگانه فعال یا غیرفعال کنید. خاموش کردن هر لایه امتیاز محافظت را کم می‌کند.'
+  };
+
+  var I18N = { en: EN, fa: FA };
+  var FREQ = {
+    en: { 6: '6 hours', 12: '12 hours', 24: 'day', 72: '3 days', 168: 'week' },
+    fa: { 6: '۶ ساعت', 12: '۱۲ ساعت', 24: 'روز', 72: '۳ روز', 168: 'هفته' }
+  };
+
+  function freqLabel(hours) {
+    var m = FREQ[state.lang] || FREQ.en;
+    return m[hours] || String(hours);
+  }
+  function freqPhrase(hours) {
+    return state.lang === 'fa' ? ('هر ' + freqLabel(hours)) : ('Every ' + freqLabel(hours));
+  }
+  function t(key, vars) {
+    var dict = I18N[state.lang] || EN;
+    var str = dict[key];
+    if (str == null) str = EN[key];
+    if (str == null) str = key;
+    if (vars) {
+      str = str.replace(/\{(\w+)\}/g, function (m, name) {
+        return vars[name] != null ? String(vars[name]) : m;
+      });
+    }
+    return str;
+  }
+  function locale() { return state.lang === 'fa' ? 'fa-IR' : 'en-US'; }
+  function fmtNum(n) {
+    try { return Number(n).toLocaleString(locale()); } catch (e) { return String(n); }
+  }
+  function fmtDuration(sec) {
+    sec = Math.round(sec);
+    if (state.lang === 'fa') {
+      if (sec >= 60) {
+        var fm = Math.floor(sec / 60), fs2 = sec % 60;
+        return fmtNum(fm) + ' دقیقه' + (fs2 ? ' و ' + fmtNum(fs2) + ' ثانیه' : '');
+      }
+      return fmtNum(sec) + ' ثانیه';
+    }
+    if (sec >= 60) {
+      var m = Math.floor(sec / 60), s2 = sec % 60;
+      return s2 ? fmtNum(m) + 'm ' + fmtNum(s2) + 's' : fmtNum(m) + 'm';
+    }
+    return fmtNum(sec) + 's';
+  }
+  function formatDate(ts) {
+    if (!ts) return t('time.never');
+    try {
+      return new Intl.DateTimeFormat(state.lang === 'fa' ? 'fa-IR' : 'en-GB', {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      }).format(new Date(ts));
+    } catch (e) { return new Date(ts).toLocaleString(); }
+  }
+  function relTime(ts) {
+    var diff = Date.now() - ts;
+    if (diff < 0) diff = 0;
+    var sec = Math.floor(diff / 1000);
+    if (sec < 60) return t('time.justNow');
+    if (sec < 3600) return t('time.minAgo', { n: fmtNum(Math.floor(sec / 60)) });
+    if (sec < 86400) return t('time.hourAgo', { n: fmtNum(Math.floor(sec / 3600)) });
+    return t('time.dayAgo', { n: fmtNum(Math.floor(sec / 86400)) });
+  }
+  function baseName(p) {
+    var parts = String(p).split(/[\\/]/);
+    return parts[parts.length - 1] || p;
+  }
+
+  function defaultState() {
+    var now = Date.now();
+    return {
+      lang: 'en',
+      activeView: 'overview',
+      settings: {
+        startWithWindows: true, autoRealtime: true, minimizeToTray: true, canary: true,
+        realtimeOn: true, firewallOn: true,
+        webShieldOn: true, usbScanOn: true, sandboxOn: true, behaviorOn: true,
+        selfScanEnabled: true, selfScanInterval: 24, selfScanType: 'smart', missedScanOnLaunch: true,
+        autoUpdateSignatures: true, updateChannel: 'stable',
+        updateAlerts: true, threatAlerts: true, weeklyReport: false,
+        exclusions: ['C:\\Program Files\\Steam\\steamapps\\common']
+      },
+      signatures: {
+        version: '2.15.0', count: 381, published: '2026-12-18',
+        keyId: 'manticore-master-2026q4v3',
+        source: 'raw.githubusercontent.com/cloudlocki9020/MyAntivirus-Manticore-/main/data'
+      },
+      lastSelfScan: now - 20 * 3600 * 1000,
+      lastUpdateCheck: now - 2 * 3600 * 1000,
+      scanHistory: [
+        { id: 'h1', mode: 'smart', scheduled: true, files: 18420, threats: 0, duration: 12, ts: now - 20 * 3600 * 1000 },
+        { id: 'h2', mode: 'full', scheduled: false, files: 96540, threats: 2, duration: 184, ts: now - 3 * 86400000 }
+      ],
+      activity: [
+        { key: 'act.seed1', kind: 'ok', ts: now - 3 * 60 * 1000 },
+        { key: 'act.seed2', kind: 'info', ts: now - 42 * 60 * 1000 },
+        { key: 'act.seed3', kind: 'warn', ts: now - 3 * 3600 * 1000 },
+        { key: 'act.seed4', kind: 'ok', ts: now - 6 * 3600 * 1000 }
+      ],
+      quarantine: [
+        { id: 'q1', file: 'invoice_2026.pdf.exe', threat: 'Trojan.Win32.Agent', path: 'C:\\Users\\Ali\\Downloads\\invoice_2026.pdf.exe', size: '248 KB', severity: 'high', date: new Date(now - 5 * 3600 * 1000).toISOString() },
+        { id: 'q2', file: 'setup_crack.exe', threat: 'PUA.Win32.CrackTool', path: 'C:\\Users\\Ali\\Downloads\\setup_crack.exe', size: '3.1 MB', severity: 'medium', date: new Date(now - 26 * 3600 * 1000).toISOString() }
+      ],
+      blockedApps: [
+        { path: 'C:\\Users\\Ali\\Downloads\\free_vpn_setup.exe', name: 'free_vpn_setup.exe', ts: now - 26 * 3600 * 1000 }
+      ],
+      processes: [
+        { name: 'chrome.exe', pid: 4820, mem: 842, cpu: 4.2, path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', trusted: true },
+        { name: 'Teams.exe', pid: 7120, mem: 612, cpu: 2.8, path: 'C:\\Users\\Ali\\AppData\\Local\\Microsoft\\Teams\\current\\Teams.exe', trusted: true },
+        { name: 'MsMpEng.exe', pid: 2140, mem: 268, cpu: 1.4, path: 'C:\\ProgramData\\Microsoft\\Windows Defender\\Platform\\MsMpEng.exe', trusted: true },
+        { name: 'explorer.exe', pid: 3124, mem: 184, cpu: 0.6, path: 'C:\\Windows\\explorer.exe', trusted: true },
+        { name: 'Manticore.exe', pid: 6440, mem: 142, cpu: 0.9, path: 'C:\\Program Files\\Manticore\\Manticore.exe', trusted: true },
+        { name: 'steam.exe', pid: 5488, mem: 326, cpu: 1.1, path: 'C:\\Program Files (x86)\\Steam\\steam.exe', trusted: true },
+        { name: 'powershell.exe', pid: 9032, mem: 96, cpu: 3.6, path: 'C:\\Users\\Ali\\Downloads\\free_vpn_setup.exe', trusted: false },
+        { name: 'svchost.exe', pid: 1280, mem: 74, cpu: 0.3, path: 'C:\\Windows\\System32\\svchost.exe', trusted: true }
+      ],
+      chart: [3, 5, 2, 0, 1, 4, 6, 3, 2, 5, 8, 4, 2, 1, 0, 2, 3, 6, 9, 4, 3, 2, 5, 7, 4, 2, 1, 3, 2, 5],
+      sessionScanned: 0
+    };
+  }
+
+  function loadState() {
+    var base = defaultState();
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return base;
+      var saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') return base;
+      if (saved.lang === 'fa' || saved.lang === 'en') base.lang = saved.lang;
+      if (Array.isArray(saved.scanHistory)) base.scanHistory = saved.scanHistory;
+      if (Array.isArray(saved.activity)) base.activity = saved.activity;
+      if (Array.isArray(saved.quarantine)) base.quarantine = saved.quarantine;
+      if (Array.isArray(saved.blockedApps)) base.blockedApps = saved.blockedApps;
+      if (Array.isArray(saved.processes) && saved.processes.length) base.processes = saved.processes;
+      if (Array.isArray(saved.chart) && saved.chart.length) base.chart = saved.chart;
+      if (typeof saved.sessionScanned === 'number') base.sessionScanned = saved.sessionScanned;
+      if (typeof saved.lastSelfScan === 'number') base.lastSelfScan = saved.lastSelfScan;
+      if (typeof saved.lastUpdateCheck === 'number') base.lastUpdateCheck = saved.lastUpdateCheck;
+      if (saved.settings && typeof saved.settings === 'object') {
+        Object.keys(base.settings).forEach(function (k) {
+          if (saved.settings[k] !== undefined) base.settings[k] = saved.settings[k];
+        });
+        if (!Array.isArray(base.settings.exclusions)) base.settings.exclusions = ['C:\\Program Files\\Steam\\steamapps\\common'];
+        if ([6, 12, 24, 72, 168].indexOf(Number(base.settings.selfScanInterval)) < 0) base.settings.selfScanInterval = 24;
+        if (base.settings.selfScanType !== 'full') base.settings.selfScanType = 'smart';
+        if (base.settings.updateChannel !== 'beta') base.settings.updateChannel = 'stable';
+      }
+      if (saved.signatures && typeof saved.signatures === 'object') {
+        Object.keys(base.signatures).forEach(function (k) {
+          if (saved.signatures[k] !== undefined) base.signatures[k] = saved.signatures[k];
+        });
+      }
+      if (saved.activeView && ['overview', 'scans', 'firewall', 'quarantine', 'updates', 'settings'].indexOf(saved.activeView) >= 0) {
+        base.activeView = saved.activeView;
+      }
+      return base;
+    } catch (e) { return base; }
+  }
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  var state = loadState();
+  var scan = { running: false, paused: false, mode: 'smart', progress: 0, timer: null, result: null, startedAt: 0, elapsedBefore: 0, filesTotal: 0, durationMs: 0, scheduled: false };
+  var activityFilter = 'all';
+  var fwBusy = false, fwNotice = null, procPaused = false;
+  var updBusy = false, updNotice = null;
+  var qDeleteAllArmed = false, qDeleteTimer = null;
+  var resetArmed = false, resetTimer = null;
+  var settingsHint = null, exclusionNotice = null;
+
+  function applyI18nDom() {
+    qsa('[data-i18n]').forEach(function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (k === 'lang.switch') { el.textContent = state.lang === 'en' ? 'فارسی' : 'English'; return; }
+      el.textContent = t(k);
+    });
+    qsa('[data-i18n-aria]').forEach(function (el) {
+      el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria')));
+    });
+    var ps = qs('#procSearch');
+    if (ps) ps.setAttribute('placeholder', t('proc.searchPlaceholder'));
+    document.documentElement.lang = state.lang;
+    document.documentElement.dir = state.lang === 'fa' ? 'rtl' : 'ltr';
+  }
+
+  function toast(msg, kind) {
+    var host = qs('#toastHost');
+    if (!host) return;
+    var el = document.createElement('div');
+    el.className = 'toast-item' + (kind && kind !== 'info' ? ' ' + kind : '');
+    el.innerHTML = '<span class="tdot"></span><span>' + esc(msg) + '</span>';
+    host.appendChild(el);
+    while (host.children.length > 3) host.removeChild(host.firstChild);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3400);
+  }
+
+  function addActivity(kind, key, vars) {
+    state.activity.unshift({ kind: kind, key: key, vars: vars || null, ts: Date.now() });
+    if (state.activity.length > 80) state.activity.length = 80;
+    saveState();
+    renderActivity();
+  }
+
+  function withinDays(ts, days) { return !!ts && (Date.now() - ts) < days * 86400000; }
+  function lastScanTs() {
+    if (!state.scanHistory.length) return 0;
+    return Math.max.apply(null, state.scanHistory.map(function (h) { return h.ts || 0; }));
+  }
+  function computeScore() {
+    var s = 0;
+    if (state.settings.realtimeOn) s += 25;
+    if (Number(state.signatures.count) > 0) s += 10;
+    if (state.settings.firewallOn) s += 15;
+    if (withinDays(lastScanTs(), 7)) s += 10;
+    ['webShieldOn', 'canary', 'usbScanOn', 'sandboxOn', 'behaviorOn'].forEach(function (k) {
+      if (state.settings[k]) s += 8;
+    });
+    return s;
+  }
+
+  var LAYER_DEFS = [
+    { key: 'webShieldOn', id: 'web', icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>' },
+    { key: 'canary', id: 'ransom', icon: '<svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>' },
+    { key: 'usbScanOn', id: 'usb', icon: '<svg viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><rect x="7" y="15" width="10" height="6" rx="1.5"/></svg>' },
+    { key: 'sandboxOn', id: 'sandbox', icon: '<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>' },
+    { key: 'behaviorOn', id: 'behavior', icon: '<svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg>' },
+    { key: 'firewallOn', id: 'network', icon: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/><path d="M9.5 12l1.8 1.8 3.4-3.6"/></svg>' }
+  ];
+  function layerIssues() {
+    var s = state.settings, out = [];
+    if (!s.realtimeOn) out.push('layer.realtime');
+    if (!s.firewallOn) out.push('layer.network');
+    if (!s.webShieldOn) out.push('layer.web');
+    if (!s.canary) out.push('layer.ransom');
+    if (!s.usbScanOn) out.push('layer.usb');
+    if (!s.sandboxOn) out.push('layer.sandbox');
+    if (!s.behaviorOn) out.push('layer.behavior');
+    if (!(Number(state.signatures.count) > 0)) out.push('advisor.sigs');
+    if (!withinDays(lastScanTs(), 7)) out.push('advisor.scanDue');
+    return out;
+  }
+  function renderLayers() {
+    var s = state.settings, grid = qs('#layerGrid');
+    if (!grid) return;
+    var active = 0;
+    grid.innerHTML = LAYER_DEFS.map(function (def) {
+      var on = !!s[def.key];
+      if (on) active++;
+      var titleKey = 'layer.' + def.id + '.title';
+      var descKey = 'layer.' + def.id + '.desc';
+      return '<button type="button" class="layer' + (on ? '' : ' off') + '" data-layer="' + def.key + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(t(titleKey)) + ' — ' + esc(t(on ? 'layers.active' : 'layers.off')) + '">' +
+        '<span class="layer-top"><span class="layer-ico" aria-hidden="true">' + def.icon + '</span>' +
+        '<span class="layer-badge">' + esc(t(on ? 'layers.active' : 'layers.off')) + '</span></span>' +
+        '<b>' + esc(t(titleKey)) + '</b><span class="layer-desc">' + esc(t(descKey)) + '</span></button>';
+    }).join('');
+    qs('#layerCount').textContent = t('layers.count', { n: fmtNum(active), total: fmtNum(LAYER_DEFS.length) });
+    var advisor = qs('#advisor'), issues = layerIssues();
+    if (advisor) {
+      advisor.classList.toggle('hidden', !issues.length);
+      if (issues.length) {
+        qs('#advisorSub').textContent = t('advisor.sub', { n: fmtNum(issues.length) });
+        qs('#advisorList').innerHTML = issues.map(function (k) { return '<li>' + esc(t(k)) + '</li>'; }).join('');
+      }
+    }
+  }
+  function fixAllIssues() {
+    var s = state.settings;
+    s.realtimeOn = true; s.firewallOn = true; s.webShieldOn = true; s.canary = true;
+    s.usbScanOn = true; s.sandboxOn = true; s.behaviorOn = true;
+    saveState();
+    addActivity('ok', 'act.layersRestored');
+    renderAll();
+    toast(t('advisor.fixed'), 'success');
+  }
+  function activityCategory(a) {
+    var k = a.key || '';
+    if (k === 'act.seed3' || k === 'act.layerOff' || k === 'act.realtimeOff' || k === 'act.firewallOff' || k === 'act.blockedApp' || k === 'act.blockFailed' || k === 'act.updateFailed' || k === 'act.quarantined') return 'threats';
+    if (k === 'act.scanCancelled' || k === 'act.scanDone' || k === 'act.scanThreat' || k === 'act.scanStart' || k === 'act.seed4' || k === 'act.selfScanSaved' || k === 'act.scanScheduled' || k === 'act.scanPaused') return 'scans';
+    return 'system';
+  }
+  function nextScanInfo() {
+    if (!state.settings.selfScanEnabled) return null;
+    var hours = Number(state.settings.selfScanInterval) || 24;
+    var due = (state.lastSelfScan || 0) + hours * 3600000;
+    var now = Date.now();
+    if (!state.lastSelfScan || due <= now) return { due: now, isDue: true };
+    return { due: due, isDue: false };
+  }
+  function nextScanText() {
+    var info = nextScanInfo();
+    if (!info) return t('ov.sched.off');
+    return info.isDue ? t('ov.sched.due') : formatDate(info.due);
+  }
+  function scanModeLabel(mode) { return t(mode === 'full' ? 'scans.full' : 'scans.smart'); }
+  function isBlocked(path) {
+    var lp = String(path || '').toLowerCase();
+    return state.blockedApps.some(function (a) { return String(a.path).toLowerCase() === lp; });
+  }
+
+  function applyNotice(el, notice) {
+    if (!el) return;
+    if (!notice) { el.className = 'notice hidden'; el.textContent = ''; return; }
+    el.className = 'notice ' + notice.kind;
+    el.textContent = t(notice.key, notice.vars || {});
+  }
+
+  function renderTop() {
+    var info = nextScanInfo();
+    var sp = qs('#schedulePill'), spt = qs('#schedulePillText');
+    if (info) {
+      spt.textContent = t('top.schedOn', { when: info.isDue ? t('ov.sched.due') : formatDate(info.due) });
+      sp.style.opacity = '';
+    } else {
+      spt.textContent = t('top.schedOff');
+      sp.style.opacity = '0.65';
+    }
+    qs('#dbVer').textContent = 'v' + state.signatures.version;
+    qs('#dbCount').textContent = fmtNum(state.signatures.count);
+    qs('#navFwCount').textContent = fmtNum(state.blockedApps.length);
+    qs('#navQCount').textContent = fmtNum(state.quarantine.length);
+  }
+
+  function renderChart() {
+    var svg = qs('#chart');
+    if (!svg) return;
+    var data = state.chart || [];
+    var n = data.length || 1;
+    var max = Math.max.apply(null, data.concat([1]));
+    var slot = 600 / n;
+    var barW = Math.max(4, slot - 5);
+    var parts = ['<line x1="0" y1="131" x2="600" y2="131" stroke="var(--line)" stroke-width="1"/>'];
+    data.forEach(function (v, i) {
+      var h = Math.max(2, (v / max) * 112);
+      var x = i * slot + (slot - barW) / 2;
+      var y = 131 - h;
+      var fill = i === n - 1 ? 'var(--accent)' : 'rgba(60,207,163,.42)';
+      parts.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" fill="' + fill + '"></rect>');
+    });
+    svg.innerHTML = parts.join('');
+    var total = data.reduce(function (a, b) { return a + b; }, 0);
+    qs('#chartTotal').textContent = fmtNum(total);
+    qs('#chartSub').textContent = t('chart.sub', { n: fmtNum(total) });
+  }
+
+  function renderActivity() {
+    var list = qs('#activityList'), empty = qs('#activityEmpty');
+    if (!list) return;
+    qsa('#activityFilters .chip').forEach(function (c) {
+      c.setAttribute('aria-pressed', c.getAttribute('data-act-filter') === activityFilter ? 'true' : 'false');
+    });
+    var all = state.activity.slice(0, 80);
+    var items = activityFilter === 'all' ? all : all.filter(function (a) { return activityCategory(a) === activityFilter; });
+    items = items.slice(0, 40);
+    if (!items.length) {
+      list.innerHTML = '';
+      list.classList.add('hidden');
+      empty.classList.remove('hidden');
+      var et = qs('#activityEmptyText');
+      if (et) et.textContent = t(all.length ? 'activity.filterEmpty' : 'activity.empty');
+      return;
+    }
+    empty.classList.add('hidden');
+    list.classList.remove('hidden');
+    list.innerHTML = items.map(function (a) {
+      var cls = a.kind === 'warn' ? ' warn' : (a.kind === 'bad' ? ' bad' : '');
+      var text = a.key ? t(a.key, a.vars || null) : (a.text || '');
+      return '<div class="feed-item' + cls + '"><span class="fdot"></span><div><div class="ftext">' + esc(text) + '</div><div class="ftime">' + esc(relTime(a.ts)) + '</div></div></div>';
+    }).join('');
+  }
+
+  function renderProcPreview() {
+    var host = qs('#procPreview');
+    if (!host) return;
+    var items = state.processes.slice().sort(function (a, b) { return b.mem - a.mem; }).slice(0, 5);
+    if (!items.length) { host.innerHTML = '<div class="empty"><div class="empty-title">' + esc(t('fw.procEmptyTitle')) + '</div></div>'; return; }
+    host.innerHTML = items.map(function (p) {
+      var blocked = isBlocked(p.path);
+      var badge = blocked
+        ? '<span class="inline-badge bad">' + esc(t('fw.blockedLabel')) + '</span>'
+        : (p.trusted ? '<span class="inline-badge good">' + esc(t('fw.trusted')) + '</span>' : '<span class="inline-badge warn">' + esc(t('fw.unknown')) + '</span>');
+      return '<div class="row-item"><div><div class="r-title">' + esc(p.name) + ' ' + badge + '</div><div class="r-sub">' + esc(p.path) + '</div></div>' +
+        '<div class="small muted" style="font-variant-numeric:tabular-nums;white-space:nowrap">' + esc(fmtNum(p.mem)) + ' MB</div></div>';
+    }).join('');
+  }
+
+  function renderOverview() {
+    var s = state.settings, sig = state.signatures;
+    var score = computeScore();
+
+    var pill = qs('#statusPill'), pillText = qs('#statusPillText');
+    pill.classList.remove('warn', 'bad');
+    var pillKey = 'status.protected';
+    if (score < 50) { pill.classList.add('bad'); pillKey = 'status.atRisk'; }
+    else if (score < 85) { pill.classList.add('warn'); pillKey = 'status.attention'; }
+    pillText.textContent = t(pillKey);
+
+    qs('#scoreNum').textContent = fmtNum(score);
+    var ring = qs('#scoreRing');
+    ring.setAttribute('stroke-dashoffset', String((RING * (1 - score / 100)).toFixed(2)));
+    ring.setAttribute('stroke', score >= 85 ? 'var(--accent)' : score >= 50 ? 'var(--amber)' : 'var(--red)');
+    var gauge = qs('#scoreGauge');
+    if (gauge) gauge.setAttribute('aria-label', t('gauge.score') + ' ' + score + '/100');
+    var gs = qs('#gaugeState');
+    gs.textContent = score === 0 ? t('gauge.stateOff') : t('gauge.state');
+    gs.style.color = score >= 85 ? 'var(--accent)' : score >= 50 ? 'var(--amber)' : 'var(--red)';
+
+    var heroTitle = qs('#heroTitle');
+    if (!s.realtimeOn && !s.firewallOn) heroTitle.textContent = t('hero.off');
+    else if (score < 85) heroTitle.textContent = t('hero.attention');
+    else heroTitle.textContent = t('hero.protected');
+    var sideStatus = qs('#sideStatus');
+    qs('#sideStatusText').textContent = heroTitle.textContent;
+    sideStatus.classList.remove('warn', 'bad');
+    if (!s.realtimeOn && !s.firewallOn) sideStatus.classList.add('bad');
+    else if (score < 85) sideStatus.classList.add('warn');
+    qs('#heroItemRealtime').classList.toggle('off', !s.realtimeOn);
+    qs('#heroItemFirewall').classList.toggle('off', !s.firewallOn);
+    qs('#heroItemSigs').classList.toggle('off', !(Number(sig.count) > 0));
+
+    qs('#swRealtime').setAttribute('aria-checked', s.realtimeOn ? 'true' : 'false');
+    qs('#icoRealtime').classList.toggle('warn', !s.realtimeOn);
+    var rt = qs('#rtStatus');
+    rt.classList.toggle('warn', !s.realtimeOn);
+    rt.innerHTML = '<span class="dot"></span><span>' + esc(t(s.realtimeOn ? 'mod.realtime.on' : 'mod.realtime.off')) + '</span>';
+
+    qs('#swFirewall').setAttribute('aria-checked', s.firewallOn ? 'true' : 'false');
+    qs('#icoFirewall').classList.toggle('warn', !s.firewallOn);
+    var fwSt = qs('#fwStatus');
+    fwSt.classList.toggle('warn', !s.firewallOn);
+    var fwStatusTxt = !s.firewallOn ? t('fw.off') : (state.blockedApps.length === 1 ? t('mod.firewall.onOne') : t('mod.firewall.on', { n: fmtNum(state.blockedApps.length) }));
+    fwSt.innerHTML = '<span class="dot"></span><span id="fwStatusText">' + esc(fwStatusTxt) + '</span>';
+
+    qs('#sigDetail').textContent = t('mod.sigs.detail', { version: sig.version, count: fmtNum(sig.count), published: sig.published });
+    var sigBadge = qs('#sigBadge');
+    sigBadge.textContent = t('mod.sigs.badge');
+    sigBadge.className = 'inline-badge ' + (Number(sig.count) > 0 ? 'good' : 'warn');
+    var ss = qs('#sigStatus');
+    ss.classList.toggle('warn', !s.autoUpdateSignatures);
+    ss.innerHTML = '<span class="dot"></span><span>' + esc(t(s.autoUpdateSignatures ? 'mod.sigs.statusOn' : 'mod.sigs.statusManual')) + '</span>';
+
+    var blockedTotal = (state.chart || []).reduce(function (a, b) { return a + b; }, 0);
+    qs('#statBlocked').textContent = fmtNum(blockedTotal);
+    qs('#statScanned').textContent = fmtNum(state.sessionScanned);
+    qs('#statSignatures').textContent = fmtNum(sig.count);
+    qs('#statSignaturesSub').textContent = 'v' + sig.version;
+    qs('#statNextScan').textContent = nextScanText();
+    qs('#statNextScanSub').textContent = s.selfScanEnabled ? freqPhrase(s.selfScanInterval) + ' · ' + scanModeLabel(s.selfScanType) : '—';
+    qs('#tileQuarantineSub').textContent = state.quarantine.length === 1 ? t('tile.quarantineSubOne') : t('tile.quarantineSub', { n: fmtNum(state.quarantine.length) });
+
+    renderLayers();
+    renderChart();
+    renderActivity();
+    renderProcPreview();
+
+    qs('#swSelfScanOv').setAttribute('aria-checked', s.selfScanEnabled ? 'true' : 'false');
+    qs('#ovScheduleState').textContent = s.selfScanEnabled
+      ? (freqPhrase(s.selfScanInterval) + ' · ' + scanModeLabel(s.selfScanType))
+      : t('ov.sched.off');
+    qs('#ovScheduleNext').textContent = s.selfScanEnabled
+      ? (nextScanInfo().isDue ? t('ov.sched.due') : t('ov.sched.every', { interval: freqLabel(s.selfScanInterval) }) + ' · ' + formatDate(nextScanInfo().due))
+      : t('scans.schedSubOff');
+  }
+
+  function fmtClock(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var m = Math.floor(sec / 60), r = sec % 60;
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
+  function scanStageIndex(p) {
+    if (p >= 100) return 4;
+    if (p < 28) return 0;
+    if (p < 58) return 1;
+    if (p < 90) return 2;
+    return 3;
+  }
+  function renderScanTelemetry() {
+    var idx = scanStageIndex(scan.progress);
+    qsa('#scanStages .stage').forEach(function (st) {
+      var i = Number(st.getAttribute('data-stage'));
+      st.classList.toggle('done', idx > i);
+      st.classList.toggle('active', !scan.paused && idx === i);
+      if (!scan.paused && idx === i) st.setAttribute('aria-current', 'step'); else st.removeAttribute('aria-current');
+    });
+    var filesEl = qs('#scanFilesLive');
+    if (filesEl) filesEl.textContent = fmtNum(Math.round((scan.filesTotal || 0) * scan.progress / 100));
+    var threatsEl = qs('#scanThreatsLive');
+    if (threatsEl) threatsEl.textContent = fmtNum(scan.progress >= 62 && scan.willFindThreat ? 1 : 0);
+    var elapsedEl = qs('#scanElapsed');
+    if (elapsedEl) {
+      var elapsedMs = scan.elapsedBefore + (scan.running && !scan.paused ? Date.now() - scan.startedAt : 0);
+      elapsedEl.textContent = fmtClock(elapsedMs / 1000);
+    }
+  }
+
+  function renderScans() {
+    var s = state.settings;
+    qs('#scanSmart').setAttribute('aria-pressed', scan.mode === 'smart' ? 'true' : 'false');
+    qs('#scanFull').setAttribute('aria-pressed', scan.mode === 'full' ? 'true' : 'false');
+    qs('#scanSmart').disabled = scan.running;
+    qs('#scanFull').disabled = scan.running;
+    var startBtn = qs('#btnStartScan');
+    startBtn.disabled = scan.running;
+    startBtn.textContent = scan.running ? t('scans.scanning', { mode: scanModeLabel(scan.mode) }) : t('scans.start');
+    qs('#btnCancelScan').classList.toggle('hidden', !scan.running);
+    var pauseBtn = qs('#btnPauseScan');
+    pauseBtn.classList.toggle('hidden', !scan.running);
+    pauseBtn.setAttribute('aria-pressed', scan.paused ? 'true' : 'false');
+    pauseBtn.textContent = scan.paused ? t('scans.resume') : t('scans.pause');
+
+    var sub = qs('#scSchedSub');
+    if (s.selfScanEnabled) {
+      var info = nextScanInfo();
+      sub.textContent = t('scans.schedSubOn', {
+        interval: freqLabel(s.selfScanInterval),
+        when: info.isDue ? t('ov.sched.due') : formatDate(info.due)
+      });
+    } else {
+      sub.textContent = t('scans.schedSubOff');
+    }
+    qs('#scNext').textContent = nextScanText();
+    qs('#scLast').textContent = state.lastSelfScan ? formatDate(state.lastSelfScan) : t('time.never');
+    qs('#btnRunScheduled').disabled = scan.running;
+
+    var hist = qs('#scanHistory'), empty = qs('#scanHistoryEmpty');
+    if (!state.scanHistory.length) {
+      hist.innerHTML = '';
+      hist.classList.add('hidden');
+      empty.classList.remove('hidden');
+    } else {
+      empty.classList.add('hidden');
+      hist.classList.remove('hidden');
+      hist.innerHTML = state.scanHistory.map(function (h) {
+        var title = t(h.mode === 'full' ? 'scans.histFull' : 'scans.histSmart');
+        var badgeCls = h.threats > 0 ? 'warn' : 'good';
+        var badgeTxt = h.threats > 0 ? t('scans.histFound', { n: fmtNum(h.threats) }) : t('scans.histClean');
+        return '<div class="row-item"><div><div class="r-title">' + esc(title) + ' <span class="inline-badge ' + badgeCls + '">' + esc(badgeTxt) + '</span></div>' +
+          '<div class="r-sub">' + esc(t('scans.histLine', { files: fmtNum(h.files), threats: fmtNum(h.threats), duration: fmtDuration(h.duration) })) + ' · ' + esc(relTime(h.ts)) + ' · ' + esc(t(h.scheduled ? 'scans.histScheduled' : 'scans.histManual')) + '</div></div></div>';
+      }).join('');
+    }
+
+    var pw = qs('#scanProgressWrap');
+    pw.classList.toggle('hidden', !scan.running);
+    if (scan.running) {
+      qs('#scanProgressBar').setAttribute('aria-valuenow', String(Math.round(scan.progress)));
+      qs('#scanBar').style.width = scan.progress.toFixed(1) + '%';
+      qs('#scanPercent').textContent = fmtNum(Math.round(scan.progress)) + '%';
+      qs('#scanStatusText').textContent = scan.paused ? t('scans.paused') : t('scans.scanning', { mode: scanModeLabel(scan.mode) });
+      renderScanTelemetry();
+    }
+    var res = qs('#scanResult');
+    if (scan.result) {
+      res.className = 'notice ' + scan.result.kind;
+      qs('#scanResultText').textContent = t(scan.result.key, scan.result.vars);
+      var actBtn = qs('#btnScanResultAction');
+      if (scan.result.actionKey) {
+        actBtn.classList.remove('hidden');
+        actBtn.textContent = t(scan.result.actionKey);
+      } else {
+        actBtn.classList.add('hidden');
+      }
+    } else {
+      res.className = 'notice success hidden';
+    }
+  }
+
+  function renderFirewall() {
+    var on = state.settings.firewallOn;
+    qs('#fwStateSub').textContent = on ? t('fw.stateAllOn') : t('fw.stateOff');
+
+    ['Domain', 'Private', 'Public'].forEach(function (name) {
+      var card = qs('#prof' + name), badge = qs('#prof' + name + 'Badge');
+      card.style.opacity = on ? '' : '0.65';
+      badge.className = 'inline-badge ' + (on ? 'good' : 'bad');
+      badge.textContent = on ? t('fw.on') : t('fw.off');
+    });
+
+    var btnOn = qs('#btnFwOn'), btnSec = qs('#btnFwSecure');
+    if (!fwBusy) {
+      btnOn.textContent = t('fw.turnOn');
+      btnOn.disabled = on;
+      btnSec.disabled = false;
+    }
+
+    applyNotice(qs('#fwFeedback'), fwBusy ? { kind: 'info', key: 'fw.busy' } : fwNotice);
+
+    var list = qs('#blockedList'), empty = qs('#blockedEmpty');
+    if (!state.blockedApps.length) {
+      list.innerHTML = '';
+      list.classList.add('hidden');
+      empty.classList.remove('hidden');
+    } else {
+      empty.classList.add('hidden');
+      list.classList.remove('hidden');
+      list.innerHTML = state.blockedApps.map(function (a) {
+        return '<div class="row-item"><div style="min-width:0"><div class="r-title">' + esc(a.name) + '</div>' +
+          '<div class="r-sub" style="direction:ltr;text-align:start;overflow-wrap:anywhere">' + esc(a.path) + '</div></div>' +
+          '<div class="row-actions"><button type="button" class="btn btn-secondary btn-sm" data-unblock="' + esc(a.path) + '">' + esc(t('fw.unblock')) + '</button></div></div>';
+      }).join('');
+    }
+
+    var pauseBtn = qs('#btnProcPause');
+    pauseBtn.textContent = procPaused ? t('fw.resumeLabel') : t('fw.pauseLabel');
+    pauseBtn.setAttribute('aria-pressed', procPaused ? 'true' : 'false');
+    qs('#procStatus').textContent = procPaused
+      ? t('fw.procPaused', { n: fmtNum(state.processes.length) })
+      : t('fw.procWatching', { n: fmtNum(state.processes.length) });
+
+    renderProcList();
+  }
+
+  function renderProcList() {
+    var list = qs('#procList'), empty = qs('#procEmpty');
+    if (!list) return;
+    var input = qs('#procSearch');
+    var q = ((input && input.value) || '').trim().toLowerCase();
+    var items = state.processes.slice().sort(function (a, b) { return b.mem - a.mem; }).filter(function (p) {
+      if (!q) return true;
+      return String(p.name).toLowerCase().indexOf(q) >= 0 || String(p.path).toLowerCase().indexOf(q) >= 0 || String(p.pid).indexOf(q) >= 0;
+    });
+    if (!items.length) {
+      list.innerHTML = '';
+      empty.classList.remove('hidden');
+      return;
+    }
+    empty.classList.add('hidden');
+    list.innerHTML = items.map(function (p) {
+      var blocked = isBlocked(p.path);
+      var tag = blocked
+        ? '<span class="tag blocked">' + esc(t('fw.blockedLabel')) + '</span>'
+        : (p.trusted ? '<span class="tag">' + esc(t('fw.trusted')) + '</span>' : '<span class="tag unknown">' + esc(t('fw.unknown')) + '</span>');
+      var action = blocked
+        ? '<button type="button" class="btn btn-secondary btn-sm" data-proc-action="unblock" data-proc-path="' + esc(p.path) + '">' + esc(t('fw.unblockBtn')) + '</button>'
+        : '<button type="button" class="btn btn-danger btn-sm" data-proc-action="block" data-proc-path="' + esc(p.path) + '">' + esc(t('fw.blockRow')) + '</button>';
+      return '<div class="trow proc-cols">' +
+        '<div style="min-width:0"><div class="pname">' + esc(p.name) + '</div><div class="ppath">' + esc(p.path) + '</div></div>' +
+        '<div class="num">' + esc(fmtNum(p.pid)) + '</div>' +
+        '<div class="num col-optional">' + esc(fmtNum(p.mem)) + ' MB</div>' +
+        '<div class="num col-optional">' + esc(fmtNum(p.cpu)) + '%</div>' +
+        '<div class="col-optional">' + tag + '</div>' +
+        '<div>' + action + '</div>' +
+        '</div>';
+    }).join('');
+  }
+
+  function renderQuarantine() {
+    var list = qs('#quarantineList'), empty = qs('#quarantineEmpty');
+    var summary = qs('#qSummary'), btnAll = qs('#btnEmptyQuarantine');
+    var n = state.quarantine.length;
+    summary.textContent = n === 1 ? t('q.summaryOne') : t('q.summary', { n: fmtNum(n) });
+    btnAll.textContent = qDeleteAllArmed ? t('q.confirmDeleteAll') : t('q.deleteAll');
+    btnAll.disabled = n === 0;
+    if (!n) {
+      list.innerHTML = '';
+      list.classList.add('hidden');
+      empty.classList.remove('hidden');
+      return;
+    }
+    empty.classList.add('hidden');
+    list.classList.remove('hidden');
+    list.innerHTML = state.quarantine.map(function (item) {
+      var sev = item.severity === 'high' ? 'bad' : 'warn';
+      var when = Date.parse(item.date);
+      return '<div class="row-item"><div style="min-width:0"><div class="r-title">' + esc(item.file) + ' <span class="inline-badge ' + sev + '">' + esc(item.threat) + '</span></div>' +
+        '<div class="r-sub" style="direction:ltr;text-align:start;overflow-wrap:anywhere">' + esc(item.path) + '</div>' +
+        '<div class="r-sub">' + esc(item.size) + ' · ' + esc(when ? formatDate(when) : '') + '</div></div>' +
+        '<div class="row-actions"><button type="button" class="btn btn-secondary btn-sm" data-q-action="restore" data-q-id="' + esc(item.id) + '">' + esc(t('q.restore')) + '</button>' +
+        '<button type="button" class="btn btn-danger btn-sm" data-q-action="delete" data-q-id="' + esc(item.id) + '">' + esc(t('q.delete')) + '</button></div></div>';
+    }).join('');
+  }
+
+  function renderUpdates() {
+    var sig = state.signatures, s = state.settings;
+    qs('#updBadge').textContent = 'v' + sig.version;
+    qs('#updVersion').textContent = 'v' + sig.version;
+    qs('#updCount').textContent = fmtNum(sig.count);
+    qs('#updPublished').textContent = sig.published;
+    qs('#updKey').textContent = sig.keyId;
+    qs('#updSource').textContent = sig.source;
+    qs('#updLastCheck').textContent = state.lastUpdateCheck ? formatDate(state.lastUpdateCheck) : t('upd.neverChecked');
+    var chg = document.getElementById('chg.signatures');
+    if (chg) chg.textContent = t('chg.signaturesText', { count: fmtNum(sig.count), published: sig.published });
+    qsa('.seg-btn[data-channel]').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-channel') === s.updateChannel ? 'true' : 'false');
+    });
+    qsa('[data-toggle="autoUpdateSignatures"]').forEach(function (sw) {
+      sw.setAttribute('aria-checked', s.autoUpdateSignatures ? 'true' : 'false');
+    });
+    qs('#btnCheckUpdate').disabled = updBusy;
+    var pr = qs('#updProgressWrap');
+    if (pr) pr.classList.toggle('hidden', !updBusy);
+    var rt = qs('#btnRetryUpdate');
+    if (rt) {
+      rt.classList.toggle('hidden', !(updNotice && updNotice.kind === 'error'));
+      rt.disabled = updBusy;
+    }
+    applyNotice(qs('#updStatus'), updBusy ? { kind: 'info', key: 'upd.checking' } : updNotice);
+  }
+
+  function renderSettings() {
+    var s = state.settings;
+    qsa('[data-toggle]').forEach(function (sw) {
+      var k = sw.getAttribute('data-toggle');
+      if (k in s) sw.setAttribute('aria-checked', s[k] ? 'true' : 'false');
+    });
+    qs('#swSelfScanOv').setAttribute('aria-checked', s.selfScanEnabled ? 'true' : 'false');
+    qsa('#intervalSeg .seg-btn').forEach(function (b) {
+      b.setAttribute('aria-pressed', Number(b.getAttribute('data-interval')) === Number(s.selfScanInterval) ? 'true' : 'false');
+    });
+    qsa('#scanTypeSeg .seg-btn').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-scantype') === s.selfScanType ? 'true' : 'false');
+    });
+    qs('#setNextScan').textContent = nextScanText();
+    qs('#setLastScan').textContent = state.lastSelfScan ? formatDate(state.lastSelfScan) : t('time.never');
+
+    var list = qs('#exclusionList'), empty = qs('#exclusionEmpty');
+    if (!s.exclusions.length) {
+      list.innerHTML = '';
+      list.classList.add('hidden');
+      empty.classList.remove('hidden');
+    } else {
+      empty.classList.add('hidden');
+      list.classList.remove('hidden');
+      list.innerHTML = s.exclusions.map(function (p) {
+        return '<div class="row-item"><div style="min-width:0"><div class="r-title" style="direction:ltr;text-align:start;overflow-wrap:anywhere;font-size:12px">' + esc(p) + '</div></div>' +
+          '<div class="row-actions"><button type="button" class="btn btn-secondary btn-sm" data-excl-remove="' + esc(p) + '">' + esc(t('q.delete')) + '</button></div></div>';
+      }).join('');
+    }
+
+    var em = qs('#exclusionMsg');
+    if (em) {
+      if (exclusionNotice) {
+        em.classList.remove('hidden');
+        em.textContent = t(exclusionNotice.key, exclusionNotice.vars || {});
+        em.style.color = exclusionNotice.kind === 'error' ? 'var(--red)' : 'var(--accent)';
+      } else {
+        em.classList.add('hidden');
+        em.textContent = '';
+      }
+    }
+    var hint = qs('#setHint');
+    if (hint) {
+      if (settingsHint) {
+        hint.textContent = t(settingsHint.key, settingsHint.vars || {});
+        hint.style.color = settingsHint.kind === 'error' ? 'var(--red)' : 'var(--muted)';
+      } else {
+        hint.textContent = '';
+      }
+    }
+    var resetBtn = qs('#btnResetSettings');
+    resetBtn.textContent = resetArmed ? t('set.resetConfirm') : t('set.resetBtn');
+  }
+
+  function renderAll() {
+    applyI18nDom();
+    renderTop();
+    renderOverview();
+    renderScans();
+    renderFirewall();
+    renderQuarantine();
+    renderUpdates();
+    renderSettings();
+  }
+
+  var VIEWS = ['overview', 'scans', 'firewall', 'quarantine', 'updates', 'settings'];
+  function navigate(view) {
+    if (VIEWS.indexOf(view) < 0) view = 'overview';
+    state.activeView = view;
+    saveState();
+    qsa('button[data-view]').forEach(function (b) {
+      var on = b.getAttribute('data-view') === view;
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    qsa('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-' + view); });
+    var title = qs('#pageTitle'), sub = qs('#pageSub');
+    title.setAttribute('data-i18n', 'page.' + view);
+    title.textContent = t('page.' + view);
+    sub.setAttribute('data-i18n', 'page.' + view + 'Sub');
+    sub.textContent = t('page.' + view + 'Sub');
+  }
+
+  function setLang(lang) {
+    state.lang = lang === 'fa' ? 'fa' : 'en';
+    saveState();
+    renderAll();
+  }
+  function toggleLang() { setLang(state.lang === 'en' ? 'fa' : 'en'); }
+
+  function applyFwNotice() {
+    applyNotice(qs('#fwFeedback'), fwBusy ? { kind: 'info', key: 'fw.busy' } : fwNotice);
+  }
+
+  function applyFirewall(on, source) {
+    if (fwBusy) return;
+    fwBusy = true;
+    fwNotice = null;
+    var sw = qs('#swFirewall'), btnOn = qs('#btnFwOn'), btnSec = qs('#btnFwSecure');
+    sw.disabled = true;
+    btnOn.disabled = true;
+    btnSec.disabled = true;
+    applyFwNotice();
+    setTimeout(function () {
+      fwBusy = false;
+      sw.disabled = false;
+      state.settings.firewallOn = !!on;
+      saveState();
+      if (on) {
+        fwNotice = { kind: 'success', key: source === 'secure' ? 'fw.feedbackSecure' : 'fw.feedbackOn' };
+      } else {
+        fwNotice = { kind: 'warn', key: 'fw.feedbackOff' };
+      }
+      addActivity(on ? 'ok' : 'warn', on ? (source === 'secure' ? 'act.firewallSecure' : 'act.firewallOn') : 'act.firewallOff');
+      renderAll();
+      applyFwNotice();
+      toast(t(fwNotice.key), on ? 'success' : 'warn');
+    }, 450);
+  }
+
+  function toggleSelfScan() {
+    var s = state.settings;
+    s.selfScanEnabled = !s.selfScanEnabled;
+    saveState();
+    var msgKey = s.selfScanEnabled ? 'set.selfScanOn' : 'set.selfScanOff';
+    var vars = s.selfScanEnabled ? { interval: freqPhrase(s.selfScanInterval) } : null;
+    settingsHint = { kind: s.selfScanEnabled ? 'ok' : 'warn', key: msgKey, vars: vars };
+    renderAll();
+    toast(t(msgKey, vars), s.selfScanEnabled ? 'success' : 'warn');
+  }
+
+  function handleToggle(key) {
+    var s = state.settings;
+    if (key === 'firewallOn') { applyFirewall(!s.firewallOn); return; }
+    if (key === 'selfScanEnabled') { toggleSelfScan(); return; }
+    if (!(key in s)) return;
+    var next = !s[key];
+    s[key] = next;
+    saveState();
+    var toastKey = '', toastVars = null, kind = next ? 'success' : 'warn';
+    if (key === 'realtimeOn') {
+      toastKey = next ? 'set.rtOn' : 'set.rtOff';
+      addActivity(next ? 'ok' : 'warn', next ? 'act.realtimeOn' : 'act.realtimeOff');
+    } else if (key === 'startWithWindows') {
+      toastKey = next ? 'set.startOn' : 'set.startOff';
+      addActivity(next ? 'ok' : 'info', next ? 'act.startupOn' : 'act.startupOff');
+      settingsHint = { kind: next ? 'ok' : 'info', key: toastKey };
+    } else if (key === 'autoRealtime') {
+      toastKey = next ? 'set.rtOn' : 'set.rtOff';
+      settingsHint = { kind: 'ok', key: toastKey };
+    } else if (key === 'webShieldOn' || key === 'usbScanOn' || key === 'sandboxOn' || key === 'behaviorOn' || key === 'canary') {
+      var layerId = key === 'webShieldOn' ? 'web' : key === 'usbScanOn' ? 'usb' : key === 'sandboxOn' ? 'sandbox' : key === 'behaviorOn' ? 'behavior' : 'ransom';
+      var lvVars = { layer: t('layer.' + layerId + '.title') };
+      toastKey = next ? 'layers.switchedOn' : 'layers.switchedOff';
+      toastVars = lvVars;
+      settingsHint = { kind: next ? 'ok' : 'warn', key: toastKey, vars: lvVars };
+      addActivity(next ? 'ok' : 'warn', next ? 'act.layerOn' : 'act.layerOff', lvVars);
+    } else if (key === 'minimizeToTray' || key === 'autoUpdateSignatures' || key === 'missedScanOnLaunch' || key === 'updateAlerts' || key === 'threatAlerts' || key === 'weeklyReport') {
+      toastKey = 'set.saved';
+      settingsHint = { kind: 'ok', key: 'set.saved' };
+    }
+    renderAll();
+    if (toastKey) toast(t(toastKey, toastVars), kind);
+  }
+
+  function finishScan(scheduled, totalFiles, durationSec) {
+    if (scan.timer) { clearInterval(scan.timer); scan.timer = null; }
+    scan.running = false;
+    scan.paused = false;
+    scan.progress = 100;
+    var modeLabel = scanModeLabel(scan.mode);
+    var threats = 0, threatEntry = null;
+    if (scan.mode === 'smart' && !state.quarantine.some(function (q) { return q.file === 'invoice_2026.pdf.exe'; })) {
+      threatEntry = {
+        id: 'q' + Date.now(), file: 'invoice_2026.pdf.exe', threat: 'Trojan.Win32.Agent',
+        path: 'C:\\Users\\Ali\\Downloads\\invoice_2026.pdf.exe', size: '248 KB', severity: 'high', date: nowIso()
+      };
+      state.quarantine.unshift(threatEntry);
+      threats = 1;
+    }
+    var ts = Date.now();
+    state.scanHistory.unshift({
+      id: 'h' + ts, mode: scan.mode, scheduled: !!scheduled,
+      files: totalFiles, threats: threats, duration: durationSec, ts: ts
+    });
+    if (state.scanHistory.length > 20) state.scanHistory.length = 20;
+    state.sessionScanned = (Number(state.sessionScanned) || 0) + totalFiles;
+    if (scheduled) state.lastSelfScan = ts;
+    saveState();
+    var vars = { mode: modeLabel, files: fmtNum(totalFiles), threats: fmtNum(threats), duration: fmtDuration(durationSec) };
+    if (threats > 0) {
+      scan.result = { kind: 'warn', key: 'scans.completeThreats', vars: vars, actionKey: 'scans.viewQuarantine' };
+      addActivity('bad', 'act.scanThreat', { mode: modeLabel, threat: threatEntry.threat, file: threatEntry.file });
+      addActivity('warn', 'act.quarantined', { file: threatEntry.file, threat: threatEntry.threat });
+      toast(t('scans.toastThreat', { mode: modeLabel, n: fmtNum(threats) }), 'warn');
+    } else {
+      scan.result = { kind: 'success', key: 'scans.completeClean', vars: vars, actionKey: null };
+      addActivity('ok', 'act.scanDone', { mode: modeLabel, files: fmtNum(totalFiles) });
+      toast(t('scans.toastClean', { mode: modeLabel }), 'success');
+    }
+    if (scheduled) addActivity('info', 'act.scanScheduled', { mode: modeLabel });
+    renderAll();
+  }
+
+  function startScan(mode, scheduled) {
+    if (scan.running) { toast(t('scans.busy'), 'warn'); return; }
+    scan.mode = mode === 'full' ? 'full' : 'smart';
+    scan.running = true;
+    scan.paused = false;
+    scan.progress = 0;
+    scan.result = null;
+    var isFull = scan.mode === 'full';
+    var totalFiles = isFull ? 96540 : 18420;
+    var durationMs = isFull ? 3000 : 2200;
+    var durationSec = isFull ? 184 : 12;
+    scan.startedAt = Date.now();
+    scan.elapsedBefore = 0;
+    scan.filesTotal = totalFiles;
+    scan.durationMs = durationMs;
+    scan.scheduled = !!scheduled;
+    scan.willFindThreat = scan.mode === 'smart' && !state.quarantine.some(function (q) { return q.file === 'invoice_2026.pdf.exe'; });
+    navigate('scans');
+    renderAll();
+    addActivity('info', 'act.scanStart', { mode: scanModeLabel(scan.mode) });
+    var paths = [
+      'C:\\Users\\Ali\\Downloads\\setup.exe',
+      'C:\\Users\\Ali\\AppData\\Local\\Temp\\tmp_91a2.tmp',
+      'C:\\Windows\\System32\\drivers\\etc\\hosts',
+      'C:\\Program Files\\Common Files\\update.dll',
+      'C:\\Users\\Ali\\Documents\\report.docx',
+      'C:\\Users\\Ali\\Desktop\\archive.zip'
+    ];
+    var fileEl = qs('#scanFileText');
+    scan.timer = setInterval(function () {
+      if (scan.paused) return;
+      var elapsed = scan.elapsedBefore + (Date.now() - scan.startedAt);
+      scan.progress = clamp(elapsed / scan.durationMs * 100, 0, 100);
+      var filesDone = Math.round(scan.filesTotal * scan.progress / 100);
+      qs('#scanProgressBar').setAttribute('aria-valuenow', String(Math.round(scan.progress)));
+      qs('#scanBar').style.width = scan.progress.toFixed(1) + '%';
+      qs('#scanPercent').textContent = fmtNum(Math.round(scan.progress)) + '%';
+      qs('#scanStatusText').textContent = t('scans.eligible', { files: fmtNum(filesDone) });
+      fileEl.textContent = paths[Math.floor(elapsed / 140) % paths.length];
+      renderScanTelemetry();
+      if (scan.progress >= 100) finishScan(scan.scheduled, scan.filesTotal, durationSec);
+    }, 70);
+  }
+
+  function togglePauseScan() {
+    if (!scan.running) return;
+    if (scan.paused) {
+      scan.paused = false;
+      scan.startedAt = Date.now();
+    } else {
+      scan.paused = true;
+      scan.elapsedBefore += Date.now() - scan.startedAt;
+      addActivity('info', 'act.scanPaused', { mode: scanModeLabel(scan.mode) });
+    }
+    renderAll();
+    toast(t(scan.paused ? 'scans.pausedToast' : 'scans.resumedToast'), 'info');
+  }
+
+  function cancelScan() {
+    if (!scan.running) return;
+    if (scan.timer) { clearInterval(scan.timer); scan.timer = null; }
+    scan.running = false;
+    scan.paused = false;
+    scan.progress = 0;
+    scan.result = null;
+    addActivity('info', 'act.scanCancelled', { mode: scanModeLabel(scan.mode) });
+    toast(t('scans.cancelled'), 'warn');
+    renderAll();
+  }
+
+  function checkForUpdates() {
+    if (updBusy) return;
+    updBusy = true;
+    updNotice = null;
+    renderUpdates();
+    setTimeout(function () {
+      updBusy = false;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        updNotice = { kind: 'error', key: 'upd.offline' };
+        addActivity('bad', 'act.updateFailed');
+        toast(t('upd.offline'), 'error');
+      } else {
+        state.lastUpdateCheck = Date.now();
+        saveState();
+        updNotice = {
+          kind: 'success', key: 'upd.upToDate',
+          vars: { version: 'v' + state.signatures.version, count: fmtNum(state.signatures.count) }
+        };
+        addActivity('ok', 'act.updateChecked', { version: state.signatures.version, count: fmtNum(state.signatures.count) });
+        toast(t(updNotice.key, updNotice.vars), 'success');
+      }
+      renderAll();
+    }, 1100);
+  }
+
+  function blockApplication(rawPath) {
+    var path = String(rawPath || '').trim().replace(/^"|"$/g, '');
+    var msgEl = qs('#blockMsg');
+    function showBlockMsg(text, kind) {
+      msgEl.classList.remove('hidden');
+      msgEl.textContent = text;
+      msgEl.style.color = kind === 'error' ? 'var(--red)' : 'var(--amber)';
+    }
+    if (path.length < 4 || path.indexOf('\\') < 0) {
+      showBlockMsg(t('fw.blockedInvalid'), 'error');
+      toast(t('fw.blockedInvalid'), 'error');
+      return false;
+    }
+    var name = baseName(path);
+    if (isBlocked(path)) {
+      showBlockMsg(t('fw.blockedDuplicate', { name: name }), 'warn');
+      return false;
+    }
+    state.blockedApps.unshift({ path: path, name: name, ts: Date.now() });
+    saveState();
+    msgEl.classList.add('hidden');
+    msgEl.textContent = '';
+    qs('#blockPath').value = '';
+    addActivity('warn', 'act.blockedApp', { name: name });
+    toast(t('fw.blockedAdded', { path: path }), 'success');
+    renderAll();
+    return true;
+  }
+
+  function unblockApplication(path) {
+    var lp = String(path || '').toLowerCase();
+    var idx = -1;
+    state.blockedApps.forEach(function (a, i) { if (String(a.path).toLowerCase() === lp) idx = i; });
+    if (idx < 0) return;
+    var name = state.blockedApps[idx].name;
+    state.blockedApps.splice(idx, 1);
+    saveState();
+    addActivity('ok', 'act.unblockedApp', { name: name });
+    toast(t('fw.unblocked', { name: name }), 'success');
+    renderAll();
+  }
+
+  function togglePause() {
+    procPaused = !procPaused;
+    renderAll();
+    toast(t(procPaused ? 'fw.procPaused' : 'fw.procWatching', { n: fmtNum(state.processes.length) }), 'info');
+  }
+
+  function qConfirmEmpty() {
+    var btn = qs('#btnEmptyQuarantine');
+    if (!state.quarantine.length) { toast(t('q.alreadyEmpty'), 'info'); return; }
+    if (!qDeleteAllArmed) {
+      qDeleteAllArmed = true;
+      btn.textContent = t('q.confirmDeleteAll');
+      clearTimeout(qDeleteTimer);
+      qDeleteTimer = setTimeout(function () { qDeleteAllArmed = false; renderQuarantine(); }, 4000);
+      return;
+    }
+    clearTimeout(qDeleteTimer);
+    qDeleteAllArmed = false;
+    var n = state.quarantine.length;
+    state.quarantine = [];
+    saveState();
+    addActivity('ok', 'act.deletedAll', { n: fmtNum(n) });
+    toast(t('q.deletedAll'), 'success');
+    renderAll();
+  }
+
+  function handleQAction(action, id) {
+    var idx = -1;
+    state.quarantine.forEach(function (q, i) { if (q.id === id) idx = i; });
+    if (idx < 0) return;
+    var item = state.quarantine[idx];
+    state.quarantine.splice(idx, 1);
+    saveState();
+    if (action === 'restore') {
+      addActivity('ok', 'act.restored', { file: item.file });
+      toast(t('q.restored', { file: item.file }), 'success');
+    } else {
+      addActivity('info', 'act.deleted', { file: item.file });
+      toast(t('q.deleted', { file: item.file }), 'info');
+    }
+    renderAll();
+  }
+
+  function setIntervalSetting(hours) {
+    var s = state.settings;
+    s.selfScanInterval = hours;
+    saveState();
+    var phrase = freqPhrase(hours);
+    settingsHint = { kind: 'ok', key: 'set.intervalSet', vars: { interval: phrase } };
+    addActivity('info', 'act.selfScanSaved', { interval: phrase, type: scanModeLabel(s.selfScanType) });
+    toast(t('set.intervalSet', { interval: phrase }), 'success');
+    renderAll();
+  }
+
+  function setScanTypeSetting(type) {
+    var s = state.settings;
+    s.selfScanType = type === 'full' ? 'full' : 'smart';
+    saveState();
+    var label = scanModeLabel(s.selfScanType);
+    settingsHint = { kind: 'ok', key: 'set.scanTypeSet', vars: { type: label } };
+    addActivity('info', 'act.selfScanSaved', { interval: freqPhrase(s.selfScanInterval), type: label });
+    toast(t('set.scanTypeSet', { type: label }), 'success');
+    renderAll();
+  }
+
+  function setChannel(ch) {
+    state.settings.updateChannel = ch === 'beta' ? 'beta' : 'stable';
+    saveState();
+    var label = t(state.settings.updateChannel === 'beta' ? 'upd.channelBeta' : 'upd.channelStable');
+    updNotice = { kind: 'info', key: 'upd.channelSaved', vars: { channel: label } };
+    toast(t('upd.channelSaved', { channel: label }), 'success');
+    renderAll();
+  }
+
+  function addExclusion() {
+    var input = qs('#exclusionInput');
+    var val = (input.value || '').trim();
+    var s = state.settings;
+    if (!val) {
+      exclusionNotice = { kind: 'error', key: 'set.excludedInvalid' };
+      renderAll();
+      toast(t('set.excludedInvalid'), 'error');
+      return;
+    }
+    if (s.exclusions.some(function (x) { return String(x).toLowerCase() === val.toLowerCase(); })) {
+      exclusionNotice = { kind: 'error', key: 'set.excludedExists' };
+      renderAll();
+      toast(t('set.excludedExists'), 'error');
+      return;
+    }
+    s.exclusions.push(val);
+    saveState();
+    input.value = '';
+    exclusionNotice = { kind: 'ok', key: 'set.excludedAdded', vars: { path: val } };
+    addActivity('info', 'act.exclusionAdded', { path: val });
+    toast(t('set.excludedAdded', { path: val }), 'success');
+    renderAll();
+  }
+
+  function removeExclusion(path) {
+    var s = state.settings;
+    var idx = -1;
+    s.exclusions.forEach(function (x, i) { if (x === path) idx = i; });
+    if (idx < 0) return;
+    s.exclusions.splice(idx, 1);
+    saveState();
+    exclusionNotice = null;
+    addActivity('info', 'act.exclusionRemoved', { path: path });
+    toast(t('set.excludedRemoved', { path: path }), 'info');
+    renderAll();
+  }
+
+  function handleReset() {
+    if (!resetArmed) {
+      resetArmed = true;
+      renderAll();
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(function () { resetArmed = false; renderAll(); }, 4000);
+      return;
+    }
+    clearTimeout(resetTimer);
+    resetArmed = false;
+    state.settings = defaultState().settings;
+    saveState();
+    settingsHint = { kind: 'ok', key: 'set.resetDone' };
+    exclusionNotice = null;
+    addActivity('info', 'act.settingsReset');
+    toast(t('set.resetDone'), 'success');
+    renderAll();
+  }
+
+  function onDelegatedClick(e) {
+    var target = e.target;
+    if (!target || !target.closest) return;
+    var el;
+    if ((el = target.closest('button[data-view]'))) { navigate(el.getAttribute('data-view')); return; }
+    if ((el = target.closest('[data-nav]'))) { navigate(el.getAttribute('data-nav')); return; }
+    if (target.closest('#langBtn') || target.closest('#btnLangSetting')) { toggleLang(); return; }
+    if (target.closest('#swSelfScanOv')) { toggleSelfScan(); return; }
+    if (target.closest('#btnFixAll')) { fixAllIssues(); return; }
+    if ((el = target.closest('[data-layer]'))) { handleToggle(el.getAttribute('data-layer')); return; }
+    if ((el = target.closest('[data-act-filter]'))) { activityFilter = el.getAttribute('data-act-filter'); renderActivity(); return; }
+    if ((el = target.closest('[data-toggle]'))) { handleToggle(el.getAttribute('data-toggle')); return; }
+    if (target.closest('#btnSmartScan') || target.closest('#tileSmartScan')) { scan.mode = 'smart'; startScan('smart', false); return; }
+    if (target.closest('#btnFullScan') || target.closest('#tileFullScan')) { scan.mode = 'full'; startScan('full', false); return; }
+    if (target.closest('#scanSmart')) { if (!scan.running) { scan.mode = 'smart'; renderAll(); } return; }
+    if (target.closest('#scanFull')) { if (!scan.running) { scan.mode = 'full'; renderAll(); } return; }
+    if (target.closest('#btnStartScan')) { startScan(scan.mode, false); return; }
+    if (target.closest('#btnPauseScan')) { togglePauseScan(); return; }
+    if (target.closest('#btnCancelScan')) { cancelScan(); return; }
+    if (target.closest('#btnRunScheduled') || target.closest('#btnSettingsRunScan') || target.closest('#btnOvRunScan')) {
+      if (scan.running) { toast(t('scans.busy'), 'warn'); return; }
+      startScan(state.settings.selfScanType, true);
+      return;
+    }
+    if (target.closest('#btnClearHistory')) {
+      state.scanHistory = [];
+      saveState();
+      renderAll();
+      toast(t('set.saved'), 'info');
+      return;
+    }
+    if (target.closest('#btnScanResultAction')) { navigate('quarantine'); return; }
+    if (target.closest('#btnOpenScheduleSettings')) { navigate('settings'); return; }
+    if (target.closest('#btnUpdateSigs') || target.closest('#btnUpdateSigs2')) { navigate('updates'); checkForUpdates(); return; }
+    if (target.closest('#btnCheckUpdate') || target.closest('#btnRetryUpdate')) { checkForUpdates(); return; }
+    if (target.closest('#btnFwOn')) {
+      if (!state.settings.firewallOn) applyFirewall(true);
+      else { fwNotice = { kind: 'info', key: 'fw.feedbackAlreadyOn' }; applyFwNotice(); toast(t('fw.feedbackAlreadyOn'), 'info'); }
+      return;
+    }
+    if (target.closest('#btnFwSecure')) { applyFirewall(true, 'secure'); return; }
+    if (target.closest('#btnBlockApp')) { blockApplication(qs('#blockPath').value); return; }
+    if ((el = target.closest('[data-unblock]'))) { unblockApplication(el.getAttribute('data-unblock')); return; }
+    if (target.closest('#btnProcPause')) { togglePause(); return; }
+    if (target.closest('#btnProcRefresh')) { renderProcList(); toast(t('fw.procRefreshed'), 'info'); return; }
+    if ((el = target.closest('[data-proc-action]'))) {
+      var act = el.getAttribute('data-proc-action');
+      var pth = el.getAttribute('data-proc-path');
+      if (act === 'block') blockApplication(pth); else unblockApplication(pth);
+      return;
+    }
+    if (target.closest('#btnEmptyQuarantine')) { qConfirmEmpty(); return; }
+    if ((el = target.closest('[data-q-action]'))) { handleQAction(el.getAttribute('data-q-action'), el.getAttribute('data-q-id')); return; }
+    if ((el = target.closest('.seg-btn[data-interval]'))) { setIntervalSetting(Number(el.getAttribute('data-interval'))); return; }
+    if ((el = target.closest('.seg-btn[data-scantype]'))) { setScanTypeSetting(el.getAttribute('data-scantype')); return; }
+    if ((el = target.closest('.seg-btn[data-channel]'))) { setChannel(el.getAttribute('data-channel')); return; }
+    if (target.closest('#btnAddExclusion')) { addExclusion(); return; }
+    if ((el = target.closest('[data-excl-remove]'))) { removeExclusion(el.getAttribute('data-excl-remove')); return; }
+    if (target.closest('#btnResetSettings')) { handleReset(); return; }
+    if (target.closest('#btnClearActivity')) {
+      state.activity = [];
+      saveState();
+      renderActivity();
+      return;
+    }
+  }
+
+  function init() {
+    applyI18nDom();
+    qs('#procSearch').addEventListener('input', renderProcList);
+    qs('#exclusionInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); addExclusion(); }
+    });
+    qs('#blockPath').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); blockApplication(qs('#blockPath').value); }
+    });
+    document.addEventListener('click', onDelegatedClick);
+    navigate(state.activeView);
+    renderAll();
+
+    setInterval(function () {
+      if (procPaused || state.activeView !== 'firewall' || document.hidden) return;
+      state.processes.forEach(function (p) {
+        if (p.cpu > 0.2) p.cpu = clamp(p.cpu + (Math.random() - 0.5) * Math.min(2, p.cpu * 0.5), 0.1, 99);
+        p.mem = Math.max(8, Math.round(p.mem + (Math.random() - 0.5) * Math.min(24, p.mem * 0.04)));
+      });
+      if (!fwBusy) renderProcList();
+    }, 2200);
+
+    setInterval(function () {
+      if (!state.settings.selfScanEnabled || scan.running) return;
+      if (state.activeView === 'scans' && scan.running) return;
+      var info = nextScanInfo();
+      if (info && info.isDue) {
+        toast(t('set.scanningNow'), 'info');
+        startScan(state.settings.selfScanType, true);
+      }
+    }, 30000);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
