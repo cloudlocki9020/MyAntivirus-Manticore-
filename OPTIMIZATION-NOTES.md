@@ -1638,3 +1638,12 @@ README (بخش ۲.۳۲.۰) و `manticore compact-db` در بخش CLI هم به�
   version 2.33.0, installed cli runs/selftest ok)؛ استخراج MSI با `msiexec /a` → `rc 0`،
   `Manticore.exe` نسخهٔ 2.33.0 و `manticore --version` بنر «engine 2.33.0».
 * CI روی گیت‌هاب (کامیت `6eb6aa5f85`): `completed success`، ۵۹۲/۵۹۲ تست.
+
+## بخش ۴۶ — سند ارزیابی فنی ۲.۳۳.۰ (PDF و منابع)
+
+* `docs/Manticore-Technical-Assessment-2.33.0-FA.md` و `...-EN.md`: سند ارزیابی فنی نسخهٔ
+  ۲.۳۳٫۰ (خلاصهٔ اجرایی، تغییرهای نسخه، اصلاح دو تست CI، `.mcd`/`MCI1`، لایه‌های
+  حفاظتی، بسته‌ها و بررسی‌ها).
+* `docs/Manticore-Technical-Assessment-2.33.0-FA.pdf`: همان سند فارسی، ساخته‌شده با
+  ابزار `document` (A4، ۲ صفحه، بررسی چاپ پاس).
+* `README.md`: ارجاع مستندات به `...-2.33.0-FA.pdf` (نسخهٔ جاری) به‌روز شد.
