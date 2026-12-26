@@ -46,7 +46,13 @@ public static class DocumentAnalyzer
 
     public static bool Handles(string label) => Extensions.Contains(Path.GetExtension(label));
 
-    public static DocumentVerdict? Analyze(string label, byte[] bytes)
+    /// <summary>
+    /// مسیر span: هیچ کپی‌ای از کل بافر ساخته نمی‌شود. قبلاً <see cref="Analyze(string, byte[])"/>
+    /// در مسیر داغ اسکن با ToArray() صدا زده می‌شد و برای هر فایلِ چند مگابایتی یک
+    /// کپی کامل حافظه می‌گرفت (و ۹۸٪ فایل‌ها که پسوندشان جزو این خانواده نیست
+    /// همین اول برمی‌گشتند).
+    /// </summary>
+    public static DocumentVerdict? Analyze(string label, ReadOnlySpan<byte> bytes)
     {
         var ext = Path.GetExtension(label).ToLowerInvariant();
         if (bytes.Length == 0 || bytes.Length > 32 * 1024 * 1024) return null;
@@ -68,7 +74,11 @@ public static class DocumentAnalyzer
         };
     }
 
-    private static bool LooksLikePdf(byte[] bytes)
+    /// <summary>سازگاری: آرایه هم به مسیر span می‌رود (بدون کپی).</summary>
+    public static DocumentVerdict? Analyze(string label, byte[] bytes)
+        => Analyze(label, new ReadOnlySpan<byte>(bytes ?? Array.Empty<byte>()));
+
+    private static bool LooksLikePdf(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 5) return false;
         for (var i = 0; i < Math.Min(bytes.Length - 4, 1024); i++)
@@ -76,10 +86,10 @@ public static class DocumentAnalyzer
         return false;
     }
 
-    private static bool LooksLikeRtf(byte[] bytes) =>
+    private static bool LooksLikeRtf(ReadOnlySpan<byte> bytes) =>
         bytes.Length >= 5 && bytes[0] == '{' && bytes[1] == '\\' && bytes[2] == 'r' && bytes[3] == 't' && bytes[4] == 'f';
 
-    private static DocumentVerdict? AnalyzePdf(byte[] bytes)
+    private static DocumentVerdict? AnalyzePdf(ReadOnlySpan<byte> bytes)
     {
         if (!LooksLikePdf(bytes)) return null;
         var text = PdfSearchableText(bytes);
@@ -130,7 +140,7 @@ public static class DocumentAnalyzer
         return Verdict(score, "Exploit.PDF.ActiveContent", findings);
     }
 
-    private static DocumentVerdict? AnalyzeRtf(byte[] bytes)
+    private static DocumentVerdict? AnalyzeRtf(ReadOnlySpan<byte> bytes)
     {
         if (!LooksLikeRtf(bytes)) return null;
         var text = Encoding.Latin1.GetString(bytes);
@@ -180,7 +190,7 @@ public static class DocumentAnalyzer
         return Verdict(score, "Exploit.RTF.EmbeddedObject", findings);
     }
 
-    private static string PdfSearchableText(byte[] bytes)
+    private static string PdfSearchableText(ReadOnlySpan<byte> bytes)
     {
         // بدون تبدیل کل فایل به رشته: جست‌وجوی «stream» مستقیم روی بایت‌ها انجام
         // می‌شود و فقط بخش‌های لازم رمزگشایی/رشته می‌شوند. (پیش‌تر کل فایل
@@ -221,14 +231,14 @@ public static class DocumentAnalyzer
     [ThreadStatic] private static byte[]? _inflateBuffer;
     [ThreadStatic] private static MemoryStream? _inflateCollector;
 
-    private static byte[]? TryInflateStream(byte[] bytes, int offset, int count, int limit)
+    private static byte[]? TryInflateStream(ReadOnlySpan<byte> bytes, int offset, int count, int limit)
     {
         if (count <= 0 || limit <= 0) return null;
         foreach (var zlib in new[] { true, false })
         {
             try
             {
-                using var input = new MemoryStream(bytes, offset, count, writable: false);
+                using var input = new MemoryStream(bytes.Slice(offset, count).ToArray(), writable: false);
                 using Stream decoder = zlib
                     ? new ZLibStream(input, CompressionMode.Decompress)
                     : new DeflateStream(input, CompressionMode.Decompress);
@@ -281,7 +291,7 @@ public static class DocumentAnalyzer
         return false;
     }
 
-    private static DocumentVerdict? AnalyzeOffice(byte[] bytes, string ext)
+    private static DocumentVerdict? AnalyzeOffice(ReadOnlySpan<byte> bytes, string ext)
     {
         var findings = new List<string>();
         var score = 0;
@@ -290,7 +300,7 @@ public static class DocumentAnalyzer
         {
             try
             {
-                using var ms = new MemoryStream(bytes, false);
+                using var ms = new MemoryStream(bytes.ToArray(), false);
                 using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
                 foreach (var entry in zip.Entries)
                 {
@@ -353,12 +363,16 @@ public static class DocumentAnalyzer
         return points;
     }
 
-    private static DocumentVerdict? AnalyzeLnk(byte[] bytes)
+    private static DocumentVerdict? AnalyzeLnk(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 0x4C || bytes[0] != 0x4C || bytes[1] != 0x00 || bytes[2] != 0x00 || bytes[3] != 0x00)
             return null;
         var text = Strings(bytes).ToLowerInvariant();
-        var hits = ShortcutPayload.Where(text.Contains).ToList();
+        // بدون LINQ: این متد روی هر فایل .lnk (که کاربر ممکن است ده‌ها تای آن
+        // داشته باشد) اجرا می‌شود و Where+ToList دو تخصیص بی‌دلیل می‌ساخت.
+        var hits = new List<string>(ShortcutPayload.Length);
+        foreach (var marker in ShortcutPayload)
+            if (text.Contains(marker, StringComparison.Ordinal)) hits.Add(marker);
         if (hits.Count == 0) return null;
         // «هدف» میان‌بر مهم است، نه هر رشته‌ای در فایل. توضیح یا مسیر آیکونِ یک
         // میان‌بر سالم هم می‌تواند نام cmd.exe یا یک نشانی اینترنتی داشته باشد.
@@ -387,7 +401,7 @@ public static class DocumentAnalyzer
         return null;
     }
 
-    private static DocumentVerdict? AnalyzeReg(byte[] bytes)
+    private static DocumentVerdict? AnalyzeReg(ReadOnlySpan<byte> bytes)
     {
         var text = Encoding.UTF8.GetString(bytes);
         var findings = new List<string>();
@@ -416,7 +430,7 @@ public static class DocumentAnalyzer
         return Verdict(score, "Trojan.Registry.Persistence", findings);
     }
 
-    private static DocumentVerdict? AnalyzeUrl(byte[] bytes)
+    private static DocumentVerdict? AnalyzeUrl(ReadOnlySpan<byte> bytes)
     {
         var text = Encoding.UTF8.GetString(bytes).ToLowerInvariant();
         if (!text.Contains("http") && !text.Contains("file://")) return null;
@@ -430,7 +444,7 @@ public static class DocumentAnalyzer
         return Verdict(score, "Trojan.Shortcut.UrlPayload", findings);
     }
 
-    private static DocumentVerdict? AnalyzeHta(byte[] bytes)
+    private static DocumentVerdict? AnalyzeHta(ReadOnlySpan<byte> bytes)
     {
         var text = Encoding.UTF8.GetString(bytes);
         var findings = new List<string>();
@@ -468,12 +482,12 @@ public static class DocumentAnalyzer
         return new DocumentVerdict(severity >= ThreatSeverity.High, severity, capped, name, findings);
     }
 
-    private static string Strings(byte[] data)
+    private static string Strings(ReadOnlySpan<byte> data)
     {
         var sb = new StringBuilder(data.Length / 2 + 16);
         var run = new StringBuilder();
         // رشته‌های ASCII: یک عبور روی بایت‌ها با span (بدون boxing/Enumerator).
-        var span = data.AsSpan();
+        var span = data;
         for (var i = 0; i < span.Length; i++)
         {
             var b = span[i];

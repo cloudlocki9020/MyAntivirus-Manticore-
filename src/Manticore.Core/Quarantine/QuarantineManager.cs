@@ -31,7 +31,12 @@ public sealed class QuarantineManager
     private readonly object _gate = new();
     private readonly byte[] _key;
 
-    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        WriteIndented = true,
+        // index.json در پوشهٔ قرنطینه قابل‌نوشتن است؛ سقف عمق جلوی JSON عمیق دستی‌ساز را می‌گیرد.
+        MaxDepth = 32,
+    };
 
     public QuarantineManager(string? root = null)
     {
@@ -230,6 +235,11 @@ public sealed class QuarantineManager
         {
             try
             {
+                // فایل قرنطینه‌شده هم باید یک فایل معمولی باشد: اگر مهاجم آن را به
+                // reparse point تبدیل کند، خواندنش (یا نوشتن مقصد) از مسیر دلخواه
+                // او می‌گذرد و رمزگشایی/بازیابی معنای واقعی خود را از دست می‌دهد.
+                if (IsReparsePointFile(rec.EncryptedFile))
+                    throw new InvalidDataException("Quarantine payload is a reparse point; restore refused.");
                 Restore(rec.Id);
                 results.Add(new QuarantineRestoreResult(rec, true, null));
             }
@@ -244,6 +254,19 @@ public sealed class QuarantineManager
             }
         }
         return results;
+    }
+
+    private static bool IsReparsePointFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>آیا مسیر اصلی این مورد داخل پوشهٔ داده‌شده است؟</summary>
@@ -518,6 +541,21 @@ public sealed class QuarantineManager
     {
         var seedPath = Path.Combine(_root, ".machine.key");
         byte[] seed;
+        // کلید قرنطینه هم نباید از یک reparse point (junction/symlink) خوانده شود؛
+        // وگرنه مهاجم می‌تواند با جایگزین کردن فایل با پیوند، کلید را به فایل
+        // دلخواه خودش برساند و محتویات قرنطینه را رمزگشایی کند.
+        if (File.Exists(seedPath))
+        {
+            try
+            {
+                if ((File.GetAttributes(seedPath) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("Quarantine key file is a reparse point.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidDataException("Quarantine key file is not accessible.", ex);
+            }
+        }
         if (File.Exists(seedPath))
         {
             var stored = File.ReadAllBytes(seedPath);

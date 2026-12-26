@@ -694,8 +694,8 @@ public sealed class ManticoreEngine
                 Details = Join(string.Join(" | ", worm.Findings))
             };
 
-        // office macros, LNK/HTA/REG/URL document droppers
-        var document = Detection.DocumentAnalyzer.Analyze(label, bytesArray);
+        // office macros, LNK/HTA/REG/URL document droppers (مسیر span: بدون کپی بافر)
+        var document = Detection.DocumentAnalyzer.Analyze(label, bytes);
         if (document is { IsMalicious: true })
             return new ThreatInfo
             {
@@ -732,9 +732,9 @@ public sealed class ManticoreEngine
         // batch/cmd/script semantics (plain-ASCII droppers the deobfuscator does not decode)
         var labelExt = Path.GetExtension(label).ToLowerInvariant();
         if (labelExt is ".bat" or ".cmd" or ".ps1" or ".vbs" or ".vbe" or ".js" or ".jse" or ".wsf" or ".hta"
-            || Detection.StaticDeepAnalyzer.LooksLikeScriptContent(bytesArray))
+            || Detection.StaticDeepAnalyzer.LooksLikeScriptContent(bytes))
         {
-            var deep = Detection.StaticDeepAnalyzer.Analyze(label, bytesArray, runSandbox: false);
+            var deep = Detection.StaticDeepAnalyzer.Analyze(label, bytes, runSandbox: false);
             if (deep.IsMalicious)
                 return new ThreatInfo
                 {
@@ -747,9 +747,9 @@ public sealed class ManticoreEngine
         }
 
         // deep static + sandbox emulation for executables (Full protection)
-        if (DeepAnalysisEnabled && match is null && Detection.StaticDeepAnalyzer.HandlesContent(label, bytesArray))
+        if (DeepAnalysisEnabled && match is null && Detection.StaticDeepAnalyzer.HandlesContent(label, bytes))
         {
-            var deep = Detection.StaticDeepAnalyzer.Analyze(label, bytesArray, runSandbox: SandboxEmulationEnabled);
+            var deep = Detection.StaticDeepAnalyzer.Analyze(label, bytes, runSandbox: SandboxEmulationEnabled);
             if (deep.IsMalicious)
                 return new ThreatInfo
                 {
@@ -763,7 +763,7 @@ public sealed class ManticoreEngine
 
         // threat-intelligence matches from the automatically updated feeds
         var intel = Volatile.Read(ref _intel);
-        if (intel.HasAny && intel.Match(bytesArray, sha) is { } hit)
+        if (intel.HasAny && intel.Match(bytes, sha) is { } hit)
             return new ThreatInfo
             {
                 FilePath = label, ThreatName = "ThreatIntel.KnownIndicator",
@@ -793,6 +793,9 @@ public sealed class ManticoreEngine
             {
                 ct.ThrowIfCancellationRequested();
                 if (string.IsNullOrEmpty(entry.Name)) continue;
+                // نام مدخل آرشیو دادهٔ مهاجم است: «../..\Windows\...» نباید در برچسب
+                // مسیر (label) و در نتیجه در گزارش/لاگ به شکل مسیر واقعی ظاهر شود.
+                if (IsUnsafeEntryName(entry.FullName)) continue;
                 if (--entries < 0 || entry.Length > 32 * 1024 * 1024 || entry.Length > budget)
                     throw new InvalidDataException("Archive entry or expanded-size budget exceeded.");
                 using var content = entry.Open();
@@ -823,6 +826,7 @@ public sealed class ManticoreEngine
             {
                 ct.ThrowIfCancellationRequested();
                 if (string.IsNullOrEmpty(entry.Name) || entry.DataStream is null) continue;
+                if (IsUnsafeEntryName(entry.Name)) continue;
                 if (entry.EntryType is not (System.Formats.Tar.TarEntryType.RegularFile
                     or System.Formats.Tar.TarEntryType.V7RegularFile
                     or System.Formats.Tar.TarEntryType.ContiguousFile)) continue;
@@ -866,6 +870,20 @@ public sealed class ManticoreEngine
                 label + "::gunzip", db, depth + 1, ref budget, ref entries, ct);
         }
         return null;
+    }
+
+    /// <summary>
+    /// نام مدخل آرشیو فقط برای برچسب‌گذاری و گزارش استفاده می‌شود؛ نام‌های
+    /// شامل مسیر مطلق یا «..» را رد می‌کنیم تا هیچ‌جا به‌عنوان مسیر واقعی
+    /// تفسیر نشوند (path traversal در متن گزارش/لاگ).
+    /// </summary>
+    private static bool IsUnsafeEntryName(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return true;
+        if (name.Contains(':', StringComparison.Ordinal)) return true;
+        if (name.StartsWith('/') || name.StartsWith('\\')) return true;
+        if (name.Contains("..", StringComparison.Ordinal)) return true;
+        return false;
     }
 
     private static bool HasZipMagic(ReadOnlySpan<byte> bytes)
@@ -1024,7 +1042,20 @@ public sealed class ManticoreEngine
     private static List<string> CollectFiles(string path, ScanMode mode, string? excludedRoot,
         Func<string, bool>? isExcluded, CancellationToken ct)
     {
-        if (File.Exists(path)) return isExcluded is not null && isExcluded(path) ? new List<string>() : [path];
+        // یک فایل تک هم باید درست از قواعد reparse عبور کند: قبلاً File.Exists
+        // کوتاه‌میشد و یک junction/symlink مستقیم (مثلاً MFT که به \\.\C:\Windows
+        // اشاره می‌کند) بدون بررسی اسکن می‌شد، در حالی که پیمایش پوشه reparse را رد می‌کند.
+        if (File.Exists(path))
+        {
+            if (isExcluded is not null && isExcluded(path)) return new List<string>();
+            if (IsReparsePoint(path))
+            {
+                Diagnostics.AppLog.Warn("ManticoreEngine.CollectFiles",
+                    $"skipping reparse-point target given as scan path: {path}");
+                return new List<string>();
+            }
+            return [path];
+        }
         var roots = mode == ScanMode.Quick ? QuickRoots(path) : FullRoots(path);
         var options = new EnumerationOptions
         {
@@ -1085,6 +1116,21 @@ public sealed class ManticoreEngine
             }
         }
         return files;
+    }
+
+    /// <summary>آیا مسیر یک reparse point است (junction / symlink / mount point)؟</summary>
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            if (!File.Exists(path) && !Directory.Exists(path)) return false;
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException or System.Security.SecurityException)
+        {
+            return false;
+        }
     }
 
     private static IReadOnlyList<string> QuickRoots(string path)

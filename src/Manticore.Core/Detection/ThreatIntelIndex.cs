@@ -371,7 +371,7 @@ public sealed class ThreatIntelIndex
     // بارگذاری فید محاسبه می‌شوند.
     private bool _hasShortHashes;
 
-    public ThreatIntelHit? Match(byte[] bytes, string sha256)
+    public ThreatIntelHit? Match(ReadOnlySpan<byte> bytes, string sha256)
     {
         // برخورد هش به محتوای فایل نیاز ندارد: اگر هش فایل (حتی بدون بایت‌ها)
         // در ایندکس باشد باید تطبیق داده شود. شرط قبلی bytes.Length == 0
@@ -450,12 +450,12 @@ public sealed class ThreatIntelIndex
         return null;
     }
 
-    private static bool HasUtf16Text(byte[] bytes)
+    private static bool HasUtf16Text(ReadOnlySpan<byte> bytes)
     {
         // نسخهٔ span: هر بایت یک بازبینی محدوده داشت. این تابع برای هر فایل
         // (حتی باینری‌های تصادفی) اجرا می‌شود، پس باید ارزان باشد.
         var limit = Math.Min(bytes.Length, 2 * 1024 * 1024);
-        var span = bytes.AsSpan();
+        var span = bytes;
         var pairs = 0;
         for (var i = 0; i + 1 < limit; i += 2)
         {
@@ -464,12 +464,15 @@ public sealed class ThreatIntelIndex
         return pairs >= 64;
     }
 
-    private static string ExtractTextUtf16(byte[] bytes, int start, int count)
+    private static string ExtractTextUtf16(ReadOnlySpan<byte> bytes, int start, int count)
     {
         var sb = new StringBuilder(Math.Min(count / 2, 1024 * 1024) + 64);
         var run = new StringBuilder();
-        var span = bytes.AsSpan();
+        var span = bytes;
         var end = Math.Min(bytes.Length, start + count);
+        // start باید زوج باشد وگرنه جفت‌های UTF-16LE یکی جابه‌جا می‌شوند و
+        // اسکریپت‌های wide (PowerShell/WScript) در پنجره‌های بعدی گم می‌شوند.
+        if ((start & 1) != 0) start++;
         for (var i = start; i + 1 < end; i += 2)
         {
             var lo = span[i];
@@ -486,12 +489,12 @@ public sealed class ThreatIntelIndex
         return sb.ToString();
     }
 
-    private static string ExtractText(byte[] bytes, int start, int count)
+    private static string ExtractText(ReadOnlySpan<byte> bytes, int start, int count)
     {
         // ASCII/UTF-8 printable runs. پیمایش با span به‌جای foreach/آرایه‌ای
         // (حذف بازبینی محدوده در هر بایت روی فایل‌های چندمگابایتی).
         var sb = new StringBuilder(Math.Min(count, 1024 * 1024) + 64);
-        var span = bytes.AsSpan();
+        var span = bytes;
         var end = Math.Min(bytes.Length, start + count);
         var run = new StringBuilder();
         for (var i = start; i < end; i++)

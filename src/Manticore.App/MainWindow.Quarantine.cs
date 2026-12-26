@@ -209,6 +209,8 @@ public partial class MainWindow
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { return false; }
     }
 
+    private bool _restoreAllBusy;
+
     private void BtnRestoreAll_Click(object sender, RoutedEventArgs e)
     {
         if (_quarantine.Records.Count == 0) return;
@@ -219,11 +221,25 @@ public partial class MainWindow
                 Loc.T("بازیابی همه", "Restore all"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        var results = _quarantine.RestoreAll();
-        _quarantineFolderFilter = string.Empty;
-        _quarantineChecked.Clear();
-        QuarantineFolderBox.Text = string.Empty;
-        ReportRestoreResults(results, Loc.T("بازیابی همه", "Restore all"));
+        // RestoreAll ده‌ها فایل را رمزگشایی و روی دیسک می‌نویسد؛ اجرای آن روی
+        // رشتهٔ UI پنجره را قفل می‌کرد. حالا در پس‌زمینه اجرا می‌شود و دکمه
+        // تا پایان کار غیرفعال است.
+        if (_restoreAllBusy) return;
+        _restoreAllBusy = true;
+        BtnRestoreAll.IsEnabled = false;
+        try
+        {
+            var results = Task.Run(() => _quarantine.RestoreAll()).GetAwaiter().GetResult();
+            _quarantineFolderFilter = string.Empty;
+            _quarantineChecked.Clear();
+            QuarantineFolderBox.Text = string.Empty;
+            ReportRestoreResults(results, Loc.T("بازیابی همه", "Restore all"));
+        }
+        finally
+        {
+            _restoreAllBusy = false;
+            BtnRestoreAll.IsEnabled = _quarantine.Records.Count > 0;
+        }
     }
 
     private void BtnRestoreFolder_Click(object sender, RoutedEventArgs e)

@@ -46,17 +46,15 @@ public static class StaticDeepAnalyzer
     }
 
     /// <summary>ارسال محتوایی: فایل‌های تغییرنام‌یافته هم با تشخیص PE/اسکریپت از روی محتوا پوشش داده می‌شوند.</summary>
-    public static bool HandlesContent(string path, byte[] bytes)
+    public static bool HandlesContent(string path, ReadOnlySpan<byte> bytes)
     {
-        ArgumentNullException.ThrowIfNull(bytes);
         if (Handles(path)) return true;
         if (bytes.Length >= 2 && bytes[0] == (byte)'M' && bytes[1] == (byte)'Z') return true;
         return LooksLikeScriptContent(bytes);
     }
 
-    public static bool LooksLikeScriptContent(byte[] bytes)
+    public static bool LooksLikeScriptContent(ReadOnlySpan<byte> bytes)
     {
-        ArgumentNullException.ThrowIfNull(bytes);
         var text = DecodeScriptText(bytes);
         return text is not null && (LooksLikeScript(text) || LooksLikeBatchScript(text));
     }
@@ -73,10 +71,10 @@ public static class StaticDeepAnalyzer
     private static bool LooksLikeBatchScript(string text) =>
         BatchMarkers.Any(m => text.Contains(m, StringComparison.OrdinalIgnoreCase));
 
-    private static string? DecodeScriptText(byte[] bytes)
+    private static string? DecodeScriptText(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 8) return null;
-        var slice = bytes.AsSpan(0, Math.Min(bytes.Length, 4 * 1024 * 1024));
+        var slice = bytes[..Math.Min(bytes.Length, 4 * 1024 * 1024)];
         if (slice.Length >= 2 && slice[0] == 0xFF && slice[1] == 0xFE)
         {
             var decoded = Encoding.Unicode.GetString(slice[2..]);
@@ -100,9 +98,8 @@ public static class StaticDeepAnalyzer
         return printable >= sample.Length * 0.85;
     }
 
-    public static StaticDeepAnalysis Analyze(string path, byte[] bytes, bool runSandbox = true)
+    public static StaticDeepAnalysis Analyze(string path, ReadOnlySpan<byte> bytes, bool runSandbox = true)
     {
-        ArgumentNullException.ThrowIfNull(bytes);
         var findings = new List<string>();
         var decoded = new List<string>();
         var score = 0;
@@ -185,7 +182,7 @@ public static class StaticDeepAnalyzer
         SandboxVerdict? sandbox = null;
         if (runSandbox && isExecutable)
         {
-            sandbox = SandboxEmulator.Run(bytes);
+            sandbox = SandboxEmulator.Run(bytes.ToArray());
             if (sandbox.InstructionCount > 0)
             {
                 findings.Add($"Emulated {sandbox.InstructionCount} instructions ({sandbox.StopReason}).");
@@ -281,7 +278,7 @@ public static class StaticDeepAnalyzer
         || text.Contains("powershell", StringComparison.OrdinalIgnoreCase)
         || text.Contains("reg add", StringComparison.OrdinalIgnoreCase);
 
-    private static string? TryDecodeText(byte[] bytes)
+    private static string? TryDecodeText(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length == 0) return null;
         try
@@ -290,8 +287,8 @@ public static class StaticDeepAnalyzer
             var start = 0;
             if (bytes[0] == 0xEF && bytes[1] == 0xBB) start = 3;
             if (bytes[0] == 0xFF && bytes[1] == 0xFE)
-                return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
-            return Encoding.UTF8.GetString(bytes, start, bytes.Length - start);
+                return Encoding.Unicode.GetString(bytes[2..]);
+            return Encoding.UTF8.GetString(bytes[start..]);
         }
         catch (Exception ex) when (ex is ArgumentException or System.Text.DecoderFallbackException) { return null; }
     }

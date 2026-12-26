@@ -253,6 +253,11 @@ public sealed class SignatureUpdateService : IDisposable
                 return new UpdateResult(true, $"Merged signed v{manifest.Version} into the feed-enriched database", manifest.Version, mergedDb.Count);
             }
 
+            // نسخهٔ پشتیبان باید فقط یک فایل معمولی باشد؛ اگر کسی آن را به
+            // reparse point (symlink/junction) تبدیل کرده باشد، File.Copy به
+            // هدف پیوند می‌نویسد. پیش از هر نوشتن، نوع فایل بررسی می‌شود.
+            if (File.Exists(_backupPath) && IsReparsePoint(_backupPath))
+                return new UpdateResult(false, "Update rejected: backup file is a reparse point.");
             if (File.Exists(_dbPath)) File.Copy(_dbPath, _backupPath, overwrite: true);
             var tmp = _dbPath + ".tmp";
             await File.WriteAllBytesAsync(tmp, dbBytes, ct);
@@ -276,6 +281,8 @@ public sealed class SignatureUpdateService : IDisposable
             {
                 try
                 {
+                    if (IsReparsePoint(_backupPath) || IsReparsePoint(_dbPath))
+                        return new UpdateResult(false, $"Update failed: {ex.Message}. Rollback refused: database or backup is a reparse point.");
                     var restored = SignatureDatabase.LoadFromFile(_backupPath);
                     File.Copy(_backupPath, _dbPath, overwrite: true);
                     engine.ReplaceDatabase(restored);
@@ -334,6 +341,8 @@ public sealed class SignatureUpdateService : IDisposable
         if (!File.Exists(_backupPath)) return new UpdateResult(false, "No backup available to roll back.");
         try
         {
+            if (IsReparsePoint(_backupPath) || IsReparsePoint(_dbPath))
+                return new UpdateResult(false, "Rollback refused: database or backup is a reparse point.");
             var db = SignatureDatabase.LoadFromFile(_backupPath);
             if (db.Entries.Count == 0) return new UpdateResult(false, "Backup is empty; rollback refused.");
             File.Copy(_backupPath, _dbPath, overwrite: true);
@@ -425,6 +434,19 @@ public sealed class SignatureUpdateService : IDisposable
         // IndexOfAny با span: قبلاً در هر مقایسهٔ نسخه یک char[] تازه ساخته می‌شد.
         var cut = trimmed.AsSpan().IndexOfAny('+', '-');
         return cut >= 0 ? trimmed[..cut] : trimmed;
+    }
+
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static bool IsHex(string? value, int length)

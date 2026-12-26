@@ -773,7 +773,7 @@ internal static class Program
                     return 0;
                 }
                 var store = System.Text.Json.JsonSerializer.Deserialize<ThreatIntelStore>(jsonBytes,
-                                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true, MaxDepth = 32 });
                 if (store is null)
                 {
                     Console.Error.WriteLine("[error] threat-intel.json is not valid");

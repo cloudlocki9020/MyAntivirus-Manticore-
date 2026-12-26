@@ -18,19 +18,33 @@ public static class AmsiContentClassifier
 {
     public const int MaliciousThreshold = 50;
 
+    /// <summary>سقف زمان تطبیق: محتوای اسکریپت از مهاجم است و ورودی بدساز می‌تواند الگوی regex را قفل کند (ReDoS).</summary>
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
+
     private static readonly (string Name, int Score, Regex Pattern)[] Rules =
     {
-        ("Amsi.Eicar", 100, new Regex(@"X5O!P%@AP\[4\\PZX54\(P\^\)7CC\)7\}\$EICAR-STANDARD-ANTIVIRUS-TEST-FILE", RegexOptions.Compiled | RegexOptions.CultureInvariant)),
-        ("Amsi.AmsiBypass", 80, new Regex(@"amsiInitFailed|AmsiScanBuffer|System\.Management\.Automation\.AmsiUtils|AMSI_RESULT", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
-        ("Amsi.Mimikatz", 90, new Regex(@"\b(Invoke-Mimikatz|mimikatz|sekurlsa::|lsass\.dmp|MiniDumpWriteDump)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
-        ("Amsi.ShadowCopyDeletion", 85, new Regex(@"vssadmin(\.exe)?\s+delete\s+shadows|wmic\s+shadowcopy\s+delete|bcdedit\s+/set\s+\{default\}\s+recoveryenabled\s+no|wevtutil\s+cl\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
-        ("Amsi.DownloadCradle", 60, new Regex(@"DownloadString|DownloadFile|Net\.WebClient|Start-BitsTransfer|certutil(\.exe)?\s+-urlcache|bitsadmin\s+/transfer", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
-        ("Amsi.EncodedPayload", 55, new Regex(@"powershell(\.exe)?\s+[^\r\n]*-e(nc|ncodedcommand)?\s+[A-Za-z0-9+/=]{24,}|FromBase64String\s*\(", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
-        ("Amsi.RegistryPersistence", 65, new Regex(@"CurrentVersion\\Run|schtasks(\.exe)?\s+/create|Register-ScheduledTask|New-Service\s+-|sc(\.exe)?\s+create\s+\S+\s+binpath", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
-        ("Amsi.ScriptletExecution", 70, new Regex(@"regsvr32(\.exe)?\s+/s\s+/n\s+/u\s+/i:|mshta(\.exe)?\s+https?://|rundll32(\.exe)?\s+javascript:", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
-        ("Amsi.InvokeExpression", 30, new Regex(@"\b(Invoke-Expression|IEX)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
-        ("Amsi.ReflectionAssembly", 35, new Regex(@"\[Ref\]\.Assembly|GetType\(\s*['""]System\.Management\.Automation|VirtualProtect\s*\(|Marshal\.Copy\s*\(", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
-        ("Amsi.LolbinShell", 40, new Regex(@"\|\s*(cmd|powershell|pwsh|bash)(\.exe)?\s+-c\s+|shell_exec\s*\(|WScript\.Shell", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Amsi.Eicar", 100, new Regex(@"X5O!P%@AP\[4\\PZX54\(P\^\)7CC\)7\}\$EICAR-STANDARD-ANTIVIRUS-TEST-FILE", RegexOptions.Compiled | RegexOptions.CultureInvariant,
+                RegexTimeout)),
+        ("Amsi.AmsiBypass", 80, new Regex(@"amsiInitFailed|AmsiScanBuffer|System\.Management\.Automation\.AmsiUtils|AMSI_RESULT", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                RegexTimeout)),
+        ("Amsi.Mimikatz", 90, new Regex(@"\b(Invoke-Mimikatz|mimikatz|sekurlsa::|lsass\.dmp|MiniDumpWriteDump)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                RegexTimeout)),
+        ("Amsi.ShadowCopyDeletion", 85, new Regex(@"vssadmin(\.exe)?\s+delete\s+shadows|wmic\s+shadowcopy\s+delete|bcdedit\s+/set\s+\{default\}\s+recoveryenabled\s+no|wevtutil\s+cl\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                RegexTimeout)),
+        ("Amsi.DownloadCradle", 60, new Regex(@"DownloadString|DownloadFile|Net\.WebClient|Start-BitsTransfer|certutil(\.exe)?\s+-urlcache|bitsadmin\s+/transfer", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                RegexTimeout)),
+        ("Amsi.EncodedPayload", 55, new Regex(@"powershell(\.exe)?\s+[^\r\n]*-e(nc|ncodedcommand)?\s+[A-Za-z0-9+/=]{24,}|FromBase64String\s*\(", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                RegexTimeout)),
+        ("Amsi.RegistryPersistence", 65, new Regex(@"CurrentVersion\\Run|schtasks(\.exe)?\s+/create|Register-ScheduledTask|New-Service\s+-|sc(\.exe)?\s+create\s+\S+\s+binpath", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                RegexTimeout)),
+        ("Amsi.ScriptletExecution", 70, new Regex(@"regsvr32(\.exe)?\s+/s\s+/n\s+/u\s+/i:|mshta(\.exe)?\s+https?://|rundll32(\.exe)?\s+javascript:", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                RegexTimeout)),
+        ("Amsi.InvokeExpression", 30, new Regex(@"\b(Invoke-Expression|IEX)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                RegexTimeout)),
+        ("Amsi.ReflectionAssembly", 35, new Regex(@"\[Ref\]\.Assembly|GetType\(\s*['""]System\.Management\.Automation|VirtualProtect\s*\(|Marshal\.Copy\s*\(", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                RegexTimeout)),
+        ("Amsi.LolbinShell", 40, new Regex(@"\|\s*(cmd|powershell|pwsh|bash)(\.exe)?\s+-c\s+|shell_exec\s*\(|WScript\.Shell", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                RegexTimeout)),
     };
 
     private static readonly Regex Base64Blob = new(@"[A-Za-z0-9+/]{60,}={0,2}", RegexOptions.Compiled | RegexOptions.CultureInvariant);

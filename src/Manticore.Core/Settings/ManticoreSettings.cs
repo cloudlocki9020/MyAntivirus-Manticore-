@@ -158,6 +158,9 @@ public static class SettingsStore
     {
         PropertyNameCaseInsensitive = true,
         WriteIndented = true,
+        // فایل تنظیمات دادهٔ کاربر است؛ عمق بی‌مرز در Deserialize می‌تواند
+        // با JSON دستی‌ساز استثنای عمیق بسازد.
+        MaxDepth = 32,
     };
 
     public static ManticoreSettings Load(string path)
