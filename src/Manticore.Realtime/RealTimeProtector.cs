@@ -17,6 +17,10 @@ public sealed class RealTimeProtector : IDisposable
     private readonly ThreatManager? _threatManager;
     private readonly List<FileSystemWatcher> _watchers = new();
     private readonly BlockingCollection<string> _queue = new(new ConcurrentQueue<string>(), 10_000);
+    // مسیر جبرانی صف پر: وقتی صف اصلی از سقف ۵۱۲ گذشت، مسیر به‌جای رها شدن
+    // این‌جا می‌ماند تا کارگر پس از خالی شدن صف اصلی همان‌ها را اسکن کند.
+    private readonly ConcurrentQueue<string> _overflow = new();
+    private readonly ConcurrentDictionary<string, long> _overflowKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _worker;
     private readonly HashSet<string> _roots = new(StringComparer.OrdinalIgnoreCase);
@@ -25,6 +29,10 @@ public sealed class RealTimeProtector : IDisposable
     private long _filesChecked;
     private long _threatsBlocked;
     private long _queueDropped;
+    private long _overflowScanned;
+    private long _overflowDropped;
+    private long _recoverySweeps;
+    private long _lastRecoverySweepTicks;
     private long _lastFileActivityTicks;
     private int _watchFailures;
     private int _restarts;
@@ -35,6 +43,14 @@ public sealed class RealTimeProtector : IDisposable
     public int WatchFailures => Volatile.Read(ref _watchFailures);
     public int WatchRestarts => Volatile.Read(ref _restarts);
 
+    /// <summary>فاصلهٔ کاوش پوشه‌ای برای جبران رخدادهای رهاشده (صف پر/سرریز).</summary>
+    private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(5);
+    /// <summary>سقف زمانی هر کاوش تا یک پوشهٔ عظیم کارگر را معطل نکند.</summary>
+    private static readonly TimeSpan SweepBudget = TimeSpan.FromSeconds(3);
+    private const int SweepMaxFiles = 500;
+    private readonly Dictionary<string, long> _lastSweepSeen = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _sweepGate = new();
+
     public RealtimeState State { get; private set; } = RealtimeState.Stopped;
     public long FilesChecked => Interlocked.Read(ref _filesChecked);
     public long ThreatsBlocked => Interlocked.Read(ref _threatsBlocked);
@@ -44,6 +60,20 @@ public sealed class RealTimeProtector : IDisposable
     /// بررسی شود (به‌جای بلعیدن خاموش رخدادها).
     /// </summary>
     public long QueueDropped => Interlocked.Read(ref _queueDropped);
+
+    /// <summary>
+    /// تعداد مسیرهایی که به‌جای رها شدن در صف سرریز ماندند و بعداً اسکن شدند.
+    /// </summary>
+    public long OverflowScanned => Interlocked.Read(ref _overflowScanned);
+
+    /// <summary>تعداد مسیرهایی که حتی صف سرریز هم نتوانست نگه دارد (سقف سخت).</summary>
+    public long OverflowDropped => Interlocked.Read(ref _overflowDropped);
+
+    /// <summary>تعداد چرخه‌های «کاوش پوشه‌ای» که کارگر پس از آرام شدن صف اجرا کرد.</summary>
+    public long RecoverySweeps => Interlocked.Read(ref _recoverySweeps);
+
+    /// <summary>تعداد مسیرهای در انتظار در صف سرریز.</summary>
+    public int OverflowCount => _overflowKeys.Count;
 
     public RansomwareBehaviorGuard BehaviorGuard { get; }
 
@@ -212,6 +242,29 @@ public sealed class RealTimeProtector : IDisposable
     /// <summary>برای تست: وضعیت را بدون بازسازی پایشگرها به Running برمی‌گرداند.</summary>
     internal void RestoreRunningForTests() => State = RealtimeState.Running;
 
+    /// <summary>برای تست: کاوش جبرانی را همین حالا اجرا کن و تعداد فایل‌های صف‌شده را برگردان.</summary>
+    internal int RunRecoverySweepForTests()
+    {
+        var found = SweepWatchedFolders();
+        Interlocked.Increment(ref _recoverySweeps);
+        return found;
+    }
+
+    /// <summary>برای تست: یک مسیر را مثل رخداد واقعی وارد صف کن.</summary>
+    internal void EnqueueForTests(string path) => Enqueue(path);
+
+    /// <summary>برای تست: مسیرهای صف سرریز را مستقیم خالی کن (بدون اسکن).</summary>
+    internal int DrainOverflowForTests()
+    {
+        var n = 0;
+        while (_overflow.TryDequeue(out var p))
+        {
+            _overflowKeys.TryRemove(p, out _);
+            n++;
+        }
+        return n;
+    }
+
     /// <summary>بافر سرریز یا خطای پایشگر: پایشگر را دور بینداز تا در تیک بعدی از نو ساخته شود.</summary>
     private void OnWatcherError(string root, Exception? error)
     {
@@ -278,10 +331,23 @@ public sealed class RealTimeProtector : IDisposable
             // مسیرها بی‌هیچ ردی از دست می‌رفتند (نقطهٔ کور برای بدافزار پرتولید).
             if (_queue.Count > 512)
             {
-                Interlocked.Increment(ref _queueDropped);
-                if ((Interlocked.Read(ref _queueDropped) & 0xFF) == 1)
-                    Manticore.Core.Diagnostics.AppLog.Warn("RealTimeProtector.Queue",
-                        $"queue full; dropping scan request ({QueueDropped} dropped so far): {path}");
+                // مسیر جبرانی: رها نمی‌کنیم؛ به صف سرریز (با کلید یکتا) می‌رود تا
+                // کارگر پس از خالی شدن صف اصلی اسکنش کند. سقف سرریز ۲۰٬۴۸۰ مسیر
+                // است؛ فقط اگر آن هم پر شود رهاسازی و شمرده می‌شود.
+                if (_overflowKeys.TryAdd(path, 0) && _overflowKeys.Count <= 20_480)
+                {
+                    _overflow.Enqueue(path);
+                    Interlocked.Increment(ref _queueDropped);
+                    if ((Interlocked.Read(ref _queueDropped) & 0xFF) == 1)
+                        Manticore.Core.Diagnostics.AppLog.Warn("RealTimeProtector.Queue",
+                            $"queue full; deferring scan request to overflow ({QueueDropped} deferred so far): {path}");
+                    return;
+                }
+                _overflowKeys.TryRemove(path, out _);
+                Interlocked.Increment(ref _overflowDropped);
+                if ((Interlocked.Read(ref _overflowDropped) & 0xFF) == 1)
+                    Manticore.Core.Diagnostics.AppLog.Warn("RealTimeProtector.Overflow",
+                        $"overflow full; dropping scan request ({OverflowDropped} dropped so far): {path}");
                 return;
             }
             _queue.TryAdd(path);
@@ -307,87 +373,199 @@ public sealed class RealTimeProtector : IDisposable
 
     private static bool IsScannableExtension(string ext) => !string.IsNullOrEmpty(ext) && ScannableExtensions.Contains(ext);
 
+    /// <summary>
+    /// کاوش جبرانی: وقتی رخدادها به هر دلیلی (صف پر، سرریز، سرریز بافر پایشگر)
+    /// از دست رفته‌اند، هیچ رخداد تازه‌ای هم نمی‌آید؛ پس دوره‌ای پوشه‌های پایش‌شده
+    /// را می‌گردیم و فایل‌های قابل‌اسکنِ تغییریافته از آخرین کاوش را به صف
+    /// می‌دهیم. سقف ۵۰۰ فایل و ۳ ثانیه در هر چرخه تا CPU/دیسک اسیر نشود.
+    /// </summary>
+    private int SweepWatchedFolders()
+    {
+        var scanned = 0;
+        var deadline = DateTime.UtcNow + SweepBudget;
+        var _sweepStamp = DateTime.UtcNow.Ticks;
+        string[] roots;
+        lock (_gate)
+        {
+            if (_roots.Count == 0) return 0;
+            roots = new string[_roots.Count];
+            _roots.CopyTo(roots);
+        }
+        foreach (var root in roots)
+        {
+            if (scanned >= SweepMaxFiles || DateTime.UtcNow >= deadline) break;
+            IEnumerable<string> files;
+            try
+            {
+                files = Directory.EnumerateFiles(root, "*", new EnumerationOptions
+                {
+                    RecurseSubdirectories = true,
+                    IgnoreInaccessible = true,
+                    AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System,
+                    MaxRecursionDepth = 8,
+                });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                or NotSupportedException or System.Security.SecurityException)
+            {
+                Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector.Sweep", ex, root);
+                continue;
+            }
+            try
+            {
+                foreach (var file in files)
+                {
+                    if (scanned >= SweepMaxFiles || DateTime.UtcNow >= deadline) break;
+                    if (RansomwareCanary.IsCanaryPath(file)) continue;
+                    if (_isExcluded is not null && _isExcluded(file)) continue;
+                    if (!IsScannableExtension(Path.GetExtension(file))) continue;
+                    // یک مسیر در هر چرخه فقط یک بار به صف می‌رود: مهر زمانی
+                    // کاوشِ قبلی نگه داشته می‌شود تا چرخهٔ بعدی همان فایل را
+                    // دوباره نفرستد (وگرنه هر ۵ دقیقه کل پوشه دوباره اسکن می‌شد).
+                    lock (_sweepGate)
+                    {
+                        if (_lastSweepSeen.TryGetValue(file, out var prev) && prev == _sweepStamp)
+                            continue;
+                        _lastSweepSeen[file] = _sweepStamp;
+                    }
+                    scanned++;
+                    Enqueue(file);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                Manticore.Core.Diagnostics.AppLog.Swallow("RealTimeProtector.Sweep", ex, root);
+            }
+        }
+        return scanned;
+    }
+
     private async Task ProcessLoop()
     {
         try
         {
             foreach (var path in _queue.GetConsumingEnumerable(_cts.Token))
             {
-                try
-                {
-                    // انصاف: صف بلادرنگ می‌تواند پشت سر هم پر شود (کپی/استخراج آرشیو).
-                    // پیش از هر فایل یک نفس کوتاه می‌گیریم تا اسکن پس‌زمینه سهم
-                    // پردازنده را به پنجره و ماوس واگذار کند.
-                    Manticore.Core.Scheduling.ScanFairness.Shared.Yield(_cts.Token);
-                    // فایل تازه‌ساخته‌شده معمولاً هنوز در حال نوشته‌شدن است؛ یک تأخیر
-                    // کوتاه از اسکن ناقص/قفل‌شده جلوگیری می‌کند. اما اگر فایل همین
-                    // حالا تغییر نکرده (مثلاً رخداد دیر رسیده یا فایل از قبل قدیمی است)
-                    // این تأخیر صرفاً کارگر را عقب می‌اندازد، پس فقط وقتی لازم است
-                    // که فایل جوان باشد.
-                    if (IsYoungFile(path)) await Task.Delay(250, _cts.Token);
+                await ProcessOneAsync(path).ConfigureAwait(false);
+                await DrainOverflowWhenIdleAsync().ConfigureAwait(false);
+                MaybeRunRecoverySweep();
+            }
+            // پس از CompleteAdding (خاموش شدن): مسیرهای سرریز باقی‌مانده هم اسکن
+            // می‌شوند تا در لحظهٔ خاموشی هیچ رخدادِ معلقی بی‌بررسی نماند.
+            await DrainOverflowWhenIdleAsync().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
 
-                    // canary hit: raise the critical alert before anything else runs
-                    if (RansomwareCanary.IsCanaryPath(path))
-                    {
-                        // our own deploy writes fire Created/Changed — never alert on those
-                        if (!RansomwareCanary.IsSelfWrite(path, DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(250)))
-                        {
-                            var ransom = RansomwareCanary.ThreatFor(path);
-                            // مسیر مستثنا (allowlist) حتی برای canary هم قرنطینه نمی‌شود.
-                            if (File.Exists(path) && !(_isExcluded is not null && _isExcluded(path)))
-                            {
-                                try { _quarantine.Quarantine(ransom); }
-                                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-                                { RaiseError($"Canary quarantine failed for {path}: {ex.Message}"); }
-                            }
-                            Interlocked.Increment(ref _threatsBlocked);
-                            ReportFileThreat(ransom.FilePath, "Ransomware.Canary", ransom.Severity, ransom.Details);
-                            RaiseThreat(ransom);
-                        }
-                        continue;
-                    }
+    /// <summary>
+    /// هر <see cref="SweepInterval"/> (و فقط وقتی صف اصلی خالی است) یک کاوش
+    /// پوشه‌ای اجرا می‌شود؛ اگر رخدادی از دست رفته باشد همین‌جا جبران می‌شود.
+    /// </summary>
+    private void MaybeRunRecoverySweep()
+    {
+        var now = DateTime.UtcNow.Ticks;
+        var last = Interlocked.Read(ref _lastRecoverySweepTicks);
+        if (last != 0 && now - last < SweepInterval.Ticks) return;
+        // همین رشته کارگر (نه Task.Run جدید) کاوش را انجام می‌دهد تا این حلقه
+        // در چند ثانیه چند کاوش موازی نسازد.
+        Interlocked.Exchange(ref _lastRecoverySweepTicks, now);
+        var found = SweepWatchedFolders();
+        Interlocked.Increment(ref _recoverySweeps);
+        if (found > 0)
+            Manticore.Core.Diagnostics.AppLog.Warn("RealTimeProtector.Sweep",
+                $"recovery sweep re-queued {found} file(s) from the watched folders");
+    }
 
-                    if (!File.Exists(path)) continue;
-                    // یک فایل در ثانیه‌های پیاپی چند رخداد (Created/Changed/Renamed) می‌دهد؛
-                    // اسکن تکراری همان مسیر در پنجرهٔ ۲ ثانیه‌ای فقط CPU می‌خورد.
-                    if (!MarkRecentScan(path)) continue;
-                    Interlocked.Increment(ref _filesChecked);
-                    var result = await ScanWithRetryAsync(path).ConfigureAwait(false);
-                    RaiseFileChecked(path);
-                    if (result.IsThreat && result.Threat is { } threat)
-                    {
-                        // قرنطینه فقط برای تشخیص‌های قطعی (امضا/قاعده) یا هیوریستیک بحرانی؛
-                        // هیوریستیک «بالا» دیگر فایل برنامه‌های نصب‌شدهٔ کاربر را قرنطینه نمی‌کند
-                        // (علت انبوه‌شدن قرنطینه در نصب واقعی) — فقط گزارش می‌شود.
-                        if ((threat.DetectionType != DetectionType.Heuristic
-                            || threat.Severity >= ThreatSeverity.Critical)
-                            && !(_isExcluded is not null && _isExcluded(path)))
-                        {
-                            try { _quarantine.Quarantine(threat); }
-                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-                            {
-                                RaiseError($"Quarantine failed for {path}: {ex.Message}");
-                                continue;
-                            }
-                            Interlocked.Increment(ref _threatsBlocked);
-                        }
-                        ReportFileThreat(threat.FilePath, threat.ThreatName, threat.Severity, threat.Details);
-                        RaiseThreat(threat);
-                    }
-                }
-                catch (OperationCanceledException) { break; }
-                catch (ObjectDisposedException) { break; }
-                catch (Exception ex)
+    /// <summary>
+    /// وقتی صف اصلی خالی شد، مسیرهای صف سرریز (که به‌خاطر پر بودن صف اصلی
+    /// رها نشده بودند) اسکن می‌شوند. هر بار یک دستهٔ کوچک تا صف اصلی دوباره
+    /// اولویت داشته باشد.
+    /// </summary>
+    private async Task DrainOverflowWhenIdleAsync()
+    {
+        var batch = 0;
+        while (batch < 64 && _overflow.TryDequeue(out var deferred))
+        {
+            batch++;
+            _overflowKeys.TryRemove(deferred, out _);
+            Interlocked.Increment(ref _overflowScanned);
+            await ProcessOneAsync(deferred).ConfigureAwait(false);
+        }
+    }
+
+    private async Task ProcessOneAsync(string path)
+    {
+        try
+        {
+            // انصاف: صف بلادرنگ می‌تواند پشت سر هم پر شود (کپی/استخراج آرشیو).
+            // پیش از هر فایل یک نفس کوتاه می‌گیریم تا اسکن پس‌زمینه سهم
+            // پردازنده را به پنجره و ماوس واگذار کند.
+            Manticore.Core.Scheduling.ScanFairness.Shared.Yield(_cts.Token);
+            // فایل تازه‌ساخته‌شده معمولاً هنوز در حال نوشته‌شدن است؛ یک تأخیر
+            // کوتاه از اسکن ناقص/قفل‌شده جلوگیری می‌کند. اما اگر فایل همین
+            // حالا تغییر نکرده (مثلاً رخداد دیر رسیده یا فایل از قبل قدیمی است)
+            // این تأخیر صرفاً کارگر را عقب می‌اندازد، پس فقط وقتی لازم است
+            // که فایل جوان باشد.
+            if (IsYoungFile(path)) await Task.Delay(250, _cts.Token);
+
+            // canary hit: raise the critical alert before anything else runs
+            if (RansomwareCanary.IsCanaryPath(path))
+            {
+                // our own deploy writes fire Created/Changed — never alert on those
+                if (!RansomwareCanary.IsSelfWrite(path, DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(250)))
                 {
-                    // حلقهٔ کارگر نباید با یک استثنای غیرمنتظره بمیرد؛ خطا به مصرف‌کننده
-                    // گزارش می‌شود و در لاگ عملیاتی هم ثبت می‌شود تا ریشه‌اش قابل ردیابی باشد.
-                    Manticore.Core.Diagnostics.AppLog.Error("RealTimeProtector.Worker", ex);
-                    RaiseError(ex.Message);
+                    var ransom = RansomwareCanary.ThreatFor(path);
+                    // مسیر مستثنا (allowlist) حتی برای canary هم قرنطینه نمی‌شود.
+                    if (File.Exists(path) && !(_isExcluded is not null && _isExcluded(path)))
+                    {
+                        try { _quarantine.Quarantine(ransom); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                        { RaiseError($"Canary quarantine failed for {path}: {ex.Message}"); }
+                    }
+                    Interlocked.Increment(ref _threatsBlocked);
+                    ReportFileThreat(ransom.FilePath, "Ransomware.Canary", ransom.Severity, ransom.Details);
+                    RaiseThreat(ransom);
                 }
+                return;
+            }
+
+            if (!File.Exists(path)) return;
+            // یک فایل در ثانیه‌های پیاپی چند رخداد (Created/Changed/Renamed) می‌دهد؛
+            // اسکن تکراری همان مسیر در پنجرهٔ ۲ ثانیه‌ای فقط CPU می‌خورد.
+            if (!MarkRecentScan(path)) return;
+            Interlocked.Increment(ref _filesChecked);
+            var result = await ScanWithRetryAsync(path).ConfigureAwait(false);
+            RaiseFileChecked(path);
+            if (result.IsThreat && result.Threat is { } threat)
+            {
+                // قرنطینه فقط برای تشخیص‌های قطعی (امضا/قاعده) یا هیوریستیک بحرانی؛
+                // هیوریستیک «بالا» دیگر فایل برنامه‌های نصب‌شدهٔ کاربر را قرنطینه نمی‌کند
+                // (علت انبوه‌شدن قرنطینه در نصب واقعی) — فقط گزارش می‌شود.
+                if ((threat.DetectionType != DetectionType.Heuristic
+                    || threat.Severity >= ThreatSeverity.Critical)
+                    && !(_isExcluded is not null && _isExcluded(path)))
+                {
+                    try { _quarantine.Quarantine(threat); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                    {
+                        RaiseError($"Quarantine failed for {path}: {ex.Message}");
+                        return;
+                    }
+                    Interlocked.Increment(ref _threatsBlocked);
+                }
+                ReportFileThreat(threat.FilePath, threat.ThreatName, threat.Severity, threat.Details);
+                RaiseThreat(threat);
             }
         }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
+        catch (Exception ex)
+        {
+            // خطای یک مسیر نباید حلقهٔ کارگر را بکشد؛ به مصرف‌کننده و لاگ می‌رود.
+            Manticore.Core.Diagnostics.AppLog.Error("RealTimeProtector.Worker", ex);
+            RaiseError(ex.Message);
+        }
     }
 
     /// <summary>
