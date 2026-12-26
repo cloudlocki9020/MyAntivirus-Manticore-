@@ -521,7 +521,7 @@ public sealed class SmartFirewall
     /// ACL پوشهٔ موقت اسکریپت ارتقایافته را به کاربر جاری و SYSTEM محدود می‌کند
     /// تا کاربر دیگری در همان ماشین نتواند run.ps1 را قبل از اجرا بازنویسی کند.
     /// </summary>
-    private static void TryRestrictDirectory(string dir)
+    internal static void TryRestrictDirectory(string dir)
     {
         if (!OperatingSystem.IsWindows()) return;
         try

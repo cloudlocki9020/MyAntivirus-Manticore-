@@ -16,14 +16,45 @@ public static class DataFolderAcl
     /// ACL را روی پوشه اعمال می‌کند. روی غیرویندوز یا وقتی دسترسی کافی نیست
     /// بی‌صدا false برمی‌گرداند (هرگز باعث شکست اجرای برنامه نمی‌شود).
     /// </summary>
+    /// <summary>آیا مسیر (پوشه یا فایل) یک junction/symlink است؟</summary>
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            var attributes = File.GetAttributes(path);
+            return (attributes & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
     [SupportedOSPlatform("windows")]
     public static bool Apply(string folder)
     {
         if (!OperatingSystem.IsWindows()) return false;
         try
         {
+            // پوشهٔ داده نباید یک reparse point باشد: اگر مهاجم پیش از اجرای ما
+            // پوشهٔ داده را به یک junction (مثلاً C:\Windows\System32) عوض کند،
+            // اعمال ACL روی هدفِ لینک می‌نشیند و نه پوشهٔ واقعی — یا بدتر،
+            // دسترسی‌های پوشهٔ سیستمی را بازنویسی می‌کند.
+            if (IsReparsePoint(folder))
+            {
+                Manticore.Core.Diagnostics.AppLog.Warn("DataFolderAcl.Apply",
+                    folder + ": refusing to apply ACL to a reparse point");
+                return false;
+            }
             Directory.CreateDirectory(folder);
             var info = new DirectoryInfo(folder);
+            if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                Manticore.Core.Diagnostics.AppLog.Warn("DataFolderAcl.Apply",
+                    folder + ": refusing to apply ACL to a reparse point");
+                return false;
+            }
             var security = new DirectorySecurity();
             security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
             var inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
