@@ -137,26 +137,44 @@ public partial class MainWindow
             SwitchUsbScan.IsChecked = _settings.UsbScanEnabled;
             if (SwitchSandbox is not null) SwitchSandbox.IsChecked = _settings.SandboxAnalysisEnabled;
             if (SwitchMemoryAnalysis is not null) SwitchMemoryAnalysis.IsChecked = _settings.MemoryAnalysisEnabled;
-            LevelHintText.Text = Loc.T(
-                LevelHintFa(_settings.Level), LevelHintEn(_settings.Level));
-            _engine.DeepAnalysisEnabled = _settings.Level >= ProtectionLevel.Full && _settings.StaticDeepScanEnabled;
-            _engine.SandboxEmulationEnabled = _settings.SandboxAnalysisEnabled;
+            // سازندهٔ پنجره پیش از LoadEngine() این متد را صدا می‌زند (ApplyLanguageStatic
+            // → RefreshSettingsUi)، پس کنترل‌های XAML هنوز مقدار ندارند و _engine هم null است.
+            // قبلاً همین‌جا NullReferenceException می‌داد و برنامه هنگام بالا آمدن کرش می‌کرد.
+            if (LevelHintText is not null)
+                LevelHintText.Text = Loc.T(
+                    LevelHintFa(_settings.Level), LevelHintEn(_settings.Level));
+            // سازندهٔ پنجره پیش از LoadEngine() این متد را صدا می‌زند (ApplyLanguageStatic
+            // → RefreshSettingsUi)، پس _engine هنوز null است. قبلاً همین خط
+            // NullReferenceException می‌داد و برنامهٔ نصب‌شده هنگام بالا آمدن کرش می‌کرد.
+            if (_engine is not null)
+            {
+                _engine.DeepAnalysisEnabled = _settings.Level >= ProtectionLevel.Full && _settings.StaticDeepScanEnabled;
+                _engine.SandboxEmulationEnabled = _settings.SandboxAnalysisEnabled;
+            }
 
             var admin = IsAdministrator();
-            AdminStatusText.Text = admin
-                ? Loc.T("در حال اجرا با دسترسی مدیر", "Running as administrator")
-                : Loc.T("بدون دسترسی مدیر", "Administrator rights not granted");
-            AdminStatusText.Foreground = (Brush)FindResource(admin ? "AccentBrush" : "AmberBrush");
-            AdminStatusHint.Text = admin
-                ? Loc.T("برنامه به‌صورت پیش‌فرض با دسترسی مدیر (requireAdministrator) اجرا می‌شود؛ فایروال و قرنطینه کامل فعال‌اند.",
-                    "Manticore runs elevated by default (requireAdministrator); firewall and quarantine are fully active.")
-                : Loc.T("ویندوز هنگام شروع برنامه دسترسی مدیر را درخواست می‌کند (UAC). برای فعال‌سازی کامل فایروال برنامه را دوباره باز کنید.",
-                    "Windows asks for elevation (UAC) at launch. Restart Manticore to grant administrator rights to the firewall.");
+            if (AdminStatusText is not null)
+            {
+                AdminStatusText.Text = admin
+                    ? Loc.T("در حال اجرا با دسترسی مدیر", "Running as administrator")
+                    : Loc.T("بدون دسترسی مدیر", "Administrator rights not granted");
+                AdminStatusText.Foreground = (Brush)FindResource(admin ? "AccentBrush" : "AmberBrush");
+            }
+            if (AdminStatusHint is not null)
+                AdminStatusHint.Text = admin
+                    ? Loc.T("برنامه به‌صورت پیش‌فرض با دسترسی مدیر (requireAdministrator) اجرا می‌شود؛ فایروال و قرنطینه کامل فعال‌اند.",
+                        "Manticore runs elevated by default (requireAdministrator); firewall and quarantine are fully active.")
+                    : Loc.T("ویندوز هنگام شروع برنامه دسترسی مدیر را درخواست می‌کند (UAC). برای فعال‌سازی کامل فایروال برنامه را دوباره باز کنید.",
+                        "Windows asks for elevation (UAC) at launch. Restart Manticore to grant administrator rights to the firewall.");
 
             var excluded = _settings.Exclusions;
-            ExclusionList.ItemsSource = null;
-            ExclusionList.ItemsSource = excluded;
-            ExclusionEmptyText.Visibility = excluded.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (ExclusionList is not null)
+            {
+                ExclusionList.ItemsSource = null;
+                ExclusionList.ItemsSource = excluded;
+            }
+            if (ExclusionEmptyText is not null)
+                ExclusionEmptyText.Visibility = excluded.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
         {
