@@ -26,7 +26,9 @@ namespace Manticore.Core.Engines;
 ///   "confidence": 0-100,
 ///   "firstSeen": "2026-01-01T00:00:00Z",
 ///   "lastSeen": "2026-01-02T00:00:00Z",
-///   "reports": 12
+///   "reports": 12,
+///   "keyId": "manticore-cloud-2026q4",
+///   "signature": "&lt;base64 ECDSA-P256-SHA256 over the canonical JSON without keyId/signature&gt;"
 /// }
 /// 404 Not Found  → هش ناشناخته است (خطا نیست)
 /// 429 Too Many Requests → سقف نرخ؛ هدر Retry-After رعایت می‌شود
@@ -56,6 +58,19 @@ public sealed class ManticoreCloudEngine : IVendorEngine, IDisposable
     public const string ReportSchemaVersion = "manticore.cloud.report/1";
     private const int MaxReportNoteChars = 512;
 
+    /// <summary>
+    /// کلیدهای عمومی ECDSA-P256 (SubjectPublicKeyInfo، base64) که پاسخ ابری با آن‌ها
+    /// امضا می‌شود. با متغیر محیطی MANTICORE_CLOUD_PUBKEY هم می‌توان کلید داد.
+    /// </summary>
+    public const string PublicKeyEnvironmentVariable = "MANTICORE_CLOUD_PUBKEY";
+
+    public static readonly IReadOnlyDictionary<string, string> PinnedKeys =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            // کلید امضای پاسخ‌های ابری (جدا از کلید به‌روزرسانی امضاها).
+            ["manticore-cloud-2026q4"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7umhRKJq5xovrcYVH1Tfua9pkYgTtdpAVSsZZGHpygWtHpL8HCkEnS3XOUIlNin/cDqF57ukJM8IxgDleMlvLw=="
+        };
+
     private const int MaxResponseBytes = 64 * 1024;
     private static readonly TimeSpan CacheTtl = TimeSpan.FromHours(6);
     private static readonly TimeSpan MinInterval = TimeSpan.FromMilliseconds(200);
@@ -74,6 +89,15 @@ public sealed class ManticoreCloudEngine : IVendorEngine, IDisposable
 
     public Uri BaseAddress { get; }
 
+    /// <summary>
+    /// اگر true باشد، پاسخ‌های ۲۰۰ باید امضای معتبر داشته باشند وگرنه رد می‌شوند
+    /// (به‌جای رأی جعلی). پیش‌فرض: اگر کلید عمومی در دسترس باشد، سخت‌گیر است.
+    /// </summary>
+    public bool RequireSignature { get; set; }
+
+    /// <summary>آیا امضای پاسخ‌های امضاشده بررسی و تأیید شد؟</summary>
+    public bool LastResponseVerified { get; private set; }
+
     public ManticoreCloudEngine(string? apiKey = null, string? baseAddress = null, HttpClient? client = null)
     {
         _apiKey = apiKey ?? Environment.GetEnvironmentVariable(ApiKeyEnvironmentVariable) ?? string.Empty;
@@ -88,6 +112,9 @@ public sealed class ManticoreCloudEngine : IVendorEngine, IDisposable
             throw new ArgumentException("Manticore cloud base address must be an https URL.", nameof(baseAddress));
 
         BaseAddress = uri;
+        // اگر کلید عمومی داریم، امضا را الزامی می‌کنیم؛ اگر نه، سرور بی‌امضا هم پذیرفته
+        // است ولی رأی آن «تأییدنشده» شمرده می‌شود (RequireSignature=false).
+        RequireSignature = ResolvePublicKey() is not null;
         _ownsClient = client is null;
         _client = client ?? new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
     }
@@ -134,6 +161,19 @@ public sealed class ManticoreCloudEngine : IVendorEngine, IDisposable
             throw new HttpRequestException($"Manticore cloud returned HTTP {(int)response.StatusCode}.");
 
         var body = await ReadLimitedAsync(response.Content, ct).ConfigureAwait(false);
+        // امضای پاسخ: اگر کلید عمومی داریم (یا RequireSignature=true) پاسخ بی‌امضا
+        // یا با امضای بد رد می‌شود تا سرورِ جعلی نتواند رأی جعل کند.
+        if (RequireSignature)
+        {
+            if (!VerifyResponseSignature(body, out var keyId, out var signature))
+                throw new JsonException(
+                    $"Manticore cloud response signature is missing or invalid (keyId: {keyId ?? "(none)"}).");
+            LastResponseVerified = true;
+        }
+        else
+        {
+            LastResponseVerified = false;
+        }
         return Cache(hash, Parse(body));
     }
 
@@ -208,6 +248,72 @@ public sealed class ManticoreCloudEngine : IVendorEngine, IDisposable
         }
         _cache[hash] = (DateTime.UtcNow + CacheTtl, verdict);
         return verdict;
+    }
+
+    /// <summary>
+    /// بررسی امضای ECDSA-P256-SHA256 پاسخ. امضا روی «بدنهٔ کانونیک» محاسبه می‌شود:
+    /// همان JSON پاسخ بدون دو فیلد keyId و signature، با مرتب‌سازی الفبایی کلیدها و
+    /// بدون فاصله. سرور باید همین شکل را امضا کند.
+    /// </summary>
+    public static bool VerifyResponseSignature(string json, out string? keyId, out string? signatureBase64)
+    {
+        keyId = null;
+        signatureBase64 = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            if (!root.TryGetProperty("keyId", out var keyEl) || keyEl.ValueKind != JsonValueKind.String) return false;
+            if (!root.TryGetProperty("signature", out var sigEl) || sigEl.ValueKind != JsonValueKind.String) return false;
+            keyId = keyEl.GetString();
+            signatureBase64 = sigEl.GetString();
+            if (string.IsNullOrWhiteSpace(keyId) || string.IsNullOrWhiteSpace(signatureBase64)) return false;
+
+            var publicKey = ResolvePublicKey(keyId);
+            if (publicKey is null) return false;
+
+            var canonical = CanonicalPayload(root);
+            var sig = Convert.FromBase64String(signatureBase64!);
+            using var ecdsa = System.Security.Cryptography.ECDsa.Create();
+            ecdsa.ImportSubjectPublicKeyInfo(publicKey, out _);
+            return ecdsa.VerifyData(canonical, sig, System.Security.Cryptography.HashAlgorithmName.SHA256)
+                || ecdsa.VerifyData(canonical, sig, System.Security.Cryptography.HashAlgorithmName.SHA256,
+                    System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence);
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException
+            or System.Security.Cryptography.CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>بدنهٔ کانونیک: کلیدها مرتب، بدون keyId/signature، بدون فاصله.</summary>
+    private static byte[] CanonicalPayload(JsonElement root)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            foreach (var prop in root.EnumerateObject()
+                .Where(p => p.Name is not ("keyId" or "signature"))
+                .OrderBy(p => p.Name, StringComparer.Ordinal))
+            {
+                w.WritePropertyName(prop.Name);
+                prop.Value.WriteTo(w);
+            }
+            w.WriteEndObject();
+        }
+        return ms.ToArray();
+    }
+
+    private static byte[]? ResolvePublicKey(string? keyId = null)
+    {
+        if (!string.IsNullOrWhiteSpace(keyId) && PinnedKeys.TryGetValue(keyId, out var pinned))
+            return Convert.FromBase64String(pinned);
+        var fromEnv = Environment.GetEnvironmentVariable(PublicKeyEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(fromEnv)) return Convert.FromBase64String(fromEnv.Trim());
+        return null;
     }
 
     /// <summary>
