@@ -63,12 +63,18 @@ internal static class DiagnoseStartupCommand
         }
 
         var d = StartupDfa.Analyze(content);
-        var tag = d.Healthy ? "ok" : d.Running ? "warn" : "fail";
+        // اگر لاگ از میزبان بیگانه (testhost/dotnet) باشد، نتیجهٔ «شکست WPF»
+        // بی‌معناست: WPF در چنین فرایندی هرگز راه نمی‌افتد. به‌جای FAIL گمراه‌کننده
+        // هشدار می‌دهیم و کد خروج ۱ (نامعین) برمی‌گردانیم.
+        var tag = d.ForeignHost ? "warn" : d.Healthy ? "ok" : d.Running ? "warn" : "fail";
         Console.WriteLine($"[i] startup log : {path}");
         Console.WriteLine($"[i] stage       : {d.Stage}");
         Console.WriteLine($"[i] last event  : {d.LastEvent?.ToString() ?? "(none)"}");
         Console.WriteLine($"[i] expected    : {d.ExpectedNext?.ToString() ?? "(none)"}");
+        if (d.ForeignHost)
+            Console.WriteLine("[i] host        : foreign (test/tool host — WPF startup is not exercised)");
         Console.WriteLine($"[{tag}] {d.Summary}");
+        if (d.ForeignHost) return 1;
         return d.Running ? 0 : 2;
     }
 }

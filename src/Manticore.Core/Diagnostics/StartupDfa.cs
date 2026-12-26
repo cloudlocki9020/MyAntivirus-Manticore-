@@ -31,7 +31,13 @@ public sealed record StartupDiagnosis(
     StartupEvent? ExpectedNext,
     bool Healthy,
     bool Running,
-    string Summary);
+    string Summary,
+    /// <summary>
+    /// این اجرا از یک فرایند میزبان (testhost/dotnet) آمده، نه از Manticore.exe:
+    /// Application.OnStartup هرگز اجرا نمی‌شود چون WPF فقط در ورودی واقعی برنامه
+    /// راه‌اندازی می‌شود. «شکست WPF» در چنین لاگی نتیجه‌گیری غلط است.
+    /// </summary>
+    bool ForeignHost = false);
 
 /// <summary>
 /// Deterministic finite automaton over the start-up heartbeat log. Every
@@ -81,7 +87,60 @@ public static class StartupDfa
         else
             events = runs[^1];
 
-        return Run(events);
+        var diagnosis = Run(events);
+        var foreign = IsForeignHost(logContent, events);
+        if (!foreign) return diagnosis;
+
+        // میزبان بیگانه (testhost/dotnet): مرحلهٔ HostLoaded یعنی «OnStartup اجرا
+        // نشد چون اینجا WPF بالا نمی‌آید»، نه «XAML شکست خورد». نتیجه را صادقانه
+        // بازنویسی می‌کنیم تا کاربر دنبال مشکل نصب نگردد.
+        var host = ForeignHostName(logContent);
+        var summary = diagnosis.Stage == StartupStage.HostLoaded
+            ? $"Managed host loaded from a foreign host process ({host}), not Manticore.exe — " +
+              "Application.OnStartup is never reached in this kind of session, so this is not a WPF/XAML " +
+              "failure. Run diagnose-startup after launching Manticore.exe itself."
+            : diagnosis.Summary + $" (log written by a foreign host process: {host})";
+        return diagnosis with { Summary = summary, ForeignHost = true };
+    }
+
+    /// <summary>نام میزبان بیگانه از خط «exe …» لاگ، یا "(unknown)".</summary>
+    private static string ForeignHostName(string? logContent)
+    {
+        if (string.IsNullOrWhiteSpace(logContent)) return "(unknown)";
+        foreach (var line in logContent.Split('\n').Reverse())
+        {
+            var marker = line.IndexOf("exe ", StringComparison.OrdinalIgnoreCase);
+            if (marker < 0) continue;
+            var exe = line[(marker + 4)..].Trim().TrimEnd(')').Trim();
+            if (exe.Length == 0) continue;
+            try
+            {
+                var name = Path.GetFileName(exe);
+                if (name.Length > 0) return name;
+            }
+            catch (ArgumentException) { }
+            return exe;
+        }
+        return "(unknown)";
+    }
+
+    /// <summary>
+    /// آیا آخرین اجرای لاگ از فرایندی غیر از Manticore.exe آمده؟ testhost.exe و
+    /// dotnet.exe هر دو میزبان تست/ابزارند و WPF را بالا نمی‌آورند.
+    /// </summary>
+    private static bool IsForeignHost(string? logContent, IReadOnlyList<StartupEvent> events)
+    {
+        if (string.IsNullOrWhiteSpace(logContent) || events.Count == 0) return false;
+        // فقط آخرین اجرا مهم است: آخرین خط «module loaded» را پیدا کن.
+        var lines = logContent.Split('\n');
+        for (var i = lines.Length - 1; i >= 0; i--)
+        {
+            if (!lines[i].Contains("module loaded", StringComparison.OrdinalIgnoreCase)) continue;
+            var name = ForeignHostName(lines[i]).ToLowerInvariant();
+            return name is "testhost.exe" or "testhost" or "dotnet.exe" or "dotnet"
+                or "vstest.console.exe" or "xunit.console.exe";
+        }
+        return false;
     }
 
     public static StartupDiagnosis Run(IEnumerable<StartupEvent> events)
