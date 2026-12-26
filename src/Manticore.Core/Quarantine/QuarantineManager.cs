@@ -109,6 +109,8 @@ public sealed class QuarantineManager
                 File.SetAttributes(threat.FilePath, info.Attributes & ~FileAttributes.ReadOnly);
             File.Delete(threat.FilePath);
         }
+        // INTENTIONAL-CATCH: هر خطایی در حذف فایل اصلی باید فایل رمزشدهٔ تازه را
+        // پاک کند و سپس همان استثنا دوباره پرتاب شود؛ نوع استثنا مهم نیست.
         catch
         {
             try { File.Delete(encryptedFile); }

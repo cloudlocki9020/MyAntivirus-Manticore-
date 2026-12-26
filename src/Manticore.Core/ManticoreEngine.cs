@@ -241,6 +241,9 @@ public sealed class ManticoreEngine
             }
             var bytes = new byte[(int)stream.Length];
             stream.ReadExactly(bytes);
+            // بافر خوانده شد؛ دستهٔ فایل دیگر لازم نیست و زودتر آزاد می‌شود (کاهش
+            // فشار روی GC در اسکن انبوهِ هزاران فایل).
+            stream.Dispose();
             ct.ThrowIfCancellationRequested();
             var budget = MaxFileBytes;
             var entries = 512;
@@ -281,15 +284,24 @@ public sealed class ManticoreEngine
             using var view = mapped.CreateViewAccessor(0, 0, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read);
 
             // ۱) هش‌ها: SHA-256 کل فایل روی نمای نگاشت‌شده (بدون کپی در heap).
+            // قبلاً SHA-1 و MD5 بی‌قید و شرط روی کل فایل (تا ۱۲۸MB) محاسبه می‌شدند حتی
+            // وقتی پایگاه هیچ مدخل sha1/md5 ندارد — سه عبور کامل روی دیسک. حالا هر کدام
+            // فقط وقتی حساب می‌شود که ایندکس متناظر خالی نباشد.
             var sha256 = HashMapped(view, length, SHA256.Create());
             if (db.TryGetSha256(sha256, out var bySha) && bySha is not null)
                 return ThreatFromEntry(bySha, path, length, "sha256");
-            var sha1 = HashMapped(view, length, SHA1.Create());
-            if (db.TryGetSha1(sha1, out var bySha1) && bySha1 is not null)
-                return ThreatFromEntry(bySha1, path, length, "sha1");
-            var md5 = HashMapped(view, length, MD5.Create());
-            if (db.TryGetMd5(md5, out var byMd5) && byMd5 is not null)
-                return ThreatFromEntry(byMd5, path, length, "md5");
+            if (db.Sha1Index.Count > 0)
+            {
+                var sha1 = HashMapped(view, length, SHA1.Create());
+                if (db.TryGetSha1(sha1, out var bySha1) && bySha1 is not null)
+                    return ThreatFromEntry(bySha1, path, length, "sha1");
+            }
+            if (db.Md5Index.Count > 0)
+            {
+                var md5 = HashMapped(view, length, MD5.Create());
+                if (db.TryGetMd5(md5, out var byMd5) && byMd5 is not null)
+                    return ThreatFromEntry(byMd5, path, length, "md5");
+            }
 
             // ۲) امضاهای بایتی و قواعد متنی روی پنجره‌های ۴ مگابایتی با هم‌پوشانی
             // (یک مگابایت) تا امضایی که روی مرز پنجره می‌افتد از دست نرود.
@@ -485,7 +497,10 @@ public sealed class ManticoreEngine
         // (قبلاً هر پنجرهٔ آخر ToArray می‌شد) و هش‌ها مستقیم روی Span محاسبه می‌شوند؛
         // فقط لایه‌هایی که امضای byte[] می‌خواهند کپی می‌گیرند.
         var bytes = memory.Span;
-        var bytesArray = memory.ToArray();
+        // کپی کامل بافر فقط برای ZipArchive/TarReader/GZipStream لازم است و تنبل ساخته
+        // می‌شود: قبلاً برای هر فایل (حتی وقتی PE/امضا نتیجه را داده بود) یک ToArray()
+        // کامل ساخته می‌شد.
+        byte[]? bytesArray = null;
         // اگر ایندکس‌ها آزاد شده بودند، همین‌جا بازسازی می‌شوند (هزینه یک بار).
         db.EnsureIndexes();
         // انصاف: پیش از پردازش هر فایل، اگر این کارگر بیش از سهمش از زمان دیوار
@@ -514,7 +529,7 @@ public sealed class ManticoreEngine
             if (match is null && db.Md5Index.Count > 0 && db.TryGetMd5(md5, out match)) { }
         }
 
-        var analysis = match is null ? PeAnalyzer.Analyze(bytesArray) : PeAnalysis.NotPe;
+        var analysis = match is null ? PeAnalyzer.Analyze(bytes) : PeAnalysis.NotPe;
         if (match is null && analysis.Imphash is { } imphash && db.TryGetImphash(imphash, out var byImphash))
         {
             match = byImphash;
@@ -590,7 +605,7 @@ public sealed class ManticoreEngine
             return ThreatFromSignature(match, label, outer, sha, bytes.Length, kind, evidence);
 
         // UPX-packed PE: unpack statically and scan the hidden payload with the same pipeline
-        if (analysis.IsPe && depth < 3 && UpxUnpacker.TryUnpack(bytesArray) is { } unpacked)
+        if (analysis.IsPe && depth < 3 && UpxUnpacker.TryUnpack(bytes) is { } unpacked)
         {
             var inner = Detect(new ReadOnlyMemory<byte>(unpacked.Payload), outer, label + "::UPX", db, depth + 1, ref budget, ref entries, ct);
             if (inner is not null)
@@ -781,7 +796,7 @@ public sealed class ManticoreEngine
             ZipArchive archive;
             try
             {
-                archive = new ZipArchive(new MemoryStream(bytesArray, false), ZipArchiveMode.Read);
+                archive = new ZipArchive(new MemoryStream(bytesArray ??= bytes.ToArray(), false), ZipArchiveMode.Read);
             }
             catch (InvalidDataException)
             {
@@ -820,7 +835,7 @@ public sealed class ManticoreEngine
         if (HasTarMagic(bytes))
         {
             if (depth >= 3) throw new InvalidDataException("Nested archive depth limit reached.");
-            using var tarStream = new MemoryStream(bytesArray, false);
+            using var tarStream = new MemoryStream(bytesArray ??= bytes.ToArray(), false);
             using var reader = new System.Formats.Tar.TarReader(tarStream);
             while (reader.GetNextEntry() is { } entry)
             {
@@ -853,7 +868,7 @@ public sealed class ManticoreEngine
         if (HasGzipMagic(bytes))
         {
             if (depth >= 3) throw new InvalidDataException("Nested archive depth limit reached.");
-            using var gzipInput = new MemoryStream(bytesArray, false);
+            using var gzipInput = new MemoryStream(bytesArray ??= bytes.ToArray(), false);
             using var gzip = new GZipStream(gzipInput, CompressionMode.Decompress);
             using var output = new MemoryStream();
             var buffer = new byte[8192];

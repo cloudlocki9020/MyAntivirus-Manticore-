@@ -175,8 +175,11 @@ public partial class PidRadarView : UserControl
             // می‌ساخت و index.json را از نو می‌خواند؛ با صدها رکورد این یعنی خواندن
             // و تجزیهٔ مکرر همان فایل در حافظه.
             var now = DateTime.UtcNow;
-            if (now - _quarantineCacheAt < TimeSpan.FromSeconds(1) && _quarantineCache is not null)
-                return _quarantineCache;
+            lock (_quarantineCacheGate)
+            {
+                if (now - _quarantineCacheAt < TimeSpan.FromSeconds(1) && _quarantineCache is not null)
+                    return _quarantineCache;
+            }
             var manager = new Manticore.Core.Quarantine.QuarantineManager();
             // بدون LINQ: فهرست مسیرهای قرنطینه با حلقه ساخته می‌شود (این تابع هر
             // ثانیه از ترد پس‌زمینه صدا زده می‌شود).
@@ -187,9 +190,13 @@ public partial class PidRadarView : UserControl
                 if (string.IsNullOrWhiteSpace(original)) continue;
                 paths.Add(original);
             }
-            _quarantineCache = paths.Count == 0 ? Array.Empty<string>() : paths.ToArray();
-            _quarantineCacheAt = now;
-            return _quarantineCache;
+            var fresh = paths.Count == 0 ? Array.Empty<string>() : paths.ToArray();
+            lock (_quarantineCacheGate)
+            {
+                _quarantineCache = fresh;
+                _quarantineCacheAt = now;
+            }
+            return fresh;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
             or ArgumentException or InvalidOperationException)
@@ -201,6 +208,10 @@ public partial class PidRadarView : UserControl
 
     private static string[]? _quarantineCache;
     private static DateTime _quarantineCacheAt = DateTime.MinValue;
+    // کش ایستا بین چند نمونه/تیک به‌اشتراک گذاشته می‌شود؛ بدون قفل، نوشتن
+    // آرایه و زمان به‌صورت جفت اتمی نبود و ممکن بود خواننده زمان تازه را با
+    // آرایهٔ کهنه ببیند.
+    private static readonly object _quarantineCacheGate = new();
 
     /// <summary>آیا مسیر این فرآیند در قرنطینه است؟ (پس از قرنطینه، فایل اصلی از سر جایش برداشته
     /// می‌شود، ولی اگر نسخه‌ای در همان مسیر دوباره ظاهر شود باید علامت بخورد.)</summary>
@@ -315,6 +326,8 @@ public partial class PidRadarView : UserControl
                 list.Add(new ProcInfo(p.Id, p.ProcessName, p.Threads.Count, p.WorkingSet64, p.TotalProcessorTime,
                     ParentPid(p), CachedPath(p)));
             }
+            // INTENTIONAL-CATCH: پروسه در حین خواندن بسته شده؛ نوع استثنا (Win32Exception،
+            // InvalidOperationException، AccessViolation) مهم نیست و باید رد شود.
             catch
             {
                 // the process exited while we were reading it — skip it

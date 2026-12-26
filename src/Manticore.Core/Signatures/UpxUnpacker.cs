@@ -24,13 +24,19 @@ public static class UpxUnpacker
     private readonly record struct PeSection(string Name, uint RawPointer, uint RawSize);
 
     /// <summary>آیا فایل نشانه‌های UPX قابل‌بازکردن (NRV) را دارد؟</summary>
-    public static bool LooksPacked(byte[] data) => FindPackHeader(data, out _, out _, out _);
+    public static bool LooksPacked(byte[] data) => LooksPacked(data.AsSpan());
 
-    public static UpxUnpackResult? TryUnpack(byte[] data)
+    /// <summary>نسخهٔ span: بدون کپی بافر برای مسیر اسکن.</summary>
+    public static bool LooksPacked(ReadOnlySpan<byte> data) => FindPackHeader(data, out _, out _, out _);
+
+    public static UpxUnpackResult? TryUnpack(byte[] data) => TryUnpack(data.AsSpan());
+
+    /// <summary>نسخهٔ span: داده‌های UPX مستقیماً از بافر اسکن خوانده می‌شود.</summary>
+    public static UpxUnpackResult? TryUnpack(ReadOnlySpan<byte> data)
     {
         if (!FindPackHeader(data, out var header, out var dataStart, out var method)) return null;
-        var uLen = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(header + 16, 4));
-        var cLen = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(header + 20, 4));
+        var uLen = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(header + 16, 4));
+        var cLen = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(header + 20, 4));
         if (uLen == 0 || uLen > MaxUncompressedBytes || cLen == 0) return null;
         if (!TryReadUInt(dataStart, cLen, data.Length, out var compressedStart)) return null;
         var payload = new byte[uLen];
@@ -62,7 +68,7 @@ public static class UpxUnpacker
         return true;
     }
 
-    private static bool FindPackHeader(byte[] data, out int headerOffset, out int dataStart, out byte method)
+    private static bool FindPackHeader(ReadOnlySpan<byte> data, out int headerOffset, out int dataStart, out byte method)
     {
         headerOffset = -1;
         dataStart = -1;
@@ -90,8 +96,8 @@ public static class UpxUnpacker
             if (candidateMethod is not (MethodNrv2bLe32 or MethodNrv2dLe32 or MethodNrv2eLe32)) continue;
             if (data[off + PackHeaderSize - 1] != PackHeaderChecksum(data, off)) continue;
 
-            var uLen = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off + 16, 4));
-            var cLen = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off + 20, 4));
+            var uLen = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(off + 16, 4));
+            var cLen = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(off + 20, 4));
             if (uLen == 0 || uLen > MaxUncompressedBytes || cLen == 0) continue;
 
             var start = upx1Raw > 0 ? upx1Raw : off + PackHeaderSize;
@@ -104,29 +110,29 @@ public static class UpxUnpacker
         return false;
     }
 
-    private static byte PackHeaderChecksum(byte[] data, int headerOffset)
+    private static byte PackHeaderChecksum(ReadOnlySpan<byte> data, int headerOffset)
     {
         uint sum = 0;
         for (var i = 4; i < PackHeaderSize - 1; i++) sum += data[headerOffset + i];
         return (byte)(sum % 251);
     }
 
-    private static bool TryGetPeSections(byte[] data, out List<PeSection> sections, out int headerLimit)
+    private static bool TryGetPeSections(ReadOnlySpan<byte> data, out List<PeSection> sections, out int headerLimit)
     {
         sections = new List<PeSection>();
         headerLimit = 0;
         if (data.Length < 0x40 || data[0] != (byte)'M' || data[1] != (byte)'Z') return false;
-        var peOffset = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(0x3C, 4));
+        var peOffset = BinaryPrimitives.ReadInt32LittleEndian(data.Slice(0x3C, 4));
         if (peOffset <= 0 || peOffset > data.Length - 24) return false;
         if (data[peOffset] != (byte)'P' || data[peOffset + 1] != (byte)'E'
             || data[peOffset + 2] != 0 || data[peOffset + 3] != 0) return false;
         var coff = peOffset + 4;
-        var sectionCount = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(coff + 2, 2));
-        var optionalSize = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(coff + 16, 2));
+        var sectionCount = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(coff + 2, 2));
+        var optionalSize = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(coff + 16, 2));
         var optional = coff + 20;
         if (sectionCount is <= 0 or > 96 || optionalSize < 64) return false;
         if (optional + optionalSize + sectionCount * 40 > data.Length) return false;
-        var magic = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(optional, 2));
+        var magic = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(optional, 2));
         if (magic is not (0x10B or 0x20B)) return false;
 
         var minRaw = uint.MaxValue;
@@ -136,9 +142,9 @@ public static class UpxUnpacker
             var at = sectionsStart + i * 40;
             var nameLen = 0;
             while (nameLen < 8 && data[at + nameLen] != 0) nameLen++;
-            var name = Encoding.ASCII.GetString(data, at, nameLen);
-            var rawSize = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(at + 16, 4));
-            var rawPointer = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(at + 20, 4));
+            var name = Encoding.ASCII.GetString(data.Slice(at, nameLen));
+            var rawSize = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(at + 16, 4));
+            var rawPointer = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(at + 20, 4));
             sections.Add(new PeSection(name, rawPointer, rawSize));
             if (rawSize > 0 && rawPointer > 0 && rawPointer < minRaw) minRaw = rawPointer;
         }
@@ -146,15 +152,15 @@ public static class UpxUnpacker
         return true;
     }
 
-    private sealed class BitReader
+    private ref struct BitReader
     {
-        private readonly byte[] _src;
+        private readonly ReadOnlySpan<byte> _src;
         private readonly int _end;
         private int _pos;
         private int _bitsLeft;
         private uint _buffer;
 
-        public BitReader(byte[] src, int start, int length)
+        public BitReader(ReadOnlySpan<byte> src, int start, int length)
         {
             _src = src;
             _pos = start;
@@ -169,7 +175,7 @@ public static class UpxUnpacker
                 return (_buffer >> _bitsLeft) & 1u;
             }
             if (_pos + 4 > _end) throw new InvalidDataException("UPX stream overrun.");
-            _buffer = BinaryPrimitives.ReadUInt32LittleEndian(_src.AsSpan(_pos, 4));
+            _buffer = BinaryPrimitives.ReadUInt32LittleEndian(_src.Slice(_pos, 4));
             _pos += 4;
             _bitsLeft = 31;
             return (_buffer >> 31) & 1u;
@@ -182,7 +188,7 @@ public static class UpxUnpacker
         }
     }
 
-    private static bool Nrv2bLe32(byte[] src, int start, int length, byte[] dst)
+    private static bool Nrv2bLe32(ReadOnlySpan<byte> src, int start, int length, byte[] dst)
     {
         var r = new BitReader(src, start, length);
         var olen = 0;
@@ -238,7 +244,7 @@ public static class UpxUnpacker
         }
     }
 
-    private static bool Nrv2dLe32(byte[] src, int start, int length, byte[] dst)
+    private static bool Nrv2dLe32(ReadOnlySpan<byte> src, int start, int length, byte[] dst)
     {
         var r = new BitReader(src, start, length);
         var olen = 0;
@@ -299,7 +305,7 @@ public static class UpxUnpacker
         }
     }
 
-    private static bool Nrv2eLe32(byte[] src, int start, int length, byte[] dst)
+    private static bool Nrv2eLe32(ReadOnlySpan<byte> src, int start, int length, byte[] dst)
     {
         var r = new BitReader(src, start, length);
         var olen = 0;

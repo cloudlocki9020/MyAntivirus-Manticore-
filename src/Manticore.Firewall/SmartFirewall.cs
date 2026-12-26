@@ -56,7 +56,7 @@ public sealed class SmartFirewall
 
     private static void ParseStatusJson(string json, List<FirewallProfileStatus> profiles, List<string> rules)
     {
-        using var doc = JsonDocument.Parse(json);
+        using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
         var root = doc.RootElement;
         if (root.TryGetProperty("Profiles", out var profileElements))
         {

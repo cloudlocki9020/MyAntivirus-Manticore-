@@ -144,6 +144,8 @@ public static class WindowsNetworkConnectionMonitor
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
             {
+                // PID در حین خواندن بسته شد؛ یک بار لاگ سوئیپ (نه برای هر اتصال) کافی است.
+                Manticore.Core.Diagnostics.AppLog.Swallow("WindowsNetworkConnectionMonitor.ResolveProcess", ex);
                 return "unknown";
             }
         }
@@ -171,6 +173,7 @@ public static class WindowsNetworkConnectionMonitor
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
+            Manticore.Core.Diagnostics.AppLog.Swallow("WindowsNetworkConnectionMonitor.ResolveProcessName", ex);
             return false;
         }
     }

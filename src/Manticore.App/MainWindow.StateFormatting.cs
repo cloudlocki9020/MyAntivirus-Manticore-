@@ -38,7 +38,10 @@ public partial class MainWindow
         try
         {
             if (!File.Exists(StateFile)) return;
-            var state = JsonSerializer.Deserialize<UiState>(File.ReadAllText(StateFile));
+            // سقف عمق ۳۲ مثل بقیهٔ مرزهای JSON: فایل وضعیت هم ورودی بیرونی است و
+            // یک سند تودرتوی دست‌ساز می‌توانست پشته را در حین تجزیه خالی کند.
+            var state = JsonSerializer.Deserialize<UiState>(File.ReadAllText(StateFile),
+                new JsonSerializerOptions { MaxDepth = 32 });
             if (state is null) return;
             _lastFullScanUtc = state.LastFullScanUtc;
             if (!string.IsNullOrWhiteSpace(state.Language)) _language = state.Language;

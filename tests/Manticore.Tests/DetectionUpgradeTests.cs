@@ -560,6 +560,30 @@ public class DetectionUpgradeTests : IDisposable
         Assert.Contains(result.Errors, e => e.StartsWith("Broken"));
     }
 
+    private sealed class SlowEngine : IVendorEngine
+    {
+        public string Name => "Slow";
+        public async Task<VendorVerdict?> CheckAsync(FileIdentity identity, CancellationToken ct = default)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
+            return new VendorVerdict("Slow", false, null, "test");
+        }
+    }
+
+    [Fact]
+    public async Task Consensus_DoesNotWaitForASlowEngineOnceQuorumIsReached()
+    {
+        var consensus = new MultiEngineConsensus(new IVendorEngine[]
+        {
+            new SlowEngine(), new StaticEngine("Bitdefender", true), new StaticEngine("Avast", true)
+        }, quorum: 2, timeout: TimeSpan.FromMilliseconds(300));
+        var started = DateTime.UtcNow;
+        var result = await consensus.EvaluateAsync(new FileIdentity(new string('c', 64), 1));
+        var elapsed = DateTime.UtcNow - started;
+        Assert.True(result.QuorumMet);
+        Assert.True(elapsed < TimeSpan.FromSeconds(5), $"consensus took {elapsed.TotalSeconds:0.0}s");
+    }
+
     // ---------- VirusTotal (fake transport) ----------
 
     private sealed class StubHandler : HttpMessageHandler

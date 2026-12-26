@@ -211,7 +211,7 @@ public partial class MainWindow
 
     private bool _restoreAllBusy;
 
-    private void BtnRestoreAll_Click(object sender, RoutedEventArgs e)
+    private async void BtnRestoreAll_Click(object sender, RoutedEventArgs e)
     {
         if (_quarantine.Records.Count == 0) return;
         if (!_quarantine.Records.Any(r => File.Exists(r.EncryptedFile)))
@@ -229,7 +229,9 @@ public partial class MainWindow
         BtnRestoreAll.IsEnabled = false;
         try
         {
-            var results = Task.Run(() => _quarantine.RestoreAll()).GetAwaiter().GetResult();
+            // await (نه GetAwaiter().GetResult()): بلوکه کردن رشتهٔ UI روی یک
+            // Task پس‌زمینه پنجره را قفل و در بدترین حالت deadlock می‌کرد.
+            var results = await Task.Run(() => _quarantine.RestoreAll()).ConfigureAwait(true);
             _quarantineFolderFilter = string.Empty;
             _quarantineChecked.Clear();
             QuarantineFolderBox.Text = string.Empty;

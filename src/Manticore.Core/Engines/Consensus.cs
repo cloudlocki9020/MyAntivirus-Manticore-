@@ -65,13 +65,25 @@ public sealed class MultiEngineConsensus
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(_timeout);
-        var tasks = _engines.Select(engine => QuerySafe(engine, identity, timeoutCts.Token)).ToArray();
-        var results = await Task.WhenAll(tasks).ConfigureAwait(false);
-        foreach (var (verdict, error) in results)
+        // همهٔ موتورها با هم پرسیده می‌شوند؛ اما اگر یکی از موتورهای بیرونی تا سقف
+        // زمان (پیش‌فرض ۲۰ ثانیه) جواب ندهد، Task.WhenAll کل رأی‌گیری را معطل می‌کند
+        // حتی وقتی رأی‌های دیگر رسیده‌اند. حالا تا پایان مهلت جمع می‌کنیم و هر موتوری
+        // که نرسید «timeout» ثبت می‌شود و بقیهٔ نتیجه از دست نمی‌رود.
+        var pending = _engines.Select(engine => QuerySafe(engine, identity, timeoutCts.Token)).ToList();
+        var completed = new List<(VendorVerdict? Verdict, string? Error)>();
+        while (pending.Count > 0)
+        {
+            var done = await Task.WhenAny(pending).ConfigureAwait(false);
+            pending.Remove(done);
+            completed.Add(await done.ConfigureAwait(false));
+            if (timeoutCts.IsCancellationRequested) break;
+        }
+        foreach (var (verdict, error) in completed)
         {
             if (verdict is not null) verdicts.Add(verdict);
             if (error is not null) errors.Add(error);
         }
+        foreach (var _ in pending) errors.Add("a vendor engine did not answer before the consensus timeout");
 
         var detected = verdicts.Where(v => v.Detected).ToArray();
         var votes = detected.Sum(v => Math.Max(1, v.Weight));

@@ -100,7 +100,7 @@ public partial class MainWindow
             {
                 var stamp = File.GetLastWriteTimeUtc(manifest);
                 if (stamp == _manifestStamp && _manifestKeyId is not null) return _manifestKeyId;
-                using var doc = JsonDocument.Parse(File.ReadAllText(manifest));
+                using var doc = JsonDocument.Parse(File.ReadAllText(manifest), new JsonDocumentOptions { MaxDepth = 32 });
                 _manifestKeyId = doc.RootElement.TryGetProperty("signing_key_id", out var k) ? k.GetString() ?? "" : "";
                 _manifestStamp = stamp;
                 return _manifestKeyId;
@@ -112,7 +112,7 @@ public partial class MainWindow
 
     private static string? ReadJsonVersion(string path)
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(path));
+        using var doc = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions { MaxDepth = 32 });
         return doc.RootElement.TryGetProperty("Version", out var v) ? v.GetString() : null;
     }
 
