@@ -472,8 +472,10 @@ public class ProtectionUpgradeTests : IDisposable
             while (!upstreamCts.IsCancellationRequested)
             {
                 TcpClient client;
+                // لغو شدن حلقهٔ پذیرش با OperationCanceledException/ObjectDisposedException
+                // اعلام می‌شود؛ هر استثنای دیگری نشانهٔ باگ است و نباید بی‌صدا شکسته شود.
                 try { client = await upstreamListener.AcceptTcpClientAsync(upstreamCts.Token); }
-                catch (Exception) { break; }
+                catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or IOException) { break; }
                 _ = Task.Run(async () =>
                 {
                     using (client)
@@ -488,7 +490,12 @@ public class ProtectionUpgradeTests : IDisposable
                             await ssl.WriteAsync(response);
                             await ssl.FlushAsync();
                         }
-                        catch (Exception) { }
+                        catch (Exception ex) when (ex is IOException or System.Security.Authentication.AuthenticationException
+                            or OperationCanceledException or ObjectDisposedException)
+                        {
+                            // اتصال تست می‌تواند وسط دست‌دادن TLS بسته شود؛ خطای شبکه
+                            // در سرور تست قابل انتظار است، بقیه باید بالا برود.
+                        }
                     }
                 });
             }

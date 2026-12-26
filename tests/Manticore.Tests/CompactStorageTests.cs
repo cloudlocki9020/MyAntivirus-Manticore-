@@ -25,7 +25,10 @@ public sealed class CompactStorageTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_dir, recursive: true); } catch (Exception) { }
+        // پاک‌سازی پوشهٔ موقت تست: فقط خطای فایل‌سیستمی قابل انتظار است و
+        // بلعیدن هر استثنای دیگری می‌تواند باگ واقعی Dispose را پنهان کند.
+        try { Directory.Delete(_dir, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private static SignatureDatabase SampleDb(int count = 40)

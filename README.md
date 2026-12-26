@@ -320,6 +320,19 @@ is included unchanged.
   app runs the loaded YARA rules against its content, shows the SHA-256, and — only when
   `MANTICORE_VT_API_KEY` is set — looks the hash up on VirusTotal (hash only, never the file) and
   lists the vendor verdicts. Nothing is quarantined from this path; it is a read-only report.
+- **Manticore cloud reputation (`ManticoreCloudEngine`).** A first-party hash-lookup engine with its
+  own contract (`manticore.cloud.lookup/1`): `GET {base}/v1/lookup/{sha256}` with a bearer key, a
+  6-hour cache, a 64 KB response cap, 404 = unknown (not an error) and `Retry-After` honoured on 429.
+  Enabled by `MANTICORE_CLOUD_API_KEY` (base URL overridable with `MANTICORE_CLOUD_URL`); only the
+  SHA-256 leaves the machine — never content, file name or path. It plugs into the same
+  `MultiEngineConsensus` as the local engine and VirusTotal, and the UI deep check shows its verdict
+  next to the VirusTotal one. Settings also carry `CloudLookupEnabled` / `CloudLookupUrl` (the key
+  itself is never written to the settings file).
+- **Cloud false-positive/negative reporting (`POST /v1/report`).** `ManticoreCloudEngine.ReportAsync`
+  sends `manticore.cloud.report/1` with the hash, a kind (`false_positive`, `false_negative`,
+  `suspicious`), an optional threat name and a note capped at 512 characters — no content, file name
+  or path. The server answers 202 (queued for review); a successful report drops the cached verdict
+  for that hash so the next lookup is fresh.
 - **Signature pack stays at 2.21.0 (381 entries) on purpose.** `data/manifest.json` is ECDSA-signed
   with the private key for `manticore-release-2026q4`; that key is not stored in the repository, so a
   rebuilt manifest cannot be signed here and would be rejected by the pinned-key check. The manifest

@@ -133,6 +133,7 @@ public partial class App : Application
         {
             // اینجا عمداً catch بدون فیلتر است: هر خطایی که OnStartup را بشکند باید
             // به ReportFatal برسد (آخرین خط دفاع، نه بلعیدن). ReportFatal هم خودش لاگ می‌کند.
+            // INTENTIONAL-CATCH: آخرین خط دفاع فرایند؛ هر استثنا باید به گزارش خطای مرگ برسد.
             ReportFatal(ex);
         }
     }
@@ -169,6 +170,8 @@ public partial class App : Application
         {
             // ساخت آیکون نوار وظیفه به Shell/COM وابسته است و خطاهای متنوعی می‌دهد؛
             // برنامه باید بدون آیکون هم بالا بیاید، ولی خطا در لاگ ثبت می‌شود.
+            // INTENTIONAL-CATCH: COM/Shell انواع خطای متفاوت می‌دهد؛ نبود آیکون نباید
+            // اجرای برنامه را متوقف کند و خطا در لاگ ثبت می‌شود.
             Trace("tray creation failed");
             WriteLog(ex);
         }

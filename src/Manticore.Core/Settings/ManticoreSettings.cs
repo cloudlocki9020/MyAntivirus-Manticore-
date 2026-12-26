@@ -65,6 +65,14 @@ public sealed class ManticoreSettings
     public bool AutoUpdateSignatures { get; set; } = true;
     /// <summary>منابع اضافی به‌روزرسانی (آینه/سرور خودِ سازمان) که پیش از منابع پیش‌فرض امتحان می‌شوند.</summary>
     public List<string> ExtraUpdateSources { get; set; } = new();
+    /// <summary>
+    /// موتور شهرت ابری Manticore: وقتی فعال باشد، فقط هش SHA-256 فایل (هرگز محتوا، نام
+    /// یا مسیر) به سرور فرستاده می‌شود. کلید API از متغیر محیطی
+    /// MANTICORE_CLOUD_API_KEY خوانده می‌شود و در فایل تنظیمات ذخیره نمی‌شود.
+    /// </summary>
+    public bool CloudLookupEnabled { get; set; } = false;
+    /// <summary>نشانی سرور شهرت ابری؛ خالی یعنی پیش‌فرض https://cloud.manticore.security.</summary>
+    public string CloudLookupUrl { get; set; } = string.Empty;
     public bool ThreatNotifications { get; set; } = true;
     public bool UpdateNotifications { get; set; } = true;
     /// <summary>تم روشن رابط کاربری (پیش‌فرض: تم تیره).</summary>
@@ -97,6 +105,7 @@ public sealed class ManticoreSettings
         ProtectionMode = ProtectionLevelPolicy.Name(ProtectionLevelPolicy.Parse(ProtectionMode));
         SelfScanIntervalHours = SelfScanPolicy.NormalizeInterval(SelfScanIntervalHours);
         SelfScanType = SelfScanPolicy.NormalizeScanType(SelfScanType);
+        CloudLookupUrl = (CloudLookupUrl ?? string.Empty).Trim();
         ExtraUpdateSources ??= new List<string>();
         ExtraUpdateSources = ExtraUpdateSources
             .Where(u => !string.IsNullOrWhiteSpace(u))

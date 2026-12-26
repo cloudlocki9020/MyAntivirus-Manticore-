@@ -806,6 +806,8 @@ public partial class MainWindow : Window
     /// <summary>
     /// اجرای ایمن یک هندلر async void: هر استثنای فرارکرده ثبت می‌شود و به‌جای
     /// از کار انداختن برنامه (که رفتار پیش‌فرض async void است) در لاگ می‌نشیند.
+    /// INTENTIONAL-CATCH: مرز async void؛ نوع استثنا هرچه باشد باید به لاگ برود
+    /// وگرنه روی رشتهٔ UI فرار می‌کند و برنامه را می‌بندد.
     /// </summary>
     private async void RunHandlerAsync(string name, Func<Task> handler)
     {

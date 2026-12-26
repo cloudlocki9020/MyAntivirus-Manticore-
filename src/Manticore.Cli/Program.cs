@@ -56,6 +56,7 @@ internal static class Program
                 // (فقط بدون کد ۳، تا اسکریپت‌های قدیمی نشکنند).
                 case "layers": return ProbeCommand.Run(args[1..], legacyName: true);
                 case "probe": return ProbeCommand.Run(args[1..]);
+                case "cloud-report": return await CmdCloudReportAsync(args[1..]);
                 default: Help(); return 1;
             }
         }
@@ -105,6 +106,7 @@ internal static class Program
         Console.WriteLine("  manticore selftest");
         Console.WriteLine("  manticore diagnose-startup [startup-log-path]");
         Console.WriteLine("  manticore netdoctor check | fix | run");
+        Console.WriteLine("  manticore cloud-report <sha256> <false_positive|false_negative|suspicious> [threat-name] [--note <text>]");
     }
 
     /// <summary>
@@ -384,9 +386,24 @@ internal static class Program
                               "Bitdefender/Avast/Avira/ESET/Kaspersky votes (VirusTotal hash lookup, no upload)");
         }
 
+        // موتور ابری خودِ Manticore: فقط هش SHA-256 می‌رود، محتوا هرگز.
+        ManticoreCloudEngine? cloud = null;
+        var cloudKey = Environment.GetEnvironmentVariable(ManticoreCloudEngine.ApiKeyEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(cloudKey))
+        {
+            cloud = new ManticoreCloudEngine(cloudKey);
+            engines.Add(cloud);
+        }
+        else
+        {
+            Console.WriteLine($"[i] engines: set {ManticoreCloudEngine.ApiKeyEnvironmentVariable} to add " +
+                              "Manticore cloud reputation votes (hash-only lookup)");
+        }
+
         try
         {
             using (virusTotal)
+            using (cloud)
             {
                 var consensus = new MultiEngineConsensus(engines, quorum: 2);
                 var result = engine.ScanFileWithEnginesAsync(path, consensus, ct).GetAwaiter().GetResult();
@@ -897,6 +914,57 @@ internal static class Program
         Console.WriteLine(res.Success ? $"[ok] {res.Message} ({res.TotalSignatures} signatures, v{res.Version})" : $"[fail] {res.Message}");
         return res.Success ? 0 : 1;
     }
+
+    /// <summary>
+    /// ثبت گزارش مثبت/منفی کاذب در سرور شهرت ابری. فقط هش و فرادادهٔ کوتاه فرستاده
+    /// می‌شود؛ محتوا، نام و مسیر فایل هرگز. کلید از MANTICORE_CLOUD_API_KEY.
+    /// </summary>
+    private static async Task<int> CmdCloudReportAsync(string[] args)
+    {
+        if (args.Length < 2)
+        {
+            Console.Error.WriteLine("usage: manticore cloud-report <sha256> <false_positive|false_negative|suspicious> [threat-name] [--note <text>]");
+            return 1;
+        }
+        var hash = args[0];
+        if (!Enum.TryParse<ManticoreCloudEngine.CloudReportKind>(NormalizeKind(args[1]), ignoreCase: true, out var kind))
+        {
+            Console.Error.WriteLine($"[!] unknown report kind '{args[1]}'");
+            return 1;
+        }
+        string? threatName = null, note = null;
+        for (var i = 2; i < args.Length; i++)
+        {
+            if (args[i] == "--note" && i + 1 < args.Length) { note = args[++i]; continue; }
+            if (!args[i].StartsWith("--", StringComparison.Ordinal)) threatName = args[i];
+        }
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ManticoreCloudEngine.ApiKeyEnvironmentVariable)))
+        {
+            Console.Error.WriteLine($"[!] set {ManticoreCloudEngine.ApiKeyEnvironmentVariable} first");
+            return 2;
+        }
+        try
+        {
+            using var cloud = new ManticoreCloudEngine();
+            var ok = await cloud.ReportAsync(hash, kind, threatName, note).ConfigureAwait(false);
+            Console.WriteLine(ok ? "[ok] report accepted (queued for review)" : "[!] report was not accepted");
+            return ok ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is ArgumentException or HttpRequestException or InvalidOperationException
+            or TaskCanceledException or IOException)
+        {
+            Console.Error.WriteLine($"[!] cloud report failed: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static string NormalizeKind(string raw) => raw.Trim().ToLowerInvariant() switch
+    {
+        "false_positive" or "fp" => nameof(ManticoreCloudEngine.CloudReportKind.FalsePositive),
+        "false_negative" or "fn" => nameof(ManticoreCloudEngine.CloudReportKind.FalseNegative),
+        "suspicious" => nameof(ManticoreCloudEngine.CloudReportKind.Suspicious),
+        _ => raw
+    };
 
     private static int CmdSelfTest()
     {

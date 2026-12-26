@@ -85,7 +85,9 @@ public partial class MainWindow
         bool VirusTotalConfigured,
         string? VirusTotalError,
         IReadOnlyList<VendorVerdict> Verdicts,
-        string? ConsensusDetails);
+        string? ConsensusDetails,
+        bool CloudConfigured = false,
+        string? CloudError = null);
 
     /// <summary>
     /// سقف حافظهٔ «بررسی عمیق»: خواندن یک فایل ۱۲۸ مگابایتی و بعد کپی حروف‌کوچک‌شده
@@ -158,8 +160,29 @@ public partial class MainWindow
             }
         }
 
+        // شهرت ابری Manticore: مستقل از VirusTotal و فقط وقتی کلیدش در محیط باشد.
+        // هش SHA-256 می‌رود، محتوا هرگز؛ خطا فقط به‌عنوان یک خط هشدار نمایش داده می‌شود.
+        string? cloudError = null;
+        var cloudConfigured = !string.IsNullOrWhiteSpace(
+            Environment.GetEnvironmentVariable(ManticoreCloudEngine.ApiKeyEnvironmentVariable));
+        if (cloudConfigured)
+        {
+            try
+            {
+                using var cloud = new ManticoreCloudEngine();
+                var identity = new FileIdentity(sha, info.Length, info.Name, path);
+                var cloudVerdict = await cloud.CheckAsync(identity).ConfigureAwait(false);
+                if (cloudVerdict is not null) verdicts = verdicts.Append(cloudVerdict).ToArray();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or IOException
+                or System.Text.Json.JsonException or TaskCanceledException or ArgumentException)
+            {
+                cloudError = ex.Message;
+            }
+        }
+
         return new DeepCheckOutcome(sha, info.Length, rule, family, threat, severity, details,
-            configured, vtError, verdicts, consensusDetails);
+            configured, vtError, verdicts, consensusDetails, cloudConfigured, cloudError);
     }
 
     private static async Task<string> HashFileAsync(string path)
@@ -209,9 +232,29 @@ public partial class MainWindow
         }
         else
         {
-            foreach (var v in outcome.Verdicts)
+            foreach (var v in outcome.Verdicts.Where(v => v.Source != "manticore-cloud"))
                 lines.Add(($"{v.Vendor}: {(v.Detected ? v.MalwareName ?? Loc.T("آلوده", "malicious") : Loc.T("پاک", "clean"))}",
                     v.Detected ? "bad" : "ok"));
+        }
+
+        // شهرت ابری Manticore (فقط هش SHA-256 فرستاده می‌شود).
+        if (!outcome.CloudConfigured)
+        {
+            lines.Add((Loc.T($"شهرت ابری Manticore: کلید تنظیم نشده — متغیر {ManticoreCloudEngine.ApiKeyEnvironmentVariable}",
+                $"Manticore cloud: no API key — set {ManticoreCloudEngine.ApiKeyEnvironmentVariable}"), "warn"));
+        }
+        else if (outcome.CloudError is not null)
+        {
+            lines.Add((Loc.T($"شهرت ابری Manticore: خطا — {outcome.CloudError}",
+                $"Manticore cloud: error — {outcome.CloudError}"), "warn"));
+        }
+        else
+        {
+            var cloudVerdict = outcome.Verdicts.FirstOrDefault(v => v.Source == "manticore-cloud");
+            lines.Add(cloudVerdict is null
+                ? (Loc.T("شهرت ابری Manticore: پاسخی دریافت نشد", "Manticore cloud: no verdict"), "warn")
+                : ($"ManticoreCloud: {(cloudVerdict.Detected ? cloudVerdict.MalwareName ?? Loc.T("آلوده", "malicious") : Loc.T("پاک", "clean"))}",
+                    cloudVerdict.Detected ? "bad" : "ok"));
         }
 
         foreach (var (text, kind) in lines)
