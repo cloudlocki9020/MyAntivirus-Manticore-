@@ -1060,15 +1060,18 @@ public sealed class ManticoreEngine
         // یک فایل تک هم باید درست از قواعد reparse عبور کند: قبلاً File.Exists
         // کوتاه‌میشد و یک junction/symlink مستقیم (مثلاً MFT که به \\.\C:\Windows
         // اشاره می‌کند) بدون بررسی اسکن می‌شد، در حالی که پیمایش پوشه reparse را رد می‌کند.
+        // گارد ریشه: اگر خودِ هدف اسکن یک junction/symlink باشد، Directory.Exists آن را
+        // «پوشه» می‌بیند و پیمایش از میان لینک وارد پوشهٔ دیگری می‌شود؛ پس ریشهٔ
+        // reparse هم باید رد شود (نه فقط فایلِ تک).
+        if (IsReparsePoint(path))
+        {
+            Diagnostics.AppLog.Warn("ManticoreEngine.CollectFiles",
+                $"skipping reparse-point scan root: {path}");
+            return new List<string>();
+        }
         if (File.Exists(path))
         {
             if (isExcluded is not null && isExcluded(path)) return new List<string>();
-            if (IsReparsePoint(path))
-            {
-                Diagnostics.AppLog.Warn("ManticoreEngine.CollectFiles",
-                    $"skipping reparse-point target given as scan path: {path}");
-                return new List<string>();
-            }
             return [path];
         }
         var roots = mode == ScanMode.Quick ? QuickRoots(path) : FullRoots(path);
