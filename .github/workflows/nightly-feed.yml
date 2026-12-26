@@ -1,0 +1,132 @@
+name: Nightly feed refresh
+
+# شبانه فیدهای عمومی (CISA KEV، IPsum، YARA، hosts، RansomWatch و ...) را می‌خواند،
+# در پایگاه امضا ادغام می‌کند، با کلید انتشار امضا می‌زند و manifest.json را
+# به‌روز می‌کند. سپس فقط اگر چیزی عوض شده باشد commit می‌کند.
+#
+# چرا فقط فیدهای بدون‌کلید؟ فیدهای abuse.ch/OTX بدون کلید احراز هویت کار نمی‌کنند؛
+# اگر راز MANTICORE_ABUSECH_AUTH_KEY تنظیم شده باشد، همان‌ها هم اجرا می‌شوند.
+#
+# راز لازم برای امضا: SIGNING_KEY_PEM  (محتوای PEM کلید ECDSA P-256؛ کلید
+# عمومی متناظر باید در SignatureUpdateService.PinnedKeys تثبیت شده باشد).
+
+on:
+  schedule:
+    - cron: '17 2 * * *'   # هر شب ۰۲:۱۷ UTC
+  workflow_dispatch:
+    inputs:
+      merge_feeds:
+        description: 'امضاهای فید داخل پایگاه اصلی ادغام شوند (پیش‌فرض: بله)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly-feed
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build CLI
+        run: dotnet build src/Manticore.Cli/Manticore.Cli.csproj -c Release -warnaserror
+
+      - name: Run public feeds (no auth key)
+        shell: pwsh
+        run: |
+          $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
+          $ids = & dotnet $cli feed-ids --public
+          if ($LASTEXITCODE -ne 0) { throw "feed-ids failed" }
+          $feedArgs = @()
+          foreach ($id in $ids) { $feedArgs += @("--feed", $id) }
+          $mergeInput = "${{ github.event.inputs.merge_feeds }}"
+          $merge = if ($mergeInput -eq "false") { @() } else { @("--merge-feeds") }
+          Write-Host "feeds: $($ids.Count)"
+          & dotnet $cli update --feeds-only @merge @feedArgs
+          if ($LASTEXITCODE -ne 0) { throw "feed update failed with $LASTEXITCODE" }
+
+      - name: Run authenticated feeds (when the secret exists)
+        continue-on-error: true
+        env:
+          MANTICORE_ABUSECH_AUTH_KEY: ${{ secrets.MANTICORE_ABUSECH_AUTH_KEY }}
+        shell: pwsh
+        run: |
+          if (-not $env:MANTICORE_ABUSECH_AUTH_KEY) {
+            Write-Host "MANTICORE_ABUSECH_AUTH_KEY is not configured; skipping authenticated feeds."
+            exit 0
+          }
+          $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
+          & dotnet $cli update --feeds-only --merge-feeds --feed threatfox-export --feed feodo-tracker --feed sslbl-ip
+          # فید کلیددار ممکن است در دسترس نباشد؛ شکستش اجرای شبانه را قرمز نمی‌کند.
+
+      - name: Refresh YARA feeds (Yara-Rules + Elastic)
+        shell: pwsh
+        run: |
+          $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
+          dotnet build tools/yara-validate/yara-validate.csproj -c Release -warnaserror
+          if ($LASTEXITCODE -ne 0) { throw "yara-validate build failed" }
+          python tools/yara-feed-import.py --data-dir data
+          if ($LASTEXITCODE -ne 0) { throw "yara feed import failed" }
+          # قواعد جدید فقط اگر معتبر باشند وارد شده‌اند؛ خلاصه در خروجی JSON بالاست.
+
+      - name: Sign the merged database
+        env:
+          SIGNING_KEY_PEM: ${{ secrets.SIGNING_KEY_PEM }}
+          SIGNING_KEY_ID: ${{ vars.SIGNING_KEY_ID }}
+        run: |
+          if (-not $env:SIGNING_KEY_PEM) {
+            Write-Host "SIGNING_KEY_PEM is not configured; keeping the existing signed manifest."
+            exit 0
+          }
+          $keyId = if ($env:SIGNING_KEY_ID) { $env:SIGNING_KEY_ID } else { "manticore-release-local" }
+          $keyPath = Join-Path $env:RUNNER_TEMP "signing.pem"
+          [IO.File]::WriteAllText($keyPath, $env:SIGNING_KEY_PEM)
+          $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
+          & dotnet $cli sign-manifest $keyPath $keyId data
+          if ($LASTEXITCODE -ne 0) { throw "sign-manifest failed" }
+          & dotnet $cli check-manifest data
+          if ($LASTEXITCODE -ne 0) { throw "check-manifest failed" }
+          Remove-Item $keyPath -Force
+
+      - name: Verify the shipped database
+        shell: pwsh
+        run: |
+          $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
+          & dotnet $cli check-manifest data
+          if ($LASTEXITCODE -ne 0) { throw "manifest/database are not consistent" }
+          & dotnet $cli selftest
+          if ($LASTEXITCODE -ne 0) { throw "selftest failed" }
+
+      - name: Commit refreshed data
+        shell: pwsh
+        run: |
+          git config user.name  "manticore-feed-bot"
+          git config user.email "manticore-feed-bot@users.noreply.github.com"
+          # threat-intel.json در .gitignore است (۶۵ مگابایت) و عمداً commit نمی‌شود.
+          git add data/signatures.json data/manifest.json data/keys
+          $changed = git status --porcelain
+          if (-not $changed) { Write-Host "nothing changed"; exit 0 }
+          git commit -m "chore(data): nightly feed refresh + signed manifest"
+          git push
+
+      - name: Upload data snapshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-data
+          path: |
+            data/signatures.json
+            data/manifest.json
+          if-no-files-found: warn

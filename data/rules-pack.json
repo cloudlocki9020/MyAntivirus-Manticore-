@@ -1,0 +1,2092 @@
+[
+  {
+    "Name": "Ransomware.ALPHV.BlackCat",
+    "Severity": "Critical",
+    "Description": "ALPHV/BlackCat ransomware markers",
+    "Rule": "rule Ransomware_ALPHV_BlackCat_Pack { meta: family = \"BlackCat\" strings: $s0 = \"ALPHV\" nocase ascii $s1 = \".alphv\" nocase ascii $s2 = \"RECOVER-FILES\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "BlackCat",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.LockBit3",
+    "Severity": "Critical",
+    "Description": "LockBit 3.0 ransomware markers",
+    "Rule": "rule Ransomware_LockBit3_Pack { meta: family = \"LockBit\" strings: $s0 = \"LockBit 3.0\" nocase ascii $s1 = \".lockbit3\" nocase ascii $s2 = \"Restore-My-Files.txt\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "LockBit",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Akira2",
+    "Severity": "Critical",
+    "Description": "Akira ransomware note and extension",
+    "Rule": "rule Ransomware_Akira2_Pack { meta: family = \"Akira\" strings: $s0 = \"akira_readme.txt\" nocase ascii $s1 = \".akira\" nocase ascii $s2 = \"Akira ransomware\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Akira",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Royal2",
+    "Severity": "Critical",
+    "Description": "Royal ransomware markers",
+    "Rule": "rule Ransomware_Royal2_Pack { meta: family = \"Royal\" strings: $s0 = \"Royal ransomware\" nocase ascii $s1 = \".royal\" nocase ascii $s2 = \"royal_decrypt\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Royal",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Play2",
+    "Severity": "Critical",
+    "Description": "Play ransomware markers",
+    "Rule": "rule Ransomware_Play2_Pack { meta: family = \"Play\" strings: $s0 = \"PLAY Ransomware\" nocase ascii $s1 = \".play\" nocase ascii $s2 = \"play_ransom_note\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Play",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Qilin2",
+    "Severity": "Critical",
+    "Description": "Qilin ransomware markers",
+    "Rule": "rule Ransomware_Qilin2_Pack { meta: family = \"Qilin\" strings: $s0 = \"Qilin ransomware\" nocase ascii $s1 = \".qilin\" nocase ascii $s2 = \"qilin_readme\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Qilin",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Rhysida2",
+    "Severity": "Critical",
+    "Description": "Rhysida ransomware markers",
+    "Rule": "rule Ransomware_Rhysida2_Pack { meta: family = \"Rhysida\" strings: $s0 = \"Rhysida\" nocase ascii $s1 = \".rhysida\" nocase ascii $s2 = \"Rhysida-\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Rhysida",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Cactus2",
+    "Severity": "Critical",
+    "Description": "Cactus ransomware markers",
+    "Rule": "rule Ransomware_Cactus2_Pack { meta: family = \"Cactus\" strings: $s0 = \"Cactus ransomware\" nocase ascii $s1 = \".cactus\" nocase ascii $s2 = \"cactus_readme\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Cactus",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Medusa2",
+    "Severity": "Critical",
+    "Description": "Medusa ransomware markers",
+    "Rule": "rule Ransomware_Medusa2_Pack { meta: family = \"Medusa\" strings: $s0 = \"Medusa ransomware\" nocase ascii $s1 = \".medusa\" nocase ascii $s2 = \"medusa_readme\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Medusa",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.BianLian2",
+    "Severity": "Critical",
+    "Description": "BianLian ransomware markers",
+    "Rule": "rule Ransomware_BianLian2_Pack { meta: family = \"BianLian\" strings: $s0 = \"BianLian\" nocase ascii $s1 = \".bianlian\" nocase ascii $s2 = \"BianLianReadMe\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "BianLian",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Hunters2",
+    "Severity": "Critical",
+    "Description": "Hunters International markers",
+    "Rule": "rule Ransomware_Hunters2_Pack { meta: family = \"HuntersInternational\" strings: $s0 = \"Hunters International\" nocase ascii $s1 = \".hunters\" nocase ascii $s2 = \"HuntersReadMe\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "HuntersInternational",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Trigona2",
+    "Severity": "Critical",
+    "Description": "Trigona ransomware markers",
+    "Rule": "rule Ransomware_Trigona2_Pack { meta: family = \"Trigona\" strings: $s0 = \"Trigona\" nocase ascii $s1 = \".trigona\" nocase ascii $s2 = \"trigona_readme\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Trigona",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.NoEscape2",
+    "Severity": "Critical",
+    "Description": "NoEscape ransomware markers",
+    "Rule": "rule Ransomware_NoEscape2_Pack { meta: family = \"NoEscape\" strings: $s0 = \"NoEscape\" nocase ascii $s1 = \".noescape\" nocase ascii $s2 = \"NoEscape_readme\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "NoEscape",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Makop2",
+    "Severity": "Critical",
+    "Description": "Makop ransomware markers",
+    "Rule": "rule Ransomware_Makop2_Pack { meta: family = \"Makop\" strings: $s0 = \"Makop ransomware\" nocase ascii $s1 = \".makop\" nocase ascii $s2 = \"readme-makop\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Makop",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Dharma2",
+    "Severity": "Critical",
+    "Description": "Dharma ransomware markers",
+    "Rule": "rule Ransomware_Dharma2_Pack { meta: family = \"Dharma\" strings: $s0 = \"Dharma ransomware\" nocase ascii $s1 = \".dharma\" nocase ascii $s2 = \"dharma_readme\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Dharma",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Phobos2",
+    "Severity": "Critical",
+    "Description": "Phobos ransomware markers",
+    "Rule": "rule Ransomware_Phobos2_Pack { meta: family = \"Phobos\" strings: $s0 = \".phobos\" nocase ascii $s1 = \"Phobos\" nocase ascii $s2 = \"Egregor\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Phobos",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Babuk2",
+    "Severity": "Critical",
+    "Description": "Babuk ransomware markers",
+    "Rule": "rule Ransomware_Babuk2_Pack { meta: family = \"Babuk\" strings: $s0 = \".babuk\" nocase ascii $s1 = \"Babuk\" nocase ascii $s2 = \"How To Restore Your Files.txt\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Babuk",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.REvil2",
+    "Severity": "Critical",
+    "Description": "REvil/Sodinokibi ransomware markers",
+    "Rule": "rule Ransomware_REvil2_Pack { meta: family = \"REvil\" strings: $s0 = \"sodinokibi\" nocase ascii $s1 = \".sodinokibi\" nocase ascii $s2 = \"REvil\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "REvil",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Conti2",
+    "Severity": "Critical",
+    "Description": "Conti ransomware markers",
+    "Rule": "rule Ransomware_Conti2_Pack { meta: family = \"Conti\" strings: $s0 = \"CONTI\" nocase ascii $s1 = \".conti\" nocase ascii $s2 = \"conti_v3\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Conti",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Hive2",
+    "Severity": "Critical",
+    "Description": "Hive ransomware markers",
+    "Rule": "rule Ransomware_Hive2_Pack { meta: family = \"Hive\" strings: $s0 = \"HOW_TO_DECRYPT\" nocase ascii $s1 = \".hive\" nocase ascii $s2 = \"hiveLeak\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Hive",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Ryuk2",
+    "Severity": "Critical",
+    "Description": "Ryuk ransomware markers",
+    "Rule": "rule Ransomware_Ryuk2_Pack { meta: family = \"Ryuk\" strings: $s0 = \"RyukReadMe\" nocase ascii $s1 = \".ryk\" nocase ascii $s2 = \"UNIQUE_ID_DO_NOT_REMOVE\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Ryuk",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.GandCrab2",
+    "Severity": "Critical",
+    "Description": "GandCrab ransomware markers",
+    "Rule": "rule Ransomware_GandCrab2_Pack { meta: family = \"GandCrab\" strings: $s0 = \"GandCrab\" nocase ascii $s1 = \".GDCB\" nocase ascii $s2 = \"GANDCRAB V5\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "GandCrab",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Clop2",
+    "Severity": "Critical",
+    "Description": "Clop ransomware markers",
+    "Rule": "rule Ransomware_Clop2_Pack { meta: family = \"Clop\" strings: $s0 = \"ClopReadMe\" nocase ascii $s1 = \".clop\" nocase ascii $s2 = \"CL0P^_-LEAK\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Clop",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Memento2",
+    "Severity": "Critical",
+    "Description": "Memento ransomware markers",
+    "Rule": "rule Ransomware_Memento2_Pack { meta: family = \"Memento\" strings: $s0 = \"Memento ransomware\" nocase ascii $s1 = \".memento\" nocase ascii $s2 = \"memento_readme\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Memento",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.RagnarLocker2",
+    "Severity": "Critical",
+    "Description": "RagnarLocker ransomware markers",
+    "Rule": "rule Ransomware_RagnarLocker2_Pack { meta: family = \"RagnarLocker\" strings: $s0 = \"RagnarLocker\" nocase ascii $s1 = \".ragnar\" nocase ascii $s2 = \"RagnarLockerNote\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "RagnarLocker",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Netwalker2",
+    "Severity": "Critical",
+    "Description": "Netwalker ransomware markers",
+    "Rule": "rule Ransomware_Netwalker2_Pack { meta: family = \"Netwalker\" strings: $s0 = \"Netwalker\" nocase ascii $s1 = \".netwalker\" nocase ascii $s2 = \"netwalker_readme\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Netwalker",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.ViceSociety2",
+    "Severity": "Critical",
+    "Description": "Vice Society ransomware markers",
+    "Rule": "rule Ransomware_ViceSociety2_Pack { meta: family = \"ViceSociety\" strings: $s0 = \"Vice Society\" nocase ascii $s1 = \".vicesociety\" nocase ascii $s2 = \"vice_society\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ViceSociety",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Lorenz2",
+    "Severity": "Critical",
+    "Description": "Lorenz ransomware markers",
+    "Rule": "rule Ransomware_Lorenz2_Pack { meta: family = \"Lorenz\" strings: $s0 = \"Lorenz ransomware\" nocase ascii $s1 = \".lorenz\" nocase ascii $s2 = \"LorenzReadMe\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Lorenz",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Nefilim2",
+    "Severity": "Critical",
+    "Description": "Nefilim ransomware markers",
+    "Rule": "rule Ransomware_Nefilim2_Pack { meta: family = \"Nefilim\" strings: $s0 = \"Nefilim\" nocase ascii $s1 = \".NEFILIM\" nocase ascii $s2 = \"NefilimReadMe\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Nefilim",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Cuba2",
+    "Severity": "Critical",
+    "Description": "Cuba ransomware markers",
+    "Rule": "rule Ransomware_Cuba2_Pack { meta: family = \"Cuba\" strings: $s0 = \"Cuba ransomware\" nocase ascii $s1 = \".cuba\" nocase ascii $s2 = \"cuba_readme\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Cuba",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.8Base2",
+    "Severity": "Critical",
+    "Description": "8Base ransomware markers",
+    "Rule": "rule Ransomware_8Base2_Pack { meta: family = \"8Base\" strings: $s0 = \"8Base ransomware\" nocase ascii $s1 = \".8base\" nocase ascii $s2 = \"8base_readme\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "8Base",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Rorschach2",
+    "Severity": "Critical",
+    "Description": "Rorschach ransomware markers",
+    "Rule": "rule Ransomware_Rorschach2_Pack { meta: family = \"Rorschach\" strings: $s0 = \"Rorschach\" nocase ascii $s1 = \".rorschach\" nocase ascii $s2 = \"RorschachReadMe\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Rorschach",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.BlackSuit2",
+    "Severity": "Critical",
+    "Description": "BlackSuit ransomware markers",
+    "Rule": "rule Ransomware_BlackSuit2_Pack { meta: family = \"BlackSuit\" strings: $s0 = \"BlackSuit\" nocase ascii $s1 = \".blacksuit\" nocase ascii $s2 = \"BlackSuitReadMe\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "BlackSuit",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.Avaddon2",
+    "Severity": "Critical",
+    "Description": "Avaddon ransomware markers",
+    "Rule": "rule Ransomware_Avaddon2_Pack { meta: family = \"Avaddon\" strings: $s0 = \"Avaddon\" nocase ascii $s1 = \".avdn\" nocase ascii $s2 = \"avaddon_readme.txt\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Avaddon",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.DarkSide2",
+    "Severity": "Critical",
+    "Description": "DarkSide ransomware markers",
+    "Rule": "rule Ransomware_DarkSide2_Pack { meta: family = \"DarkSide\" strings: $s0 = \"DarkSide\" nocase ascii $s1 = \"darkside_readme\" nocase ascii $s2 = \".darkside\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "DarkSide",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.StopDjvu2",
+    "Severity": "Critical",
+    "Description": "STOP/Djvu ransomware markers",
+    "Rule": "rule Ransomware_StopDjvu2_Pack { meta: family = \"StopDjvu\" strings: $s0 = \".djvu\" nocase ascii $s1 = \"_readme.txt\" nocase ascii $s2 = \"djvu\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "StopDjvu",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Ransomware.WannaCry2",
+    "Severity": "Critical",
+    "Description": "WannaCry ransomware markers",
+    "Rule": "rule Ransomware_WannaCry2_Pack { meta: family = \"WannaCry\" strings: $s0 = \"WanaCrypt0r\" nocase ascii $s1 = \".WNCRY\" nocase ascii $s2 = \"tasksche.exe\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "WannaCry",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.AgentTesla2",
+    "Severity": "High",
+    "Description": "AgentTesla stealer markers",
+    "Rule": "rule Infostealer_AgentTesla2_Pack { meta: family = \"AgentTesla\" strings: $s0 = \"AgentTesla\" nocase ascii $s1 = \"agenttesla\" nocase ascii $s2 = \"Agent Tesla\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AgentTesla",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.Formbook2",
+    "Severity": "High",
+    "Description": "Formbook/XLoader stealer markers",
+    "Rule": "rule Infostealer_Formbook2_Pack { meta: family = \"Formbook\" strings: $s0 = \"Formbook\" nocase ascii $s1 = \"XLoader\" nocase ascii $s2 = \"formbook\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Formbook",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.Lumma2",
+    "Severity": "High",
+    "Description": "LummaC2 stealer markers",
+    "Rule": "rule Infostealer_Lumma2_Pack { meta: family = \"Lumma\" strings: $s0 = \"LummaC2\" nocase ascii $s1 = \"Lumma Stealer\" nocase ascii $s2 = \"lumma\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Lumma",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.Raccoon2",
+    "Severity": "High",
+    "Description": "Raccoon Stealer markers",
+    "Rule": "rule Infostealer_Raccoon2_Pack { meta: family = \"Raccoon\" strings: $s0 = \"Raccoon Stealer\" nocase ascii $s1 = \"raccoon\" nocase ascii $s2 = \"RaccoonStealer\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Raccoon",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.Vidar2",
+    "Severity": "High",
+    "Description": "Vidar Stealer markers",
+    "Rule": "rule Infostealer_Vidar2_Pack { meta: family = \"Vidar\" strings: $s0 = \"Vidar Stealer\" nocase ascii $s1 = \"vidar.txt\" nocase ascii $s2 = \"Vidar grabber\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Vidar",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.StealC2",
+    "Severity": "High",
+    "Description": "StealC stealer markers",
+    "Rule": "rule Infostealer_StealC2_Pack { meta: family = \"StealC\" strings: $s0 = \"StealC stealer\" nocase ascii $s1 = \"stealc_panel\" nocase ascii $s2 = \"StealC\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "StealC",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.Azorult2",
+    "Severity": "High",
+    "Description": "Azorult stealer markers",
+    "Rule": "rule Infostealer_Azorult2_Pack { meta: family = \"Azorult\" strings: $s0 = \"Azorult stealer\" nocase ascii $s1 = \"azorult\" nocase ascii $s2 = \"Azorult\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Azorult",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.CryptBot2",
+    "Severity": "High",
+    "Description": "CryptBot stealer markers",
+    "Rule": "rule Infostealer_CryptBot2_Pack { meta: family = \"CryptBot\" strings: $s0 = \"CryptBot stealer\" nocase ascii $s1 = \"cryptbot\" nocase ascii $s2 = \"CryptBot\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "CryptBot",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.Titan2",
+    "Severity": "High",
+    "Description": "Titan Stealer markers",
+    "Rule": "rule Infostealer_Titan2_Pack { meta: family = \"Titan\" strings: $s0 = \"Titan Stealer\" nocase ascii $s1 = \"titan_stealer\" nocase ascii $s2 = \"TitanStealer\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Titan",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.WhiteSnake2",
+    "Severity": "High",
+    "Description": "WhiteSnake Stealer markers",
+    "Rule": "rule Infostealer_WhiteSnake2_Pack { meta: family = \"WhiteSnake\" strings: $s0 = \"WhiteSnake Stealer\" nocase ascii $s1 = \"whitesnake\" nocase ascii $s2 = \"WhiteSnake\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "WhiteSnake",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.Pony2",
+    "Severity": "High",
+    "Description": "Pony Stealer markers",
+    "Rule": "rule Infostealer_Pony2_Pack { meta: family = \"Pony\" strings: $s0 = \"Pony Stealer\" nocase ascii $s1 = \"PonyFormGrabber\" nocase ascii $s2 = \"pony_stealer\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Pony",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.LokiBot2",
+    "Severity": "High",
+    "Description": "LokiBot stealer markers",
+    "Rule": "rule Infostealer_LokiBot2_Pack { meta: family = \"LokiBot\" strings: $s0 = \"LokiBot\" nocase ascii $s1 = \"lokibot\" nocase ascii $s2 = \"Loki Password Recovery\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "LokiBot",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.SnakeKeylogger2",
+    "Severity": "High",
+    "Description": "Snake Keylogger markers",
+    "Rule": "rule Infostealer_SnakeKeylogger2_Pack { meta: family = \"SnakeKeylogger\" strings: $s0 = \"Snake Keylogger\" nocase ascii $s1 = \"snake_keylogger\" nocase ascii $s2 = \"SnakeLogger\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "SnakeKeylogger",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.MassLogger2",
+    "Severity": "High",
+    "Description": "MassLogger stealer markers",
+    "Rule": "rule Infostealer_MassLogger2_Pack { meta: family = \"MassLogger\" strings: $s0 = \"MassLogger\" nocase ascii $s1 = \"masslogger\" nocase ascii $s2 = \"MassLogger stealer\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "MassLogger",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.Aurora2",
+    "Severity": "High",
+    "Description": "Aurora Stealer markers",
+    "Rule": "rule Infostealer_Aurora2_Pack { meta: family = \"Aurora\" strings: $s0 = \"Aurora Stealer\" nocase ascii $s1 = \"aurora_stealer\" nocase ascii $s2 = \"AuroraStealer\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Aurora",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.Meta2",
+    "Severity": "High",
+    "Description": "Meta Stealer markers",
+    "Rule": "rule Infostealer_Meta2_Pack { meta: family = \"MetaStealer\" strings: $s0 = \"Meta Stealer\" nocase ascii $s1 = \"meta_stealer\" nocase ascii $s2 = \"MetaStealer\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "MetaStealer",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.Taurus2",
+    "Severity": "High",
+    "Description": "Taurus Stealer markers",
+    "Rule": "rule Infostealer_Taurus2_Pack { meta: family = \"Taurus\" strings: $s0 = \"Taurus Stealer\" nocase ascii $s1 = \"taurus_stealer\" nocase ascii $s2 = \"TaurusStealer\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Taurus",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.SNode2",
+    "Severity": "High",
+    "Description": "SNode Keylogger markers",
+    "Rule": "rule Infostealer_SNode2_Pack { meta: family = \"SNode\" strings: $s0 = \"SNode Keylogger\" nocase ascii $s1 = \"snode_keylogger\" nocase ascii $s2 = \"SNode\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "SNode",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Infostealer.HawkEye2",
+    "Severity": "High",
+    "Description": "HawkEye keylogger markers",
+    "Rule": "rule Infostealer_HawkEye2_Pack { meta: family = \"HawkEye\" strings: $s0 = \"HawkEye Keylogger\" nocase ascii $s1 = \"Hawkeye\" nocase ascii $s2 = \"hawkeye\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "HawkEye",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.XWorm2",
+    "Severity": "High",
+    "Description": "XWorm RAT markers",
+    "Rule": "rule RAT_XWorm2_Pack { meta: family = \"XWorm\" strings: $s0 = \"XWorm RAT\" nocase ascii $s1 = \"xworm\" nocase ascii $s2 = \"XWorm\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "XWorm",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.VenomRAT2",
+    "Severity": "High",
+    "Description": "VenomRAT markers",
+    "Rule": "rule RAT_VenomRAT2_Pack { meta: family = \"VenomRAT\" strings: $s0 = \"Venom RAT\" nocase ascii $s1 = \"venomrat\" nocase ascii $s2 = \"VenomRAT\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "VenomRAT",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.NanoCore2",
+    "Severity": "High",
+    "Description": "NanoCore RAT markers",
+    "Rule": "rule RAT_NanoCore2_Pack { meta: family = \"NanoCore\" strings: $s0 = \"NanoCore RAT\" nocase ascii $s1 = \"NanoCore.Client\" nocase ascii $s2 = \"NanoCore\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "NanoCore",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.DarkComet2",
+    "Severity": "High",
+    "Description": "DarkComet RAT markers",
+    "Rule": "rule RAT_DarkComet2_Pack { meta: family = \"DarkComet\" strings: $s0 = \"DarkComet RAT\" nocase ascii $s1 = \"DarkComet\" nocase ascii $s2 = \"DCReGate\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "DarkComet",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.Orcus2",
+    "Severity": "High",
+    "Description": "Orcus RAT markers",
+    "Rule": "rule RAT_Orcus2_Pack { meta: family = \"Orcus\" strings: $s0 = \"Orcus RAT\" nocase ascii $s1 = \"OrcusServer\" nocase ascii $s2 = \"Orcus\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Orcus",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.Quasar2",
+    "Severity": "High",
+    "Description": "Quasar RAT markers",
+    "Rule": "rule RAT_Quasar2_Pack { meta: family = \"Quasar\" strings: $s0 = \"Quasar.Client\" nocase ascii $s1 = \"QuasarRAT\" nocase ascii $s2 = \"quasar\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Quasar",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.Remcos2",
+    "Severity": "High",
+    "Description": "Remcos RAT markers",
+    "Rule": "rule RAT_Remcos2_Pack { meta: family = \"Remcos\" strings: $s0 = \"Remcos\" nocase ascii $s1 = \"Remcos_Mutex\" nocase ascii $s2 = \"remcos\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Remcos",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.DCRat2",
+    "Severity": "High",
+    "Description": "DCRat markers",
+    "Rule": "rule RAT_DCRat2_Pack { meta: family = \"DCRat\" strings: $s0 = \"DCRatClient\" nocase ascii $s1 = \"DCRat\" nocase ascii $s2 = \"dcrat\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "DCRat",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.RevengeRAT2",
+    "Severity": "High",
+    "Description": "RevengeRAT markers",
+    "Rule": "rule RAT_RevengeRAT2_Pack { meta: family = \"RevengeRAT\" strings: $s0 = \"RevengeRAT\" nocase ascii $s1 = \"revenge_rat\" nocase ascii $s2 = \"Revenge RAT\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "RevengeRAT",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.NjRAT2",
+    "Severity": "High",
+    "Description": "njRAT markers",
+    "Rule": "rule RAT_NjRAT2_Pack { meta: family = \"NjRAT\" strings: $s0 = \"njRAT\" nocase ascii $s1 = \"njrat\" nocase ascii $s2 = \"NjRat\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "NjRAT",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.LimeRAT2",
+    "Severity": "High",
+    "Description": "LimeRAT markers",
+    "Rule": "rule RAT_LimeRAT2_Pack { meta: family = \"LimeRAT\" strings: $s0 = \"LimeRAT\" nocase ascii $s1 = \"limerat\" nocase ascii $s2 = \"Lime RAT\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "LimeRAT",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.AsyncRAT2",
+    "Severity": "High",
+    "Description": "AsyncRAT markers",
+    "Rule": "rule RAT_AsyncRAT2_Pack { meta: family = \"AsyncRAT\" strings: $s0 = \"AsyncRAT\" nocase ascii $s1 = \"asyncrat\" nocase ascii $s2 = \"Async Client\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AsyncRAT",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "RAT.Quasar3",
+    "Severity": "High",
+    "Description": "Quasar RAT mutex markers",
+    "Rule": "rule RAT_Quasar3_Pack { meta: family = \"Quasar\" strings: $s0 = \"QuasarRAT.Client\" nocase ascii $s1 = \"QuasarRAT\" nocase ascii $s2 = \"quasar\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Quasar",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Loader.Emotet2",
+    "Severity": "Critical",
+    "Description": "Emotet loader markers",
+    "Rule": "rule Loader_Emotet2_Pack { meta: family = \"Emotet\" strings: $s0 = \"Emotet\" nocase ascii $s1 = \"emotet\" nocase ascii $s2 = \"epoch\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Emotet",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Loader.Qakbot2",
+    "Severity": "Critical",
+    "Description": "Qakbot loader markers",
+    "Rule": "rule Loader_Qakbot2_Pack { meta: family = \"Qakbot\" strings: $s0 = \"QakBot\" nocase ascii $s1 = \"Qakbot\" nocase ascii $s2 = \"qbot\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Qakbot",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Loader.IcedID2",
+    "Severity": "Critical",
+    "Description": "IcedID/BokBot loader markers",
+    "Rule": "rule Loader_IcedID2_Pack { meta: family = \"IcedID\" strings: $s0 = \"IcedID\" nocase ascii $s1 = \"BokBot\" nocase ascii $s2 = \"icedid\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "IcedID",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Loader.CobaltStrike2",
+    "Severity": "Critical",
+    "Description": "Cobalt Strike beacon markers",
+    "Rule": "rule Loader_CobaltStrike2_Pack { meta: family = \"CobaltStrike\" strings: $s0 = \"msagent_\" nocase ascii $s1 = \"MSSE-\" nocase ascii $s2 = \"beacon.dll\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "CobaltStrike",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Loader.CobaltStrike3",
+    "Severity": "Critical",
+    "Description": "Cobalt Strike beacon config markers",
+    "Rule": "rule Loader_CobaltStrike3_Pack { meta: family = \"CobaltStrike\" strings: $s0 = \"ReflectiveLoader\" nocase ascii $s1 = \"beacon\" nocase ascii $s2 = \"Cobalt Strike\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "CobaltStrike",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Botnet.Mirai2",
+    "Severity": "High",
+    "Description": "Mirai botnet markers",
+    "Rule": "rule Botnet_Mirai2_Pack { meta: family = \"Mirai\" strings: $s0 = \"Mirai\" nocase ascii $s1 = \"/bin/busybox\" nocase ascii $s2 = \"ECCHI\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Mirai",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "HackTool.Mimikatz2",
+    "Severity": "Critical",
+    "Description": "Mimikatz credential dumper markers",
+    "Rule": "rule HackTool_Mimikatz2_Pack { meta: family = \"Mimikatz\" strings: $s0 = \"sekurlsa::logonpasswords\" nocase ascii $s1 = \"mimikatz\" nocase ascii $s2 = \"lsadump::sam\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Mimikatz",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "HackTool.Impacket2",
+    "Severity": "Medium",
+    "Description": "Impacket toolkit markers",
+    "Rule": "rule HackTool_Impacket2_Pack { meta: family = \"Impacket\" strings: $s0 = \"impacket\" nocase ascii $s1 = \"secretsdump.py\" nocase ascii $s2 = \"psexec.py\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Impacket",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "HackTool.AmsiBypass2",
+    "Severity": "High",
+    "Description": "AMSI bypass script markers",
+    "Rule": "rule HackTool_AmsiBypass2_Pack { meta: family = \"AmsiBypass\" strings: $s0 = \"AmsiScanBuffer\" nocase ascii $s1 = \"VirtualProtect\" nocase ascii $s2 = \"amsi.dll\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AmsiBypass",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Script.PowerShell.EncodedDownload2",
+    "Severity": "High",
+    "Description": "Encoded PowerShell download markers",
+    "Rule": "rule Script_PowerShell_EncodedDownload2_Pack { meta: family = \"PowerShellDownloader\" strings: $s0 = \"powershell\" nocase ascii $s1 = \"-enc\" nocase ascii $s2 = \"DownloadString\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PowerShellDownloader",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Script.PowerShell.HiddenCradle2",
+    "Severity": "High",
+    "Description": "Hidden PowerShell download cradle markers",
+    "Rule": "rule Script_PowerShell_HiddenCradle2_Pack { meta: family = \"PowerShellCradle\" strings: $s0 = \"-w hidden\" nocase ascii $s1 = \"Invoke-WebRequest\" nocase ascii $s2 = \"Invoke-Expression\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PowerShellCradle",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Script.PowerShell.WebClientCradle2",
+    "Severity": "High",
+    "Description": "WebClient download cradle markers",
+    "Rule": "rule Script_PowerShell_WebClientCradle2_Pack { meta: family = \"PowerShellDownloader\" strings: $s0 = \"Net.WebClient\" nocase ascii $s1 = \"DownloadString\" nocase ascii $s2 = \"Invoke-Expression\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PowerShellDownloader",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Script.VBS.AutoOpen.Shell2",
+    "Severity": "Medium",
+    "Description": "VBScript dropper markers",
+    "Rule": "rule Script_VBS_AutoOpen_Shell2_Pack { meta: family = \"VbsDropper\" strings: $s0 = \"AutoOpen\" nocase ascii $s1 = \"CreateObject\" nocase ascii $s2 = \"WScript.Shell\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "VbsDropper",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Script.JScript.ActiveX.WScript2",
+    "Severity": "Medium",
+    "Description": "JScript ActiveX dropper markers",
+    "Rule": "rule Script_JScript_ActiveX_WScript2_Pack { meta: family = \"JsDropper\" strings: $s0 = \"ActiveXObject\" nocase ascii $s1 = \"WScript.Shell\" nocase ascii $s2 = \"Run\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "JsDropper",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Script.HTA.Dropper2",
+    "Severity": "High",
+    "Description": "HTA dropper markers",
+    "Rule": "rule Script_HTA_Dropper2_Pack { meta: family = \"HtaDropper\" strings: $s0 = \"WScript.Shell\" nocase ascii $s1 = \"mshta\" nocase ascii $s2 = \"<hta:\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "HtaDropper",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Script.Batch.ShadowCopy2",
+    "Severity": "High",
+    "Description": "Batch script deleting shadow copies",
+    "Rule": "rule Script_Batch_ShadowCopy2_Pack { meta: family = \"RansomwareBehavior\" strings: $s0 = \"vssadmin delete shadows\" nocase ascii $s1 = \"wbadmin delete catalog\" nocase ascii $s2 = \"recoveryenabled no\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "RansomwareBehavior",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Script.PowerShell.AmsiPatch2",
+    "Severity": "High",
+    "Description": "PowerShell AMSI patch markers",
+    "Rule": "rule Script_PowerShell_AmsiPatch2_Pack { meta: family = \"AmsiBypass\" strings: $s0 = \"AmsiScanBuffer\" nocase ascii $s1 = \"amsi.dll\" nocase ascii $s2 = \"VirtualProtect\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AmsiBypass",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Script.PowerShell.RunAs2",
+    "Severity": "Medium",
+    "Description": "PowerShell elevation abuse markers",
+    "Rule": "rule Script_PowerShell_RunAs2_Pack { meta: family = \"PowerShellPriv\" strings: $s0 = \"Start-Process -Verb RunAs\" nocase ascii $s1 = \"runas\" nocase ascii $s2 = \"ShellExecute\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PowerShellPriv",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Webshell.ChinaChopper2",
+    "Severity": "Critical",
+    "Description": "China Chopper webshell markers",
+    "Rule": "rule Webshell_ChinaChopper2_Pack { meta: family = \"ChinaChopper\" strings: $s0 = \"@eval($_POST\" nocase ascii $s1 = \"<?php @eval\" nocase ascii $s2 = \"eval(Request[\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ChinaChopper",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Webshell.c992",
+    "Severity": "Critical",
+    "Description": "c99/r57 webshell markers",
+    "Rule": "rule Webshell_c992_Pack { meta: family = \"PHPShell\" strings: $s0 = \"c99shell\" nocase ascii $s1 = \"r57shell\" nocase ascii $s2 = \"Web Shell\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PHPShell",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Webshell.Behinder2",
+    "Severity": "Critical",
+    "Description": "Behinder webshell markers",
+    "Rule": "rule Webshell_Behinder2_Pack { meta: family = \"Behinder\" strings: $s0 = \"Behinder\" nocase ascii $s1 = \"behinder\" nocase ascii $s2 = \"Godzilla\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Behinder",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Webshell.Godzilla2",
+    "Severity": "Critical",
+    "Description": "Godzilla webshell markers",
+    "Rule": "rule Webshell_Godzilla2_Pack { meta: family = \"Godzilla\" strings: $s0 = \"Godzilla\" nocase ascii $s1 = \"godzilla\" nocase ascii $s2 = \"Pass:\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Godzilla",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Webshell.ASPXSpy2",
+    "Severity": "High",
+    "Description": "ASPXSpy webshell markers",
+    "Rule": "rule Webshell_ASPXSpy2_Pack { meta: family = \"ASPXSpy\" strings: $s0 = \"ASPXSpy\" nocase ascii $s1 = \"aspxspy\" nocase ascii $s2 = \"Request.Files\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ASPXSpy",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Webshell.PHP.Eval2",
+    "Severity": "High",
+    "Description": "PHP eval webshell markers",
+    "Rule": "rule Webshell_PHP_Eval2_Pack { meta: family = \"PHPShell\" strings: $s0 = \"eval($_POST\" nocase ascii $s1 = \"system($_GET\" nocase ascii $s2 = \"shell_exec($_REQUEST\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PHPShell",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Exploit.Log4Shell2",
+    "Severity": "Critical",
+    "Description": "Log4Shell JNDI markers",
+    "Rule": "rule Exploit_Log4Shell2_Pack { meta: family = \"Log4Shell\" strings: $s0 = \"jndi:ldap:\" nocase ascii $s1 = \"jndi:rmi:\" nocase ascii $s2 = \"jndi:dns:\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Log4Shell",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Exploit.ProxyLogon2",
+    "Severity": "Critical",
+    "Description": "ProxyLogon webshell markers",
+    "Rule": "rule Exploit_ProxyLogon2_Pack { meta: family = \"ProxyLogon\" strings: $s0 = \"Request.ServerVariables\" nocase ascii $s1 = \"Server.CreateObject\" nocase ascii $s2 = \"@eval\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ProxyLogon",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Exploit.EternalBlue2",
+    "Severity": "High",
+    "Description": "EternalBlue exploit markers",
+    "Rule": "rule Exploit_EternalBlue2_Pack { meta: family = \"EternalBlue\" strings: $s0 = \"Eternalblue\" nocase ascii $s1 = \"DoublePulsar\" nocase ascii $s2 = \"MS17-010\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "EternalBlue",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Exploit.MOVEit.LEMURLOOT2",
+    "Severity": "Critical",
+    "Description": "MOVEit LEMURLOOT webshell markers",
+    "Rule": "rule Exploit_MOVEit_LEMURLOOT2_Pack { meta: family = \"MOVEit\" strings: $s0 = \"X-siLock-Comment\" nocase ascii $s1 = \"X-siLock-Step1\" nocase ascii $s2 = \"X-siLock-Step2\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "MOVEit",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Exploit.SharePoint.ToolShell2",
+    "Severity": "Critical",
+    "Description": "SharePoint ToolShell markers",
+    "Rule": "rule Exploit_SharePoint_ToolShell2_Pack { meta: family = \"SharePoint\" strings: $s0 = \"spinstall0.aspx\" nocase ascii $s1 = \"ToolPane.aspx?DisplayMode=Edit\" nocase ascii $s2 = \"ToolShell\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "SharePoint",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Exploit.Confluence.OGNL2",
+    "Severity": "Critical",
+    "Description": "Confluence OGNL injection markers",
+    "Rule": "rule Exploit_Confluence_OGNL2_Pack { meta: family = \"Confluence\" strings: $s0 = \"@org.apache.commons.io.IOUtils\" nocase ascii $s1 = \"%{(#a=\" nocase ascii $s2 = \"ognl.OgnlContext\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Confluence",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Exploit.Shellshock2",
+    "Severity": "Critical",
+    "Description": "Shellshock bash env injection markers",
+    "Rule": "rule Exploit_Shellshock2_Pack { meta: family = \"Shellshock\" strings: $s0 = \"() { :; };\" nocase ascii $s1 = \"Bash_Func_\" nocase ascii $s2 = \"shellshock\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Shellshock",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Exploit.Spring4Shell2",
+    "Severity": "Critical",
+    "Description": "Spring4Shell exploit markers",
+    "Rule": "rule Exploit_Spring4Shell2_Pack { meta: family = \"Spring4Shell\" strings: $s0 = \"Spring4Shell\" nocase ascii $s1 = \"class.module.classLoader\" nocase ascii $s2 = \"springframework\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Spring4Shell",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.DefenseEvasion.DisableDefender2",
+    "Severity": "High",
+    "Description": "Defender disable markers",
+    "Rule": "rule Behavior_DefenseEvasion_DisableDefender2_Pack { meta: family = \"DefenseEvasion\" strings: $s0 = \"DisableAntiSpyware\" nocase ascii $s1 = \"DisableRealtimeMonitoring\" nocase ascii $s2 = \"Set-MpPreference\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "DefenseEvasion",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.DefenseEvasion.UACBypass.Fodhelper2",
+    "Severity": "High",
+    "Description": "Fodhelper UAC bypass markers",
+    "Rule": "rule Behavior_DefenseEvasion_UACBypass_Fodhelper2_Pack { meta: family = \"UacBypass\" strings: $s0 = \"fodhelper.exe\" nocase ascii $s1 = \"ms-settings\" nocase ascii $s2 = \"DelegationExecute\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "UacBypass",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.DefenseEvasion.UACBypass.ComputerDefaults2",
+    "Severity": "High",
+    "Description": "ComputerDefaults UAC bypass markers",
+    "Rule": "rule Behavior_DefenseEvasion_UACBypass_ComputerDefaults2_Pack { meta: family = \"UacBypass\" strings: $s0 = \"computerdefaults.exe\" nocase ascii $s1 = \"ms-settings\" nocase ascii $s2 = \"HKCU:Software\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "UacBypass",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.DefenseEvasion.EventLogClear2",
+    "Severity": "High",
+    "Description": "Event log clearing markers",
+    "Rule": "rule Behavior_DefenseEvasion_EventLogClear2_Pack { meta: family = \"DefenseEvasion\" strings: $s0 = \"wevtutil cl\" nocase ascii $s1 = \"Clear-EventLog\" nocase ascii $s2 = \"Remove-EventLog\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "DefenseEvasion",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Persistence.RunKey2",
+    "Severity": "Medium",
+    "Description": "Registry Run key persistence markers",
+    "Rule": "rule Behavior_Persistence_RunKey2_Pack { meta: family = \"Persistence\" strings: $s0 = \"CurrentVersion\\\\Run\" nocase ascii $s1 = \"RunOnce\" nocase ascii $s2 = \"HKCU:Software\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Persistence",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Persistence.ScheduledTask2",
+    "Severity": "Medium",
+    "Description": "Scheduled task persistence markers",
+    "Rule": "rule Behavior_Persistence_ScheduledTask2_Pack { meta: family = \"Persistence\" strings: $s0 = \"schtasks /create\" nocase ascii $s1 = \"schtasks.exe\" nocase ascii $s2 = \"/sc onlogon\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Persistence",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Persistence.WMIEventConsumer2",
+    "Severity": "High",
+    "Description": "WMI event consumer persistence markers",
+    "Rule": "rule Behavior_Persistence_WMIEventConsumer2_Pack { meta: family = \"Persistence\" strings: $s0 = \"ActiveScriptEventConsumer\" nocase ascii $s1 = \"__EventFilter\" nocase ascii $s2 = \"CommandLineEventConsumer\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Persistence",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Persistence.ServiceInstall2",
+    "Severity": "Medium",
+    "Description": "Service persistence markers",
+    "Rule": "rule Behavior_Persistence_ServiceInstall2_Pack { meta: family = \"Persistence\" strings: $s0 = \"sc create\" nocase ascii $s1 = \"New-Service\" nocase ascii $s2 = \"binPath=\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Persistence",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Credential.LsassDump2",
+    "Severity": "Critical",
+    "Description": "LSASS memory dump markers",
+    "Rule": "rule Behavior_Credential_LsassDump2_Pack { meta: family = \"CredentialDump\" strings: $s0 = \"MiniDumpWriteDump\" nocase ascii $s1 = \"lsass.exe\" nocase ascii $s2 = \"dbghelp.dll\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "CredentialDump",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Credential.DCSync2",
+    "Severity": "Critical",
+    "Description": "DCSync attack markers",
+    "Rule": "rule Behavior_Credential_DCSync2_Pack { meta: family = \"DCSync\" strings: $s0 = \"DCSync\" nocase ascii $s1 = \"DRSUAPI\" nocase ascii $s2 = \"GetNCChanges\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "DCSync",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Credential.Kerberoast2",
+    "Severity": "High",
+    "Description": "Kerberoast attack markers",
+    "Rule": "rule Behavior_Credential_Kerberoast2_Pack { meta: family = \"Kerberoast\" strings: $s0 = \"kerberoast\" nocase ascii $s1 = \"KerberosRequestorSecurityToken\" nocase ascii $s2 = \"TGS-REQ\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Kerberoast",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Credential.BrowserData2",
+    "Severity": "High",
+    "Description": "Browser credential theft markers",
+    "Rule": "rule Behavior_Credential_BrowserData2_Pack { meta: family = \"BrowserStealer\" strings: $s0 = \"Login Data\" nocase ascii $s1 = \"Local State\" nocase ascii $s2 = \"Web Data\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "BrowserStealer",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Credential.Wallet2",
+    "Severity": "High",
+    "Description": "Crypto wallet theft markers",
+    "Rule": "rule Behavior_Credential_Wallet2_Pack { meta: family = \"WalletStealer\" strings: $s0 = \"wallet.dat\" nocase ascii $s1 = \"electrum\" nocase ascii $s2 = \"Keystore\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "WalletStealer",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Ransomware.BcdEditRecovery2",
+    "Severity": "High",
+    "Description": "Recovery disable via bcdedit markers",
+    "Rule": "rule Behavior_Ransomware_BcdEditRecovery2_Pack { meta: family = \"RansomwareBehavior\" strings: $s0 = \"bcdedit /set {default} recoveryenabled no\" nocase ascii $s1 = \"bcdedit /set recoveryenabled no\" nocase ascii $s2 = \"bootstatuspolicy\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "RansomwareBehavior",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Ransomware.WallpaperChange2",
+    "Severity": "Medium",
+    "Description": "Ransomware wallpaper change markers",
+    "Rule": "rule Behavior_Ransomware_WallpaperChange2_Pack { meta: family = \"Ransomware\" strings: $s0 = \"SPI_SETDESKWALLPAPER\" nocase ascii $s1 = \"SystemParametersInfo\" nocase ascii $s2 = \"ransom note\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Ransomware",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.AntiAnalysis.DebuggerCheck2",
+    "Severity": "Low",
+    "Description": "Anti-analysis debugger check markers",
+    "Rule": "rule Behavior_AntiAnalysis_DebuggerCheck2_Pack { meta: family = \"AntiAnalysis\" strings: $s0 = \"IsDebuggerPresent\" nocase ascii $s1 = \"CheckRemoteDebuggerPresent\" nocase ascii $s2 = \"NtQueryInformationProcess\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AntiAnalysis",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.AntiAnalysis.VMDetect2",
+    "Severity": "Low",
+    "Description": "VM detection markers",
+    "Rule": "rule Behavior_AntiAnalysis_VMDetect2_Pack { meta: family = \"AntiAnalysis\" strings: $s0 = \"VMware\" nocase ascii $s1 = \"VirtualBox\" nocase ascii $s2 = \"vmtoolsd\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AntiAnalysis",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.AntiAnalysis.SandboxDetect2",
+    "Severity": "Low",
+    "Description": "Sandbox detection markers",
+    "Rule": "rule Behavior_AntiAnalysis_SandboxDetect2_Pack { meta: family = \"AntiAnalysis\" strings: $s0 = \"SbieDll.dll\" nocase ascii $s1 = \"wine_get_version\" nocase ascii $s2 = \"sandbox\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AntiAnalysis",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Privilege.TokenSteal2",
+    "Severity": "High",
+    "Description": "Token theft markers",
+    "Rule": "rule Behavior_Privilege_TokenSteal2_Pack { meta: family = \"TokenTheft\" strings: $s0 = \"DuplicateTokenEx\" nocase ascii $s1 = \"ImpersonateLoggedOnUser\" nocase ascii $s2 = \"SeDebugPrivilege\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "TokenTheft",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Execution.PsExec2",
+    "Severity": "Medium",
+    "Description": "PsExec lateral movement markers",
+    "Rule": "rule Behavior_Execution_PsExec2_Pack { meta: family = \"LateralMovement\" strings: $s0 = \"PsExec\" nocase ascii $s1 = \"PSEXESVC\" nocase ascii $s2 = \"psexesvc.exe\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "LateralMovement",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Execution.Wmic2",
+    "Severity": "Medium",
+    "Description": "WMIC remote execution markers",
+    "Rule": "rule Behavior_Execution_Wmic2_Pack { meta: family = \"LateralMovement\" strings: $s0 = \"wmic /node:\" nocase ascii $s1 = \"process call create\" nocase ascii $s2 = \"wmic.exe\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "LateralMovement",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Execution.Rundll322",
+    "Severity": "Medium",
+    "Description": "Rundll32 proxy execution markers",
+    "Rule": "rule Behavior_Execution_Rundll322_Pack { meta: family = \"ProxyExecution\" strings: $s0 = \"rundll32.exe\" nocase ascii $s1 = \"javascript:\" nocase ascii $s2 = \"shell32.dll\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ProxyExecution",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Execution.Regsvr322",
+    "Severity": "Medium",
+    "Description": "Regsvr32 squiblydoo markers",
+    "Rule": "rule Behavior_Execution_Regsvr322_Pack { meta: family = \"ProxyExecution\" strings: $s0 = \"regsvr32\" nocase ascii $s1 = \"scrobj.dll\" nocase ascii $s2 = \"/s /u /i:\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ProxyExecution",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Execution.Mshta2",
+    "Severity": "Medium",
+    "Description": "Mshta proxy execution markers",
+    "Rule": "rule Behavior_Execution_Mshta2_Pack { meta: family = \"ProxyExecution\" strings: $s0 = \"mshta.exe\" nocase ascii $s1 = \"mshta javascript:\" nocase ascii $s2 = \"mshta vbscript:\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ProxyExecution",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Behavior.Execution.Certutil2",
+    "Severity": "Medium",
+    "Description": "Certutil abuse markers",
+    "Rule": "rule Behavior_Execution_Certutil2_Pack { meta: family = \"CertutilAbuse\" strings: $s0 = \"certutil -urlcache\" nocase ascii $s1 = \"certutil -decode\" nocase ascii $s2 = \"certutil.exe -urlcache\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "CertutilAbuse",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Rootkit.DKOM.EprocessUnlink2",
+    "Severity": "High",
+    "Description": "DKOM process unlink markers",
+    "Rule": "rule Rootkit_DKOM_EprocessUnlink2_Pack { meta: family = \"Rootkit\" strings: $s0 = \"ActiveProcessLinks\" nocase ascii $s1 = \"UniqueProcessId\" nocase ascii $s2 = \"PsActiveProcessHead\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Rootkit",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Rootkit.SSDT.Hook2",
+    "Severity": "High",
+    "Description": "SSDT hook markers",
+    "Rule": "rule Rootkit_SSDT_Hook2_Pack { meta: family = \"Rootkit\" strings: $s0 = \"KeServiceDescriptorTable\" nocase ascii $s1 = \"SSDT\" nocase ascii $s2 = \"NtQuerySystemInformation\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Rootkit",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Rootkit.Bootkit2",
+    "Severity": "Critical",
+    "Description": "UEFI bootkit markers",
+    "Rule": "rule Rootkit_Bootkit2_Pack { meta: family = \"Bootkit\" strings: $s0 = \"bootmgfw.efi\" nocase ascii $s1 = \"\\\\EFI\\\\Microsoft\\\\Boot\" nocase ascii $s2 = \"winload.efi\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Bootkit",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Rootkit.Driver2",
+    "Severity": "High",
+    "Description": "Malicious driver load markers",
+    "Rule": "rule Rootkit_Driver2_Pack { meta: family = \"Rootkit\" strings: $s0 = \"IoCreateDevice\" nocase ascii $s1 = \"\\\\Device\\\\\" nocase ascii $s2 = \"DriverEntry\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Rootkit",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Worm.Conficker2",
+    "Severity": "High",
+    "Description": "Conficker worm markers",
+    "Rule": "rule Worm_Conficker2_Pack { meta: family = \"Conficker\" strings: $s0 = \"Conficker\" nocase ascii $s1 = \"Downadup\" nocase ascii $s2 = \"msvcp60.dll\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Conficker",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Worm.Stuxnet2",
+    "Severity": "Critical",
+    "Description": "Stuxnet worm markers",
+    "Rule": "rule Worm_Stuxnet2_Pack { meta: family = \"Stuxnet\" strings: $s0 = \"Stuxnet\" nocase ascii $s1 = \"\\\\.\\\\pipe\\\\\" nocase ascii $s2 = \"MRxCls\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Stuxnet",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Worm.NotPetya2",
+    "Severity": "Critical",
+    "Description": "NotPetya wiper markers",
+    "Rule": "rule Worm_NotPetya2_Pack { meta: family = \"NotPetya\" strings: $s0 = \"perfc.dat\" nocase ascii $s1 = \"Misha\" nocase ascii $s2 = \"Petwrap\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "NotPetya",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Worm.HermeticWiper2",
+    "Severity": "Critical",
+    "Description": "HermeticWiper markers",
+    "Rule": "rule Worm_HermeticWiper2_Pack { meta: family = \"HermeticWiper\" strings: $s0 = \"HermeticWiper\" nocase ascii $s1 = \"HermeticWizard\" nocase ascii $s2 = \"HermeticRansom\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "HermeticWiper",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Macro.Office.Download2",
+    "Severity": "High",
+    "Description": "Office macro download markers",
+    "Rule": "rule Macro_Office_Download2_Pack { meta: family = \"OfficeMacro\" strings: $s0 = \"CreateObject\" nocase ascii $s1 = \"URLDownloadToFile\" nocase ascii $s2 = \"Auto_Open\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "OfficeMacro",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Macro.Office.Shell2",
+    "Severity": "High",
+    "Description": "Office macro shell execution markers",
+    "Rule": "rule Macro_Office_Shell2_Pack { meta: family = \"OfficeMacro\" strings: $s0 = \"Shell.Application\" nocase ascii $s1 = \"WScript.Shell\" nocase ascii $s2 = \"AutoOpen\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "OfficeMacro",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "LNK.Dropper2",
+    "Severity": "Medium",
+    "Description": "Malicious LNK dropper markers",
+    "Rule": "rule LNK_Dropper2_Pack { meta: family = \"LnkDropper\" strings: $s0 = \"powershell.exe -\" nocase ascii $s1 = \"cmd.exe /c\" nocase ascii $s2 = \"mshta\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "LnkDropper",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "CHM.Dropper2",
+    "Severity": "Medium",
+    "Description": "Malicious CHM dropper markers",
+    "Rule": "rule CHM_Dropper2_Pack { meta: family = \"ChmDropper\" strings: $s0 = \"mshta\" nocase ascii $s1 = \"WScript.Shell\" nocase ascii $s2 = \"hh.exe\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ChmDropper",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Archive.Dropper2",
+    "Severity": "Medium",
+    "Description": "Password-protected archive dropper markers",
+    "Rule": "rule Archive_Dropper2_Pack { meta: family = \"ArchiveDropper\" strings: $s0 = \"password\" nocase ascii $s1 = \".zip\" nocase ascii $s2 = \".rar\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ArchiveDropper",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Keylogger.Generic2",
+    "Severity": "High",
+    "Description": "Generic keylogger markers",
+    "Rule": "rule Keylogger_Generic2_Pack { meta: family = \"Keylogger\" strings: $s0 = \"GetAsyncKeyState\" nocase ascii $s1 = \"SetWindowsHookEx\" nocase ascii $s2 = \"keylog\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Keylogger",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Spyware.Generic2",
+    "Severity": "High",
+    "Description": "Generic spyware markers",
+    "Rule": "rule Spyware_Generic2_Pack { meta: family = \"Spyware\" strings: $s0 = \"keylogger\" nocase ascii $s1 = \"screen capture\" nocase ascii $s2 = \"webcam\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Spyware",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Spyware.Clipboard2",
+    "Severity": "Medium",
+    "Description": "Clipboard hijacker markers",
+    "Rule": "rule Spyware_Clipboard2_Pack { meta: family = \"Clipboard\" strings: $s0 = \"GetClipboardData\" nocase ascii $s1 = \"SetClipboardData\" nocase ascii $s2 = \"clipboard\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Clipboard",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Spyware.Screenshot2",
+    "Severity": "Medium",
+    "Description": "Screenshot stealer markers",
+    "Rule": "rule Spyware_Screenshot2_Pack { meta: family = \"Screenshot\" strings: $s0 = \"BitBlt\" nocase ascii $s1 = \"CopyFromScreen\" nocase ascii $s2 = \"screenshot\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Screenshot",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Payload.Shellcode2",
+    "Severity": "High",
+    "Description": "Shellcode loader markers",
+    "Rule": "rule Payload_Shellcode2_Pack { meta: family = \"Shellcode\" strings: $s0 = \"VirtualAlloc\" nocase ascii $s1 = \"VirtualProtect\" nocase ascii $s2 = \"CreateThread\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Shellcode",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Payload.Injection2",
+    "Severity": "High",
+    "Description": "Process injection markers",
+    "Rule": "rule Payload_Injection2_Pack { meta: family = \"Injection\" strings: $s0 = \"WriteProcessMemory\" nocase ascii $s1 = \"CreateRemoteThread\" nocase ascii $s2 = \"VirtualAllocEx\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Injection",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Payload.APCInjection2",
+    "Severity": "High",
+    "Description": "APC injection markers",
+    "Rule": "rule Payload_APCInjection2_Pack { meta: family = \"Injection\" strings: $s0 = \"QueueUserAPC\" nocase ascii $s1 = \"NtQueueApcThread\" nocase ascii $s2 = \"SuspendThread\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Injection",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Payload.PowerShellLoader2",
+    "Severity": "Medium",
+    "Description": "PowerShell in-memory loader markers",
+    "Rule": "rule Payload_PowerShellLoader2_Pack { meta: family = \"PowerShellLoader\" strings: $s0 = \"Reflection.Assembly\" nocase ascii $s1 = \"FromBase64String\" nocase ascii $s2 = \"Invoke-Expression\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PowerShellLoader",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Spyware.Stalker2",
+    "Severity": "Medium",
+    "Description": "Stalkerware markers",
+    "Rule": "rule Spyware_Stalker2_Pack { meta: family = \"Stalker\" strings: $s0 = \"stalkerware\" nocase ascii $s1 = \"monitor\" nocase ascii $s2 = \"spy\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Stalker",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Spyware.FlexiSpy2",
+    "Severity": "Medium",
+    "Description": "FlexiSPY spyware markers",
+    "Rule": "rule Spyware_FlexiSpy2_Pack { meta: family = \"FlexiSpy\" strings: $s0 = \"FlexiSPY\" nocase ascii $s1 = \"flexispy\" nocase ascii $s2 = \"spy\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "FlexiSpy",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Spyware.CyberGate2",
+    "Severity": "Medium",
+    "Description": "CyberGate RAT markers",
+    "Rule": "rule Spyware_CyberGate2_Pack { meta: family = \"CyberGate\" strings: $s0 = \"CyberGate\" nocase ascii $s1 = \"cybergate\" nocase ascii $s2 = \"CyberGate RAT\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "CyberGate",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Spyware.Adwind2",
+    "Severity": "Medium",
+    "Description": "Adwind/jRAT markers",
+    "Rule": "rule Spyware_Adwind2_Pack { meta: family = \"Adwind\" strings: $s0 = \"Adwind\" nocase ascii $s1 = \"jRAT\" nocase ascii $s2 = \"adwind\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Adwind",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Spyware.Quasar2",
+    "Severity": "Medium",
+    "Description": "Quasar spyware markers",
+    "Rule": "rule Spyware_Quasar2_Pack { meta: family = \"Quasar\" strings: $s0 = \"Quasar.Client\" nocase ascii $s1 = \"Quasar\" nocase ascii $s2 = \"quasar\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Quasar",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "WebInject.Generic2",
+    "Severity": "Medium",
+    "Description": "Web inject malware markers",
+    "Rule": "rule WebInject_Generic2_Pack { meta: family = \"WebInject\" strings: $s0 = \"webinject\" nocase ascii $s1 = \"WebInject\" nocase ascii $s2 = \"inject\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "WebInject",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Phish.Kit2",
+    "Severity": "Medium",
+    "Description": "Phishing kit markers",
+    "Rule": "rule Phish_Kit2_Pack { meta: family = \"PhishKit\" strings: $s0 = \"phishing\" nocase ascii $s1 = \"login.php\" nocase ascii $s2 = \"credential\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PhishKit",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Phish.CredentialHarvester2",
+    "Severity": "Medium",
+    "Description": "Credential harvester markers",
+    "Rule": "rule Phish_CredentialHarvester2_Pack { meta: family = \"PhishKit\" strings: $s0 = \"harvest\" nocase ascii $s1 = \"credential\" nocase ascii $s2 = \"password\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PhishKit",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.DefenderTamper2",
+    "Severity": "High",
+    "Description": "Defender tampering markers",
+    "Rule": "rule Abuse_DefenderTamper2_Pack { meta: family = \"DefenderTamper\" strings: $s0 = \"Set-MpPreference\" nocase ascii $s1 = \"DisableRealtimeMonitoring\" nocase ascii $s2 = \"Add-MpPreference -Exclusion\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "DefenderTamper",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.ScheduledTask2",
+    "Severity": "Medium",
+    "Description": "Scheduled task abuse markers",
+    "Rule": "rule Abuse_ScheduledTask2_Pack { meta: family = \"ScheduledTask\" strings: $s0 = \"Register-ScheduledTask\" nocase ascii $s1 = \"schtasks /create\" nocase ascii $s2 = \"At.exe\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ScheduledTask",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.RegistryPersistence2",
+    "Severity": "Medium",
+    "Description": "Registry persistence markers",
+    "Rule": "rule Abuse_RegistryPersistence2_Pack { meta: family = \"RegistryPersistence\" strings: $s0 = \"HKLM:Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\" nocase ascii $s1 = \"RunOnce\" nocase ascii $s2 = \"Shell\\\\Open\\\\Command\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "RegistryPersistence",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.CredentialDump2",
+    "Severity": "High",
+    "Description": "Credential dumping markers",
+    "Rule": "rule Abuse_CredentialDump2_Pack { meta: family = \"CredentialDump\" strings: $s0 = \"procdump\" nocase ascii $s1 = \"lsass\" nocase ascii $s2 = \"comsvcs.dll\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "CredentialDump",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.TokenImpersonation2",
+    "Severity": "Medium",
+    "Description": "Token impersonation markers",
+    "Rule": "rule Abuse_TokenImpersonation2_Pack { meta: family = \"TokenImpersonation\" strings: $s0 = \"ImpersonateLoggedOnUser\" nocase ascii $s1 = \"DuplicateToken\" nocase ascii $s2 = \"OpenProcessToken\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "TokenImpersonation",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.PrivEsc2",
+    "Severity": "Medium",
+    "Description": "Privilege escalation markers",
+    "Rule": "rule Abuse_PrivEsc2_Pack { meta: family = \"PrivEsc\" strings: $s0 = \"SeDebugPrivilege\" nocase ascii $s1 = \"SeTakeOwnershipPrivilege\" nocase ascii $s2 = \"AdjustTokenPrivileges\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PrivEsc",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.ProxyExecution2",
+    "Severity": "Medium",
+    "Description": "Proxy execution markers",
+    "Rule": "rule Abuse_ProxyExecution2_Pack { meta: family = \"ProxyExecution\" strings: $s0 = \"rundll32\" nocase ascii $s1 = \"regsvr32\" nocase ascii $s2 = \"mshta\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ProxyExecution",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.LOLBin2",
+    "Severity": "Medium",
+    "Description": "Living off the land binary markers",
+    "Rule": "rule Abuse_LOLBin2_Pack { meta: family = \"LOLBin\" strings: $s0 = \"certutil\" nocase ascii $s1 = \"bitsadmin\" nocase ascii $s2 = \"mshta\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "LOLBin",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.LOLBin3",
+    "Severity": "Medium",
+    "Description": "Living off the land binary markers 2",
+    "Rule": "rule Abuse_LOLBin3_Pack { meta: family = \"LOLBin\" strings: $s0 = \"wmic\" nocase ascii $s1 = \"regsvr32\" nocase ascii $s2 = \"rundll32\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "LOLBin",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Download2",
+    "Severity": "Medium",
+    "Description": "Generic downloader markers",
+    "Rule": "rule Abuse_Download2_Pack { meta: family = \"Downloader\" strings: $s0 = \"URLDownloadToFile\" nocase ascii $s1 = \"WinHttpOpen\" nocase ascii $s2 = \"InternetOpenUrl\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Downloader",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Download3",
+    "Severity": "Medium",
+    "Description": "Generic downloader markers 2",
+    "Rule": "rule Abuse_Download3_Pack { meta: family = \"Downloader\" strings: $s0 = \"InternetReadFile\" nocase ascii $s1 = \"URLDownloadToFile\" nocase ascii $s2 = \"ShellExecute\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Downloader",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.ShellExecute2",
+    "Severity": "Medium",
+    "Description": "ShellExecute abuse markers",
+    "Rule": "rule Abuse_ShellExecute2_Pack { meta: family = \"ShellExecute\" strings: $s0 = \"ShellExecute\" nocase ascii $s1 = \"ShellExecuteEx\" nocase ascii $s2 = \"CreateProcess\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ShellExecute",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.WMI2",
+    "Severity": "Medium",
+    "Description": "WMI abuse markers",
+    "Rule": "rule Abuse_WMI2_Pack { meta: family = \"WmiAbuse\" strings: $s0 = \"Win32_Process\" nocase ascii $s1 = \"Win32_Service\" nocase ascii $s2 = \"Win32_StartupCommand\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "WmiAbuse",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.PowerShell2",
+    "Severity": "Medium",
+    "Description": "PowerShell abuse markers",
+    "Rule": "rule Abuse_PowerShell2_Pack { meta: family = \"PowerShellAbuse\" strings: $s0 = \"-enc\" nocase ascii $s1 = \"-nop\" nocase ascii $s2 = \"-w hidden\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PowerShellAbuse",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.PowerShell3",
+    "Severity": "Medium",
+    "Description": "PowerShell abuse markers 2",
+    "Rule": "rule Abuse_PowerShell3_Pack { meta: family = \"PowerShellAbuse\" strings: $s0 = \"IEX\" nocase ascii $s1 = \"Invoke-Expression\" nocase ascii $s2 = \"DownloadString\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PowerShellAbuse",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Cmd2",
+    "Severity": "Medium",
+    "Description": "Command shell abuse markers",
+    "Rule": "rule Abuse_Cmd2_Pack { meta: family = \"CmdAbuse\" strings: $s0 = \"cmd.exe /c\" nocase ascii $s1 = \"cmd /c\" nocase ascii $s2 = \"start /b\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "CmdAbuse",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Batch2",
+    "Severity": "Medium",
+    "Description": "Batch abuse markers",
+    "Rule": "rule Abuse_Batch2_Pack { meta: family = \"BatchAbuse\" strings: $s0 = \"@echo off\" nocase ascii $s1 = \"powershell -\" nocase ascii $s2 = \"cmd /c\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "BatchAbuse",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.VBS2",
+    "Severity": "Medium",
+    "Description": "VBScript abuse markers",
+    "Rule": "rule Abuse_VBS2_Pack { meta: family = \"VbsAbuse\" strings: $s0 = \"WScript.Shell\" nocase ascii $s1 = \"CreateObject\" nocase ascii $s2 = \"Run\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "VbsAbuse",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.JS2",
+    "Severity": "Medium",
+    "Description": "JScript abuse markers",
+    "Rule": "rule Abuse_JS2_Pack { meta: family = \"JsAbuse\" strings: $s0 = \"ActiveXObject\" nocase ascii $s1 = \"WScript.Shell\" nocase ascii $s2 = \"eval\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "JsAbuse",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.HTA2",
+    "Severity": "Medium",
+    "Description": "HTA abuse markers",
+    "Rule": "rule Abuse_HTA2_Pack { meta: family = \"HtaAbuse\" strings: $s0 = \"mshta\" nocase ascii $s1 = \"WScript.Shell\" nocase ascii $s2 = \"<hta:\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "HtaAbuse",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.PE2",
+    "Severity": "Medium",
+    "Description": "Suspicious PE markers",
+    "Rule": "rule Abuse_PE2_Pack { meta: family = \"PeAbuse\" strings: $s0 = \"UPX0\" nocase ascii $s1 = \"UPX1\" nocase ascii $s2 = \".packed\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "PeAbuse",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Packer2",
+    "Severity": "Medium",
+    "Description": "Packer markers",
+    "Rule": "rule Abuse_Packer2_Pack { meta: family = \"Packer\" strings: $s0 = \"UPX\" nocase ascii $s1 = \"ASPack\" nocase ascii $s2 = \"Themida\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Packer",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Packer3",
+    "Severity": "Medium",
+    "Description": "Packer markers 2",
+    "Rule": "rule Abuse_Packer3_Pack { meta: family = \"Packer\" strings: $s0 = \"MPRESS\" nocase ascii $s1 = \"PECompact\" nocase ascii $s2 = \"Enigma\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Packer",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Packer4",
+    "Severity": "Medium",
+    "Description": "Packer markers 3",
+    "Rule": "rule Abuse_Packer4_Pack { meta: family = \"Packer\" strings: $s0 = \"VMProtect\" nocase ascii $s1 = \"Enigma Protector\" nocase ascii $s2 = \"Themida\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Packer",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Packer5",
+    "Severity": "Medium",
+    "Description": "Packer markers 4",
+    "Rule": "rule Abuse_Packer5_Pack { meta: family = \"Packer\" strings: $s0 = \"Obsidium\" nocase ascii $s1 = \"Armadillo\" nocase ascii $s2 = \"ASProtect\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Packer",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.AntiDebug2",
+    "Severity": "Low",
+    "Description": "Anti-debug markers",
+    "Rule": "rule Abuse_AntiDebug2_Pack { meta: family = \"AntiDebug\" strings: $s0 = \"IsDebuggerPresent\" nocase ascii $s1 = \"OutputDebugString\" nocase ascii $s2 = \"NtQueryInformationProcess\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AntiDebug",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.AntiVM2",
+    "Severity": "Low",
+    "Description": "Anti-VM markers",
+    "Rule": "rule Abuse_AntiVM2_Pack { meta: family = \"AntiVM\" strings: $s0 = \"VMware\" nocase ascii $s1 = \"VirtualBox\" nocase ascii $s2 = \"vbox\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AntiVM",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.AntiSandbox2",
+    "Severity": "Low",
+    "Description": "Anti-sandbox markers",
+    "Rule": "rule Abuse_AntiSandbox2_Pack { meta: family = \"AntiSandbox\" strings: $s0 = \"SbieDll\" nocase ascii $s1 = \"wine_get_version\" nocase ascii $s2 = \"sandbox\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AntiSandbox",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.AntiHook2",
+    "Severity": "Low",
+    "Description": "Anti-hook markers",
+    "Rule": "rule Abuse_AntiHook2_Pack { meta: family = \"AntiHook\" strings: $s0 = \"NtQuerySystemInformation\" nocase ascii $s1 = \"ZwQueryInformationProcess\" nocase ascii $s2 = \"hook\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AntiHook",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.AntiDump2",
+    "Severity": "Low",
+    "Description": "Anti-dump markers",
+    "Rule": "rule Abuse_AntiDump2_Pack { meta: family = \"AntiDump\" strings: $s0 = \"MiniDumpWriteDump\" nocase ascii $s1 = \"DbgUiRemoteBreakin\" nocase ascii $s2 = \"AntiDump\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AntiDump",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.AntiRootkit2",
+    "Severity": "Low",
+    "Description": "Anti-rootkit markers",
+    "Rule": "rule Abuse_AntiRootkit2_Pack { meta: family = \"AntiRootkit\" strings: $s0 = \"ZwQuerySystemInformation\" nocase ascii $s1 = \"SystemModuleInformation\" nocase ascii $s2 = \"rootkit\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AntiRootkit",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.EtwPatch2",
+    "Severity": "Low",
+    "Description": "ETW patch markers",
+    "Rule": "rule Abuse_EtwPatch2_Pack { meta: family = \"EtwPatch\" strings: $s0 = \"EtwEventWrite\" nocase ascii $s1 = \"ntdll\" nocase ascii $s2 = \"EtwEventRegister\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "EtwPatch",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.AMSI2",
+    "Severity": "Medium",
+    "Description": "AMSI bypass markers",
+    "Rule": "rule Abuse_AMSI2_Pack { meta: family = \"AmsiBypass\" strings: $s0 = \"AmsiScanBuffer\" nocase ascii $s1 = \"amsi.dll\" nocase ascii $s2 = \"AmsiInitialize\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AmsiBypass",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.ETW2",
+    "Severity": "Medium",
+    "Description": "ETW bypass markers",
+    "Rule": "rule Abuse_ETW2_Pack { meta: family = \"EtwBypass\" strings: $s0 = \"EtwEventWrite\" nocase ascii $s1 = \"EtwpEventWriteFull\" nocase ascii $s2 = \"ntdll\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "EtwBypass",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.WDAC2",
+    "Severity": "Medium",
+    "Description": "WDAC bypass markers",
+    "Rule": "rule Abuse_WDAC2_Pack { meta: family = \"WdacBypass\" strings: $s0 = \"CiPolicy\" nocase ascii $s1 = \"WDAC\" nocase ascii $s2 = \"DeviceGuard\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "WdacBypass",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.AppLocker2",
+    "Severity": "Medium",
+    "Description": "AppLocker bypass markers",
+    "Rule": "rule Abuse_AppLocker2_Pack { meta: family = \"AppLockerBypass\" strings: $s0 = \"AppLocker\" nocase ascii $s1 = \"SRP\" nocase ascii $s2 = \"Software Restriction\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AppLockerBypass",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.CredentialUI2",
+    "Severity": "Medium",
+    "Description": "Credential UI phishing markers",
+    "Rule": "rule Abuse_CredentialUI2_Pack { meta: family = \"CredentialUi\" strings: $s0 = \"CredUIPromptForCredentials\" nocase ascii $s1 = \"GetUserName\" nocase ascii $s2 = \"password\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "CredentialUi",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.LSASS2",
+    "Severity": "High",
+    "Description": "LSASS access markers",
+    "Rule": "rule Abuse_LSASS2_Pack { meta: family = \"Lsass\" strings: $s0 = \"lsass.exe\" nocase ascii $s1 = \"OpenProcess\" nocase ascii $s2 = \"PROCESS_VM_READ\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Lsass",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Dump2",
+    "Severity": "High",
+    "Description": "Memory dump markers",
+    "Rule": "rule Abuse_Dump2_Pack { meta: family = \"Dump\" strings: $s0 = \"MiniDump\" nocase ascii $s1 = \"comsvcs.dll\" nocase ascii $s2 = \"rundll32\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Dump",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Patch2",
+    "Severity": "Medium",
+    "Description": "Runtime patching markers",
+    "Rule": "rule Abuse_Patch2_Pack { meta: family = \"Patch\" strings: $s0 = \"VirtualProtect\" nocase ascii $s1 = \"WriteProcessMemory\" nocase ascii $s2 = \"patch\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Patch",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Inject2",
+    "Severity": "High",
+    "Description": "Injection markers",
+    "Rule": "rule Abuse_Inject2_Pack { meta: family = \"Inject\" strings: $s0 = \"CreateRemoteThread\" nocase ascii $s1 = \"WriteProcessMemory\" nocase ascii $s2 = \"VirtualAllocEx\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Inject",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Hook2",
+    "Severity": "Medium",
+    "Description": "API hooking markers",
+    "Rule": "rule Abuse_Hook2_Pack { meta: family = \"Hook\" strings: $s0 = \"SetWindowsHookEx\" nocase ascii $s1 = \"GetProcAddress\" nocase ascii $s2 = \"hook\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Hook",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Keylog2",
+    "Severity": "High",
+    "Description": "Keylogger markers",
+    "Rule": "rule Abuse_Keylog2_Pack { meta: family = \"Keylog\" strings: $s0 = \"GetAsyncKeyState\" nocase ascii $s1 = \"SetWindowsHookEx\" nocase ascii $s2 = \"keylog\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Keylog",
+    "Vendor": "manticore-rules",
+    "Confidence": 78,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Screen2",
+    "Severity": "Medium",
+    "Description": "Screen capture markers",
+    "Rule": "rule Abuse_Screen2_Pack { meta: family = \"ScreenCapture\" strings: $s0 = \"BitBlt\" nocase ascii $s1 = \"CopyFromScreen\" nocase ascii $s2 = \"screenshot\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "ScreenCapture",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Clipboard2",
+    "Severity": "Medium",
+    "Description": "Clipboard theft markers",
+    "Rule": "rule Abuse_Clipboard2_Pack { meta: family = \"Clipboard\" strings: $s0 = \"GetClipboardData\" nocase ascii $s1 = \"SetClipboardData\" nocase ascii $s2 = \"clipboard\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Clipboard",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Webcam2",
+    "Severity": "Medium",
+    "Description": "Webcam capture markers",
+    "Rule": "rule Abuse_Webcam2_Pack { meta: family = \"Webcam\" strings: $s0 = \"avicap32\" nocase ascii $s1 = \"capCreateCaptureWindow\" nocase ascii $s2 = \"webcam\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "Webcam",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Audio2",
+    "Severity": "Medium",
+    "Description": "Audio capture markers",
+    "Rule": "rule Abuse_Audio2_Pack { meta: family = \"AudioCapture\" strings: $s0 = \"waveInOpen\" nocase ascii $s1 = \"mciSendString\" nocase ascii $s2 = \"microphone\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "AudioCapture",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Browser2",
+    "Severity": "Medium",
+    "Description": "Browser credential theft markers",
+    "Rule": "rule Abuse_Browser2_Pack { meta: family = \"BrowserTheft\" strings: $s0 = \"Login Data\" nocase ascii $s1 = \"Cookies\" nocase ascii $s2 = \"Local State\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "BrowserTheft",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Mail2",
+    "Severity": "Medium",
+    "Description": "Mail credential theft markers",
+    "Rule": "rule Abuse_Mail2_Pack { meta: family = \"MailTheft\" strings: $s0 = \"Outlook\" nocase ascii $s1 = \"SMTP\" nocase ascii $s2 = \"password\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "MailTheft",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.FTP2",
+    "Severity": "Medium",
+    "Description": "FTP credential theft markers",
+    "Rule": "rule Abuse_FTP2_Pack { meta: family = \"FtpTheft\" strings: $s0 = \"FTP\" nocase ascii $s1 = \"password\" nocase ascii $s2 = \"WinSCP\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "FtpTheft",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Crypto2",
+    "Severity": "Medium",
+    "Description": "Crypto wallet theft markers",
+    "Rule": "rule Abuse_Crypto2_Pack { meta: family = \"CryptoTheft\" strings: $s0 = \"wallet.dat\" nocase ascii $s1 = \"electrum\" nocase ascii $s2 = \"keystore\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "CryptoTheft",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Game2",
+    "Severity": "Medium",
+    "Description": "Game credential theft markers",
+    "Rule": "rule Abuse_Game2_Pack { meta: family = \"GameTheft\" strings: $s0 = \"Steam\" nocase ascii $s1 = \"game\" nocase ascii $s2 = \"login\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "GameTheft",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.VPN2",
+    "Severity": "Medium",
+    "Description": "VPN credential theft markers",
+    "Rule": "rule Abuse_VPN2_Pack { meta: family = \"VpnTheft\" strings: $s0 = \"OpenVPN\" nocase ascii $s1 = \"VPN\" nocase ascii $s2 = \"config.ovpn\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "VpnTheft",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  },
+  {
+    "Name": "Abuse.Messenger2",
+    "Severity": "Medium",
+    "Description": "Messenger credential theft markers",
+    "Rule": "rule Abuse_Messenger2_Pack { meta: family = \"MessengerTheft\" strings: $s0 = \"Telegram\" nocase ascii $s1 = \"Discord\" nocase ascii $s2 = \"tdata\" nocase ascii condition: 2 of them and filesize < 8MB }",
+    "Family": "MessengerTheft",
+    "Vendor": "manticore-rules",
+    "Confidence": 65,
+    "FuzzyThreshold": 0.85
+  }
+]

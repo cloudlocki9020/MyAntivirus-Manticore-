@@ -239,7 +239,7 @@ public partial class MainWindow
                     var snapshot = new SecurityPostureSnapshot { CollectionError = "Windows-only posture collection." };
                     return new VulnerabilityPostureAnalyzer().Analyze(snapshot);
                 }
-                return new VulnerabilityPostureAnalyzer().Analyze(WindowsPostureCollector.Collect());
+                return new VulnerabilityPostureAnalyzer().Analyze(WindowsPostureCollector.Collect(), _engine.Kev);
             });
             _postureReport = report;
             OnUi(() =>

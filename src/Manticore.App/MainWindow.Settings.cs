@@ -42,6 +42,8 @@ public partial class MainWindow
         _engine.Exclusions = _settings.Exclusions;
         ApplyStartupRegistration(notify: false);
         RefreshSettingsUi();
+        RefreshLicenseStatus();
+        ApplyLicenseLimits();
         RefreshScansUi();
         StartSelfScanScheduler();
         StartAutoUpdateScheduler();

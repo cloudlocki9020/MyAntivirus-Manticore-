@@ -102,6 +102,8 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="150"/>
@@ -115,6 +117,10 @@
           <TextBlock x:Name="InfoDbValue" Grid.Row="2" Grid.Column="1" FontSize="11.5" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,7"/>
           <TextBlock x:Name="InfoOsLabel" Grid.Row="3" Grid.Column="0" FontSize="11.5" Foreground="{DynamicResource MutedBrush}"/>
           <TextBlock x:Name="InfoOsValue" Grid.Row="3" Grid.Column="1" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+          <TextBlock x:Name="InfoLicenseLabel" Grid.Row="4" Grid.Column="0" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0"/>
+          <TextBlock x:Name="InfoLicenseValue" Grid.Row="4" Grid.Column="1" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,7,0,0"/>
+          <TextBlock x:Name="InfoLicenseIdLabel" Grid.Row="5" Grid.Column="0" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,0"/>
+          <TextBlock x:Name="InfoLicenseIdValue" Grid.Row="5" Grid.Column="1" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,0"/>
         </Grid>
       </Border>
 

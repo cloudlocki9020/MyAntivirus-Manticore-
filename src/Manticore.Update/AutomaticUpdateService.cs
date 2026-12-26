@@ -27,6 +27,18 @@ public sealed class AutomaticUpdateService : IDisposable
     /// </summary>
     public bool CompactStorage { get; init; }
 
+    /// <summary>
+    /// امضاهای فید عمومی را در پایگاه اصلی ادغام کن (پیش‌فرض: فقط کش فید).
+    /// برای خط لولهٔ انتشار که پایگاه را امضا می‌کند مفید است.
+    /// </summary>
+    public bool MergeFeedIntoDatabase { get; init; }
+
+    /// <summary>
+    /// فقط این فیدها (با شناسه) اجرا شوند؛ خالی یعنی همهٔ فیدها. خط لولهٔ
+    /// شبانهٔ انتشار از این گزینه برای جداکردن فیدهای بدون‌کلید استفاده می‌کند.
+    /// </summary>
+    public IReadOnlyList<string>? OnlyFeedIds { get; init; }
+
     public AutomaticUpdateService(string dataDir, HttpClient? http = null,
         UpdatePolicy? policy = null, IReadOnlyList<ThreatFeedSource>? sources = null,
         Func<string, string?, byte[]?>? verifier = null, IReadOnlyList<string>? extraSources = null)
@@ -62,7 +74,9 @@ public sealed class AutomaticUpdateService : IDisposable
         {
             using var feedUpdater = new ThreatFeedUpdater(_dataDir, _http, _policy, _sources)
             {
-                CompactStorage = CompactStorage
+                CompactStorage = CompactStorage,
+                MergeFeedIntoDatabase = MergeFeedIntoDatabase,
+                OnlySourceIds = OnlyFeedIds
             };
             feeds = await feedUpdater.UpdateAsync(engine, ct).ConfigureAwait(false);
         }
@@ -80,6 +94,7 @@ public sealed class AutomaticUpdateService : IDisposable
         }
 
         engine.ReplaceIntel(Manticore.Core.Detection.ThreatIntelIndex.Load(_dataDir));
+        engine.ReplaceKev(Manticore.Core.Detection.KevCatalog.Load(_dataDir));
         var after = engine.SignatureCount;
         // برای گزارش به کاربر، «افزوده» یعنی امضاهایی که در پایان در پایگاه هستند
         // و قبلاً نبودند — نه اختلاف لحظه‌ای که تحت تأثیر جای‌گزینی پایگاه قرار می‌گیرد.

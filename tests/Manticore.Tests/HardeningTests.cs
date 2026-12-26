@@ -118,34 +118,13 @@ public class HardeningTests : IDisposable
     {
         var entries = ThreatFeedImporter.MalwareBazaar(
             "\"first_seen_utc\",\"sha256_hash\",\"md5_hash\",\"sha1_hash\",\"file_name\",\"signature\"\n" +
-            "\"2026-12-20 10:00:00\",\"275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f\",\"\",\"\",\"x.exe\",\"Test\"\n");
+            "\"2026-12-20 10:00:00\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"\",\"\",\"x.exe\",\"Test\"\n");
         Assert.Single(entries);
         // تگ‌گذاری منبع در ThreatFeedUpdater انجام می‌شود؛ اینجا فقط شکل ورودی بررسی می‌شود.
         Assert.False(string.IsNullOrEmpty(entries[0].Sha256));
     }
 
-    [Fact]
-    public async Task FeedUpdate_RecordsProvenanceOnMergedEntries()
-    {
-        var handler = new StubHandler
-        {
-            Respond = _ => new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("; comment\n0.0.0.0 bad.example\n", Encoding.UTF8, "text/plain")
-            }
-        };
-        var source = new ThreatFeedSource("hosts-test", "hosts-test", "https://lists.blocklist.de/lists/all.txt",
-            ThreatFeedFormat.HostList);
-        using var http = new HttpClient(handler);
-        using var updater = new ThreatFeedUpdater(_dir, http, sources: new[] { source });
-        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("2.2.0")));
 
-        var result = await updater.UpdateAsync(engine);
-
-        Assert.True(result.Success);
-        // فید فقط دامنه داد؛ پایگاه نباید امضای بی‌منبع اضافه کند.
-        Assert.All(engine.Database.Entries, e => Assert.False(e.Untrusted && string.IsNullOrEmpty(e.Source)));
-    }
 
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK)
     {

@@ -27,6 +27,7 @@
           <RowDefinition Height="*"/>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <Grid Grid.Row="0" FlowDirection="LeftToRight" Margin="4,0,4,24">
@@ -123,6 +124,22 @@
                 <TextBlock Grid.Column="1" Text="دکتر وب" VerticalAlignment="Center"/>
               </Grid>
             </RadioButton>
+            <RadioButton x:Name="NavKev" Style="{StaticResource NavButton}" GroupName="nav" Tag="kev" Checked="Nav_Checked">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Path Data="{StaticResource IconVuln}" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.7"
+                      StrokeLineJoin="Round" Fill="Transparent" VerticalAlignment="Center" Margin="0,0,10,0"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+                <TextBlock Grid.Column="1" Text="در حال بهره‌برداری" VerticalAlignment="Center"/>
+                <Border Grid.Column="2" CornerRadius="9" Background="{DynamicResource BadgeBrush}" Padding="7,1" VerticalAlignment="Center">
+                  <TextBlock x:Name="NavKevCount" Text="۰" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/>
+                </Border>
+              </Grid>
+            </RadioButton>
             <RadioButton x:Name="NavSettings" Style="{StaticResource NavButton}" GroupName="nav" Tag="settings" Checked="Nav_Checked">
               <Grid>
                 <Grid.ColumnDefinitions>
@@ -160,8 +177,10 @@
           </StackPanel>
         </Border>
 
-        <TextBlock Grid.Row="4" Text="Manticore 2.26.0 · Windows" FontSize="10.5" Foreground="{DynamicResource DimBrush}"
-                   FlowDirection="LeftToRight" TextAlignment="Center" Margin="0,14,0,0"/>
+        <TextBlock x:Name="LicenseStatusText" Grid.Row="4" Text="Community (رایگان)" FontSize="10.5"
+                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,14,0,0"/>
+        <TextBlock Grid.Row="5" Text="Manticore · Windows" FontSize="10.5" Foreground="{DynamicResource DimBrush}"
+                   FlowDirection="LeftToRight" TextAlignment="Center" Margin="0,6,0,0"/>
       </Grid>
     </Border>
 
@@ -916,6 +935,119 @@
                   <StackPanel>
                     <TextBlock Text="آخرین تغییرات" Style="{StaticResource CardTitle}"/>
                     <TextBlock x:Name="UpdateChangesText" Style="{StaticResource MutedText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Grid>
+
+            <!-- ============ KEV (در حال بهره‌برداری) ============ -->
+            <Grid x:Name="ViewKev" Visibility="Collapsed">
+              <StackPanel>
+                <Border Style="{StaticResource Card}">
+                  <StackPanel>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="آسیب‌پذیری‌های در حال بهره‌برداری (CISA KEV)" Style="{StaticResource CardTitle}"/>
+                        <TextBlock x:Name="KevSummaryText" Style="{StaticResource SubText}" Margin="0,4,0,0"
+                                   TextWrapping="Wrap" Text="فهرست رسمی CISA از آسیب‌پذیری‌هایی که مهاجمان واقعاً از آن‌ها استفاده می‌کنند."/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnKevRefresh" Style="{StaticResource SecondaryButton}" Content="بارگذاری مجدد"
+                                Click="BtnKevRefresh_Click" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnKevFeeds" Style="{StaticResource PrimaryButton}" Content="به‌روزرسانی فیدها"
+                                Click="BtnKevFeeds_Click"/>
+                      </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,16,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <Border Grid.Column="0" Style="{StaticResource CardSoft}" Margin="0,0,10,0">
+                        <StackPanel>
+                          <TextBlock Text="کل موارد KEV" Style="{StaticResource MutedText}"/>
+                          <TextBlock x:Name="KevTotalText" Text="—" FontSize="24" FontWeight="Bold" Margin="0,8,0,0"/>
+                          <TextBlock x:Name="KevSourceText" Style="{StaticResource MutedText}" Margin="0,4,0,0"
+                                     TextWrapping="Wrap" FontSize="11"/>
+                        </StackPanel>
+                      </Border>
+                      <Border Grid.Column="1" Style="{StaticResource CardSoft}" Margin="0,0,10,0">
+                        <StackPanel>
+                          <TextBlock Text="کاربرد باج‌افزاری" Style="{StaticResource MutedText}"/>
+                          <TextBlock x:Name="KevRansomText" Text="—" FontSize="24" FontWeight="Bold" Margin="0,8,0,0"
+                                     Foreground="{DynamicResource RedBrush}"/>
+                          <TextBlock x:Name="KevRansomHint" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="11"/>
+                        </StackPanel>
+                      </Border>
+                      <Border Grid.Column="2" Style="{StaticResource CardSoft}">
+                        <StackPanel>
+                          <TextBlock Text="پوشش الگوهای اکسپلویت" Style="{StaticResource MutedText}"/>
+                          <TextBlock x:Name="KevCatalogueText" Text="—" FontSize="24" FontWeight="Bold" Margin="0,8,0,0"/>
+                          <TextBlock x:Name="KevCatalogueHint" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="11"/>
+                        </StackPanel>
+                      </Border>
+                    </Grid>
+                    <TextBlock x:Name="KevNoteText" Style="{StaticResource MutedText}" Margin="0,14,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="فهرست آسیب‌پذیری‌ها" Style="{StaticResource CardTitle}"/>
+                        <TextBlock x:Name="KevListHint" Style="{StaticResource MutedText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="فیلتر:" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="KevFilterBox" Width="170" VerticalAlignment="Center"
+                                  SelectionChanged="KevFilter_SelectionChanged"
+                                  ToolTip="نمایش همه، فقط موارد باج‌افزاری، یا پوشش‌داده‌شده با الگوی موتور">
+                          <ComboBoxItem Content="همه موارد" IsSelected="True"/>
+                          <ComboBoxItem Content="فقط باج‌افزاری"/>
+                          <ComboBoxItem Content="دارای الگوی موتور"/>
+                        </ComboBox>
+                      </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,12,0,0">
+                      <ListBox x:Name="KevList" Style="{StaticResource DarkList}"
+                               ScrollViewer.VerticalScrollBarVisibility="Visible"
+                               ScrollViewer.CanContentScroll="True"
+                               VirtualizingPanel.IsVirtualizing="True"
+                               VirtualizingPanel.VirtualizationMode="Recycling"
+                               MaxHeight="520">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate>
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                              </Grid.ColumnDefinitions>
+                              <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Meta}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                <TextBlock Text="{Binding Detail}" FontSize="10.5" Foreground="{DynamicResource DimBrush}" FlowDirection="LeftToRight" TextAlignment="Right" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                              </StackPanel>
+                              <Border Grid.Column="1" CornerRadius="9" Background="{DynamicResource AmberSoftLineBrush}" Padding="9,3" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Badge}" FontSize="10.5" Foreground="{DynamicResource AmberBrush}"/>
+                              </Border>
+                            </Grid>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                      <TextBlock x:Name="KevEmpty" Style="{StaticResource SubText}" HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+                                 Text="فهرست KEV خالی است — فیدها را به‌روزرسانی کنید."/>
+                    </Grid>
                   </StackPanel>
                 </Border>
               </StackPanel>

@@ -7,6 +7,7 @@ using Manticore.Core.ThreatManagement;
 using Manticore.Firewall;
 using Manticore.Realtime;
 using Manticore.Update;
+using Manticore.Core.Detection;
 
 namespace Manticore.Cli;
 
@@ -30,7 +31,8 @@ internal static class Program
     {
         try { Console.OutputEncoding = System.Text.Encoding.UTF8; }
         catch (Exception ex) when (ex is IOException or PlatformNotSupportedException or UnauthorizedAccessException) { }
-        Banner();
+        // خروجی ماشین‌خوان (feed-ids) نباید آرم/بنر داشته باشد تا در اسکریپت‌ها parse شود.
+        if (!string.Equals(args[0], "feed-ids", StringComparison.OrdinalIgnoreCase)) Banner();
         if (args.Length == 0) { Help(); return 0; }
         try
         {
@@ -42,6 +44,7 @@ internal static class Program
                 case "usb": return CmdUsbScan(args[1..]);
                 case "quarantine": return CmdQuarantine(args[1..]);
                 case "update": return await CmdUpdateAsync(args[1..]);
+                case "feed-ids": return CmdFeedIds(args[1..]);
                 case "sign-manifest": return CmdSignManifest(args[1..]);
                 case "compact-db": return CmdCompactDb(args[1..]);
                 case "check-manifest": return CmdCheckManifest(args[1..]);
@@ -57,6 +60,11 @@ internal static class Program
                 case "layers": return ProbeCommand.Run(args[1..], legacyName: true);
                 case "probe": return ProbeCommand.Run(args[1..]);
                 case "cloud-report": return await CmdCloudReportAsync(args[1..]);
+                case "license": return CmdLicense(args[1..]);
+            case "features": return CmdFeatures(args);
+                case "license-keygen": return CmdLicenseKeygen(args[1..]);
+                case "license-issue": return CmdLicenseIssue(args[1..]);
+                case "app-update": return await CmdAppUpdateAsync(args[1..]);
                 default: Help(); return 1;
             }
         }
@@ -96,7 +104,8 @@ internal static class Program
         Console.WriteLine("  manticore schedule on <path> [--interval <hours>] [--full] | off");
         Console.WriteLine("  manticore monitor");
         Console.WriteLine("  manticore quarantine list | restore <id> | restore-all | restore-folder <folder> | delete <id>");
-        Console.WriteLine("  manticore update [auto|<source-folder-or-url>]");
+        Console.WriteLine("  manticore update [auto|<source-folder-or-url>] [--feeds-only] [--merge-feeds] [--no-feeds] [--feed <id>]...");
+        Console.WriteLine("  manticore feed-ids [--public]");
         Console.WriteLine("  manticore sign-manifest <private-key.pem> <key-id> [data-dir]");
         Console.WriteLine("  manticore compact-db [data-dir] [--intel]");
         Console.WriteLine("  manticore check-manifest [data-dir]");
@@ -107,6 +116,10 @@ internal static class Program
         Console.WriteLine("  manticore diagnose-startup [startup-log-path]");
         Console.WriteLine("  manticore netdoctor check | fix | run");
         Console.WriteLine("  manticore cloud-report <sha256> <false_positive|false_negative|suspicious> [threat-name] [--note <text>]");
+        Console.WriteLine("  manticore license [status|<license.json>]");
+        Console.WriteLine("  manticore license-keygen <private.pem>");
+        Console.WriteLine("  manticore license-issue <private.pem> <holder> [--tier pro|enterprise|community] [--email <e>] [--days <n>] [--seats <n>] [--features a,b] [--out <license.json>]");
+        Console.WriteLine("  manticore app-update [check|download] [source]");
     }
 
     /// <summary>
@@ -582,7 +595,11 @@ internal static class Program
         var snapshot = OperatingSystem.IsWindows()
             ? WindowsPostureCollector.Collect()
             : new SecurityPostureSnapshot { CollectionError = "Windows-only posture collection." };
-        var report = analyzer.Analyze(snapshot);
+        KevCatalog? kev = null;
+        // INTENTIONAL-CATCH: نبود/خرابی فید KEV نباید ارزیابی وضعیت را متوقف کند؛
+        // در آن حالت گزارش مثل قبل بدون برچسب KEV ساخته می‌شود.
+        try { kev = KevCatalog.Load(FindDataDir()); } catch (Exception) { }
+        var report = analyzer.Analyze(snapshot, kev);
         if (sub == "posture")
         {
             Console.WriteLine($"[i] posture score {report.Score:0}/100 grade {report.Grade} controls {report.PassedControls}/{report.EvaluatedControls}");
@@ -879,16 +896,78 @@ internal static class Program
 
     private static async Task<int> CmdUpdateAsync(string[] args)
     {
-        if (args.Length > 1) { Console.Error.WriteLine("usage: manticore update [auto|<source-folder-or-url>]"); return 1; }
-        var requested = args.Length > 0 ? args[0] : "auto";
+        // گزینه‌های خط لوله (قبل از شناسهٔ منبع):
+        //   --feeds-only           فقط فیدها؛ به‌روزرسانی امضاشده اجرا نمی‌شود
+        //   --merge-feeds          امضاهای فید داخل پایگاه اصلی نوشته می‌شوند (برای انتشار امضاشده)
+        //   --no-feeds             فقط به‌روزرسانی امضاشده
+        //   --feed <id> (تکرارشدنی) فقط همان فیدها اجرا شوند
+        var feedsOnly = false;
+        var mergeFeeds = false;
+        var noFeeds = false;
+        var feedIds = new List<string>();
+        var positional = new List<string>();
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--feeds-only": feedsOnly = true; break;
+                case "--merge-feeds": mergeFeeds = true; break;
+                case "--no-feeds": noFeeds = true; break;
+                case "--feed":
+                    if (i + 1 >= args.Length) { Console.Error.WriteLine("--feed needs an id"); return 1; }
+                    feedIds.Add(args[++i]);
+                    break;
+                default: positional.Add(args[i]); break;
+            }
+        }
+        if (positional.Count > 1)
+        {
+            Console.Error.WriteLine("usage: manticore update [auto|<source-folder-or-url>] [--feeds-only] [--merge-feeds] [--no-feeds] [--feed <id>]...");
+            return 1;
+        }
+        var requested = positional.Count > 0 ? positional[0] : "auto";
         var source = requested.Equals("auto", StringComparison.OrdinalIgnoreCase)
             ? SignatureUpdateSources.Primary
             : requested;
         var dataDir = ResolveWritableDataDir();
         var engine = ManticoreEngine.LoadDefault(dataDir);
-        using var svc = new AutomaticUpdateService(dataDir);
-        var res = await svc.UpdateAsync(source, engine,
-            allowFallback: requested.Equals("auto", StringComparison.OrdinalIgnoreCase) || source == SignatureUpdateSources.Primary);
+        using var svc = new AutomaticUpdateService(dataDir)
+        {
+            MergeFeedIntoDatabase = mergeFeeds,
+            OnlyFeedIds = feedIds.Count > 0 ? feedIds : null
+        };
+        AutomaticUpdateResult res;
+        if (feedsOnly || noFeeds)
+        {
+            // «فقط فید» یا «فقط امضا»: AutomaticUpdateService همیشه هر دو مرحله را
+            // اجرا می‌کند، پس برای حالت تک‌مرحله‌ای مستقیم سرویس مربوطه را صدا می‌زنیم.
+            if (feedsOnly)
+            {
+                using var feeds = new ThreatFeedUpdater(dataDir)
+                {
+                    MergeFeedIntoDatabase = mergeFeeds,
+                    OnlySourceIds = feedIds.Count > 0 ? feedIds : null
+                };
+                var feedResult = await feeds.UpdateAsync(engine);
+                res = new AutomaticUpdateResult(feedResult.Success, feedResult.Message,
+                    feedResult.Version, feedResult.TotalSignatures, feedResult.AddedSignatures,
+                    null, feedResult);
+            }
+            else
+            {
+                using var signed = new SignatureUpdateService(dataDir);
+                var signedResult = await signed.UpdateWithFallbackAsync(source, engine);
+                res = new AutomaticUpdateResult(signedResult.Success, signedResult.Message,
+                    signedResult.NewVersion ?? engine.Database.Version,
+                    signedResult.NewCount > 0 ? signedResult.NewCount : engine.SignatureCount,
+                    0, signedResult, null);
+            }
+        }
+        else
+        {
+            res = await svc.UpdateAsync(source, engine,
+                allowFallback: requested.Equals("auto", StringComparison.OrdinalIgnoreCase) || source == SignatureUpdateSources.Primary);
+        }
         if (res.FeedResult is { } feed)
         {
             foreach (var outcome in feed.Sources)
@@ -913,6 +992,15 @@ internal static class Program
         }
         Console.WriteLine(res.Success ? $"[ok] {res.Message} ({res.TotalSignatures} signatures, v{res.Version})" : $"[fail] {res.Message}");
         return res.Success ? 0 : 1;
+    }
+
+    /// <summary>فهرست شناسهٔ فیدهای عمومی برای خط لوله/اسکریپت‌ها؛ با --public فقط فیدهای بدون کلید.</summary>
+    private static int CmdFeedIds(string[] args)
+    {
+        var publicOnly = args.Length > 0 && args[0] == "--public";
+        var ids = publicOnly ? ThreatFeedSources.PublicIdsWithoutAuth() : ThreatFeedSources.AllIds();
+        foreach (var id in ids) Console.WriteLine(id);
+        return 0;
     }
 
     /// <summary>
@@ -1010,5 +1098,136 @@ internal static class Program
             case "unblock" when args.Length > 1: Console.WriteLine(fw.UnblockApplication(args[1]) ? $"[ok] unblocked {args[1]}" : "[fail]"); return 0;
             default: Console.Error.WriteLine("usage: manticore firewall status|on|off|secure|block <exe>|unblock <exe>"); return 1;
         }
+    }
+
+    // ─── مجوز تجاری (آفلاین، امضاشده با ECDSA) ────────────────────────────────
+
+    /// <summary>نمایش سطح‌های مجوز و قابلیت‌های هر سطح (برای مقایسه و تصمیم خرید).</summary>
+    private static int CmdFeatures(string[] args)
+    {
+        var status = Manticore.Update.LicenseService.Load();
+        Console.WriteLine($"current tier : {status.Tier} ({(status.Valid ? "licensed" : "free")})");
+        Console.WriteLine();
+        Console.WriteLine("tier        max seats  features");
+        foreach (var tier in new[] { Manticore.Update.LicenseTier.Community, Manticore.Update.LicenseTier.Pro, Manticore.Update.LicenseTier.Enterprise })
+        {
+            var features = Manticore.Update.LicenseService.FeaturesFor(tier);
+            Console.WriteLine($"{tier,-11} {Manticore.Update.LicenseService.MaxSeatsFor(tier),9}  {string.Join(", ", features)}");
+        }
+        Console.WriteLine();
+        Console.WriteLine("Community: full core protection for free (1 seat).");
+        Console.WriteLine("Pro / Enterprise add commercial features: EDR auto-response, TLS inspection,");
+        Console.WriteLine("priority updates, multi-seat licensing and support.");
+        return 0;
+    }
+
+    private static int CmdLicense(string[] args)
+    {
+        var path = args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal)
+            ? args[0] : LicenseService.DefaultLicensePath;
+        var status = LicenseService.Load(path);
+        Console.WriteLine($"[i] license file : {path}");
+        Console.WriteLine($"[{(status.Valid ? "ok" : "info")}] {status.Message}");
+        Console.WriteLine($"    tier     : {status.Tier}");
+        if (status.Payload is { } p)
+        {
+            Console.WriteLine($"    holder   : {p.Holder} <{p.Email}>");
+            Console.WriteLine($"    id       : {p.LicenseId}");
+            Console.WriteLine($"    seats    : {p.Seats}");
+            Console.WriteLine($"    issued   : {p.IssuedAt:yyyy-MM-dd}");
+            Console.WriteLine($"    expires  : {(p.ExpiresAt is null ? "never (perpetual)" : p.ExpiresAt.Value.ToString("yyyy-MM-dd"))}");
+            Console.WriteLine($"    features : {(p.Features.Count == 0 ? "*" : string.Join(", ", p.Features))}");
+        }
+        Console.WriteLine($"    key id   : {(status.KeyId.Length == 0 ? "-" : status.KeyId)}");
+        return status.Valid ? 0 : 2;
+    }
+
+    private static int CmdLicenseKeygen(string[] args)
+    {
+        if (args.Length < 1)
+        {
+            Console.Error.WriteLine("usage: manticore license-keygen <private.pem>");
+            return 1;
+        }
+        var (pem, pub) = LicenseService.GenerateKeyPair();
+        File.WriteAllText(args[0], pem);
+        Console.WriteLine($"[ok] private key written to {args[0]} (keep it secret, never commit)");
+        Console.WriteLine($"[i] pin this public key in LicenseService.VendorPublicKeyBase64:");
+        Console.WriteLine($"    {pub}");
+        return 0;
+    }
+
+    private static int CmdLicenseIssue(string[] args)
+    {
+        if (args.Length < 2)
+        {
+            Console.Error.WriteLine("usage: manticore license-issue <private.pem> <holder> [--tier pro] [--email <e>] [--days <n>] [--seats <n>] [--features a,b] [--out <license.json>]");
+            return 1;
+        }
+        var keyPath = args[0];
+        var holder = args[1];
+        var payload = new LicensePayload
+        {
+            LicenseId = "MAN-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant(),
+            Holder = holder,
+            Tier = "pro",
+            IssuedAt = DateTime.UtcNow,
+            Seats = 1,
+        };
+        string outPath = LicenseService.DefaultLicensePath;
+        for (var i = 2; i < args.Length; i++)
+        {
+            var a = args[i];
+            string? next = i + 1 < args.Length ? args[i + 1] : null;
+            switch (a)
+            {
+                case "--tier" when next is not null: payload.Tier = next; i++; break;
+                case "--email" when next is not null: payload.Email = next; i++; break;
+                case "--seats" when next is not null && int.TryParse(next, out var seats): payload.Seats = seats; i++; break;
+                case "--days" when next is not null && int.TryParse(next, out var days):
+                    payload.ExpiresAt = DateTime.UtcNow.AddDays(days); i++; break;
+                case "--features" when next is not null:
+                    payload.Features = next.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(); i++; break;
+                case "--out" when next is not null: outPath = next; i++; break;
+            }
+        }
+        if (!File.Exists(keyPath)) { Console.Error.WriteLine($"[error] private key not found: {keyPath}"); return 1; }
+        var file = LicenseService.Issue(payload, File.ReadAllText(keyPath));
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
+        File.WriteAllText(outPath, LicenseService.Serialize(file));
+        Console.WriteLine($"[ok] license {payload.LicenseId} issued for {holder} ({payload.Tier})");
+        Console.WriteLine($"     written to {outPath}");
+        return 0;
+    }
+
+    // ─── به‌روزرسانی باینری برنامه ─────────────────────────────────────────────
+
+    private static async Task<int> CmdAppUpdateAsync(string[] args)
+    {
+        var sub = args.Length > 0 ? args[0].ToLowerInvariant() : "check";
+        var source = args.Length > 1 ? args[1] : SignatureUpdateSources.Primary;
+        using var svc = new ProductUpdateService();
+        var check = await svc.CheckAsync(source, ProductVersion).ConfigureAwait(false);
+        Console.WriteLine($"[i] current version: {check.CurrentVersion}");
+        Console.WriteLine($"[i] source: {source}");
+        Console.WriteLine($"[{(check.UpdateAvailable ? "!" : "ok")}] {check.Message}");
+        if (!check.UpdateAvailable || check.Release is null) return check.UpdateAvailable ? 0 : 0;
+        Console.WriteLine($"    release : {check.Release.Version} ({check.Release.PublishedAt:yyyy-MM-dd})");
+        Console.WriteLine($"    url     : {check.Release.Url}");
+        Console.WriteLine($"    sha256  : {check.Release.Sha256}");
+        if (sub != "download") return 0;
+        var dir = Path.Combine(Path.GetTempPath(), "manticore-app-update");
+        var (path, message) = await svc.DownloadAsync(check.Release, dir).ConfigureAwait(false);
+        Console.WriteLine($"[{(path is null ? "fail" : "ok")}] {message}");
+        if (path is null) return 1;
+        Console.WriteLine($"    package : {path}");
+
+        // نصب (یا فقط آزمایش) بستهٔ دانلودشده در پوشهٔ برنامه.
+        var installDir = args.Length > 2 ? args[2] : AppContext.BaseDirectory;
+        var dryRun = sub == "download" && args.Contains("--dry-run", StringComparer.OrdinalIgnoreCase);
+        var installer = new ProductUpdateInstaller(installDir);
+        var result = installer.Install(check.Release, path, dryRun);
+        Console.WriteLine($"[{(result.Success ? "ok" : "fail")}] {result.Message}");
+        return result.Success ? 0 : 1;
     }
 }

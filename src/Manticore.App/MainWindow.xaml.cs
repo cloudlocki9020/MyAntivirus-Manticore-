@@ -91,6 +91,9 @@ public partial class MainWindow : Window
 
         UpdateDbStatus();
         RefreshQuarantine();
+        // شمارندهٔ فهرست KEV در نوار کناری از ابتدا پر باشد (نه فقط وقتی کاربر
+        // صفحه را باز می‌کند).
+        RefreshKevPage();
         NavDashboard.IsChecked = true;
         RefreshDashboard();
 
@@ -962,6 +965,7 @@ public partial class MainWindow : Window
         ViewFirewall.Visibility = tag == "firewall" ? Visibility.Visible : Visibility.Collapsed;
         ViewWebDoctor.Visibility = tag == "webdoctor" ? Visibility.Visible : Visibility.Collapsed;
         ViewUpdate.Visibility = tag == "update" ? Visibility.Visible : Visibility.Collapsed;
+        ViewKev.Visibility = tag == "kev" ? Visibility.Visible : Visibility.Collapsed;
         ViewScans.Visibility = tag == "scans" ? Visibility.Visible : Visibility.Collapsed;
         ViewSettings.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
         // رادار فقط وقتی داشبورد دیده می‌شود نمونه‌برداری می‌کند؛ اگر پنجره در سینی
@@ -1001,6 +1005,12 @@ public partial class MainWindow : Window
                 PageTitle.Text = Loc.T("به‌روزرسانی", "Updates");
                 PageSub.Text = Loc.T("وضعیت پایگاه امضاها", "Signature database status");
                 RefreshUpdateInfo();
+                break;
+            case "kev":
+                PageTitle.Text = Loc.T("در حال بهره‌برداری", "Known Exploited");
+                PageSub.Text = Loc.T("آسیب‌پذیری‌های CISA KEV و پوشش الگوهای اکسپلویت",
+                    "CISA KEV vulnerabilities and exploit-pattern coverage");
+                RefreshKevPage();
                 break;
             default:
                 PageTitle.Text = Loc.T("داشبورد امنیتی", "Security dashboard");
@@ -1047,6 +1057,7 @@ public partial class MainWindow : Window
             case "quick": TriggerQuickScan(); break;
             case "full": TriggerFullScan(); break;
             case "quarantine": ShowQuarantine(); break;
+            case "kev": ShowKev(); break;
             case "show": BringWindowToFront(); break;
         }
     }
@@ -1055,6 +1066,14 @@ public partial class MainWindow : Window
     {
         ShowFromTray();
         _ = RunScan(ScanMode.Full);
+    }
+
+    /// <summary>نمایش صفحهٔ «آسیب‌پذیری‌های در حال بهره‌برداری» (سوئیچ --kev).</summary>
+    public void ShowKev()
+    {
+        ShowFromTray();
+        if (NavKev.IsChecked == true) ShowView("kev");
+        else NavKev.IsChecked = true;
     }
 
     public void ShowQuarantine()

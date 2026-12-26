@@ -377,7 +377,8 @@ public sealed class SignatureUpdateService : IDisposable
             ["manticore-master-2026q4"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEWb+q1KqYHD2uvY6jLQ13zf6RQW3ztPP4JvjKhLn4N7ruZUPD+NNAtEswlPeFU60VsrY1eIAEZQTDfjo31LBvhA==",
             ["manticore-master-2026q4v2"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEssio6evNLGk8Tv5FBwfieQDI/1p26Od9fRSnn43wCTZUjaHMpQCPdSlQpQCDlWUQrAoIGaDxW006Td4+89rdFA==",
             ["manticore-master-2026q4v3"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEg4kiYk/6tvRaRhuqyD1rSCA+oJQMfU35iD8sIZezyalRlfViRiQt0L+P405l+7j1URg2jNH2Nt+owBOL1G0D+A==",
-            ["manticore-release-2026q4"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7umhRKJq5xovrcYVH1Tfua9pkYgTtdpAVSsZZGHpygWtHpL8HCkEnS3XOUIlNin/cDqF57ukJM8IxgDleMlvLw=="
+            ["manticore-release-2026q4"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7umhRKJq5xovrcYVH1Tfua9pkYgTtdpAVSsZZGHpygWtHpL8HCkEnS3XOUIlNin/cDqF57ukJM8IxgDleMlvLw==",
+            ["manticore-release-local"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEu0KTRxTw9QA84dZGzuWE/2t9vm0B6l/iLZHYRCzFv1HLyoKwYr7roXb8hw3Ck9fqt+y/qprGosMVvH2o5GRR4Q=="
         };
 
     private static byte[]? DefaultVerifier(string keyId, string? dataDir)

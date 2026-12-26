@@ -1,0 +1,138 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using Manticore.Update;
+using Xunit;
+
+namespace Manticore.Tests;
+
+/// <summary>نصب بستهٔ به‌روزرسانی: استخراج امن، بررسی هش، جایگزینی و بازگشت.</summary>
+public class ProductUpdateInstallerTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "manticore-installer", Guid.NewGuid().ToString("N"));
+
+    public ProductUpdateInstallerTests() => Directory.CreateDirectory(_root);
+    public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
+
+    private string MakeZip(string name, params (string Path, string Content)[] entries)
+    {
+        var zip = Path.Combine(_root, name);
+        using var archive = ZipFile.Open(zip, ZipArchiveMode.Create);
+        foreach (var (path, content) in entries)
+        {
+            var e = archive.CreateEntry(path);
+            using var w = new StreamWriter(e.Open(), Encoding.UTF8);
+            w.Write(content);
+        }
+        return zip;
+    }
+
+    private static ProductRelease ReleaseFor(string zip, string version = "2.34.0")
+    {
+        using var fs = File.OpenRead(zip);
+        return new ProductRelease
+        {
+            Version = version,
+            Url = "https://updates.manticore.security/Manticore-" + version + "-win64.zip",
+            Sha256 = Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant(),
+        };
+    }
+
+    [Fact]
+    public void Install_ReplacesFilesAndKeepsBackup()
+    {
+        var install = Path.Combine(_root, "install");
+        Directory.CreateDirectory(install);
+        File.WriteAllText(Path.Combine(install, "Manticore.exe"), "old");
+        File.WriteAllText(Path.Combine(install, "keep.txt"), "keep");
+
+        var zip = MakeZip("pkg.zip", ("Manticore.exe", "new"), ("sub/data.json", "{}"));
+        var release = ReleaseFor(zip);
+        var installer = new ProductUpdateInstaller(install);
+        var result = installer.Install(release, zip);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal("new", File.ReadAllText(Path.Combine(install, "Manticore.exe")));
+        Assert.Equal("{}", File.ReadAllText(Path.Combine(install, "sub", "data.json")));
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(install, "keep.txt")));
+        Assert.True(Directory.GetDirectories(_root, "install.backup-*").Length == 1);
+    }
+
+    [Fact]
+    public void RollbackToBackup_RestoresPreviousInstallation()
+    {
+        var install = Path.Combine(_root, "install-rb");
+        Directory.CreateDirectory(install);
+        File.WriteAllText(Path.Combine(install, "Manticore.exe"), "old");
+        File.WriteAllText(Path.Combine(install, "release.json"), "{\"version\":\"2.33.0\"}");
+
+        var zip = MakeZip("pkg-rb.zip", ("Manticore.exe", "new"), ("release.json", "{\"version\":\"2.34.0\"}"));
+        var installer = new ProductUpdateInstaller(install);
+        var installed = installer.Install(ReleaseFor(zip), zip);
+        Assert.True(installed.Success, installed.Message);
+        Assert.Equal("new", File.ReadAllText(Path.Combine(install, "Manticore.exe")));
+        Assert.Equal("2.34.0", installer.ReadInstalledVersion());
+
+        var rolledBack = installer.RollbackToBackup();
+        Assert.True(rolledBack.Success, rolledBack.Message);
+        Assert.Equal("old", File.ReadAllText(Path.Combine(install, "Manticore.exe")));
+        Assert.Equal("2.33.0", installer.ReadInstalledVersion());
+    }
+
+    [Fact]
+    public void RollbackToBackup_WithoutBackup_Fails()
+    {
+        var install = Path.Combine(_root, "install-rb2");
+        Directory.CreateDirectory(install);
+        var result = new ProductUpdateInstaller(install).RollbackToBackup();
+        Assert.False(result.Success);
+        Assert.Contains("no backup", result.Message);
+    }
+
+    [Fact]
+    public void Install_RejectsHashMismatch()
+    {
+        var install = Path.Combine(_root, "install2");
+        var zip = MakeZip("pkg2.zip", ("Manticore.exe", "new"));
+        var release = ReleaseFor(zip);
+        release.Sha256 = new string('0', 64);
+
+        var result = new ProductUpdateInstaller(install).Install(release, zip);
+        Assert.False(result.Success);
+        Assert.Contains("hash mismatch", result.Message);
+        Assert.False(Directory.Exists(install));
+    }
+
+    [Fact]
+    public void Install_RejectsZipSlipEntry()
+    {
+        var install = Path.Combine(_root, "install3");
+        var zip = MakeZip("pkg3.zip", ("../evil.txt", "boom"), ("ok.txt", "ok"));
+        var release = ReleaseFor(zip);
+
+        var result = new ProductUpdateInstaller(install).Install(release, zip);
+        Assert.False(result.Success);
+        Assert.Contains("escapes destination", result.Message);
+        Assert.False(File.Exists(Path.Combine(_root, "evil.txt")));
+    }
+
+    [Fact]
+    public void DryRun_DoesNotTouchInstallDirectory()
+    {
+        var install = Path.Combine(_root, "install4");
+        var zip = MakeZip("pkg4.zip", ("a.txt", "a"));
+        var result = new ProductUpdateInstaller(install).Install(ReleaseFor(zip), zip, dryRun: true);
+        Assert.True(result.Success);
+        Assert.Contains("dry run", result.Message);
+        Assert.False(Directory.Exists(install));
+    }
+
+    [Fact]
+    public void ReadInstalledVersion_ReadsReleaseJson()
+    {
+        var install = Path.Combine(_root, "install5");
+        Directory.CreateDirectory(install);
+        File.WriteAllText(Path.Combine(install, "release.json"), "{\"version\":\"2.33.0\"}");
+        Assert.Equal("2.33.0", new ProductUpdateInstaller(install).ReadInstalledVersion());
+    }
+}

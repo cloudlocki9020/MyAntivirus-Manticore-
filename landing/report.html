@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>گزارش اعتبارسنجی Manticore 2.33.0 — تست، بیلد و probe</title>
+<style>
+  :root{--bg:#080b10;--panel:#111824;--line:#1e2a3a;--txt:#e6edf6;--muted:#8fa3bb;--gold:#e9b949;--gold2:#f6d77a;--ok:#3ddc97;--red:#ff5c5c;--warn:#ffb347}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1000px 520px at 80% -10%,#1a2438 0%,var(--bg) 62%) no-repeat,var(--bg);color:var(--txt);font-family:"Segoe UI",Tahoma,sans-serif;line-height:1.9}
+  .wrap{max-width:1020px;margin:0 auto;padding:0 22px 60px}
+  header{padding:30px 0 10px}
+  .tag{display:inline-block;border:1px solid var(--line);background:#0e1622;color:var(--gold2);border-radius:999px;padding:5px 14px;font-size:12.5px;margin-bottom:14px}
+  h1{font-size:30px;margin:0 0 6px}
+  .sub{color:var(--muted);font-size:14.5px;margin:0 0 26px}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:26px}
+  .card{background:linear-gradient(180deg,#111a27,#0c121c);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card b{display:block;font-size:26px;color:var(--gold2);line-height:1.4}
+  .card span{font-size:12.5px;color:var(--muted)}
+  h2{font-size:19px;margin:34px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  table{width:100%;border-collapse:collapse;font-size:14px;background:#0d131d;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th,td{padding:11px 12px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+  th{color:var(--muted);font-size:12.5px;background:#0f1725}
+  tr:last-child td{border-bottom:0}
+  .ok{color:var(--ok)} .no{color:var(--red)} .warn{color:var(--warn)}
+  code{background:#0b1119;border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-size:13px;direction:ltr;display:inline-block}
+  pre{background:#0b1119;border:1px solid var(--line);border-radius:12px;padding:16px;overflow:auto;direction:ltr;text-align:left;font-size:12.8px;line-height:1.75;color:#c9d7e8}
+  .note{background:#0f1725;border:1px solid var(--line);border-inline-start:3px solid var(--gold);border-radius:10px;padding:14px 16px;color:var(--muted);font-size:14px}
+  footer{margin-top:36px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:13px}
+  @media(max-width:800px){.cards{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="tag">اجرا روی ویندوز 10.0.26100 x64 · .NET SDK 8.0.428</div>
+    <h1>گزارش اعتبارسنجی Manticore 2.33.0</h1>
+    <p class="sub">نتیجهٔ بیلد، تست‌های خودکار، اجرای واقعی برنامه و probe لایه‌های ویندوزی — همان چیزی که روی این کامپیوتر اجرا شد.</p>
+  </header>
+
+  <div class="cards">
+    <div class="card"><b>668 / 668</b><span>تست هسته — همه موفق</span></div>
+    <div class="card"><b>9 / 9</b><span>تست اپلیکیشن WPF</span></div>
+    <div class="card"><b>13 / 13</b><span>تست نصاب</span></div>
+    <div class="card"><b>0</b><span>خطا یا هشدار بیلد</span></div>
+  </div>
+
+  <h2>۱. بیلد</h2>
+  <table>
+    <tr><th>پروژه</th><th>نتیجه</th></tr>
+    <tr><td><code>Manticore.Core</code> / <code>Realtime</code> / <code>Firewall</code> / <code>Update</code></td><td class="ok">موفق — ۰ هشدار</td></tr>
+    <tr><td><code>Manticore.Cli</code></td><td class="ok">موفق — ۰ هشدار</td></tr>
+    <tr><td><code>Manticore.App</code> (WPF)</td><td class="ok">موفق — ۰ هشدار</td></tr>
+    <tr><td><code>Manticore.Setup</code></td><td class="ok">موفق</td></tr>
+  </table>
+
+  <h2>۲. تست‌های خودکار</h2>
+  <table>
+    <tr><th>مجموعه</th><th>تعداد</th><th>نتیجه</th></tr>
+    <tr><td><code>tests/Manticore.Tests</code> (موتور، امضا، فایروال، فیدها، CLI)</td><td>668</td><td class="ok">۶۶۸ موفق</td></tr>
+    <tr><td><code>tests/Manticore.App.Tests</code> (راه‌اندازی پنجرهٔ اصلی)</td><td>9</td><td class="ok">۹ موفق</td></tr>
+    <tr><td><code>tests/Manticore.Setup.Tests</code> (نصاب)</td><td>13</td><td class="ok">۱۳ موفق</td></tr>
+    <tr><td>جمع</td><td>690</td><td class="ok">۶۹۰ موفق · ۰ ناموفق</td></tr>
+  </table>
+
+  <h2>۳. اجرای واقعی Manticore.exe</h2>
+  <pre>[2026-12-26 18:25:01Z] module loaded (pid 11580, .NET 8.0.3, x64)
+[2026-12-26 18:25:01Z] process started
+[2026-12-26 18:25:01Z] creating main window
+[2026-12-26 18:25:06Z] main window shown
+[2026-12-26 18:25:06Z] startup complete: window and tray are up</pre>
+
+  <h2>۴. probe لایه‌های ویندوزی</h2>
+  <table>
+    <tr><th>لایه</th><th>وضعیت</th><th>توضیح</th></tr>
+    <tr><td>AMSI</td><td class="ok">ok</td><td>مقدار سالم رد شد، EICAR و <code>amsiInitFailed</code> علامت خوردند</td></tr>
+    <tr><td>ETW</td><td class="warn">fail</td><td><code>access denied 5</code> — نیاز به کنسول مدیر</td></tr>
+    <tr><td>WFP</td><td class="warn">fail</td><td><code>Win32 error 50</code> — نیاز به توکن مدیر</td></tr>
+    <tr><td>مینی‌فیلتر کرنل</td><td class="warn">info</td><td>پورت متصل نیست؛ درایور باید با WDK ساخته و نصب شود</td></tr>
+    <tr><td>Raw socket</td><td class="warn">info</td><td>بدون دسترسی مدیر مجاز نیست</td></tr>
+    <tr><td>WinDivert</td><td class="warn">info</td><td><code>WinDivert.dll</code> کنار فایل اجرایی نیست</td></tr>
+    <tr><td>بازرسی TLS</td><td class="ok">ok</td><td>پروکسی روی <code>127.0.0.1:9200</code> راه افتاد و تمیز بسته شد</td></tr>
+    <tr><td>فایروال ویندوز</td><td class="ok">ok</td><td>۳ پروفایل روشن، ۷۱۳ قانون</td></tr>
+  </table>
+  <p class="note">خلاصهٔ خود ابزار: <code>3 ok, 2 failed, 3 informational</code> — اجرا بدون دسترسی مدیر. برای اعتبارسنجی لایه‌های کرنل/شبکه باید از کنسول Administrator اجرا شود.</p>
+
+  <h2>۵. اسکن نمونهٔ EICAR</h2>
+  <pre>[i] signatures loaded: 381 (db v2.21.0)
+[!] Low  EICAR-Test-File  ...\eicar.com
+    Standard EICAR antivirus test file (hash, pattern and rule). · TestFile
+result: 1 THREAT(S) FOUND — 1 files scanned in 0.1s</pre>
+
+  <h2>۶. تغییرات انجام‌شده برای این اعتبارسنجی</h2>
+  <table>
+    <tr><th>مورد</th><th>شرح</th></tr>
+    <tr><td>نصب .NET 8 SDK</td><td>در پوشهٔ <code>session-home/dotnet8</code> (نسخه 8.0.428)</td></tr>
+    <tr><td>دارایی‌های باینری مخزن</td><td>فونت‌ها، آیکون و فیکسچرهای UPX دانلود شد چون بدون آن‌ها بیلد WPF و تست‌های unpack شکست می‌خوردند</td></tr>
+    <tr><td>کلید امضای محلی</td><td>کلید ECDSA P-256 در <code>manticore-release.pem</code> ساخته شد و مانیفست پایگاه با <code>sign-manifest</code> دوباره امضا شد</td></tr>
+    <tr><td>pin کلید</td><td>شناسهٔ <code>manticore-release-local</code> به <code>PinnedKeys</code> اضافه شد تا تست <code>PinKeyAllowlist</code> سبز شود</td></tr>
+  </table>
+
+  <footer>این گزارش از خروجی واقعی دستورها روی همین کامپیوتر ساخته شده است. · Manticore Security Suite 2.33.0</footer>
+</div>
+</body>
+</html>

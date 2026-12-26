@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manticore Security Suite — محصول امنیتی ویندوز</title>
+<style>
+  :root{
+    --bg:#080b10; --bg2:#0d1219; --panel:#111824; --line:#1e2a3a;
+    --txt:#e6edf6; --muted:#8fa3bb; --gold:#e9b949; --gold2:#f6d77a;
+    --ok:#3ddc97; --red:#ff5c5c;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1100px 600px at 78% -10%, #1a2438 0%, var(--bg) 62%) no-repeat, var(--bg);
+    color:var(--txt);
+    font-family:"Segoe UI", Tahoma, "Iranian Sans", sans-serif;
+    line-height:1.85;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+  header{display:flex;align-items:center;justify-content:space-between;padding:26px 0}
+  .brand{display:flex;align-items:center;gap:12px;font-weight:700;letter-spacing:.4px}
+  .mark{width:38px;height:38px;flex:0 0 38px}
+  nav a{color:var(--muted);text-decoration:none;margin-inline-start:22px;font-size:14px}
+  nav a:hover{color:var(--gold2)}
+  .hero{padding:56px 0 40px;display:grid;grid-template-columns:1.15fr .85fr;gap:38px;align-items:center}
+  .tag{display:inline-block;border:1px solid var(--line);background:#0e1622;color:var(--gold2);
+       border-radius:999px;padding:5px 14px;font-size:12.5px;margin-bottom:18px}
+  h1{font-size:44px;line-height:1.35;margin:0 0 14px;font-weight:800}
+  h1 span{color:var(--gold)}
+  .lead{color:var(--muted);font-size:17px;margin:0 0 26px;max-width:56ch}
+  .cta{display:flex;gap:12px;flex-wrap:wrap}
+  .btn{display:inline-block;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:700;font-size:15px;border:1px solid transparent}
+  .btn-primary{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#1a1204}
+  .btn-ghost{border-color:var(--line);color:var(--txt);background:#0e1622}
+  .card{background:linear-gradient(180deg,#111a27,#0c121c);border:1px solid var(--line);border-radius:16px;padding:22px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:34px}
+  .stat b{display:block;font-size:24px;color:var(--gold2)}
+  .stat span{font-size:12.5px;color:var(--muted)}
+  section{padding:52px 0;border-top:1px solid var(--line)}
+  h2{font-size:26px;margin:0 0 8px}
+  .sub{color:var(--muted);margin:0 0 26px;font-size:15px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .feat h3{margin:0 0 8px;font-size:16.5px;color:var(--gold2)}
+  .feat p{margin:0;color:var(--muted);font-size:14.5px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12.5px}
+  .ok{color:var(--ok)} .warn{color:var(--gold2)} .no{color:var(--red)}
+  code{background:#0b1119;border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-size:13px;direction:ltr;display:inline-block}
+  footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);font-size:13px}
+  @media (max-width:820px){.hero{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr}nav{display:none}h1{font-size:32px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 48 48" fill="none">
+        <path d="M24 3 42 10v14c0 11-7.6 18.4-18 21C13.6 42.4 6 35 6 24V10L24 3Z" stroke="#e9b949" stroke-width="2.2" fill="#0f1622"/>
+        <path d="M15 27l6-9 4 6 3-4 5 8" stroke="#f6d77a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Manticore</span>
+    </div>
+    <nav>
+      <a href="#features">قابلیت‌ها</a>
+      <a href="#pricing">قیمت</a>
+      <a href="#compare">مقایسه</a>
+      <a href="#cli">CLI</a>
+      <a href="#limits">محدودیت‌ها</a>
+    </nav>
+  </header>
+
+  <section class="hero" style="border:0;padding-top:34px">
+    <div>
+      <div class="tag">Windows x64 · .NET 8 · متن‌باز (MIT)</div>
+      <h1>ضدویروس <span>مونت‌کور</span> برای ویندوز</h1>
+      <p class="lead">
+        موتور امضا و رفتار، حفاظت لحظه‌ای از فایل‌ها، فایروال حالت‌دار با بازرسی بسته، قرنطینه،
+        و به‌روزرسانی امضاشدهٔ تهدیدها. یک اپلیکیشن WPF به‌همراه ابزار خط فرمان <code>manticore</code>.
+      </p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/cloudlocki9020/MyAntivirus-Manticore-">مخزن پروژه</a>
+        <a class="btn btn-ghost" href="#features">معرفی قابلیت‌ها</a>
+      </div>
+      <div class="stats">
+        <div class="card stat"><b>۴٬۹۲۸</b><span>امضای پایگاه داخلی (۴٬۷۶۲ الگو + ۱۶۷ هش)</span></div>
+        <div class="card stat"><b>۴۳</b><span>منبع IOC برای به‌روزرسانی</span></div>
+        <div class="card stat"><b>۷۳۱</b><span>تست خودکار (xUnit)</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div style="font-size:13px;color:var(--muted);margin-bottom:10px">وضعیت لایه‌ها — <code>manticore probe</code></div>
+      <table>
+        <tr><th>لایه</th><th>وضعیت</th></tr>
+        <tr><td>AMSI</td><td class="ok">فعال</td></tr>
+        <tr><td>ETW</td><td class="warn">نیاز به دسترسی مدیر</td></tr>
+        <tr><td>WFP / فایروال</td><td class="warn">نیاز به دسترسی مدیر</td></tr>
+        <tr><td>WinDivert</td><td class="warn">DLL کنار برنامه</td></tr>
+        <tr><td>مینی‌فیلتر کرنل</td><td class="no">نیاز به بیلد WDK</td></tr>
+        <tr><td>فید زندهٔ CISA KEV</td><td class="ok">۱۴۱۶ مورد (۳۶۲ باج‌افزاری)</td></tr>
+        <tr><td>بازرسی TLS</td><td class="ok">قابل روشن‌کردن</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2>قابلیت‌ها</h2>
+    <p class="sub">همه بر پایهٔ کد همین مخزن؛ ادعای اضافه‌ای در کار نیست.</p>
+    <div class="grid">
+      <div class="card feat"><h3>موتور امضا و YaraLite</h3><p>الگوی متنی، hex با wildcard، رجکس، شرط‌های PE، اندازه فایل و جست‌وجوی هش با ایندکس Aho-Corasick.</p></div>
+      <div class="card feat"><h3>حفاظت لحظه‌ای</h3><p>پایش فایل با FileSystemWatcher، اسکنر AMSI، نشست ETW، محافظ باج‌گیر و پاسخ خودکار.</p></div>
+      <div class="card feat"><h3>فایروال حالت‌دار</h3><p>فیلتر بسته، بازرسی عمیق بسته، قوانین WFP، حس‌گر WinDivert و بازرسی ClientHello/TLS.</p></div>
+      <div class="card feat"><h3>قرنطینه و مدیریت تهدید</h3><p>قرنطینهٔ امن فایل‌ها، سوابق اسکن، مدیریت تهدیدها و رخدادها.</p></div>
+      <div class="card feat"><h3>به‌روزرسانی امضاشده</h3><p>مانیفست ECDSA P-256، بررسی ضدتنزل نسخه، و ورود فیدهای عمومی و فروشندگان.</p></div>
+      <div class="card feat"><h3>رادار پروسه و EDR</h3><p>امتیازدهی مشکوک‌بودن پروسه‌ها بر پایه مسیر، والد و مصرف منابع؛ بدون WMI.</p></div>
+    </div>
+  </section>
+
+  <section id="pricing">
+    <h2>قیمت‌گذاری</h2>
+    <p class="sub">مجوز آفلاین امضاشده با ECDSA P-256 — بدون نیاز به اتصال به سرور فروشنده. سطح Community همیشه رایگان است.</p>
+    <div class="grid">
+      <div class="card feat">
+        <h3>Community</h3>
+        <p style="font-size:26px;font-weight:700;color:var(--text);margin:6px 0 10px">رایگان</p>
+        <p>۱ نشست · حفاظت کامل پایه: موتور امضا، حفاظت لحظه‌ای، قرنطینه، فایروال و به‌روزرسانی امضا.</p>
+      </div>
+      <div class="card feat" style="border-color:var(--accent)">
+        <h3>Pro</h3>
+        <p style="font-size:26px;font-weight:700;color:var(--text);margin:6px 0 10px">۳۹ € <span style="font-size:13px;font-weight:400;color:var(--muted)">/ کاربر / سال</span></p>
+        <p>تا ۵ نشست · پاسخ خودکار EDR، بازرسی TLS، به‌روزرسانی اولویت‌دار و پشتیبانی ایمیلی.</p>
+      </div>
+      <div class="card feat">
+        <h3>Enterprise</h3>
+        <p style="font-size:26px;font-weight:700;color:var(--text);margin:6px 0 10px">۱۹ € <span style="font-size:13px;font-weight:400;color:var(--muted)">/ کاربر / سال · حداقل ۲۵</span></p>
+        <p>تا ۲۵۰ نشست · سیاست مرکزی، SSO، چندنشسته و SLA ۲۴ ساعته.</p>
+      </div>
+    </div>
+    <p class="sub" style="margin-top:14px">قیمت‌ها پیشنهادی و برای شروع مذاکره‌اند. وضعیت مجوز خود را با <code>manticore license</code> و قابلیت‌ها را با <code>manticore features</code> ببینید.</p>
+  </section>
+
+  <section id="compare">
+    <h2>آماده‌بودن تجاری: چه چیزی هست و چه چیزی نیست</h2>
+    <p class="sub">این جدول را از README و اسناد خود پروژه استخراج کرده‌ایم.</p>
+    <table>
+      <tr><th>مورد</th><th>وضعیت</th></tr>
+      <tr><td>اپلیکیشن WPF + CLI</td><td class="ok">آماده</td></tr>
+      <tr><td>نصاب (Setup WPF / MSI)</td><td class="ok">موجود</td></tr>
+      <tr><td>امضای Authenticode فایل‌های EXE/MSI</td><td class="no">انجام نشده (نیاز به گواهی EV)</td></tr>
+      <tr><td>صفحهٔ «در حال بهره‌برداری» (CISA KEV) در برنامه</td><td class="ok">آماده — ۱۴۱۶ CVE</td></tr>
+      <tr><td>برچسب KEV در ارزیابی وضعیت امنیتی</td><td class="ok">آماده</td></tr>
+      <tr><td>بررسی و دانلود به‌روزرسانی باینری (امضاشده)</td><td class="ok">آماده</td></tr>
+      <tr><td>نصب خودکار بستهٔ به‌روزرسانی (جایگزینی فایل‌ها + بازگشت)</td><td class="warn">پیاده شد؛ اجرای زنده پس از امضای Authenticode</td></tr>
+      <tr><td>درایور مینی‌فیلتر کرنل</td><td class="warn">فقط سورس؛ نیاز به WDK و امضا</td></tr>
+      <tr><td>آزمون زنده روی ویندوز واقعی</td><td class="warn">لایه‌های ویندوزی فقط تست واحد دارند</td></tr>
+      <tr><td>پایگاه امضای پایه</td><td class="warn">۹۲۱ امضا (۷۵۵ قاعده + ۱۶۷ هش)؛ رشد با فیدها</td></tr>
+    </table>
+  </section>
+
+  <section id="cli">
+    <h2>خط فرمان</h2>
+    <p class="sub">دستورهای اصلی که در README آمده‌اند.</p>
+    <div class="card" style="direction:ltr;text-align:left;font-family:Consolas,monospace;font-size:13.5px;line-height:2">
+      <div>manticore scan &lt;path&gt; [--mode Quick|Full|Custom] [--action Quarantine|Delete|LogOnly]</div>
+      <div>manticore netdoctor check | fix | run</div>
+      <div>manticore probe [amsi|etw|wfp|minifilter|windivert|tls]</div>
+      <div>manticore compact-db [data-dir] [--intel]</div>
+      <div>manticore sign-manifest &lt;key.pem&gt; &lt;key-id&gt; data</div>
+      <div>manticore license [path] · license-issue &lt;key.pem&gt; "&lt;holder&gt;" --tier pro --days 365 --seats 5</div>
+      <div>manticore features · app-update [--check | --download]</div>
+    </div>
+  </section>
+
+  <section id="limits">
+    <h2>محدودیت‌های شناخته‌شده</h2>
+    <p class="sub">صادقانه، همان‌طور که در README نوشته شده است.</p>
+    <ul style="color:var(--muted);font-size:14.5px;line-height:2.1">
+      <li>حفاظت لحظه‌ای در حالت کاربر اجرا می‌شود؛ مینی‌فیلتر کرنل باید با WDK ساخته و امضا شود.</li>
+      <li>لایه‌های وابسته به ویندوز (AMSI، ETW، WFP، WinDivert، TLS) روی ویندوز واقعی آزمون زنده نشده‌اند.</li>
+      <li>طبقه‌بند ML یک مدل وزن‌دار قطعی روی ویژگی‌های PE است، نه مدل آموزش‌دیده روی پیکره.</li>
+      <li>PDF رمزشده و فیلترهای غیر FlateDecode رمزگشایی نمی‌شوند.</li>
+      <li>امضای Authenticode باینری‌ها انجام نشده (نیاز به گواهی کد امضا)؛ نصب‌کننده و بستهٔ پرتابل بدون امضا توزیع می‌شوند.</li>
+      <li>هش‌های فید زندهٔ تهدید فقط در کش فید می‌مانند و به پایگاه امضای امضاشده اضافه نشده‌اند.</li>
+    </ul>
+  </section>
+
+  <footer>
+    Manticore Security Suite · مجوز MIT · این صفحه از README مخزن ساخته شده است.
+  </footer>
+</div>
+</body>
+</html>

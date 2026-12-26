@@ -76,14 +76,24 @@ public partial class AboutWindow : Window
         InfoOsLabel.Text = Loc.T("سیستم‌عامل", "Platform");
         InfoOsValue.Text = $"{RuntimeInformation.OSDescription} · {RuntimeInformation.ProcessArchitecture}";
 
+        // وضعیت مجوز تجاری (آفلاین، امضاشده با ECDSA) در پنجرهٔ درباره نمایش داده می‌شود.
+        var license = Manticore.Update.LicenseService.Load();
+        InfoLicenseLabel.Text = Loc.T("مجوز", "License");
+        InfoLicenseValue.Text = license.Valid && license.Payload is not null
+            ? $"{license.Tier} · {license.Payload.Holder}" +
+              (license.ExpiresAt is null ? "" : $" · {license.ExpiresAt:yyyy-MM-dd}")
+            : Loc.T("Community (رایگان)", "Community (free)");
+        InfoLicenseIdLabel.Text = Loc.T("شناسهٔ مجوز", "License id");
+        InfoLicenseIdValue.Text = license.Payload is { } lp && license.Valid ? lp.LicenseId : "—";
+
         BtnCopy.Content = Loc.T("کپی اطلاعات فنی", "Copy diagnostics");
         BtnUpdates.Content = Loc.T("بررسی به‌روزرسانی‌ها", "Check for updates");
         BtnClose.Content = Loc.T("بستن", "Close");
         BtnUpdates.Visibility = openUpdates is null ? Visibility.Collapsed : Visibility.Visible;
 
         _summary = Loc.IsEnglish
-            ? $"Manticore Security Suite {_version}\nStatus: {StatusText.Text}\nEngine: {InfoEngineValue.Text}\nDatabase: {InfoDbValue.Text}\nPlatform: {InfoOsValue.Text}"
-            : $"Manticore Security Suite {_version}\nوضعیت: {StatusText.Text}\nموتور: {InfoEngineValue.Text}\nپایگاه امضا: {InfoDbValue.Text}\nسیستم‌عامل: {InfoOsValue.Text}";
+            ? $"Manticore Security Suite {_version}\nStatus: {StatusText.Text}\nEngine: {InfoEngineValue.Text}\nDatabase: {InfoDbValue.Text}\nPlatform: {InfoOsValue.Text}\nLicense: {InfoLicenseValue.Text} ({InfoLicenseIdValue.Text})"
+            : $"Manticore Security Suite {_version}\nوضعیت: {StatusText.Text}\nموتور: {InfoEngineValue.Text}\nپایگاه امضا: {InfoDbValue.Text}\nسیستم‌عامل: {InfoOsValue.Text}\nمجوز: {InfoLicenseValue.Text} ({InfoLicenseIdValue.Text})";
     }
 
     private static void SetFeature(System.Windows.Controls.TextBlock title, System.Windows.Controls.TextBlock desc,

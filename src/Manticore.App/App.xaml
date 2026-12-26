@@ -57,6 +57,9 @@
     <Geometry x:Key="IconLock">M6,11 H18 V20 H6 Z M8.5,11 V8 A3.5,3.5 0 0 1 15.5,8 V11</Geometry>
     <Geometry x:Key="IconGlobe">M12,3 A9,9 0 1 1 11.99,3 Z M3,12 H21 M12,3 C15.5,6.5 15.5,17.5 12,21 M12,3 C8.5,6.5 8.5,17.5 12,21</Geometry>
 
+    <!-- سپر با شکاف: «آسیب‌پذیری‌های در حال بهره‌برداری» -->
+    <Geometry x:Key="IconVuln">M12,3 L20,6 V11.5 C20,16 16.6,19.6 12,21 C7.4,19.6 4,16 4,11.5 V6 Z M12,8 V13 M12,16.5 V17</Geometry>
+
     <Style x:Key="H1" TargetType="TextBlock">
       <Setter Property="FontSize" Value="24"/>
       <Setter Property="FontWeight" Value="Bold"/>

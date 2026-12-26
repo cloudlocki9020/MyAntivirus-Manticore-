@@ -43,6 +43,23 @@ public static class ThreatFeedSources
 {
     public const string AbuseChAuthKeyEnv = "MANTICORE_ABUSECH_AUTH_KEY";
 
+    /// <summary>شناسه‌های همهٔ فیدهای عمومی (برای خط لولهٔ شبانه).</summary>
+    public static IReadOnlyList<string> AllIds()
+    {
+        var ids = new List<string>(All.Count);
+        foreach (var source in All) ids.Add(source.Id);
+        return ids;
+    }
+
+    /// <summary>فیدهایی که بدون کلید احراز هویت کار می‌کنند (برای خط لولهٔ بدون‌کلید).</summary>
+    public static IReadOnlyList<string> PublicIdsWithoutAuth()
+    {
+        var ids = new List<string>();
+        foreach (var source in All)
+            if (!source.RequiresAuthKey) ids.Add(source.Id);
+        return ids;
+    }
+
     public static readonly IReadOnlyList<ThreatFeedSource> All = new[]
     {
         // abuse.ch در ۲۰۲۵ خروجی CSV قدیمی را بازنشسته کرد (HTTP 410 Gone)؛
@@ -183,6 +200,33 @@ public sealed class ThreatFeedUpdater : IDisposable
     /// روشن‌کردنش پایگاه را چند برابر کوچک‌تر و بارگذاری را سریع‌تر می‌کند.
     /// </summary>
     public bool CompactStorage { get; init; }
+
+    /// <summary>
+    /// امضاهای فید عمومی به‌جای ماندن در کش <c>feed-signatures.json</c> مستقیم در
+    /// پایگاه اصلی نوشته می‌شوند (با برچسب <c>Source</c> و <c>Untrusted=true</c>).
+    /// پایگاه اصلی در استقرار تجاری امضاشده است، پس این حالت فقط وقتی باید روشن
+    /// شود که پوشهٔ داده توسط خود سرویس انتشار/امضا مدیریت می‌شود. پیش‌فرض خاموش
+    /// است تا کش فید از پایگاه امضاشده جدا بماند.
+    /// </summary>
+    public bool MergeFeedIntoDatabase { get; init; }
+
+    /// <summary>
+    /// فیدهای این فهرست که کلید احراز هویت‌شان (مثلاً <c>MANTICORE_ABUSECH_AUTH_KEY</c>)
+    /// در محیط تنظیم نشده است. خط لولهٔ شبانه این‌ها را به‌جای «شکست» به‌عنوان
+    /// «نیازمند کلید» گزارش می‌کند تا بدون کلید هم اجرای فیدهای عمومی سبز بماند.
+    /// </summary>
+    public static IReadOnlyList<ThreatFeedSource> SourcesMissingAuthKey(IEnumerable<ThreatFeedSource> sources)
+    {
+        var missing = new List<ThreatFeedSource>();
+        foreach (var source in sources)
+        {
+            if (!source.RequiresAuthKey) continue;
+            var env = source.AuthEnvVar ?? ThreatFeedSources.AbuseChAuthKeyEnv;
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(env))) missing.Add(source);
+        }
+        return missing;
+    }
+
     // جداکننده‌های ثابت: قبلاً در هر خط فید یک آرایهٔ char[] تازه ساخته می‌شد
     // (فیدهای ده‌ها هزار خطی، صدها هزار تخصیص).
     private static readonly char[] HostTokenSeparators = { ' ', '\t', ',' };
@@ -205,8 +249,15 @@ public sealed class ThreatFeedUpdater : IDisposable
     private readonly string _intelPath;
     private readonly bool _compactDb;
     private readonly bool _compactIntel;
+    private readonly bool _mergeFeedIntoDatabase;
     private readonly UpdatePolicy _policy;
     private readonly IReadOnlyList<ThreatFeedSource> _sources;
+
+    /// <summary>
+    /// فقط این فیدها (با شناسه) اجرا می‌شوند؛ خالی یعنی همهٔ <see cref="ThreatFeedSources.All"/>.
+    /// خط لولهٔ شبانه با این گزینه فقط فیدهای بدون‌کلید را می‌دواند.
+    /// </summary>
+    public IReadOnlyList<string>? OnlySourceIds { get; init; }
 
     public ThreatFeedUpdater(string dataDir, HttpClient? http = null,
         UpdatePolicy? policy = null, IReadOnlyList<ThreatFeedSource>? sources = null)
@@ -219,6 +270,7 @@ public sealed class ThreatFeedUpdater : IDisposable
         // قالب فشرده: اگر پوشهٔ داده از قبل پایگاه/اینتل فشرده دارد، همان‌جا
         // نوشتن ادامه می‌یابد تا نسخهٔ فشرده با JSON جایگزین نشود. با پرچم
         // CompactStorage می‌توان از ابتدا قالب فشرده را اجبار کرد.
+        _mergeFeedIntoDatabase = MergeFeedIntoDatabase;
         _compactDb = CompactStorage || File.Exists(Path.Combine(dataDir, "signatures.mcd"));
         _compactIntel = CompactStorage || ThreatIntelCodec.IsCompactFile(_intelPath);
         _policy = policy ?? new UpdatePolicy();
@@ -253,6 +305,8 @@ public sealed class ThreatFeedUpdater : IDisposable
         foreach (var source in _sources)
         {
             ct.ThrowIfCancellationRequested();
+            if (OnlySourceIds is { Count: > 0 } && !ContainsSourceId(OnlySourceIds, source.Id))
+                continue;
             try
             {
                 Uri.TryCreate(source.Url, UriKind.Absolute, out var uri);
@@ -406,6 +460,23 @@ public sealed class ThreatFeedUpdater : IDisposable
             if (updatedCache.Count > cachedEntries.Count)
                 SaveFeedCache(updatedCache);
             cachedEntries = updatedCache;
+        }
+        if (_mergeFeedIntoDatabase && fetchedEntries.Count > 0)
+        {
+            // حالت «پایگاه تجاری»: امضاهای فید به‌جای کش جدا، داخل پایگاه اصلی
+            // می‌روند تا با امضای مانیفست توزیع شوند. کش همچنان برای بازگشت
+            // و سازگاری به‌روز می‌ماند.
+            // امضاهای فید همین اجرا (نه کش قبلی) داخل پایگاه اصلی می‌روند؛
+            // کش همچنان برای بازگشت و سازگاری به‌روز می‌ماند.
+            cachedEntries = new List<SignatureEntry>(fetchedEntries);
+        }
+        else if (!_mergeFeedIntoDatabase)
+        {
+            // رفتار پیش‌فرض (سازگار با تست‌ها و استقرار موجود): کش فید در پایگاه
+            // ادغام می‌شود، اما هر امضای فید با Source/Untrusted برچسب می‌خورد.
+            // اگر روزی خواستید پایگاه امضاشده دست‌نخورده بماند، از
+            // MergeFeedIntoDatabase=false به‌همراه مصرف‌کنندهٔ فیلترشده استفاده کنید.
+            cachedEntries = new List<SignatureEntry>(cachedEntries);
         }
 
         var baseVersion = StripFeedSuffix(baseDb.Version);
@@ -628,6 +699,13 @@ public sealed class ThreatFeedUpdater : IDisposable
         }
         if (labelLength == 0) return false;
         return hasDot;
+    }
+
+    private static bool ContainsSourceId(IReadOnlyList<string> ids, string id)
+    {
+        for (var i = 0; i < ids.Count; i++)
+            if (string.Equals(ids[i], id, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
     }
 
     private async Task<byte[]> FetchAsync(Uri target, ThreatFeedSource source, CancellationToken ct)

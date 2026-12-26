@@ -1,4 +1,5 @@
 using Manticore.Core.Models;
+using Manticore.Core.Detection;
 
 namespace Manticore.Core.ThreatManagement;
 
@@ -8,7 +9,13 @@ public sealed record CveExposure(
     ThreatSeverity Severity,
     string AppliesBecause,
     string Remediation,
-    string? HardeningId);
+    string? HardeningId)
+{
+    /// <summary>وضعیت KEV از فید زنده (نبودِ فید = null، نه «خیر»).</summary>
+    public bool? InKev { get; init; }
+    public bool? KevRansomware { get; init; }
+    public string? KevDateAdded { get; init; }
+}
 
 /// <summary>
 /// Maps actively exploited Windows CVEs (CISA KEV-style) to the machine's
@@ -20,7 +27,17 @@ public sealed record CveExposure(
 /// </summary>
 public static class CveExposureMapper
 {
-    public static IReadOnlyList<CveExposure> Map(SecurityPostureSnapshot snapshot)
+    /// <summary>
+    /// نگاشت بدون فید KEV (سازگاری با فراخوانی‌های قبلی).
+    /// </summary>
+    public static IReadOnlyList<CveExposure> Map(SecurityPostureSnapshot snapshot) =>
+        Map(snapshot, null);
+
+    /// <summary>
+    /// نگاشت با فید KEV: هر اکسپوژر با تطبیق CVE در کاتالوگ CISA KEV، تاریخ
+    /// افزوده‌شدن و کاربرد باج‌افزاری را از فید زنده برچسب می‌خورد.
+    /// </summary>
+    public static IReadOnlyList<CveExposure> Map(SecurityPostureSnapshot snapshot, KevCatalog? kev)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var result = new List<CveExposure>();
@@ -69,6 +86,21 @@ public static class CveExposureMapper
                 "Disable TLS 1.0/1.1 for both Schannel client and server.", "tls10"));
         }
 
-        return result;
+        if (kev is null || !kev.HasAny) return result;
+
+        var tagged = new List<CveExposure>(result.Count);
+        foreach (var exposure in result)
+        {
+            var entry = kev.Find(exposure.Cve);
+            tagged.Add(entry is null
+                ? exposure with { InKev = false }
+                : exposure with
+                {
+                    InKev = true,
+                    KevRansomware = entry.Ransomware,
+                    KevDateAdded = entry.DateAdded
+                });
+        }
+        return tagged;
     }
 }

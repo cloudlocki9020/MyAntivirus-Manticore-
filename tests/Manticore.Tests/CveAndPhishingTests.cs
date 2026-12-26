@@ -130,6 +130,71 @@ public class CveAndPhishingTests
     }
 
     [Fact]
+    public void ExposureMapper_WithKevCatalog_TagsKnownExploitedCves()
+    {
+        var kev = KevCatalog.FromJson("""
+        {
+          "Vulnerabilities": [
+            { "Cve": "CVE-2017-0144", "Vendor": "Microsoft", "Product": "Windows",
+              "Name": "EternalBlue", "DateAdded": "2021-11-03",
+              "RansomwareUse": "Known", "Source": "CISA KEV" }
+          ]
+        }
+        """);
+        var snapshot = new SecurityPostureSnapshot { Smb1Enabled = true };
+        var exposures = CveExposureMapper.Map(snapshot, kev);
+
+        var eternalBlue = Assert.Single(exposures, e => e.Cve == "CVE-2017-0144");
+        Assert.True(eternalBlue.InKev);
+        Assert.True(eternalBlue.KevRansomware);
+        Assert.Equal("2021-11-03", eternalBlue.KevDateAdded);
+
+        var sibling = Assert.Single(exposures, e => e.Cve == "CVE-2017-0146");
+        Assert.False(sibling.InKev);
+    }
+
+    [Fact]
+    public void PostureReport_WithKevCatalog_AddsFeedEvidenceAndEscalatesRansomwareCve()
+    {
+        var kev = KevCatalog.FromJson("""
+        {
+          "Vulnerabilities": [
+            { "Cve": "CVE-2017-0144", "Vendor": "Microsoft", "Product": "Windows",
+              "Name": "EternalBlue", "DateAdded": "2021-11-03",
+              "RansomwareUse": "Known", "Source": "CISA KEV" }
+          ]
+        }
+        """);
+        var snapshot = new SecurityPostureSnapshot
+        {
+            Smb1Enabled = true,
+            Listeners = Array.Empty<NetworkListenerInfo>(),
+        };
+        var report = new VulnerabilityPostureAnalyzer().Analyze(snapshot, kev);
+
+        var finding = Assert.Single(report.Findings, f => f.Id == "cve.cve-2017-0144");
+        Assert.Equal(ThreatSeverity.Critical, finding.Severity);
+        Assert.Contains("CISA KEV: added 2021-11-03", finding.Evidence);
+        Assert.Contains("ransomware", finding.Evidence, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("live feed", finding.ControlReference, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void PostureReport_WithoutKevCatalog_KeepsLegacyEvidence()
+    {
+        var snapshot = new SecurityPostureSnapshot
+        {
+            Smb1Enabled = true,
+            Listeners = Array.Empty<NetworkListenerInfo>(),
+        };
+        var report = new VulnerabilityPostureAnalyzer().Analyze(snapshot);
+
+        var finding = Assert.Single(report.Findings, f => f.Id == "cve.cve-2017-0144");
+        Assert.DoesNotContain("CISA KEV: added", finding.Evidence);
+        Assert.Equal("CISA Known Exploited Vulnerabilities", finding.ControlReference);
+    }
+
+    [Fact]
     public void ExposureMapper_HardenedSnapshotHasNoCveExposures()
     {
         var snapshot = new SecurityPostureSnapshot

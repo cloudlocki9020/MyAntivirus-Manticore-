@@ -83,4 +83,56 @@ public class FeedUpdateRegressionTests : IDisposable
         Assert.Contains(result.Sources, s => s.Id == "good" && s.Success);
         Assert.Contains(result.Sources.Where(s => s.Id == "good"), s => s.Indicators > 0);
     }
+
+    [Fact]
+    public async Task OnlySourceIds_RunsJustTheListedFeeds()
+    {
+        var handler = new StubHandler { Respond = _ => Text("0.0.0.0 good.example\n") };
+        using var updater = new ThreatFeedUpdater(_dir, new HttpClient(handler), sources: new[]
+        {
+            new ThreatFeedSource("one", "feed one", "https://lists.blocklist.de/lists/one.txt", ThreatFeedFormat.HostList),
+            new ThreatFeedSource("two", "feed two", "https://lists.blocklist.de/lists/two.txt", ThreatFeedFormat.HostList)
+        })
+        {
+            OnlySourceIds = new[] { "two" }
+        };
+        var engine = new ManticoreEngine(new SignatureDatabase { Version = "2.2.0" });
+
+        var result = await updater.UpdateAsync(engine);
+
+        Assert.True(result.Success);
+        Assert.Single(result.Sources);
+        Assert.Equal("two", result.Sources[0].Id);
+    }
+
+    [Fact]
+    public void PublicIdsWithoutAuth_ExcludesSourcesThatNeedAKey()
+    {
+        var publicIds = ThreatFeedSources.PublicIdsWithoutAuth();
+        var all = ThreatFeedSources.All;
+        Assert.Equal(all.Count - all.Count(s => s.RequiresAuthKey), publicIds.Count);
+        foreach (var source in all.Where(s => s.RequiresAuthKey))
+            Assert.DoesNotContain(source.Id, publicIds);
+        Assert.Contains("cisa-kev", publicIds);
+    }
+
+    [Fact]
+    public void SourcesMissingAuthKey_ListsAuthFeedsWhenEnvIsUnset()
+    {
+        var previous = Environment.GetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv);
+        try
+        {
+            Environment.SetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv, null);
+            var missing = ThreatFeedUpdater.SourcesMissingAuthKey(new[]
+            {
+                new ThreatFeedSource("keyed", "keyed", "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
+                    ThreatFeedFormat.HostList, RequiresAuthKey: true),
+                new ThreatFeedSource("open", "open", "https://lists.blocklist.de/lists/all.txt", ThreatFeedFormat.HostList)
+            });
+            Assert.Single(missing);
+            Assert.Equal("keyed", missing[0].Id);
+        }
+        finally { Environment.SetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv, previous); }
+    }
 }
+

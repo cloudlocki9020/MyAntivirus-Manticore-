@@ -65,6 +65,7 @@ public partial class App : Application
         if (args.Contains("--quick-scan", StringComparer.OrdinalIgnoreCase)) return "quick";
         if (args.Contains("--full-scan", StringComparer.OrdinalIgnoreCase)) return "full";
         if (args.Contains("--quarantine", StringComparer.OrdinalIgnoreCase)) return "quarantine";
+        if (args.Contains("--kev", StringComparer.OrdinalIgnoreCase)) return "kev";
         return null;
     }
 
@@ -211,6 +212,7 @@ public partial class App : Application
         if (args.Contains("--quick-scan", StringComparer.OrdinalIgnoreCase)) _window.TriggerQuickScan();
         else if (args.Contains("--full-scan", StringComparer.OrdinalIgnoreCase)) _window.TriggerFullScan();
         else if (args.Contains("--quarantine", StringComparer.OrdinalIgnoreCase)) _window.ShowQuarantine();
+        else if (args.Contains("--kev", StringComparer.OrdinalIgnoreCase)) _window.ShowKev();
     }
 
     /// <summary>Right-clicking the taskbar icon offers the same actions as the tray menu.</summary>

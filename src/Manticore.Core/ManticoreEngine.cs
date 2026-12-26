@@ -12,6 +12,7 @@ public sealed class ManticoreEngine
     public const int MaxFileBytes = 128 * 1024 * 1024;
     private SignatureDatabase _db;
     private Detection.ThreatIntelIndex _intel = Detection.ThreatIntelIndex.Empty;
+    private Detection.KevCatalog _kev = Detection.KevCatalog.Empty;
 
     /// <summary>
     /// سهم پردازنده‌ای که اسکن اجازه دارد مصرف کند (۵..۹۰ درصد از کل هسته‌ها).
@@ -137,10 +138,19 @@ public sealed class ManticoreEngine
     public void ReplaceIntel(Detection.ThreatIntelIndex intel) =>
         Interlocked.Exchange(ref _intel, intel ?? Detection.ThreatIntelIndex.Empty);
 
+    /// <summary>فهرست KEV بارگذاری‌شده از فید (برای تطبیق CVE در محتوای فایل).</summary>
+    public Detection.KevCatalog Kev => Volatile.Read(ref _kev);
+    public int KevCount => Kev.Count;
+
+    /// <summary>نصب فهرست KEV تازه (پس از به‌روزرسانی فیدها).</summary>
+    public void ReplaceKev(Detection.KevCatalog kev) =>
+        Interlocked.Exchange(ref _kev, kev ?? Detection.KevCatalog.Empty);
+
     public static ManticoreEngine LoadDefault(string dataDir = "data")
     {
         var engine = new ManticoreEngine(SignatureDatabase.LoadFromFile(Path.Combine(dataDir, "signatures.json")));
         engine.ReplaceIntel(Detection.ThreatIntelIndex.Load(dataDir));
+        engine.ReplaceKev(Detection.KevCatalog.Load(dataDir));
         // پوشهٔ دادهٔ خودِ موتور (پایگاه امضا، امضای manifest، threat-intel و کلیدها)
         // هرگز نباید هدف اسکن شود: پایگاه امضا عیناً حاوی رشته‌های الگوهای بدافزار است
         // (مثلاً امضای sekurlsa::logonpasswords) و اسکن آن با هر اجرا چند «تهدید»
@@ -719,6 +729,21 @@ public sealed class ManticoreEngine
                 Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
                 Evidence = $"document score {document.Score}",
                 Details = Join(string.Join(" | ", document.Findings))
+            };
+
+        // CVEهای فهرست CISA KEV: ارجاع صریح به CVE در محتوای فایل (اسکریپت اکسپلویت،
+        // سند، ابزار) — بدون نیاز به قاعدهٔ جدید، با هر به‌روزرسانی فید پوشش می‌گیرد.
+        if (Volatile.Read(ref _kev) is { HasAny: true } kev && kev.Match(bytes) is { } kevHit)
+            return new ThreatInfo
+            {
+                FilePath = label, ThreatName = $"Exploit.{kevHit.Cve}",
+                DetectionType = DetectionType.Heuristic,
+                Severity = kevHit.Ransomware ? ThreatSeverity.Critical : ThreatSeverity.High,
+                Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                Evidence = $"{kevHit.Cve} in CISA KEV",
+                Source = "manticore-kev",
+                Details = Join($"{kevHit.Cve} — {kevHit.Name}",
+                    kevHit.Ransomware ? "known ransomware campaign use" : "known exploited vulnerability")
             };
 
         // known-exploited-CVE payload artefacts (KEV-style catalog)
