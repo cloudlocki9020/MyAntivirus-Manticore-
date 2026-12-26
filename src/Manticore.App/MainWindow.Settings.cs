@@ -111,32 +111,44 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// انتساب IsChecked با گارد null. کنترل‌های XAML پیش از اجرای سازنده ممکن
+    /// است مقدار نداشته باشند (ApplyLanguageStatic → RefreshSettingsUi پیش از
+    /// LoadEngine صدا زده می‌شود)؛ انتساب مستقیم روی null استثنا می‌داد.
+    /// </summary>
+    private static void SetChecked(System.Windows.Controls.Primitives.ToggleButton? control, bool value)
+    {
+        if (control is not null) control.IsChecked = value;
+    }
+
     private void RefreshSettingsUi()
     {
         if (SwitchStartWithWindows is null) return;
         _settingsLoading = true;
         try
         {
-            SwitchStartWithWindows.IsChecked = _settings.StartWithWindows;
-            SwitchMinimizeToTray.IsChecked = _settings.MinimizeToTray;
-            SwitchSelfScan.IsChecked = _settings.SelfScanEnabled;
-            SwitchAutoUpdate.IsChecked = _settings.AutoUpdateSignatures;
-            SwitchThreatNotify.IsChecked = _settings.ThreatNotifications;
-            SwitchUpdateNotify.IsChecked = _settings.UpdateNotifications;
-            SwitchLightTheme.IsChecked = _settings.LightTheme;
-            RbInterval6.IsChecked = _settings.SelfScanIntervalHours == 6;
-            RbInterval12.IsChecked = _settings.SelfScanIntervalHours == 12;
-            RbInterval24.IsChecked = _settings.SelfScanIntervalHours == 24;
-            RbInterval72.IsChecked = _settings.SelfScanIntervalHours == 72;
-            RbInterval168.IsChecked = _settings.SelfScanIntervalHours == 168;
-            RbTypeSmart.IsChecked = _settings.SelfScanType == "smart";
-            RbTypeFull.IsChecked = _settings.SelfScanType == "full";
-            RbLevelNormal.IsChecked = _settings.Level == ProtectionLevel.Normal;
-            RbLevelSilent.IsChecked = _settings.Level == ProtectionLevel.Silent;
-            RbLevelFull.IsChecked = _settings.Level == ProtectionLevel.Full;
-            SwitchUsbScan.IsChecked = _settings.UsbScanEnabled;
-            if (SwitchSandbox is not null) SwitchSandbox.IsChecked = _settings.SandboxAnalysisEnabled;
-            if (SwitchMemoryAnalysis is not null) SwitchMemoryAnalysis.IsChecked = _settings.MemoryAnalysisEnabled;
+            // هر کنترل ممکن است در لحظهٔ فراخوانی از سازنده (پیش از LoadEngine)
+            // هنوز مقدار نداشته باشد؛ همه با SetChecked محافظت می‌شوند.
+            SetChecked(SwitchStartWithWindows, _settings.StartWithWindows);
+            SetChecked(SwitchMinimizeToTray, _settings.MinimizeToTray);
+            SetChecked(SwitchSelfScan, _settings.SelfScanEnabled);
+            SetChecked(SwitchAutoUpdate, _settings.AutoUpdateSignatures);
+            SetChecked(SwitchThreatNotify, _settings.ThreatNotifications);
+            SetChecked(SwitchUpdateNotify, _settings.UpdateNotifications);
+            SetChecked(SwitchLightTheme, _settings.LightTheme);
+            SetChecked(RbInterval6, _settings.SelfScanIntervalHours == 6);
+            SetChecked(RbInterval12, _settings.SelfScanIntervalHours == 12);
+            SetChecked(RbInterval24, _settings.SelfScanIntervalHours == 24);
+            SetChecked(RbInterval72, _settings.SelfScanIntervalHours == 72);
+            SetChecked(RbInterval168, _settings.SelfScanIntervalHours == 168);
+            SetChecked(RbTypeSmart, _settings.SelfScanType == "smart");
+            SetChecked(RbTypeFull, _settings.SelfScanType == "full");
+            SetChecked(RbLevelNormal, _settings.Level == ProtectionLevel.Normal);
+            SetChecked(RbLevelSilent, _settings.Level == ProtectionLevel.Silent);
+            SetChecked(RbLevelFull, _settings.Level == ProtectionLevel.Full);
+            SetChecked(SwitchUsbScan, _settings.UsbScanEnabled);
+            SetChecked(SwitchSandbox, _settings.SandboxAnalysisEnabled);
+            SetChecked(SwitchMemoryAnalysis, _settings.MemoryAnalysisEnabled);
             // سازندهٔ پنجره پیش از LoadEngine() این متد را صدا می‌زند (ApplyLanguageStatic
             // → RefreshSettingsUi)، پس کنترل‌های XAML هنوز مقدار ندارند و _engine هم null است.
             // قبلاً همین‌جا NullReferenceException می‌داد و برنامه هنگام بالا آمدن کرش می‌کرد.
@@ -235,8 +247,9 @@ public partial class MainWindow
         SettingsNextScanText.Text = next is null
             ? Loc.T("اسکن خودکار غیرفعال است.", "Scheduled self-scan is off.")
             : Loc.T($"اسکن بعدی: {FormatLocalTime(next.Value)} ({interval})", $"Next scan: {FormatLocalTime(next.Value)} ({interval})");
-        SettingsLastScanText.Text = Loc.T($"آخرین اسکن زمان‌بندی‌شده: {RelativeFa(_settings.LastSelfScanUtc)}",
-            $"Last scheduled scan: {RelativeFa(_settings.LastSelfScanUtc)}");
+        if (SettingsLastScanText is not null)
+            SettingsLastScanText.Text = Loc.T($"آخرین اسکن زمان‌بندی‌شده: {RelativeFa(_settings.LastSelfScanUtc)}",
+                $"Last scheduled scan: {RelativeFa(_settings.LastSelfScanUtc)}");
 
         if (SelfScanSummaryText is not null)
         {
@@ -244,8 +257,10 @@ public partial class MainWindow
             SelfScanSummaryText.Text = _settings.SelfScanEnabled
                 ? Loc.T($"اسکن خودکار فعال است — {interval} با {typeLabel}.", $"Automatic scanning is on — {interval}, {typeLabel}.")
                 : Loc.T("اسکن خودکار غیرفعال است؛ از تنظیمات فعالش کنید.", "Automatic scanning is off; enable it in Settings.");
-            SelfScanNextText.Text = SettingsNextScanText.Text;
-            SelfScanLastText.Text = SettingsLastScanText.Text;
+            if (SelfScanNextText is not null && SettingsNextScanText is not null)
+                SelfScanNextText.Text = SettingsNextScanText.Text;
+            if (SelfScanLastText is not null && SettingsLastScanText is not null)
+                SelfScanLastText.Text = SettingsLastScanText.Text;
         }
     }
 

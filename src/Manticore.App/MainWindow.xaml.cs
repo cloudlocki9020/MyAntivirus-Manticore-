@@ -1125,6 +1125,7 @@ public partial class MainWindow : Window
 
     private void UpdateDbStatus()
     {
+        if (DbVersionText is null) return;
         var db = _engine.Database;
         DbVersionText.Text = "v" + db.Version;
         DbEntriesText.Text = Loc.T($"{Fa(_engine.SignatureCount)} امضا", $"{Fa(_engine.SignatureCount)} {Loc.Plural(_engine.SignatureCount, "signature", "signatures")}");

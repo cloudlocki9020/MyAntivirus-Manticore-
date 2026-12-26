@@ -79,15 +79,21 @@ public partial class MainWindow
             rows.Add(row);
         }
 
+        // سازندهٔ پنجره این متد را پیش از LoadEngine/InitializeComponent کامل صدا
+        // می‌زند؛ کنترل‌ها ممکن است هنوز مقدار نداشته باشند، پس همه گارد null دارند.
+        if (QuarantineList is null) return;
         QuarantineList.ItemsSource = rows;
-        QuarantineEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (QuarantineEmpty is not null)
+            QuarantineEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         QuarantineList.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        QuarantineSummary.Text = all.Count == 0
-            ? Loc.T("فایل آلوده‌ای قرنطینه نشده است.", "No infected files are quarantined.")
-            : Loc.T($"{Fa(all.Count)} فایل در قرنطینه نگهداری می‌شود.",
-                all.Count == 1 ? "1 file is quarantined." : $"{Fa(all.Count)} files are quarantined.");
-        NavQuarantineCount.Text = Fa(all.Count);
-        BtnRestore.IsEnabled = BtnDelete.IsEnabled = false;
+        if (QuarantineSummary is not null)
+            QuarantineSummary.Text = all.Count == 0
+                ? Loc.T("فایل آلوده‌ای قرنطینه نشده است.", "No infected files are quarantined.")
+                : Loc.T($"{Fa(all.Count)} فایل در قرنطینه نگهداری می‌شود.",
+                    all.Count == 1 ? "1 file is quarantined." : $"{Fa(all.Count)} files are quarantined.");
+        if (NavQuarantineCount is not null) NavQuarantineCount.Text = Fa(all.Count);
+        if (BtnRestore is not null) BtnRestore.IsEnabled = false;
+        if (BtnDelete is not null) BtnDelete.IsEnabled = false;
         BtnRestoreAll.IsEnabled = all.Count > 0;
         BtnRestoreFolder.IsEnabled = all.Count > 0 && !string.IsNullOrWhiteSpace(QuarantineFolderBox.Text);
         UpdateQuarantineSelectionUi();
