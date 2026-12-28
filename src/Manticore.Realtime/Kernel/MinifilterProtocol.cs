@@ -43,6 +43,16 @@ public static class MinifilterProtocol
     public const int MaxPathBytes = 32 * 1024;
     public const string DefaultPortName = "\\ManticoreMinifilterPort";
     public const ushort FlagBlock = 0x0001;
+    /// <summary>
+    /// بیت «پاسخ احراز هویت‌شده» در پیام پاسخ. درایور فقط وقتی عملیاتی را
+    /// مسدود می‌کند که این بیت هم ست باشد؛ پس یک کلاینت جعلی که کوکی اتصال را
+    /// ندارد نمی‌تواند با فرستادن پاسخ دست‌ساز فایل‌ها را برای کل سیستم قفل کند.
+    /// </summary>
+    public const ushort FlagAuthenticated = 0x0004;
+    /// <summary>طول کوکی اتصال (بایت) که کلاینت هنگام اتصال به پورت می‌فرستد.</summary>
+    public const int ConnectCookieBytes = 32;
+    /// <summary>نام فایل کوکی اتصال در پوشهٔ محافظت‌شدهٔ دادهٔ برنامه.</summary>
+    public const string ConnectCookieFileName = "minifilter.cookie";
 
     public static byte[] Serialize(MinifilterMessage message)
     {
@@ -68,6 +78,17 @@ public static class MinifilterProtocol
     public static byte[] SerializeDecisionResponse(MinifilterDecision decision, string reason = "")
     {
         var flags = decision.Allow ? (ushort)0 : FlagBlock;
+        return Serialize(new MinifilterMessage(MinifilterMessageType.Response, 0, flags, reason ?? string.Empty));
+    }
+
+    /// <summary>
+    /// پاسخ تصمیم با بیت <see cref="FlagAuthenticated"/>: همان پاسخ عادی ولی
+    /// به‌عنوان «از کلاینت احراز هویت‌شده». درایور فقط این پاسخ‌ها را برای
+    /// مسدودکردن قبول می‌کند.
+    /// </summary>
+    public static byte[] SerializeAuthenticatedDecisionResponse(MinifilterDecision decision, string reason = "")
+    {
+        var flags = (ushort)(FlagAuthenticated | (decision.Allow ? 0 : FlagBlock));
         return Serialize(new MinifilterMessage(MinifilterMessageType.Response, 0, flags, reason ?? string.Empty));
     }
 

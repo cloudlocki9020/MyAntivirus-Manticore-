@@ -15,6 +15,13 @@ public static class OpenThreatImporter
     private const int MaxCvdEntryBytes = 24 * 1024 * 1024;
     private const int MaxYaraFileBytes = 2 * 1024 * 1024;
     private const int MaxNameLength = 180;
+    /// <summary>
+    /// سقف حجم آرشیو tar.gz بازشده در <see cref="YaraTarGz"/> (دفاع در برابر
+    /// compression bomb: ۲ مگابایت gzip می‌تواند گیگابایت‌ها tar بدهد).
+    /// </summary>
+    public const int MaxYaraArchiveBytes = 128 * 1024 * 1024;
+    /// <summary>سقف تعداد عضوهای آرشیو YARA (فایل‌های .yar و غیره).</summary>
+    public const int MaxYaraArchiveEntries = 50_000;
 
     private static readonly Regex CvePattern = new(@"CVE-\d{4}-\d{4,}", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
     // این چهار الگو قبلاً درون متد و برای هر آرشیو دوباره ساخته (و کامپایل) می‌شدند.
@@ -330,9 +337,11 @@ public static class OpenThreatImporter
         var candidates = new List<(SignatureEntry Entry, string Fingerprint)>();
         var seenRules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = 0;
-        using var compressed = new MemoryStream(archive, writable: false);
-        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
-        using var reader = new TarReader(gzip);
+        // آرشیو را با سقف باز می‌کنیم، نه مستقیم از GZipStream: TarReader بدون سقف
+        // حجم، آرشیوی چند مگابایتی را تا گیگابایت‌ها می‌خواند (bomb) و تعداد
+        // عضوها هم کنترل نشده بود.
+        using var tarStream = OpenTarGz(archive, sourceId);
+        using var reader = new TarReader(tarStream);
         while (true)
         {
             TarEntry? entry;
@@ -347,6 +356,11 @@ public static class OpenThreatImporter
                 entry.DataStream?.CopyTo(Stream.Null);
                 continue;
             }
+            if (++files > MaxYaraArchiveEntries)
+            {
+                warnings.Add($"{sourceId}: archive entry limit reached ({MaxYaraArchiveEntries}); rest ignored");
+                break;
+            }
             if (entry.Length > MaxYaraFileBytes)
             {
                 warnings.Add($"{sourceId}: skipped oversized {Path.GetFileName(name)}");
@@ -354,7 +368,6 @@ public static class OpenThreatImporter
                 continue;
             }
             var text = ReadTextBounded(entry.DataStream, MaxYaraFileBytes);
-            files++;
             foreach (var ruleSource in ExtractRuleSources(text))
             {
                 YaraRule parsed;
@@ -609,9 +622,8 @@ public static class OpenThreatImporter
         var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenRules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var ruleBudget = Math.Max(50, maxEntries / 10);
-        using var compressed = new MemoryStream(archive, writable: false);
-        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
-        using var reader = new TarReader(gzip);
+        using var tarStream = OpenTarGz(archive, "ESET IoC");
+        using var reader = new TarReader(tarStream);
         while (entries.Count < maxEntries)
         {
             TarEntry? entry;
@@ -665,9 +677,8 @@ public static class OpenThreatImporter
         var entries = new List<SignatureEntry>();
         var network = new List<NetworkIndicator>();
         var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using var compressed = new MemoryStream(archive, writable: false);
-        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
-        using var reader = new TarReader(gzip);
+        using var tarStream = OpenTarGz(archive, "Sophos IoC");
+        using var reader = new TarReader(tarStream);
         while (entries.Count + network.Count < maxEntries)
         {
             TarEntry? entry;
@@ -738,9 +749,8 @@ public static class OpenThreatImporter
         var entries = new List<SignatureEntry>();
         var network = new List<NetworkIndicator>();
         var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using var compressed = new MemoryStream(archive, writable: false);
-        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
-        using var reader = new TarReader(gzip);
+        using var tarStream = OpenTarGz(archive, "Bitdefender IoC");
+        using var reader = new TarReader(tarStream);
         while (entries.Count + network.Count < maxEntries)
         {
             TarEntry? entry;
@@ -832,9 +842,8 @@ public static class OpenThreatImporter
         var entries = new List<SignatureEntry>();
         var network = new List<NetworkIndicator>();
         var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using var compressed = new MemoryStream(archive, writable: false);
-        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
-        using var reader = new TarReader(gzip);
+        using var tarStream = OpenTarGz(archive, "Gen Digital IoC");
+        using var reader = new TarReader(tarStream);
         while (entries.Count + network.Count < maxEntries)
         {
             TarEntry? entry;
@@ -898,9 +907,8 @@ public static class OpenThreatImporter
         var seenRules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenNetwork = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = 0;
-        using var compressed = new MemoryStream(archive, writable: false);
-        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
-        using var reader = new TarReader(gzip);
+        using var tarStream = OpenTarGz(archive, "WithSecure IoC");
+        using var reader = new TarReader(tarStream);
         while (entries.Count + network.Count < maxEntries)
         {
             TarEntry? entry;
@@ -1004,9 +1012,8 @@ public static class OpenThreatImporter
         var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenNetwork = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = 0;
-        using var compressed = new MemoryStream(archive, writable: false);
-        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
-        using var reader = new TarReader(gzip);
+        using var tarStream = OpenTarGz(archive, "Unit 42 IoC");
+        using var reader = new TarReader(tarStream);
         while (entries.Count + network.Count < maxEntries)
         {
             TarEntry? entry;
@@ -1080,9 +1087,8 @@ public static class OpenThreatImporter
         var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenRules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = 0;
-        using var compressed = new MemoryStream(archive, writable: false);
-        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
-        using var reader = new TarReader(gzip);
+        using var tarStream = OpenTarGz(archive, "Mandiant IoC");
+        using var reader = new TarReader(tarStream);
         while (entries.Count < maxEntries)
         {
             TarEntry? entry;
@@ -1366,9 +1372,8 @@ public static class OpenThreatImporter
         if (maxEntries <= 0) maxEntries = 500;
         var byCve = new Dictionary<string, KnownExploitedVulnerability>(StringComparer.OrdinalIgnoreCase);
         var files = 0;
-        using var compressed = new MemoryStream(archive, writable: false);
-        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
-        using var reader = new TarReader(gzip);
+        using var tarStream = OpenTarGz(archive, "Chaitin xray POC");
+        using var reader = new TarReader(tarStream);
         while (byCve.Count < maxEntries)
         {
             TarEntry? entry;
@@ -1428,9 +1433,8 @@ public static class OpenThreatImporter
         var network = new List<NetworkIndicator>();
         var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenNetwork = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using var compressed = new MemoryStream(archive, writable: false);
-        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
-        using var reader = new TarReader(gzip);
+        using var tarStream = OpenTarGz(archive, "Cisco Talos IoC");
+        using var reader = new TarReader(tarStream);
         while (entries.Count + network.Count < maxEntries)
         {
             TarEntry? entry;
@@ -1554,6 +1558,25 @@ public static class OpenThreatImporter
         if (archive is null) throw new ArgumentNullException(nameof(archive));
         if (archive.Length < 2 || archive[0] != 0x1f || archive[1] != 0x8b)
             throw new FormatException($"{label}: not a gzip stream");
+    }
+
+    /// <summary>
+    /// آرشیو tar.gz را با سقف حجم بازشده در حافظه می‌گشاید. قبلاً TarReader
+    /// مستقیم روی GZipStream می‌نشست و سقفی روی حجم بازشده نبود: یک آرشیو چند
+    /// مگابایتی می‌توانست گیگابایت‌ها tar تولید کند (compression bomb).
+    /// </summary>
+    private static MemoryStream OpenTarGz(byte[] archive, string label)
+    {
+        RequireGzip(archive, label);
+        try
+        {
+            var tar = BoundedGunZip.Decompress(archive, MaxYaraArchiveBytes);
+            return new MemoryStream(tar, writable: false);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new FormatException($"{label}: archive rejected ({ex.Message})", ex);
+        }
     }
 
     private static Dictionary<string, int> BuildHeader(string[] header)
@@ -1742,17 +1765,23 @@ public static class OpenThreatImporter
     private static string ReadTextBounded(Stream? stream, int maxBytes)
     {
         if (stream is null) return string.Empty;
-        using var buffer = new MemoryStream();
+        // ظرفیت اولیه و سقف هر دو صریح: MemoryStream با ظرفیت پیش‌فرض تا
+        // maxBytes رشد می‌کرد و برای هر ورودی آرشیو (هزاران فایل) تا ۸MB
+        // تخصیص می‌داد. اینجا دقیقاً به اندازهٔ لازم رشد می‌کند و سقف هم
+        // واقعاً در حین خواندن اعمال می‌شود.
+        maxBytes = Math.Max(1, maxBytes);
+        using var buffer = new MemoryStream(Math.Min(64 * 1024, maxBytes));
         // بافر موقت از ArrayPool و بازگرداندن آن در finally (قبلاً هر فراخوانی یک
         // byte[16384] تازه می‌ساخت و هرگز بازگردانده نمی‌شد).
         var chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(16 * 1024);
         try
         {
             int read;
-            while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
+            while (buffer.Length < maxBytes && (read = stream.Read(chunk, 0, chunk.Length)) > 0)
             {
-                if (buffer.Length + read > maxBytes) break;
-                buffer.Write(chunk, 0, read);
+                var remaining = maxBytes - (int)buffer.Length;
+                if (remaining <= 0) break;
+                buffer.Write(chunk, 0, Math.Min(read, remaining));
             }
         }
         finally

@@ -48,6 +48,9 @@ public sealed class TlsInspectionProxy : IDisposable
     private static readonly byte[] AlertBytes = { 0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28 };
     private static readonly IReadOnlyList<InspectionFinding> NoFindings = Array.Empty<InspectionFinding>();
 
+    /// <summary>تعداد گواهی‌های بالادستی که نامعتبر تشخیص داده شدند (برای هشدار به کاربر).</summary>
+    private long _untrustedUpstreamCount;
+
     private readonly TlsInspectorOptions _options;
     private readonly TlsCertificateAuthority _authority = new();
     private TcpListener? _listener;
@@ -209,7 +212,18 @@ public sealed class TlsInspectionProxy : IDisposable
     private bool ValidateUpstreamCertificate(object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
     {
         if (errors == SslPolicyErrors.None) return true;
-        return _options.AllowUntrustedUpstreamCertificates;
+        if (!_options.AllowUntrustedUpstreamCertificates) return false;
+        // پذیرش گواهی نامعتبر بالادست فقط opt-in است، اما هر مورد باید ثبت شود:
+        // در حالت MITM، ترافیک رمزگشایی‌شده به سروری می‌رود که هویت‌اش تأیید نشده
+        // (حملهٔ MITM روی خودِ ما). شمارنده برای نمایش هشدار به کاربر است.
+        var count = Interlocked.Increment(ref _untrustedUpstreamCount);
+        if (count == 1 || (count & 0x3F) == 1)
+        {
+            AppLog.Warn("TlsInspectionProxy.Upstream",
+                $"upstream certificate rejected by the OS but accepted (AllowUntrustedUpstreamCertificates): {errors}" +
+                (certificate is null ? string.Empty : $" subject={certificate.Subject}"));
+        }
+        return true;
     }
 
     private DecodedPacket BuildHttpPacket(byte[] payload, TcpClient client)

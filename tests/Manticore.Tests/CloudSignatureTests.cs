@@ -78,18 +78,47 @@ public class CloudSignatureTests
 
     private static ManticoreCloudEngine Engine(string json, string publicKeyBase64)
     {
-        Environment.SetEnvironmentVariable(ManticoreCloudEngine.PublicKeyEnvironmentVariable, publicKeyBase64);
+        // متغیر محیطی دیگر مسیر تعیین کلید نیست (fallback حذف شد)؛ تست‌ها کلید
+        // تأیید را صریح به سازنده می‌دهند.
         var e = new ManticoreCloudEngine("test-key", "https://cloud.test",
             new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json"),
-            })));
+            })), publicKeyBase64: publicKeyBase64);
         return e;
     }
 
     private static FileIdentity Id(string hash) => new(hash, 1024, "x.bin", null);
 
     private static string Hash(char c) => new(c, 64);
+
+    [Fact]
+    public void EnvironmentVariable_DoesNotReplacePinnedCloudKey()
+    {
+        // پچ امنیتی: MANTICORE_CLOUD_PUBKEY دیگر مسیر تعیین کلید تأیید نیست.
+        // با ست کردن متغیر محیطی به کلید مهاجم، موتور نباید کلید vendor را
+        // کنار بگذارد؛ امضای مهاجم باید رد شود.
+        var (attackerKey, attackerPub) = NewKey();
+        var hash = Hash('f');
+        var json = SignedBody(attackerKey, Fields(hash, "clean"));
+        Environment.SetEnvironmentVariable(ManticoreCloudEngine.PublicKeyEnvironmentVariable, attackerPub);
+        try
+        {
+            var engine = new ManticoreCloudEngine("test-key", "https://cloud.test",
+                new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                })));
+            Assert.True(engine.RequireSignature); // کلید pin‌شده هست
+            var ex = Record.Exception(() => engine.CheckAsync(Id(hash)).GetAwaiter().GetResult());
+            Assert.IsType<JsonException>(ex);
+            Assert.False(engine.LastResponseVerified);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(ManticoreCloudEngine.PublicKeyEnvironmentVariable, null);
+        }
+    }
 
     [Fact]
     public async Task SignedResponse_IsVerifiedAndAccepted()
@@ -141,20 +170,21 @@ public class CloudSignatureTests
     }
 
     [Fact]
-    public async Task UnsignedResponse_IsAcceptedWhenNoKeyIsConfigured()
+    public async Task UnsignedResponse_IsRejectedEvenWithoutOverrideKey()
     {
+        // پچ امنیتی: پیش‌تر با نبود کلید (نه متغیر محیطی و نه pin‌شده) مقدار
+        // RequireSignature=false می‌شد و پاسخ بی‌امضای سرور پذیرفته می‌شد. حالا
+        // کلید vendor همیشه pin‌شده است و پاسخ بی‌امضا رد می‌شود.
         var hash = Hash('d');
         var json = "{\"verdict\":\"malicious\",\"threatName\":\"X\"}";
-        Environment.SetEnvironmentVariable(ManticoreCloudEngine.PublicKeyEnvironmentVariable, null);
-        // کلید در دسترس نیست → RequireSignature باید false شود (سرورهای قدیمی/بی‌کلید).
         var engine = new ManticoreCloudEngine("test-key", "https://cloud.test",
             new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json"),
             })));
-        Assert.False(engine.RequireSignature);
-        var verdict = await engine.CheckAsync(Id(hash));
-        Assert.NotNull(verdict);
+        Assert.True(engine.RequireSignature);
+        var ex = await Record.ExceptionAsync(() => engine.CheckAsync(Id(hash)));
+        Assert.IsType<JsonException>(ex);
         Assert.False(engine.LastResponseVerified);
     }
 

@@ -1,0 +1,25 @@
+version: 2
+# به‌روزرسانی خودکار وابستگی‌ها.
+#
+# اکشن‌های workflow با commit SHA کامل pin شده‌اند (امنیت زنجیرهٔ تأمین).
+# Dependabot همان SHAها را می‌شناسد چون کنار هر خط کامنت `# vN` هست و
+# هفتگی PR می‌سازد تا SHAها با آخرین commit تگ major جایگزین شوند.
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Asia/Tehran"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    labels:
+      - "dependencies"
+      - "github-actions"
+    groups:
+      github-actions:
+        patterns:
+          - "*"

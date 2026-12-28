@@ -25,3 +25,20 @@ The driver listens on the communication port `\ManticoreMinifilterPort` and
 sends framed events matching `MinifilterProtocol` (see the C# file for the
 header layout). If no user-mode client is connected, the driver allows the
 operation so the system never blocks.
+
+## Port authentication
+
+A single client at a time may connect; a second connection is refused with
+`STATUS_ACCESS_DENIED`. The user-mode service creates a random 32-byte
+connection cookie in the ACL-protected data folder
+(`%LocalAppData%\Manticore\data\minifilter.cookie`) and passes it as the
+connection context (`FilterConnectCommunicationPort`). The driver reads the
+same file from `\??\SystemRoot\System32\drivers\ManticoreMinifilter.cookie`
+before creating the port and rejects any connection whose context does not
+match. The installer (or an elevated setup step) must copy the cookie file to
+that path; without it the driver accepts the connection in bootstrap mode but
+never blocks on it.
+
+A reply blocks an operation only when both `MANTICORE_FLAG_BLOCK (0x0001)` and
+`MANTICORE_FLAG_AUTHENTICATED (0x0004)` are set. A spoofed client cannot lock
+files for the whole system by sending a hand-crafted "block" reply.

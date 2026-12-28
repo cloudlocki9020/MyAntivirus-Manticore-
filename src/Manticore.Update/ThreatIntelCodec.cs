@@ -26,6 +26,12 @@ public static class ThreatIntelCodec
 {
     public const string Magic = "MCI1";
     public const int MaxFileBytes = 256 * 1024 * 1024;
+    /// <summary>
+    /// سقف حجم بدنهٔ بازشدهٔ GZip. پیش‌تر GunZip بدون سقف بود و یک فایل چند
+    /// کیلوبایتی می‌توانست گیگابایت‌ها حافظه بگیرد (compression bomb)؛ سقف
+    /// روی فایل فشرده (MaxFileBytes) جلوی این را نمی‌گرفت.
+    /// </summary>
+    public const int MaxDecompressedBytes = 512 * 1024 * 1024;
     private const int GzipThresholdBytes = 64 * 1024;
 
     /// <summary>آیا این فایل با مگیک قالب فشردهٔ اینتل شروع می‌شود؟</summary>
@@ -238,15 +244,8 @@ public static class ThreatIntelCodec
         return outMs.ToArray();
     }
 
-    private static byte[] GunZip(byte[] data)
-    {
-        using var inMs = new MemoryStream(data, writable: false);
-        using var gz = new System.IO.Compression.GZipStream(inMs,
-            System.IO.Compression.CompressionMode.Decompress);
-        using var outMs = new MemoryStream();
-        gz.CopyTo(outMs);
-        return outMs.ToArray();
-    }
+    private static byte[] GunZip(byte[] data) =>
+        Manticore.Core.Signatures.BoundedGunZip.Decompress(data, MaxDecompressedBytes);
 
     private static void WriteVarInt(BinaryWriter w, int value)
     {

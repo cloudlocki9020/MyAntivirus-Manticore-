@@ -5,17 +5,20 @@ on:
     tags: [ 'v*' ]
   workflow_dispatch:
 
+# حداقل دسترسی: نوشتن فقط برای همین job (انتشار asset/commit) لازم است.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   publish:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: '8.0.x'
 
@@ -96,11 +99,53 @@ jobs:
             & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $m.FullName
           }
 
+      - name: Build and sign release.json (binary self-update)
+        # فایل release.json که ProductUpdateService می‌خواند تا این دور در هیچ
+        # جایی ساخته نمی‌شد و مسیر به‌روزرسانی خودکار باینری بی‌مصرف بود. اینجا
+        # با کلید ECDSA محصول امضا می‌شود (همان رازی که nightly-feed استفاده
+        # می‌کند) و همراه بقیهٔ assetها منتشر می‌شود. اگر راز تنظیم نباشد، مرحله
+        # رد می‌شود و انتشار ادامه پیدا می‌کند (نسخهٔ بدون release.json).
+        shell: pwsh
+        env:
+          SIGNING_KEY_PEM: ${{ secrets.SIGNING_KEY_PEM }}
+          SIGNING_KEY_ID: ${{ vars.SIGNING_KEY_ID }}
+        run: |
+          if (-not $env:SIGNING_KEY_PEM) {
+            Write-Host "SIGNING_KEY_PEM is not configured; skipping release.json (self-update stays disabled)."
+            exit 0
+          }
+          $keyId = if ($env:SIGNING_KEY_ID) { $env:SIGNING_KEY_ID } else { "manticore-release-local" }
+          $keyPath = Join-Path $env:RUNNER_TEMP "signing.pem"
+          [IO.File]::WriteAllText($keyPath, $env:SIGNING_KEY_PEM)
+          try {
+            $acl = New-Object System.Security.AccessControl.FileSecurity
+            $acl.SetAccessRuleProtection($true, $false)
+            $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+            $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
+              $me, 'FullControl', 'Allow')))
+            Set-Acl -LiteralPath $keyPath -AclObject $acl
+
+            $tag = "${{ github.ref_name }}"
+            $version = $tag.TrimStart('v')
+            $repo = "${{ github.repository }}"
+            $zip = "Manticore-$tag-win64.zip"
+            if (-not (Test-Path $zip)) { throw "zip payload not found: $zip" }
+            $url = "https://github.com/$repo/releases/download/$tag/$zip"
+            $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
+            & dotnet $cli sign-release $keyPath $keyId $version $url $zip --out release.json
+            if ($LASTEXITCODE -ne 0) { throw "sign-release failed" }
+            Get-Content release.json | Write-Host
+          }
+          finally {
+            Remove-Item -LiteralPath $keyPath -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Create release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
             Manticore-*-win64.zip
             dist/Manticore-*-win64.msi
             dist/Manticore-Setup-*-win64.zip
+            release.json
           generate_release_notes: true

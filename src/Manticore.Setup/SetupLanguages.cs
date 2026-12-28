@@ -92,6 +92,7 @@ public static class SetupLanguages
         ["Engine.Uninstalled"] = ("{0} حذف شد.", "{0} was removed."),
         ["Engine.UninstallCancelled"] = ("حذف لغو شد.", "Uninstall was cancelled."),
         ["Engine.InvalidPath"] = ("مسیر پوشهٔ نصب معتبر نیست.", "The installation folder path is not valid."),
+        ["Engine.IntegrityFailed"] = ("فایل‌های بستهٔ نصب با مانیفست هش نمی‌خوانند: {0}", "Installation package files do not match the hash manifest: {0}"),
         ["Error.PayloadEmpty"] = ("فایل‌های بستهٔ نصب برای کپی پیدا نشد.", "No installation payload files were found to copy."),
     };
 

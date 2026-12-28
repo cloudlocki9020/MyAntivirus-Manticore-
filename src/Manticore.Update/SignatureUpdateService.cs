@@ -187,12 +187,13 @@ public sealed class SignatureUpdateService : IDisposable
     public async Task<UpdateResult> UpdateAsync(string source, Manticore.Core.ManticoreEngine engine, CancellationToken ct = default)
     {
         var dbReplaced = false;
+        var manifestReplaced = false;
         try
         {
             var dbBytes = await FetchAsync(source, "signatures.json", _policy.MaxDatabaseSize, ct);
             var manifestBytes = await FetchAsync(source, "manifest.json", _policy.MaxManifestSize, ct);
 
-            var manifest = JsonSerializer.Deserialize<SignatureManifest>(manifestBytes, ManifestJsonOptions)
+                var manifest = JsonSerializer.Deserialize<SignatureManifest>(manifestBytes, ManifestJsonOptions)
                            ?? throw new InvalidDataException("Invalid update manifest");
             if (string.IsNullOrEmpty(manifest.SigningKeyId) || string.IsNullOrEmpty(manifest.SignatureBase64))
                 return new UpdateResult(false, "Update manifest is not signed; rejected.");
@@ -258,10 +259,23 @@ public sealed class SignatureUpdateService : IDisposable
             // هدف پیوند می‌نویسد. پیش از هر نوشتن، نوع فایل بررسی می‌شود.
             if (File.Exists(_backupPath) && IsReparsePoint(_backupPath))
                 return new UpdateResult(false, "Update rejected: backup file is a reparse point.");
+            if (File.Exists(_dbPath) && IsReparsePoint(_dbPath))
+                return new UpdateResult(false, "Update rejected: database file is a reparse point.");
+            var manifestTarget = Path.Combine(_dataDir, "manifest.json");
+            if (File.Exists(manifestTarget) && IsReparsePoint(manifestTarget))
+                return new UpdateResult(false, "Update rejected: manifest file is a reparse point.");
             if (File.Exists(_dbPath)) File.Copy(_dbPath, _backupPath, overwrite: true);
             var tmp = _dbPath + ".tmp";
             await File.WriteAllBytesAsync(tmp, dbBytes, ct);
             File.Move(tmp, _dbPath, overwrite: true);
+            // manifest امضاشده کنار پایگاه نوشته می‌شود تا LoadEngine هنگام
+            // بارگذاری بعدی بتواند هش و امضای پایگاه روی دیسک را بررسی کند.
+            // (پیش‌تر manifest ذخیره نمی‌شد و پایگاه به‌روزرسانی‌شده در بارگذاری
+            // بعدی «بی‌امضا» شناخته می‌شد.)
+            var manifestTmp = _dbPath + ".manifest.tmp";
+            await File.WriteAllBytesAsync(manifestTmp, manifestBytes, ct);
+            File.Move(manifestTmp, manifestTarget, overwrite: true);
+            manifestReplaced = true;
             dbReplaced = true;
 
             engine.ReplaceDatabase(db);
@@ -285,6 +299,14 @@ public sealed class SignatureUpdateService : IDisposable
                         return new UpdateResult(false, $"Update failed: {ex.Message}. Rollback refused: database or backup is a reparse point.");
                     var restored = SignatureDatabase.LoadFromFile(_backupPath);
                     File.Copy(_backupPath, _dbPath, overwrite: true);
+                    if (manifestReplaced)
+                    {
+                        // manifest قدیمی/همگام با پایگاه جدید را بردار تا پایگاه
+                        // برگردانده‌شده به‌عنوان «بی‌امضا» رد نشود.
+                        try { File.Delete(Path.Combine(_dataDir, "manifest.json")); }
+                        catch (IOException) { }
+                        catch (UnauthorizedAccessException) { }
+                    }
                     engine.ReplaceDatabase(restored);
                     return new UpdateResult(false, $"Update failed: {ex.Message}. Rolled back to v{restored.Version}.");
                 }
@@ -378,7 +400,7 @@ public sealed class SignatureUpdateService : IDisposable
             ["manticore-master-2026q4v2"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEssio6evNLGk8Tv5FBwfieQDI/1p26Od9fRSnn43wCTZUjaHMpQCPdSlQpQCDlWUQrAoIGaDxW006Td4+89rdFA==",
             ["manticore-master-2026q4v3"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEg4kiYk/6tvRaRhuqyD1rSCA+oJQMfU35iD8sIZezyalRlfViRiQt0L+P405l+7j1URg2jNH2Nt+owBOL1G0D+A==",
             ["manticore-release-2026q4"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7umhRKJq5xovrcYVH1Tfua9pkYgTtdpAVSsZZGHpygWtHpL8HCkEnS3XOUIlNin/cDqF57ukJM8IxgDleMlvLw==",
-            ["manticore-release-local"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEu0KTRxTw9QA84dZGzuWE/2t9vm0B6l/iLZHYRCzFv1HLyoKwYr7roXb8hw3Ck9fqt+y/qprGosMVvH2o5GRR4Q=="
+            ["manticore-release-local"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEa3bozyVYKR0XsQgHs4/1YK1eoGwnJ6zIBVqGz+IfqeZNguzpXBocJMSAHkrB7V6A6Ocfxqe6ucSGBBtf+sPVtg=="
         };
 
     private static byte[]? DefaultVerifier(string keyId, string? dataDir)
@@ -390,11 +412,80 @@ public sealed class SignatureUpdateService : IDisposable
         // می‌یافت؛ حالا صریحاً رد می‌شود (defense-in-depth؛ UpdateAsync خودش هم
         // manifest بی‌امضا را رد می‌کند).
         if (string.IsNullOrWhiteSpace(keyId)) return null;
-        if (PinnedKeys.TryGetValue(keyId, out var pinned))
-            return Convert.FromBase64String(pinned);
-        var fromEnvironment = Environment.GetEnvironmentVariable("MANTICORE_SIGNING_PUBKEY");
-        if (!string.IsNullOrWhiteSpace(fromEnvironment)) return Convert.FromBase64String(fromEnvironment.Trim());
-        return null;
+        // فقط کلید pin‌شدهٔ داخل باینری پذیرفته می‌شود. پیش‌تر وقتی keyId در
+        // PinnedKeys نبود، کلید از متغیر محیطی MANTICORE_SIGNING_PUBKEY خوانده
+        // می‌شد و هر کسی که می‌توانست متغیر محیطی فرایند را ست کند (لانچر،
+        // اسکریپت، سرویس) با کلید خودش manifest و پایگاه امضای جعلی را
+        // می‌پذیراند. این مسیر حذف شد؛ هیچ fallback دیگری وجود ندارد.
+        return PinnedKeys.TryGetValue(keyId, out var pinned)
+            ? Convert.FromBase64String(pinned)
+            : null;
+    }
+
+    /// <summary>
+    /// بررسی امضای یک پایگاه امضای موجود روی دیسک در برابر manifest.json همان
+    /// پوشه: هش SHA-256 فایل پایگاه با <c>database_sha256</c> و امضای manifest با
+    /// کلید pin‌شده مقایسه می‌شود. اگر هر کدام ناسازگار باشند، <c>false</c>.
+    /// مسیر «بارگذاری از دیسک» در برنامه (MainWindow.LoadEngine) پیش از پذیرش
+    /// پایگاه، این را صدا می‌زند تا پایگاهی که در پوشهٔ کاری/دادهٔ قابل‌نوشتن
+    /// گذاشته شده و امضا ندارد پایگاه سالم همراه باینری را کنار نزند.
+    /// </summary>
+    public static bool VerifyDatabaseOnDisk(string databasePath, string? manifestPath = null) =>
+        VerifyDatabaseOnDisk(databasePath, manifestPath, pinnedKeyOverride: null);
+
+    /// <summary>
+    /// همان بررسی، ولی کلید عمومی داده‌شده به‌جای کلیدهای pin‌شده به کار می‌رود.
+    /// فقط برای تست‌ها (InternalsVisibleTo)؛ در مسیر محصول <c>null</c> است.
+    /// </summary>
+    internal static bool VerifyDatabaseOnDisk(string databasePath, string? manifestPath, byte[]? pinnedKeyOverride)
+    {
+        if (string.IsNullOrWhiteSpace(databasePath) || !File.Exists(databasePath)) return false;
+        manifestPath ??= Path.Combine(Path.GetDirectoryName(Path.GetFullPath(databasePath)) ?? ".", "manifest.json");
+        if (!File.Exists(manifestPath)) return false;
+        try
+        {
+            var manifest = JsonSerializer.Deserialize<SignatureManifest>(
+                File.ReadAllBytes(manifestPath), ManifestJsonOptions);
+            if (manifest is null) return false;
+            if (string.IsNullOrWhiteSpace(manifest.Version)
+                || string.IsNullOrWhiteSpace(manifest.SigningKeyId)
+                || string.IsNullOrWhiteSpace(manifest.SignatureBase64)
+                || !IsHex(manifest.DatabaseSha256, 64))
+                return false;
+            if (manifest.ManifestVersion is not (0 or 2)) return false;
+
+            var key = pinnedKeyOverride is { Length: > 0 }
+                ? pinnedKeyOverride
+                : DefaultVerifier(manifest.SigningKeyId, null);
+            if (key is not { Length: > 0 }) return false;
+
+            var payload = manifest.ManifestVersion == 2
+                ? CanonicalPayload(manifest)
+                : Encoding.UTF8.GetBytes(manifest.DatabaseSha256);
+            if (!VerifySignature(key, payload, manifest.SignatureBase64)) return false;
+
+            string actualHash;
+            using (var stream = new FileStream(databasePath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                       bufferSize: 81920, FileOptions.SequentialScan))
+            {
+                actualHash = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+            }
+            if (!string.Equals(actualHash, manifest.DatabaseSha256, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            // نسخه و تعداد ورودی هم باید با خودِ پایگاه بخواند (وگرنه manifest
+            // معتبرِ یک پایگاه دیگر با این فایل جفت شده است).
+            var db = SignatureDatabase.LoadFromFile(databasePath);
+            if (!string.Equals(db.Version, manifest.Version, StringComparison.Ordinal)) return false;
+            if (manifest.EntryCount > 0 && db.Entries.Count != manifest.EntryCount) return false;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
+            or InvalidDataException or FormatException or CryptographicException
+            or NotSupportedException or ArgumentException)
+        {
+            return false;
+        }
     }
 
     private static bool VerifySignature(byte[] subjectPublicKeyInfo, byte[] payload, string signatureBase64)

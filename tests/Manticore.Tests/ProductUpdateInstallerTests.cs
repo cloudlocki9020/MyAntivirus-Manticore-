@@ -48,7 +48,7 @@ public class ProductUpdateInstallerTests : IDisposable
 
         var zip = MakeZip("pkg.zip", ("Manticore.exe", "new"), ("sub/data.json", "{}"));
         var release = ReleaseFor(zip);
-        var installer = new ProductUpdateInstaller(install);
+        var installer = new ProductUpdateInstaller(install, _ => true);
         var result = installer.Install(release, zip);
 
         Assert.True(result.Success, result.Message);
@@ -67,7 +67,7 @@ public class ProductUpdateInstallerTests : IDisposable
         File.WriteAllText(Path.Combine(install, "release.json"), "{\"version\":\"2.33.0\"}");
 
         var zip = MakeZip("pkg-rb.zip", ("Manticore.exe", "new"), ("release.json", "{\"version\":\"2.34.0\"}"));
-        var installer = new ProductUpdateInstaller(install);
+        var installer = new ProductUpdateInstaller(install, _ => true);
         var installed = installer.Install(ReleaseFor(zip), zip);
         Assert.True(installed.Success, installed.Message);
         Assert.Equal("new", File.ReadAllText(Path.Combine(install, "Manticore.exe")));
@@ -125,6 +125,56 @@ public class ProductUpdateInstallerTests : IDisposable
         Assert.True(result.Success);
         Assert.Contains("dry run", result.Message);
         Assert.False(Directory.Exists(install));
+    }
+
+    [Fact]
+    public void Install_RejectsZipBombByExpansionLimit()
+    {
+        // ورودی‌ای که اعلام حجمش کم است ولی واقعاً باد می‌شود (deflate) باید رد شود.
+        var install = Path.Combine(_root, "install-bomb");
+        var zip = Path.Combine(_root, "bomb.zip");
+        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry("big.bin", CompressionLevel.Optimal);
+            using var s = entry.Open();
+            var chunk = new byte[1024 * 1024];
+            for (var i = 0; i < 40; i++) s.Write(chunk);
+        }
+        // سقف نسبت را با نوشتن بایتی که خیلی خوب فشرده می‌شود می‌شکند.
+        var result = new ProductUpdateInstaller(install).Install(ReleaseFor(zip), zip);
+        Assert.False(result.Success);
+        Assert.Contains("compression ratio", result.Message);
+        Assert.False(Directory.Exists(install));
+    }
+
+    [Fact]
+    public void Install_RejectsUnsignedExecutable()
+    {
+        var install = Path.Combine(_root, "install-sig");
+        var zip = MakeZip("pkg-sig.zip", ("Manticore.exe", "new"));
+        // تأییدکنندهٔ امضا همیشه false: بسته باید رد شود.
+        var installer = new ProductUpdateInstaller(install, _ => false);
+        var result = installer.Install(ReleaseFor(zip), zip);
+        Assert.False(result.Success);
+        Assert.Contains("unsigned", result.Message);
+        Assert.False(File.Exists(Path.Combine(install, "Manticore.exe")));
+    }
+
+    [Fact]
+    public void Install_AcceptsSignedExecutable_AndSkipsDataFiles()
+    {
+        var install = Path.Combine(_root, "install-sig2");
+        var zip = MakeZip("pkg-sig2.zip", ("Manticore.exe", "new"), ("data/signatures.json", "{}"));
+        var checkedPaths = new List<string>();
+        var installer = new ProductUpdateInstaller(install, path =>
+        {
+            checkedPaths.Add(path);
+            return true;
+        });
+        var result = installer.Install(ReleaseFor(zip), zip);
+        Assert.True(result.Success, result.Message);
+        Assert.Single(checkedPaths);
+        Assert.EndsWith("Manticore.exe", checkedPaths[0], StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

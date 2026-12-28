@@ -31,6 +31,39 @@ public static class DataFolderAcl
         }
     }
 
+    /// <summary>
+    /// ACL یک فایل تکی (مثلاً کلید خصوصی امضا یا مجوز) را به کاربر جاری محدود می‌کند.
+    /// روی غیرویندوز بی‌صدا false برمی‌گرداند.
+    /// </summary>
+    public static bool ApplyToFile(string file)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            var info = new FileInfo(file);
+            if (!info.Exists) return false;
+            var security = new FileSecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            void Allow(IdentityReference id, FileSystemRights rights)
+            {
+                security.AddAccessRule(new FileSystemAccessRule(id, rights,
+                    AccessControlType.Allow));
+            }
+            Allow(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl);
+            Allow(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl);
+            var current = WindowsIdentity.GetCurrent().User;
+            if (current is not null) Allow(current, FileSystemRights.FullControl);
+            info.SetAccessControl(security);
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException
+                                       or IOException or PrivilegeNotHeldException or InvalidOperationException)
+        {
+            Manticore.Core.Diagnostics.AppLog.Warn("DataFolderAcl.ApplyToFile", file + ": " + ex.Message);
+            return false;
+        }
+    }
+
     [SupportedOSPlatform("windows")]
     public static bool Apply(string folder)
     {

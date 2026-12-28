@@ -184,6 +184,87 @@ public partial class MainWindow
         await RunUpdateAsync(UpdateSourceUrl, allowFallback: true);
     });
 
+    // ---------------------------------------------------------------------
+    // به‌روزرسانی خودِ برنامه (باینری) — تا پیش از این فقط دستور
+    // «manticore app-update» در CLI این مسیر را داشت و کاربر UI به آن
+    // دسترسی نداشت.
+    // ---------------------------------------------------------------------
+
+    private bool _appUpdateBusy;
+
+    private void BtnCheckAppUpdate_Click(object sender, RoutedEventArgs e) =>
+        RunHandlerAsync(nameof(BtnCheckAppUpdate_Click), async () =>
+        {
+            if (_appUpdateBusy) return;
+            _appUpdateBusy = true;
+            BtnCheckAppUpdate.IsEnabled = false;
+            AppUpdateResultText.Text = Loc.T("در حال بررسی به‌روزرسانی برنامه…", "Checking application update…");
+            try
+            {
+                var current = AppProductVersion();
+                using var service = new ProductUpdateService();
+                var check = await service.CheckAsync(UpdateSourceUrl, current);
+                if (!check.UpdateAvailable || check.Release is null)
+                {
+                    AppUpdateResultText.Text = check.UpdateAvailable
+                        ? Loc.T("نسخهٔ جدید پیدا شد ولی اطلاعات آن کامل نیست.",
+                                "A new version was found but its details are incomplete.")
+                        : Loc.T($"برنامه به‌روز است ({current}).", $"The application is up to date ({current}).");
+                    return;
+                }
+
+                AppUpdateResultText.Text = Loc.T(
+                    $"نسخهٔ {check.Release.Version} موجود است؛ در حال دانلود و نصب…",
+                    $"Version {check.Release.Version} is available; downloading and installing…");
+                var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+                    "manticore-app-update-" + Guid.NewGuid().ToString("N")[..8]);
+                var (packagePath, downloadMessage) = await service.DownloadAsync(check.Release, tempDir);
+                if (packagePath is null)
+                {
+                    AppUpdateResultText.Text = Loc.T($"دانلود ناموفق بود: {downloadMessage}",
+                                                     $"Download failed: {downloadMessage}");
+                    AddActivity("warn", Loc.T("دانلود به‌روزرسانی برنامه رد شد",
+                                              "Application update download was rejected"));
+                    return;
+                }
+
+                var installRoot = AppContext.BaseDirectory.TrimEnd(
+                    System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
+                var installer = new ProductUpdateInstaller(installRoot);
+                var result = await Task.Run(() => installer.Install(check.Release, packagePath));
+                AppUpdateResultText.Text = result.Success
+                    ? Loc.T($"برنامه به {result.InstalledVersion} به‌روز شد؛ برای اعمال، برنامه را دوباره اجرا کنید.",
+                            $"Application updated to {result.InstalledVersion}; restart the app to apply.")
+                    : Loc.T($"نصب به‌روزرسانی ناموفق بود: {result.Message}",
+                            $"Update install failed: {result.Message}");
+                AddActivity(result.Success ? "ok" : "bad", result.Success
+                    ? Loc.T($"برنامه به {result.InstalledVersion} به‌روز شد",
+                            $"Application updated to {result.InstalledVersion}")
+                    : Loc.T("نصب به‌روزرسانی برنامه ناموفق بود", "Application update install failed"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or InvalidOperationException or System.Text.Json.JsonException
+                or System.ComponentModel.Win32Exception or TimeoutException
+                or InvalidDataException or ArgumentException or NotSupportedException)
+            {
+                AppLog.Swallow("MainWindow.AppUpdate", ex);
+                AppUpdateResultText.Text = Loc.T($"بررسی به‌روزرسانی برنامه ناموفق بود: {ex.Message}",
+                                                 $"Application update check failed: {ex.Message}");
+            }
+            finally
+            {
+                _appUpdateBusy = false;
+                BtnCheckAppUpdate.IsEnabled = true;
+            }
+        });
+
+    /// <summary>نسخهٔ فعلی برنامه از اسمبلی (همان مقداری که CLI استفاده می‌کند).</summary>
+    private static string AppProductVersion()
+    {
+        var v = typeof(MainWindow).Assembly.GetName().Version;
+        return v is null ? "0.0.0" : $"{v.Major}.{v.Minor}.{v.Build}";
+    }
+
     private async Task RunUpdateAsync(string source, bool allowFallback = false, bool background = false)
     {
         if (_updateBusy) return;

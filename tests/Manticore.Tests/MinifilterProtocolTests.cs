@@ -168,6 +168,64 @@ public class MinifilterProtocolTests
     }
 
     [Fact]
+    public void AuthenticatedDecisionResponse_SetsAuthenticatedFlag()
+    {
+        // درایور فقط پاسخی را برای «مسدودکردن» قبول می‌کند که بیت AUTHENTICATED را
+        // داشته باشد؛ کلاینت جعلی با پاسخ دست‌ساز نمی‌تواند فایل‌ها را قفل کند.
+        var allow = MinifilterProtocol.SerializeAuthenticatedDecisionResponse(MinifilterDecision.AllowAll);
+        Assert.True(MinifilterProtocol.TryParse(allow, out var allowMsg, out var allowError), allowError);
+        Assert.Equal(0, allowMsg!.Flags & MinifilterProtocol.FlagBlock);
+        Assert.NotEqual(0, allowMsg.Flags & MinifilterProtocol.FlagAuthenticated);
+
+        var block = MinifilterProtocol.SerializeAuthenticatedDecisionResponse(new MinifilterDecision(false, "blocked"));
+        Assert.True(MinifilterProtocol.TryParse(block, out var blockMsg, out _));
+        Assert.NotEqual(0, blockMsg!.Flags & MinifilterProtocol.FlagBlock);
+        Assert.NotEqual(0, blockMsg.Flags & MinifilterProtocol.FlagAuthenticated);
+
+        // پاسخ قدیمی (بدون بیت احراز هویت) دیگر برای مسدودکردن قبول نیست.
+        var legacy = MinifilterProtocol.SerializeDecisionResponse(new MinifilterDecision(false, "blocked"));
+        Assert.True(MinifilterProtocol.TryParse(legacy, out var legacyMsg, out _));
+        Assert.NotEqual(0, legacyMsg!.Flags & MinifilterProtocol.FlagBlock);
+        Assert.Equal(0, legacyMsg.Flags & MinifilterProtocol.FlagAuthenticated);
+    }
+
+    [Fact]
+    public void BuildReplyBuffer_Authenticated_MarksTheResponse()
+    {
+        var buffer = MinifilterClient.BuildReplyBuffer(42, new MinifilterDecision(false, "blocked"), authenticated: true);
+        Assert.Equal(MinifilterClient.StatusAccessDenied, BinaryPrimitives.ReadInt64LittleEndian(buffer.AsSpan(0, 8)));
+        Assert.True(MinifilterProtocol.TryParse(buffer.AsSpan(16), out var message, out var error), error);
+        Assert.NotEqual(0, message!.Flags & MinifilterProtocol.FlagBlock);
+        Assert.NotEqual(0, message.Flags & MinifilterProtocol.FlagAuthenticated);
+
+        var plain = MinifilterClient.BuildReplyBuffer(42, new MinifilterDecision(false, "blocked"));
+        Assert.True(MinifilterProtocol.TryParse(plain.AsSpan(16), out var plainMessage, out _));
+        Assert.Equal(0, plainMessage!.Flags & MinifilterProtocol.FlagAuthenticated);
+    }
+
+    [Fact]
+    public void LoadConnectCookie_CreatesAStable32ByteCookie()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "manticore-cookie-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var first = MinifilterClient.LoadConnectCookie(dir);
+            Assert.NotNull(first);
+            Assert.Equal(MinifilterProtocol.ConnectCookieBytes, first!.Length);
+            var path = Path.Combine(dir, MinifilterProtocol.ConnectCookieFileName);
+            Assert.True(File.Exists(path));
+            // بار دوم همان کوکی خوانده می‌شود (نه کوکی تازه).
+            var second = MinifilterClient.LoadConnectCookie(dir);
+            Assert.Equal(first, second);
+            Assert.Equal(first, File.ReadAllBytes(path));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
     public void Client_OffWindows_FailsSoftAndDisposeIsIdempotent()
     {
         using var client = new MinifilterClient();

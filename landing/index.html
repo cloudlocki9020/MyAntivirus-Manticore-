@@ -8,7 +8,7 @@
   :root{
     --bg:#080b10; --bg2:#0d1219; --panel:#111824; --line:#1e2a3a;
     --txt:#e6edf6; --muted:#8fa3bb; --gold:#e9b949; --gold2:#f6d77a;
-    --ok:#3ddc97; --red:#ff5c5c;
+    --ok:#3ddc97; --red:#ff5c5c; --accent:var(--gold);
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
@@ -48,9 +48,19 @@
   th,td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
   th{color:var(--muted);font-weight:600;font-size:12.5px}
   .ok{color:var(--ok)} .warn{color:var(--gold2)} .no{color:var(--red)}
-  code{background:#0b1119;border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-size:13px;direction:ltr;display:inline-block}
+  code{background:#0b1119;border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-size:13px;direction:ltr;display:inline-block;max-width:100%;overflow-wrap:anywhere}
+  .contact td:first-child{white-space:nowrap}
+  /* در جدول تماس، code درون‌خطی بماند تا فاصلهٔ خطوط نامنظم نشود */
+  .contact td code{display:inline;padding:1px 5px}
+  .contact td code.email{display:inline-block;white-space:nowrap}
   footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);font-size:13px}
-  @media (max-width:820px){.hero{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr}nav{display:none}h1{font-size:32px}}
+  @media (max-width:820px){.hero{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr}nav{display:none}h1{font-size:32px}
+    .contact thead,.contact tr:first-child{display:none}
+    .contact,.contact tbody,.contact tr,.contact td{display:block;width:100%}
+    .contact tr{border-bottom:1px solid var(--line);padding:10px 0}
+    .contact td{border:0;padding:2px 0}
+    .contact td:first-child{white-space:normal;color:var(--muted);font-size:12px}
+    .contact td code.email{font-size:13px}}
 </style>
 </head>
 <body>
@@ -66,6 +76,7 @@
     <nav>
       <a href="#features">قابلیت‌ها</a>
       <a href="#pricing">قیمت</a>
+      <a href="#buy">خرید</a>
       <a href="#compare">مقایسه</a>
       <a href="#cli">CLI</a>
       <a href="#limits">محدودیت‌ها</a>
@@ -85,7 +96,7 @@
         <a class="btn btn-ghost" href="#features">معرفی قابلیت‌ها</a>
       </div>
       <div class="stats">
-        <div class="card stat"><b>۴٬۹۲۸</b><span>امضای پایگاه داخلی (۴٬۷۶۲ الگو + ۱۶۷ هش)</span></div>
+        <div class="card stat"><b>۱۰٬۵۳۶</b><span>امضای پایگاه داخلی (۱۰٬۳۷۰ الگو + ۱۶۷ هش)</span></div>
         <div class="card stat"><b>۴۳</b><span>منبع IOC برای به‌روزرسانی</span></div>
         <div class="card stat"><b>۷۳۱</b><span>تست خودکار (xUnit)</span></div>
       </div>
@@ -141,6 +152,54 @@
     <p class="sub" style="margin-top:14px">قیمت‌ها پیشنهادی و برای شروع مذاکره‌اند. وضعیت مجوز خود را با <code>manticore license</code> و قابلیت‌ها را با <code>manticore features</code> ببینید.</p>
   </section>
 
+  <section id="buy">
+    <h2>خرید و پشتیبانی</h2>
+    <p class="sub">
+      مجوز آفلاین امضاشدهٔ ECDSA P-256 به‌صورت فایل <code>license.json</code> تحویل می‌شود؛
+      برای فعال‌سازی در برنامه، از دکمهٔ «وارد کردن مجوز…» در نوار کناری استفاده کنید.
+    </p>
+    <div class="grid">
+      <div class="card feat">
+        <h3>۱. سفارش</h3>
+        <p>
+          سطح و تعداد نشست را انتخاب کنید و به آدرس زیر ایمیل بزنید:
+          <code>sales@manticore.example</code><br>
+          <span style="font-size:13px;color:var(--muted)">نام و نام خانوادگی، سطح (Pro/Enterprise)، تعداد نشست، و شناسهٔ دستگاه را بفرستید.</span>
+        </p>
+      </div>
+      <div class="card feat">
+        <h3>۲. پرداخت</h3>
+        <p>
+          فاکتور و روش پرداخت در پاسخ ایمیل ارسال می‌شود. برای سطح Enterprise
+          (حداقل ۲۵ نشست) پیشنهاد رسمی و شرایط SLA ارائه می‌شود.
+        </p>
+      </div>
+      <div class="card feat">
+        <h3>۳. تحویل مجوز</h3>
+        <p>
+          پس از تأیید پرداخت، فایل <code>license.json</code> برای همان دستگاه امضا و ایمیل می‌شود.
+          تمدید و ارتقای سطح با همان کانال انجام می‌گیرد.
+        </p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <h3 style="margin:0 0 8px;font-size:16.5px;color:var(--gold2)">راه‌های تماس</h3>
+      <table class="contact">
+        <tr><th>موضوع</th><th>کانال</th></tr>
+        <tr><td>خرید، فاکتور، تمدید</td><td><code class="email">sales@manticore.example</code></td></tr>
+        <tr><td>پشتیبانی فنی</td><td><code class="email">support@manticore.example</code></td></tr>
+        <tr><td>گزارش آسیب‌پذیری</td>
+            <td><a href="https://github.com/cloudlocki9020/MyAntivirus-Manticore-/security/advisories/new" style="color:var(--gold2)">GitHub Security Advisories</a>
+            — سیاست کامل در <code>docs/SECURITY.md</code></td></tr>
+        <tr><td>گزارش خطا و درخواست قابلیت</td>
+            <td><a href="https://github.com/cloudlocki9020/MyAntivirus-Manticore-/issues" style="color:var(--gold2)">Issues مخزن</a></td></tr>
+      </table>
+      <p class="sub" style="margin:14px 0 0;font-size:13px">
+        نشانی‌های ایمیل نمونه‌اند (<code>.example</code>) و باید با دامنهٔ واقعی فروشنده جایگزین شوند.
+      </p>
+    </div>
+  </section>
+
   <section id="compare">
     <h2>آماده‌بودن تجاری: چه چیزی هست و چه چیزی نیست</h2>
     <p class="sub">این جدول را از README و اسناد خود پروژه استخراج کرده‌ایم.</p>
@@ -155,7 +214,7 @@
       <tr><td>نصب خودکار بستهٔ به‌روزرسانی (جایگزینی فایل‌ها + بازگشت)</td><td class="warn">پیاده شد؛ اجرای زنده پس از امضای Authenticode</td></tr>
       <tr><td>درایور مینی‌فیلتر کرنل</td><td class="warn">فقط سورس؛ نیاز به WDK و امضا</td></tr>
       <tr><td>آزمون زنده روی ویندوز واقعی</td><td class="warn">لایه‌های ویندوزی فقط تست واحد دارند</td></tr>
-      <tr><td>پایگاه امضای پایه</td><td class="warn">۹۲۱ امضا (۷۵۵ قاعده + ۱۶۷ هش)؛ رشد با فیدها</td></tr>
+      <tr><td>پایگاه امضای پایه</td><td class="warn">۱۰٬۵۳۶ امضا (۱۰٬۳۷۰ قاعده + ۱۶۷ هش)؛ رشد با فیدها</td></tr>
     </table>
   </section>
 
@@ -187,7 +246,9 @@
   </section>
 
   <footer>
-    Manticore Security Suite · مجوز MIT · این صفحه از README مخزن ساخته شده است.
+    Manticore Security Suite · مجوز MIT · این صفحه از README مخزن ساخته شده است.<br>
+    خرید: <code>sales@manticore.example</code> · پشتیبانی: <code>support@manticore.example</code> ·
+    امنیت: GitHub Security Advisories
   </footer>
 </div>
 </body>

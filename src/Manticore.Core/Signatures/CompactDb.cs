@@ -251,14 +251,11 @@ public static class CompactDb
         return outMs.ToArray();
     }
 
-    private static byte[] GunZip(byte[] data)
-    {
-        using var inMs = new MemoryStream(data, writable: false);
-        using var gz = new System.IO.Compression.GZipStream(inMs, System.IO.Compression.CompressionMode.Decompress);
-        using var outMs = new MemoryStream();
-        gz.CopyTo(outMs);
-        return outMs.ToArray();
-    }
+    /// <summary>سقف حجم بدنهٔ بازشده (دفاع در برابر compression bomb).</summary>
+    public const int MaxDecompressedBytes = 512 * 1024 * 1024;
+
+    private static byte[] GunZip(byte[] data) =>
+        BoundedGunZip.Decompress(data, MaxDecompressedBytes);
 
     private static void WriteVarInt(BinaryWriter w, int value)
     {

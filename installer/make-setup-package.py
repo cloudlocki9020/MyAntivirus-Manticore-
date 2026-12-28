@@ -13,6 +13,7 @@ The installer copies payload/ to the chosen folder and registers the product
 in Add/Remove Programs, so the program is uninstallable from the Control Panel
 without an MSI.
 """
+import hashlib
 import os
 import shutil
 import sys
@@ -53,6 +54,12 @@ def main():
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(src, dst)
             n_payload += 1
+
+    # 3) SHA256SUMS.txt — Install.cmd پیش از کپی، هش Manticore.exe را با این فایل
+    #    مقایسه می‌کند؛ پس مانیفست باید در کنار برنامه (ریشهٔ بستهٔ پرتابل) باشد.
+    sums = os.path.join(app, "SHA256SUMS.txt")
+    if os.path.isfile(sums):
+        shutil.copy2(sums, os.path.join(payload, "SHA256SUMS.txt"))
 
     readme = os.path.join(out, "README.txt")
     with open(readme, "w", encoding="utf-8") as fh:

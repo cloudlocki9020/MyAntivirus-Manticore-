@@ -58,12 +58,14 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 - Real-time protection runs in user mode (`FileSystemWatcher`) plus AMSI/ETW/WFP/WinDivert/TLS components where the Windows host provides them; the kernel minifilter is source-only and must be built and signed with the WDK before deployment.
 - The Windows-only runtime layers (AMSI, ETW, WFP, WinDivert, TLS inspection, minifilter driver) are covered by unit tests on Linux but not live-tested against a running Windows host here.
 - No Authenticode signing of the produced EXE/MSI and no self-update of the application binary.
-- The shipped signature database has 381 entries (v2.15.0, signed manifest kept valid — re-sign `manifest.json` with the release key when the database changes); detection coverage grows by importing the 43 configured public/vendor feeds, whose entries are merged into an unsigned `+feeds` database while signed base updates remain manifest-verified.
+- The shipped signature database has 10,536 entries (v2.21.13, signed manifest kept valid — re-sign `manifest.json` with the release key when the database changes); detection coverage grows by importing the 43 configured public/vendor feeds, whose entries are merged into an unsigned `+feeds` database while signed base updates remain manifest-verified.
 - The ML-style classifier is a deterministic weighted model over static PE features, and memory analysis is heuristic; neither is a trained corpus model or a live sandbox driver.
 - Some proprietary vendors (Kaspersky, QuickHeal, BullGuard) publish no public signature/IOC feed; vendor feeds with explicit public repositories (ESET, SophosLabs, Bitdefender, Gen Digital, WithSecure, NortonLifeLock, Unit 42, Mandiant, Intezer) are configured.
 - Document inspection decodes FlateDecode PDF streams; encrypted PDFs and other stream filters are not decrypted.
 
-Documentation: `docs/Manticore-Technical-Assessment-2.33.0-FA.pdf` (Persian, current),
+Documentation: `docs/SECURITY.md` (threat model, guarantees and vulnerability
+disclosure policy), `CHANGELOG.md` (release history),
+`docs/Manticore-Technical-Assessment-2.33.0-FA.pdf` (Persian, current),
 `docs/Manticore-Technical-Assessment-2.33.0-FA.md` / `...-EN.md` (sources),
 `docs/Manticore-Technical-Assessment-2.31.0-EN.pdf` (English) and
 `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.

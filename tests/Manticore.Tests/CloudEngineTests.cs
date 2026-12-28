@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using Manticore.Core.Engines;
 using Xunit;
@@ -19,8 +20,29 @@ public class CloudEngineTests
             => Task.FromResult(_responder(request));
     }
 
+    /// <summary>
+    /// پاسخ‌های این تست‌ها عمداً بی‌امضا هستند (قرارداد JSON و ۴۰۴/۴۲۹). از پچ
+    /// امنیتی، امضای پاسخ با کلید pin‌شده الزامی است؛ پس این تست‌ها با کلید
+    /// صریح و امضای معتبر ساخته می‌شوند. (کلید ثابت مخصوص تست، نه کلید vendor.)
+    /// </summary>
     private static ManticoreCloudEngine Engine(Func<HttpRequestMessage, HttpResponseMessage> responder)
-        => new("test-key", "https://cloud.test", new HttpClient(new StubHandler(responder)));
+    {
+        // پاسخ‌های این تست‌ها بی‌امضا هستند؛ از پچ امنیتی امضا الزامی است، پس
+        // پاسخ هر درخواست با کلید تست امضا می‌شود (کلید vendor دست نمی‌خورد).
+        // کلید امضا فقط برای همین تست‌هاست: امضای پاسخ‌های ۲۰۰ را با کلید
+        // تست تأیید می‌کنیم (کلید vendor pin‌شده دست نمی‌خورد).
+        var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var pub = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+        return new ManticoreCloudEngine("test-key", "https://cloud.test",
+            new HttpClient(new StubHandler(req =>
+            {
+                var response = responder(req);
+                return response.StatusCode == HttpStatusCode.OK
+                    ? TestCloudSignature.SignResponse(response, key)
+                    : response;
+            })),
+            publicKeyBase64: pub);
+    }
 
     private static FileIdentity Id(string hash) => new(hash, 1024, "x.bin", null);
 

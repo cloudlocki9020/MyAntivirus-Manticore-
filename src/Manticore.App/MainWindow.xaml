@@ -28,6 +28,7 @@
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <Grid Grid.Row="0" FlowDirection="LeftToRight" Margin="4,0,4,24">
@@ -177,9 +178,14 @@
           </StackPanel>
         </Border>
 
-        <TextBlock x:Name="LicenseStatusText" Grid.Row="4" Text="Community (رایگان)" FontSize="10.5"
-                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,14,0,0"/>
-        <TextBlock Grid.Row="5" Text="Manticore · Windows" FontSize="10.5" Foreground="{DynamicResource DimBrush}"
+        <Button x:Name="BtnImportLicense" Grid.Row="4" Content="وارد کردن مجوز…" FontSize="10.5"
+                Margin="0,14,0,0" Padding="0,4" Background="Transparent" BorderThickness="0"
+                Foreground="{DynamicResource AccentBrush}" Cursor="Hand"
+                Click="BtnImportLicense_Click"
+                ToolTip="فایل مجوز امضاشده (license.json) را وارد کنید"/>
+        <TextBlock x:Name="LicenseStatusText" Grid.Row="5" Text="Community (رایگان)" FontSize="10.5"
+                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0"/>
+        <TextBlock Grid.Row="6" Text="Manticore · Windows" FontSize="10.5" Foreground="{DynamicResource DimBrush}"
                    FlowDirection="LeftToRight" TextAlignment="Center" Margin="0,6,0,0"/>
       </Grid>
     </Border>
@@ -889,6 +895,25 @@
                                  Foreground="{DynamicResource MutedBrush}" FlowDirection="LeftToRight" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
                     </Grid>
                     <TextBlock x:Name="UpdateResultText" Style="{StaticResource MutedText}" Margin="0,16,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Text="برنامه (باینری)" Style="{StaticResource CardTitle}"/>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0"
+                                   Text="فایل release.json امضاشده بررسی می‌شود، هش بسته تطبیق داده می‌شود و سپس فایل‌ها با پشتیبان‌گیری جایگزین می‌شوند."/>
+                      </StackPanel>
+                      <Button Grid.Column="1" x:Name="BtnCheckAppUpdate" Style="{StaticResource PrimaryButton}"
+                              Content="بررسی نسخهٔ جدید" Click="BtnCheckAppUpdate_Click" VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock x:Name="AppUpdateResultText" Style="{StaticResource MutedText}" Margin="0,16,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
 

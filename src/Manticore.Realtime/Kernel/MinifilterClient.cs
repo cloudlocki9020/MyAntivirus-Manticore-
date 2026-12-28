@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Manticore.Core.Diagnostics;
 
 namespace Manticore.Realtime.Kernel;
@@ -29,6 +30,11 @@ public sealed class MinifilterClient : IDisposable
     private byte[]? _messageBuffer;
     private IntPtr _replyBuffer;
     private int _replyBufferSize;
+    // بافر بومی کوکی اتصال (۳۲ بایت) تا Free شود؛ فقط وقتی اتصال برقرار شد.
+    private IntPtr _connectCookieBuffer;
+    // آیا این کلاینت با کوکی اتصال وصل شده است؟ (بدون کوکی، پاسخ‌های «مسدود» را
+    // درایور قبول نمی‌کند؛ این پرچم فقط برای گزارش وضعیت است.)
+    private bool _authenticatedConnection;
 
     public MinifilterClient(string portName = MinifilterProtocol.DefaultPortName)
     {
@@ -46,6 +52,48 @@ public sealed class MinifilterClient : IDisposable
 
     public static bool IsSupported => OperatingSystem.IsWindows();
 
+    /// <summary>آیا اتصال با کوکی معتبر برقرار شده است؟</summary>
+    public bool IsAuthenticated => _authenticatedConnection;
+
+    /// <summary>
+    /// کوکی اتصال را از پوشهٔ دادهٔ برنامه می‌خواند. اگر نبود، یک کوکی تصادفی
+    /// ۳۲ بایتی می‌سازد و ذخیره می‌کند (پوشهٔ داده با ACL فقط SYSTEM،
+    /// Administrators و کاربر جاری را راه می‌دهد). اگر نتوانست، null برمی‌گرداند
+    /// و اتصال بدون کوکی تلاش می‌شود (درایور آن را در حالت bootstrap می‌پذیرد
+    /// ولی پاسخ‌های آن مسدودکننده نیست).
+    /// </summary>
+    internal static byte[]? LoadConnectCookie(string? dataDir = null)
+    {
+        try
+        {
+            var dir = string.IsNullOrWhiteSpace(dataDir)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data")
+                : dataDir!;
+            var path = Path.Combine(dir, MinifilterProtocol.ConnectCookieFileName);
+            if (File.Exists(path))
+            {
+                var existing = File.ReadAllBytes(path);
+                if (existing.Length == MinifilterProtocol.ConnectCookieBytes) return existing;
+            }
+            Directory.CreateDirectory(dir);
+            // پوشهٔ داده را با ACL سخت می‌کنیم تا فقط SYSTEM/Administrators/کاربر
+            // جاری کوکی را بخوانند؛ بدون این، یک کاربر عادی می‌توانست کوکی را
+            // بخواند و کلاینت جعلی بسازد.
+            if (OperatingSystem.IsWindows()) Manticore.Core.Settings.DataFolderAcl.Apply(dir);
+            var cookie = RandomNumberGenerator.GetBytes(MinifilterProtocol.ConnectCookieBytes);
+            var temp = path + ".tmp";
+            File.WriteAllBytes(temp, cookie);
+            File.Move(temp, path, overwrite: true);
+            return cookie;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException or System.Security.SecurityException)
+        {
+            AppLog.Swallow("MinifilterClient.LoadConnectCookie", ex);
+            return null;
+        }
+    }
+
     public bool TryConnect(out string error)
     {
         error = string.Empty;
@@ -61,7 +109,23 @@ public sealed class MinifilterClient : IDisposable
         }
         try
         {
-            var status = FilterConnectCommunicationPort(_portName, 0, IntPtr.Zero, 0, IntPtr.Zero, out _port);
+            // کوکی اتصال (۳۲ بایت) را از پوشهٔ دادهٔ محافظت‌شده می‌خوانیم و به
+            // درایور می‌فرستیم؛ درایور اتصال بدون کوکی درست را رد می‌کند.
+            var cookie = LoadConnectCookie();
+            var context = IntPtr.Zero;
+            ushort contextSize = 0;
+            if (cookie is not null)
+            {
+                context = Marshal.AllocHGlobal(cookie.Length);
+                Marshal.Copy(cookie, 0, context, cookie.Length);
+                contextSize = (ushort)cookie.Length;
+            }
+            int status = FilterConnectCommunicationPort(_portName, 0, context, contextSize, IntPtr.Zero, out _port);
+            if (context != IntPtr.Zero)
+            {
+                if (status == 0) _connectCookieBuffer = context;
+                else Marshal.FreeHGlobal(context);
+            }
             if (status != 0)
             {
                 error = status == ErrorFileNotFound
@@ -70,6 +134,7 @@ public sealed class MinifilterClient : IDisposable
                 _port = IntPtr.Zero;
                 return false;
             }
+            _authenticatedConnection = cookie is not null;
             return true;
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
@@ -156,7 +221,7 @@ public sealed class MinifilterClient : IDisposable
             error = "Not connected to the minifilter port.";
             return false;
         }
-        var reply = BuildReplyBuffer(messageId, decision);
+        var reply = BuildReplyBuffer(messageId, decision, authenticated: _authenticatedConnection);
         var buffer = _replyBuffer;
         if (buffer == IntPtr.Zero || _replyBufferSize < reply.Length)
         {
@@ -181,9 +246,11 @@ public sealed class MinifilterClient : IDisposable
     public const long StatusSuccess = 0;
     public const long StatusAccessDenied = unchecked((long)0xC0000022);
 
-    public static byte[] BuildReplyBuffer(ulong messageId, MinifilterDecision decision)
+    public static byte[] BuildReplyBuffer(ulong messageId, MinifilterDecision decision, bool authenticated = false)
     {
-        var payload = MinifilterProtocol.SerializeDecisionResponse(decision);
+        var payload = authenticated
+            ? MinifilterProtocol.SerializeAuthenticatedDecisionResponse(decision)
+            : MinifilterProtocol.SerializeDecisionResponse(decision);
         var buffer = new byte[FilterReplyHeaderSize + payload.Length];
         var status = decision.Allow ? StatusSuccess : StatusAccessDenied;
         System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(buffer.AsSpan(0, 8), status);
@@ -205,6 +272,7 @@ public sealed class MinifilterClient : IDisposable
         FreeNative(ref _readBuffer);
         FreeNative(ref _pingBuffer);
         FreeNative(ref _replyBuffer);
+        FreeNative(ref _connectCookieBuffer);
         _replyBufferSize = 0;
         _messageBuffer = null;
         GC.SuppressFinalize(this);

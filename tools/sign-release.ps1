@@ -140,4 +140,30 @@ if (-not $SkipVerify) {
     Write-Host "[ok] all $($files.Count) signature(s) verified."
 }
 
+# --- مانیفست هش بسته (SHA256SUMS.txt) ---
+# Install.cmd پیش از کپی، هش Manticore.exe را با این فایل مقایسه می‌کند؛
+# بدون آن نصب‌کننده رد می‌کند. فرمت هر خط: «<sha256>  <نام فایل>» (دو فاصله، مثل sha256sum).
+$manifestDirs = New-Object System.Collections.Generic.List[string]
+foreach ($p in $Path) {
+    if (Test-Path $p) {
+        $item = Get-Item $p
+        if ($item.PSIsContainer) { $manifestDirs.Add($item.FullName) }
+    }
+}
+foreach ($dir in ($manifestDirs | Sort-Object -Unique)) {
+    $sumFile = Join-Path $dir "SHA256SUMS.txt"
+    $lines = New-Object System.Collections.Generic.List[string]
+    # فایل‌های امضا‌شده + فایل‌های داده‌ای بسته (بدون SHA256SUMS.txt خودش).
+    Get-ChildItem $dir -Recurse -File |
+        Where-Object { $_.Name -ne "SHA256SUMS.txt" } |
+        Sort-Object FullName |
+        ForEach-Object {
+            $rel = $_.FullName.Substring($dir.Length).TrimStart('\')
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()
+            $lines.Add("$hash  $rel")
+        }
+    Set-Content -LiteralPath $sumFile -Value $lines -Encoding ASCII
+    Write-Host "[ok] wrote $sumFile ($($lines.Count) entries)"
+}
+
 Write-Host "SIGN OK"

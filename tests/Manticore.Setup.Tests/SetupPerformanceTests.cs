@@ -172,6 +172,99 @@ public sealed class SetupPerformanceTests : IDisposable
         Assert.Matches(@"^\d+\.\d+", InstallerEngine.ProductVersion());
     }
 
+    // ---------------------------------------------------------------------
+    // یکپارچگی بستهٔ نصب (SHA256SUMS.txt)
+    // ---------------------------------------------------------------------
+
+    [Fact]
+    public void ReadHashManifest_ParsesSha256SumFormat()
+    {
+        var manifest = Path.Combine(_root, "SHA256SUMS.txt");
+        var hash = new string('a', 64);
+        File.WriteAllText(manifest,
+            "# comment\n" + hash + "  Manticore.exe\n" + hash + "  cli/manticore.exe\n" + "garbage line\n");
+        var map = InstallerEngine.ReadHashManifest(manifest);
+        Assert.Equal(2, map.Count);
+        Assert.Equal(hash, map["Manticore.exe"]);
+        Assert.Equal(hash, map["cli/manticore.exe"]);
+    }
+
+    [Fact]
+    public void ReadHashManifest_IgnoresTraversalAndShortHashes()
+    {
+        var manifest = Path.Combine(_root, "SHA256SUMS.txt");
+        File.WriteAllText(manifest,
+            new string('a', 64) + "  ../escape.dll\n" + "abc  short.exe\n" + new string('b', 64) + "  ok.dll\n");
+        var map = InstallerEngine.ReadHashManifest(manifest);
+        Assert.Single(map);
+        Assert.True(map.ContainsKey("ok.dll"));
+    }
+
+    [Fact]
+    public void VerifyPayloadIntegrity_AcceptsMatchingHashes()
+    {
+        var payload = Path.Combine(_root, "payload");
+        Directory.CreateDirectory(payload);
+        var exe = Path.Combine(payload, "Manticore.exe");
+        File.WriteAllText(exe, "binary-content");
+        var manifest = Path.Combine(payload, InstallerEngine.HashManifestName);
+        File.WriteAllText(manifest,
+            InstallerEngine.HashFileSha256(exe) + "  Manticore.exe\n");
+
+        var result = InstallerEngine.VerifyPayloadIntegrity(payload, manifest);
+        Assert.True(result.HasManifest);
+        Assert.Equal(1, result.Verified);
+        Assert.Empty(result.Mismatched);
+    }
+
+    [Fact]
+    public void VerifyPayloadIntegrity_ReportsTamperedFile()
+    {
+        var payload = Path.Combine(_root, "payload");
+        Directory.CreateDirectory(payload);
+        var exe = Path.Combine(payload, "Manticore.exe");
+        File.WriteAllText(exe, "original");
+        var manifest = Path.Combine(payload, InstallerEngine.HashManifestName);
+        File.WriteAllText(manifest,
+            InstallerEngine.HashFileSha256(exe) + "  Manticore.exe\n");
+        // دست‌کاری پس از ساخت مانیفست
+        File.WriteAllText(exe, "tampered");
+
+        var result = InstallerEngine.VerifyPayloadIntegrity(payload, manifest);
+        Assert.True(result.HasManifest);
+        Assert.Equal(0, result.Verified);
+        Assert.Single(result.Mismatched);
+        Assert.Equal("Manticore.exe", result.Mismatched[0]);
+    }
+
+    [Fact]
+    public void VerifyPayloadIntegrity_WithoutManifestIsNotAFailure()
+    {
+        var payload = Path.Combine(_root, "payload");
+        Directory.CreateDirectory(payload);
+        File.WriteAllText(Path.Combine(payload, "Manticore.exe"), "x");
+        var result = InstallerEngine.VerifyPayloadIntegrity(payload, Path.Combine(payload, InstallerEngine.HashManifestName));
+        Assert.False(result.HasManifest);
+        Assert.Empty(result.Mismatched);
+    }
+
+    [Fact]
+    public void VerifyPayloadIntegrity_ExtraUnlistedFileIsReportedSeparately()
+    {
+        var payload = Path.Combine(_root, "payload");
+        Directory.CreateDirectory(payload);
+        var exe = Path.Combine(payload, "Manticore.exe");
+        File.WriteAllText(exe, "a");
+        var manifest = Path.Combine(payload, InstallerEngine.HashManifestName);
+        File.WriteAllText(manifest, InstallerEngine.HashFileSha256(exe) + "  Manticore.exe\n");
+        File.WriteAllText(Path.Combine(payload, "extra.dll"), "b");
+
+        var result = InstallerEngine.VerifyPayloadIntegrity(payload, manifest);
+        Assert.Empty(result.Mismatched);
+        Assert.Single(result.MissingFromManifest);
+        Assert.Equal("extra.dll", result.MissingFromManifest[0]);
+    }
+
     [Fact]
     public void PayloadFiles_ThrowsReadableErrorWhenPayloadMissing()
     {

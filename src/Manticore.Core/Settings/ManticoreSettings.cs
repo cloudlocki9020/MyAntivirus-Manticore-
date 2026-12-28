@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Manticore.Core.Settings;
 
@@ -78,27 +79,23 @@ public sealed class ManticoreSettings
     /// <summary>تم روشن رابط کاربری (پیش‌فرض: تم تیره).</summary>
     public bool LightTheme { get; set; } = false;
     public List<string> Exclusions { get; set; } = new();
+    /// <summary>
+    /// تعداد ورودی‌های استثنا که آخرین <see cref="Normalize"/> به‌دلیل سیاست رد کرد
+    /// (ریشهٔ درایو، پوشهٔ سیستمی، متغیر محیطی، مسیر ۸.۳). ذخیره نمی‌شود.
+    /// </summary>
+    [JsonIgnore] public int RejectedExclusions { get; private set; }
+    /// <summary>
+    /// آخرین بارگذاری نشان داد فایل تنظیمات با پاکت امضایش نمی‌خواند؛ به‌جای
+    /// مقادیر مشکوک پیش‌فرض امن برگردانده شد. برای هشدار به کاربر. ذخیره نمی‌شود.
+    /// </summary>
+    [JsonIgnore] public bool SettingsIntegrityFailed { get; set; }
 
-    /// <summary>آیا مسیر داده‌شده با یکی از مسیرهای مستثنی مطابقت دارد؟</summary>
-    public bool IsExcluded(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || Exclusions.Count == 0) return false;
-        path = path.Trim();
-        string full;
-        try { full = Path.GetFullPath(path); }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
-        foreach (var raw in Exclusions)
-        {
-            if (string.IsNullOrWhiteSpace(raw)) continue;
-            string excluded;
-            try { excluded = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw)); }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { continue; }
-            if (string.Equals(full, excluded, StringComparison.OrdinalIgnoreCase)) return true;
-            if (full.StartsWith(excluded + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
-            if (full.StartsWith(excluded + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
-        }
-        return false;
-    }
+    /// <summary>
+    /// آیا مسیر داده‌شده با یکی از مسیرهای مستثنی مطابقت دارد؟
+    /// تطبیق از <see cref="ExclusionPolicy"/> استفاده می‌کند تا نرمال‌سازی مسیر
+    /// (جداکننده‌ها، حروف بزرگ/کوچک، ریشهٔ درایو) در همهٔ فراخوان‌ها یکسان باشد.
+    /// </summary>
+    public bool IsExcluded(string? path) => ExclusionPolicy.Matches(path, Exclusions);
 
     public ManticoreSettings Normalize()
     {
@@ -113,11 +110,17 @@ public sealed class ManticoreSettings
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         Exclusions ??= new List<string>();
-        Exclusions = Exclusions
-            .Where(e => !string.IsNullOrWhiteSpace(e))
-            .Select(e => e.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        // اعتبارسنجی: ورودی‌های بی‌معنی (خالی، ریشهٔ درایو، پوشه‌های سیستمی،
+        // مسیرهای ۸.۳، متغیر محیطی) حذف می‌شوند تا یک فایل تنظیمات دست‌کاری‌شده
+        // نتواند کل اسکن را خنثی کند. تعداد ردشده ثبت می‌شود.
+        var sanitized = ExclusionPolicy.Sanitize(Exclusions, out var rejectedExclusions);
+        RejectedExclusions = rejectedExclusions;
+        if (rejectedExclusions > 0)
+        {
+            Manticore.Core.Diagnostics.AppLog.Warn("ManticoreSettings.Normalize",
+                $"{rejectedExclusions} exclusion entr{(rejectedExclusions == 1 ? "y" : "ies")} rejected by policy");
+        }
+        Exclusions = sanitized;
         return this;
     }
 }
@@ -172,12 +175,27 @@ public static class SettingsStore
         MaxDepth = 32,
     };
 
+    /// <summary>
+    /// بارگذاری تنظیمات. اگر کنار فایل، «پاکت» امضاشدهٔ آن (<c>settings.json.sig</c>)
+    /// باشد و امضایش با کلید داخلی نخواند، فایل دست‌کاری‌شده تلقی می‌شود و
+    /// پیش‌فرض‌های امن برگردانده می‌شود (نه مقادیر مشکوک). نبودِ پاکت یعنی فایل
+    /// قدیمی/دستی؛ در آن حالت فایل خوانده و <see cref="Normalize"/> می‌شود.
+    /// </summary>
     public static ManticoreSettings Load(string path)
     {
         try
         {
             if (!File.Exists(path)) return new ManticoreSettings();
-            var settings = JsonSerializer.Deserialize<ManticoreSettings>(File.ReadAllText(path), JsonOptions);
+            var text = File.ReadAllText(path);
+            if (!SettingsIntegrity.VerifyText(path, text))
+            {
+                Manticore.Core.Diagnostics.AppLog.Warn("SettingsStore.Load",
+                    "settings integrity envelope does not match; using safe defaults");
+                var tampered = new ManticoreSettings();
+                tampered.SettingsIntegrityFailed = true;
+                return tampered;
+            }
+            var settings = JsonSerializer.Deserialize<ManticoreSettings>(text, JsonOptions);
             return (settings ?? new ManticoreSettings()).Normalize();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
@@ -197,8 +215,12 @@ public static class SettingsStore
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             var temp = path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(settings, JsonOptions));
+            var json = JsonSerializer.Serialize(settings, JsonOptions);
+            File.WriteAllText(temp, json);
             File.Move(temp, path, overwrite: true);
+            // پاکت امضا برای تشخیص دست‌کاری فایل تنظیمات (کلید داخل باینری است،
+            // پس جلوی حذف فایل را نمی‌گیرد ولی تغییر آن را آشکار می‌کند).
+            SettingsIntegrity.WriteEnvelope(path, json);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException

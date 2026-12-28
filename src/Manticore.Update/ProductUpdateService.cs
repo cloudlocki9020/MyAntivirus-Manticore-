@@ -56,13 +56,16 @@ public sealed class ProductUpdateService : IDisposable
         _verify = verifier ?? DefaultVerifier;
     }
 
+    /// <summary>
+    /// فقط کلیدهای pin‌شدهٔ داخل باینری پذیرفته می‌شوند. (منطق قبلی FirstOrDefault
+    /// زائد بود: همان TryGetValue نتیجه را می‌داد و فقط خواندن کد را گیج می‌کرد.)
+    /// </summary>
     private static byte[]? DefaultVerifier(string keyId, string? _)
     {
-        if (string.Equals(keyId, SignatureUpdateService.PinnedKeys.Keys.FirstOrDefault(k =>
-                string.Equals(k, keyId, StringComparison.OrdinalIgnoreCase)), StringComparison.OrdinalIgnoreCase)
-            && SignatureUpdateService.PinnedKeys.TryGetValue(keyId, out var pinned))
-            return Convert.FromBase64String(pinned);
-        return null;
+        if (string.IsNullOrWhiteSpace(keyId)) return null;
+        return SignatureUpdateService.PinnedKeys.TryGetValue(keyId, out var pinned)
+            ? Convert.FromBase64String(pinned)
+            : null;
     }
 
     /// <summary>بررسی وجود نسخهٔ جدید در منبع داده‌شده.</summary>

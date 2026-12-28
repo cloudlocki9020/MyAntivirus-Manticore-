@@ -4,6 +4,10 @@
     <RootNamespace>Manticore.Update</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- تست‌های واحد به overload تستیِ VerifyDatabaseOnDisk (با کلید صریح) نیاز دارند. -->
+    <InternalsVisibleTo Include="Manticore.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />
   </ItemGroup>
 </Project>

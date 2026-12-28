@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
@@ -184,6 +185,116 @@ public static class InstallerEngine
     }
 
     /// <summary>فهرست فایل‌های بستهٔ نصب؛ اگر بسته ناقص باشد خطای خوانا می‌دهد.</summary>
+    // ---------------------------------------------------------------------
+    // یکپارچگی بستهٔ نصب (SHA256SUMS.txt)
+    // ---------------------------------------------------------------------
+    // نصب‌کننده تا پیش از این هیچ بررسی‌ای روی فایل‌های بسته نداشت: هر چه در
+    // payload/ بود بی‌قید کپی می‌شد. فایل SHA256SUMS.txt کنار payload (که
+    // tools/sign-release.ps1 می‌سازد و installer/make-setup-package.py در بسته
+    // می‌گذارد) با فرمت «<sha256>  <مسیر نسبی>» است و اینجا پیش از کپی
+    // اعتبارسنجی می‌شود. اگر مانیفست موجود باشد ولی با محتوا نخواند، نصب متوقف
+    // می‌شود؛ اگر مانیفست نباشد (بستهٔ دست‌ساز/قدیمی) فقط هشدار ثبت می‌شود تا
+    // مسیرهای توسعه و تست نشکنند.
+
+    /// <summary>نام فایل مانیفست هش که کنار payload قرار می‌گیرد.</summary>
+    public const string HashManifestName = "SHA256SUMS.txt";
+
+    /// <summary>
+    /// مانیفست هش را می‌خواند. فرمت هر خط: «&lt;sha256&gt;  &lt;مسیر نسبی&gt;»
+    /// (دو فاصله، مثل خروجی sha256sum). مسیرها با «/» یا «\» یکسان‌سازی می‌شوند.
+    /// </summary>
+    internal static Dictionary<string, string> ReadHashManifest(string manifestPath)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!File.Exists(manifestPath)) return map;
+        foreach (var raw in File.ReadAllLines(manifestPath))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
+            // دو فاصله یا تب: هش ۶۴ نویسهٔ هگز است.
+            var sep = line.IndexOf("  ", StringComparison.Ordinal);
+            if (sep <= 0)
+            {
+                var tab = line.IndexOf('\t');
+                if (tab <= 0) continue;
+                sep = tab;
+            }
+            var hash = line.Substring(0, sep).Trim().ToLowerInvariant();
+            var rel = line.Substring(sep + 1).Trim().TrimStart('*');
+            if (hash.Length != 64 || rel.Length == 0) continue;
+            if (!IsHex(hash)) continue;
+            rel = rel.Replace('\\', '/').TrimStart('/');
+            if (rel.Length == 0 || rel.Contains("..", StringComparison.Ordinal)) continue;
+            map[rel] = hash;
+        }
+        return map;
+    }
+
+    private static bool IsHex(string value)
+    {
+        foreach (var c in value)
+        {
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+        }
+        return true;
+    }
+
+    /// <summary>هش SHA-256 فایل (هگز کوچک). برای فایل‌های بزرگ به‌صورت جریانی.</summary>
+    internal static string HashFileSha256(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 64 * 1024, FileOptions.SequentialScan);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
+    /// <summary>نتیجهٔ بررسی یکپارچگی بستهٔ payload.</summary>
+    internal sealed record PayloadIntegrityResult(
+        bool HasManifest,
+        int Verified,
+        IReadOnlyList<string> Mismatched,
+        IReadOnlyList<string> MissingFromManifest);
+
+    /// <summary>
+    /// همهٔ فایل‌های payload را با SHA256SUMS.txt مقایسه می‌کند. فایل‌هایی که در
+    /// مانیفست نیستند (مثل SHA256SUMS.txt خودش یا فایل‌های اضافه‌شده پس از
+    /// امضا) در <paramref name="MissingFromManifest"/> برمی‌گردند و به‌تنهایی
+    /// خطا نیستند، ولی فایل‌های مانیفست‌شده‌ای که هش‌شان نمی‌خواند در
+    /// <paramref name="Mismatched"/> و خطا هستند.
+    /// </summary>
+    internal static PayloadIntegrityResult VerifyPayloadIntegrity(string payloadRoot, string manifestPath)
+    {
+        var manifest = ReadHashManifest(manifestPath);
+        if (manifest.Count == 0)
+            return new PayloadIntegrityResult(false, 0, Array.Empty<string>(), Array.Empty<string>());
+
+        var root = payloadRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var mismatched = new List<string>();
+        var unlisted = new List<string>();
+        var verified = 0;
+
+        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        {
+            var rel = RelativeUnder(file, root).Replace('\\', '/');
+            if (string.Equals(rel, HashManifestName, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!manifest.TryGetValue(rel, out var expected))
+            {
+                unlisted.Add(rel);
+                continue;
+            }
+            string actual;
+            try { actual = HashFileSha256(file); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                mismatched.Add(rel);
+                continue;
+            }
+            if (string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase)) verified++;
+            else mismatched.Add(rel);
+        }
+
+        return new PayloadIntegrityResult(true, verified, mismatched, unlisted);
+    }
+
     public static IReadOnlyList<string> PayloadFiles()
     {
         var root = PayloadDirectory;
@@ -241,6 +352,25 @@ public static class InstallerEngine
         {
             progress?.Report(new InstallProgress(2, L("Engine.Preparing")));
             var files = PayloadFiles();
+
+            // --- بررسی یکپارچگی بسته پیش از هر کپی ----------------------------
+            // اگر SHA256SUMS.txt هست، هر فایلی که هش‌اش نمی‌خواند نصب را متوقف
+            // می‌کند. نبود مانیفست فقط هشدار است (بستهٔ دست‌ساز/توسعه).
+            var integrity = VerifyPayloadIntegrity(PayloadDirectory, Path.Combine(PayloadDirectory, HashManifestName));
+            if (integrity.HasManifest)
+            {
+                Log($"integrity: {integrity.Verified} verified, {integrity.Mismatched.Count} mismatched, {integrity.MissingFromManifest.Count} unlisted");
+                if (integrity.Mismatched.Count > 0)
+                {
+                    var sample = string.Join(", ", integrity.Mismatched.Take(5));
+                    Log($"integrity FAILED: {sample}");
+                    return new InstallOutcome(false, L("Engine.IntegrityFailed", sample), false, WriteLog(log));
+                }
+            }
+            else
+            {
+                Log("integrity: no SHA256SUMS.txt in payload (skipped)");
+            }
             Log($"payload {PayloadDirectory} ({files.Count} files)");
             Directory.CreateDirectory(target);
             Log($"target {target}");

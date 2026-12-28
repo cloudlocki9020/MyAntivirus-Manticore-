@@ -22,15 +22,59 @@ public static class ScheduledScanTask
         var target = (scanPath ?? string.Empty).Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(exe)) return string.Empty;
         if (string.IsNullOrWhiteSpace(target)) target = "%SystemDrive%";
-        // کوتیشن در مسیر، آرگومان /TR را می‌شکند (تزریق آرگومان به schtasks)؛
+        // کوتیشن در مسیر، آرگومان /TR را می‌شکند (تزریق آرگمان به schtasks)؛
         // مسیر اجرایی باید مطلق باشد تا Task Scheduler دقیقاً همان فایل را اجرا کند.
         if (exe.Contains('"') || target.Contains('"')) return string.Empty;
         if (!Path.IsPathFullyQualified(exe)) return string.Empty;
-        return $"schtasks /Create /TN \"{TaskName}\" /SC DAILY /MO {Math.Max(1, hours / 24)} " +
-               $"/TR \"\\\"{exe}\\\" scan \\\"{target}\\\" {mode}\" /F";
+        // Task Scheduler باید یک فایل اجرایی را اجرا کند؛ اگر مسیر .dll باشد با
+        // میزبان dotnet و آرگومان dll اجرا می‌شود (چون .dll در ویندوز خوداجرا نیست).
+        var isManagedDll = exe.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+        // کاراکترهای کنترلی و متغیرهای %VAR% در رشتهٔ /TR توسط schtasks تفسیر
+        // می‌شوند؛ مسیری که کاربر وارد می‌کند نباید بتواند آرگومان اضافه بسازد
+        // (مثلاً «C:\x %SystemRoot%» یا مسیر با خط جدید).
+        if (HasUnsafeTaskArgumentChars(exe) || HasUnsafeTaskArgumentChars(target)) return string.Empty;
+        var action = isManagedDll
+            ? $"\\\"dotnet.exe\\\" \\\"{exe}\\\" scan \\\"{target}\\\" {mode}"
+            : $"\\\"{exe}\\\" scan \\\"{target}\\\" {mode}";
+        return $"schtasks /Create /TN \"{TaskName}\" {BuildScheduleFlags(hours)} " +
+               $"/TR \"{action}\" /F";
+    }
+
+    /// <summary>
+    /// پرچم‌های زمان‌بندی schtasks برای یک بازهٔ ساعت.
+    /// <para>
+    /// /MO در schtasks فقط برای /SC MINUTE|HOURLY|MONTHLY معنی «تعداد» دارد؛ برای
+    /// /SC DAILY حداکثر ۱ است (365 = هر روز). قبلاً برای بازهٔ ۱۲ ساعته
+    /// <c>/MO 1</c> ساخته می‌شد که هر ۲۴ ساعت اجرا می‌شد (رفتار اشتباه). حالا:
+    /// زیر ۲۴ ساعت → /SC HOURLY /MO n؛ ۲۴ ساعت → /SC DAILY /MO 1؛ بیشتر → /SC DAILY /MO n روز.
+    /// </para>
+    /// </summary>
+    internal static string BuildScheduleFlags(int hours)
+    {
+        var normalized = hours > 0 && hours < 24
+            ? hours // بازهٔ ساعتی دلخواه (۱ تا ۲۳) را باید HOURLY اجرا کرد، نه گِرد به ۶
+            : SelfScanPolicy.NormalizeInterval(hours);
+        if (normalized < 24)
+            return $"/SC HOURLY /MO {Math.Max(1, normalized)}";
+        var days = Math.Max(1, normalized / 24);
+        return $"/SC DAILY /MO {Math.Min(365, days)}";
     }
 
     public static string BuildDeleteCommand() => $"schtasks /Delete /TN \"{TaskName}\" /F";
+
+    /// <summary>
+    /// کاراکترهایی که در رشتهٔ /TR معنی دارند و باید در مسیر رد شوند:
+    /// درصد (بسط %VAR%)، کاراکترهای کنترلی/خط جدید، و جداکنندهٔ دستور.
+    /// </summary>
+    internal static bool HasUnsafeTaskArgumentChars(string value)
+    {
+        foreach (var c in value)
+        {
+            if (c == '%' || c == '\r' || c == '\n' || c == '\0' || c < 0x20) return true;
+            if (c == '&' || c == '|' || c == '^' || c == '>' || c == '<') return true;
+        }
+        return false;
+    }
 
     /// <summary>ثبت/حذف تسک. روی غیر ویندوز یا بدون دسترسی پیام خطا برمی‌گرداند و false.</summary>
     public static bool TryApply(bool enabled, string cliPath, string scanPath, int intervalHours,

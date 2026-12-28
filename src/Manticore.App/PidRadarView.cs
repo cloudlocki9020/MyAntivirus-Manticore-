@@ -124,16 +124,8 @@ public partial class PidRadarView : UserControl
             _exclusionFull = excludedFull;
         }
         if (excludedFull.Length == 0) return false;
-        string full;
-        try { full = System.IO.Path.GetFullPath(path.Trim()); }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or System.IO.PathTooLongException) { return false; }
-        foreach (var excluded in excludedFull)
-        {
-            if (string.Equals(full, excluded, StringComparison.OrdinalIgnoreCase)) return true;
-            if (full.StartsWith(excluded + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
-            if (full.StartsWith(excluded + System.IO.Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
-        }
-        return false;
+        // همان منطق موتور (ExclusionPolicy) تا رادار و اسکن هم‌قانون بمانند.
+        return Manticore.Core.Settings.ExclusionPolicy.Matches(path, excludedFull);
     }
 
     /// <summary>

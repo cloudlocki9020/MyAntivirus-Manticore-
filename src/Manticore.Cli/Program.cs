@@ -46,6 +46,7 @@ internal static class Program
                 case "update": return await CmdUpdateAsync(args[1..]);
                 case "feed-ids": return CmdFeedIds(args[1..]);
                 case "sign-manifest": return CmdSignManifest(args[1..]);
+                case "sign-release": return CmdSignRelease(args[1..]);
                 case "compact-db": return CmdCompactDb(args[1..]);
                 case "check-manifest": return CmdCheckManifest(args[1..]);
                 case "firewall": return CmdFirewall(args[1..]);
@@ -61,9 +62,11 @@ internal static class Program
                 case "probe": return ProbeCommand.Run(args[1..]);
                 case "cloud-report": return await CmdCloudReportAsync(args[1..]);
                 case "license": return CmdLicense(args[1..]);
+                case "license-device": return CmdLicenseDevice(args[1..]);
             case "features": return CmdFeatures(args);
                 case "license-keygen": return CmdLicenseKeygen(args[1..]);
                 case "license-issue": return CmdLicenseIssue(args[1..]);
+                case "seat": return CmdSeat(args[1..]);
                 case "app-update": return await CmdAppUpdateAsync(args[1..]);
                 default: Help(); return 1;
             }
@@ -107,6 +110,8 @@ internal static class Program
         Console.WriteLine("  manticore update [auto|<source-folder-or-url>] [--feeds-only] [--merge-feeds] [--no-feeds] [--feed <id>]...");
         Console.WriteLine("  manticore feed-ids [--public]");
         Console.WriteLine("  manticore sign-manifest <private-key.pem> <key-id> [data-dir]");
+        Console.WriteLine("  manticore sign-release <private-key.pem> <key-id> <version> <url> <package.zip> [--notes <text>] [--min-version <v>] [--out release.json]");
+        Console.WriteLine("  manticore license-device [--fingerprint]");
         Console.WriteLine("  manticore compact-db [data-dir] [--intel]");
         Console.WriteLine("  manticore check-manifest [data-dir]");
         Console.WriteLine("  manticore probe [all|amsi|etw|wfp|minifilter|rawsocket|windivert|tls|firewall] [--json]   (alias: layers)");
@@ -119,6 +124,7 @@ internal static class Program
         Console.WriteLine("  manticore license [status|<license.json>]");
         Console.WriteLine("  manticore license-keygen <private.pem>");
         Console.WriteLine("  manticore license-issue <private.pem> <holder> [--tier pro|enterprise|community] [--email <e>] [--days <n>] [--seats <n>] [--features a,b] [--out <license.json>]");
+        Console.WriteLine("  manticore seat reserve|status|release|list [--dir <seats-dir>] [--license <license.json>]");
         Console.WriteLine("  manticore app-update [check|download] [source]");
     }
 
@@ -131,12 +137,15 @@ internal static class Program
     {
         baseDir ??= AppContext.BaseDirectory;
         var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data");
+        // «data» نسبی حذف شد: پوشهٔ کاری جاری برای کاربر عادی قابل‌نوشتن است و
+        // پیش‌تر می‌توانست با یک signatures.json دست‌ساز (فقط بر اساس زمان
+        // ویرایش فایل) پایگاه سالم نصب را کنار بزند. اکنون نامزدها فقط پوشهٔ
+        // دادهٔ کاربر و پوشه‌های کنار باینری هستند.
         var candidates = new[]
         {
             local,
             Path.Combine(baseDir, "data"),
             Path.Combine(Path.GetFullPath(Path.Combine(baseDir, "..")), "data"),
-            "data"
         };
         string? bestDir = null;
         var bestStamp = DateTime.MinValue;
@@ -340,6 +349,15 @@ internal static class Program
         }
         path ??= "%SystemDrive%";
         var exe = Environment.ProcessPath ?? "manticore.exe";
+        // `manticore` اجراشده با `dotnet manticore.dll` مسیر فرایند میزبان (dotnet.exe)
+        // است؛ Task Scheduler باید خود dll را با dotnet اجرا کند، نه dotnet بی‌آرگومان.
+        if (string.IsNullOrEmpty(Environment.ProcessPath) || !File.Exists(exe))
+            exe = Path.Combine(AppContext.BaseDirectory, "manticore.dll");
+        else if (!string.Equals(Path.GetFileNameWithoutExtension(exe), "manticore", StringComparison.OrdinalIgnoreCase))
+        {
+            var cliDll = Path.Combine(AppContext.BaseDirectory, "manticore.dll");
+            if (File.Exists(cliDll)) exe = cliDll;
+        }
         if (!Manticore.Core.Settings.ScheduledScanTask.TryApply(enable, exe, path, hours, type, out var message))
         {
             Console.Error.WriteLine($"[error] {message}");
@@ -701,6 +719,19 @@ internal static class Program
     /// امضای دوباره‌ی manifest.json با کلید خصوصی ECDSA P-256 کاربر، بعد از
     /// هر تغییری در signatures.json. کلید خصوصی هیچ‌وقت از این ماشین بیرون نمی‌رود.
     /// </summary>
+    /// <summary>
+    /// نوشتن اتمیک فایل (نوشتن در .tmp و rename) تا خواننده هرگز فایل نیمه‌نوشته
+    /// نبیند و اگر برنامه وسط کار کشته شد فایل قبلی سالم بماند.
+    /// </summary>
+    private static void WriteFileAtomic(string path, string content)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, content);
+        File.Move(temp, path, overwrite: true);
+    }
+
     private static int CmdSignManifest(string[] args)
     {
         if (args.Length < 2)
@@ -736,12 +767,12 @@ internal static class Program
                 payload, System.Security.Cryptography.HashAlgorithmName.SHA256));
 
             var json = System.Text.Json.JsonSerializer.Serialize(manifest, ManifestJsonOptions);
-            File.WriteAllText(manifestPath, json);
+            WriteFileAtomic(manifestPath, json);
 
             // کلید عمومی را کنار بقیه‌ی کلیدها می‌نویسیم تا تأیید امضا در همان پوشه کار کند.
             var keysDir = Path.Combine(dataDir, "keys");
             Directory.CreateDirectory(keysDir);
-            File.WriteAllText(Path.Combine(keysDir, keyId + ".pub"),
+            WriteFileAtomic(Path.Combine(keysDir, keyId + ".pub"),
                 Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo()));
 
             Console.WriteLine($"[ok] manifest.json signed for v{manifest.Version} ({manifest.EntryCount} entries, key {keyId})");
@@ -752,6 +783,89 @@ internal static class Program
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or ArgumentException)
         {
             Console.Error.WriteLine($"[error] sign-manifest failed: {ex.Message}");
+            return 1;
+        }
+    }
+
+    /// <summary>
+    /// ساخت و امضای <c>release.json</c> برای به‌روزرسانی باینری برنامه.
+    /// پیش از این هیچ ابزاری در مخزن این فایل را نمی‌ساخت و مسیر به‌روزرسانی
+    /// خودکار (ProductUpdateService) عملاً بی‌مصرف بود: فایل باید دستی ساخته و
+    /// امضا می‌شد. امضا روی همان <see cref="ProductUpdateService.CanonicalPayload"/>
+    /// زده می‌شود تا بررسی سمت کاربر دقیقاً همین رشته را بازسازی کند.
+    /// </summary>
+    private static int CmdSignRelease(string[] args)
+    {
+        if (args.Length < 5)
+        {
+            Console.Error.WriteLine(
+                "usage: manticore sign-release <private-key.pem> <key-id> <version> <url> <package.zip> [--notes <text>] [--min-version <v>] [--out release.json]");
+            return 1;
+        }
+        var keyPath = args[0];
+        var keyId = args[1];
+        var version = args[2];
+        var url = args[3];
+        var packagePath = args[4];
+        var notes = "";
+        var minVersion = "";
+        var outPath = "release.json";
+        for (var i = 5; i < args.Length; i++)
+        {
+            var a = args[i];
+            var next = i + 1 < args.Length ? args[i + 1] : null;
+            switch (a)
+            {
+                case "--notes" when next is not null: notes = next; i++; break;
+                case "--min-version" when next is not null: minVersion = next; i++; break;
+                case "--out" when next is not null: outPath = next; i++; break;
+            }
+        }
+        if (!File.Exists(keyPath)) { Console.Error.WriteLine($"[error] private key not found: {keyPath}"); return 1; }
+        if (!File.Exists(packagePath)) { Console.Error.WriteLine($"[error] package not found: {packagePath}"); return 1; }
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            Console.Error.WriteLine($"[error] url must be absolute http(s): {url}");
+            return 1;
+        }
+        try
+        {
+            var release = new ProductRelease
+            {
+                Version = version.Trim().TrimStart('v'),
+                PublishedAt = DateTime.UtcNow,
+                Url = url,
+                Sha256 = HashFileHex(packagePath),
+                Notes = notes,
+                MinVersion = minVersion,
+                SigningKeyId = keyId,
+            };
+            var payload = ProductUpdateService.CanonicalPayload(release);
+            using var ecdsa = System.Security.Cryptography.ECDsa.Create();
+            ecdsa.ImportFromPem(File.ReadAllText(keyPath));
+            release.Signature = Convert.ToBase64String(ecdsa.SignData(
+                payload, System.Security.Cryptography.HashAlgorithmName.SHA256));
+
+            // بررسی فوری: همان چیزی که کاربر می‌بیند دوباره تأیید شود تا فایل
+            // امضاشده‌ای که خودش نمی‌خواند منتشر نشود.
+            var pub = ecdsa.ExportSubjectPublicKeyInfo();
+            if (!ProductUpdateService.Verify(pub, ProductUpdateService.CanonicalPayload(release), release.Signature))
+            {
+                Console.Error.WriteLine("[error] self-check failed: signature does not verify");
+                return 1;
+            }
+
+            WriteFileAtomic(outPath, System.Text.Json.JsonSerializer.Serialize(release, ManifestJsonOptions));
+            Console.WriteLine($"[ok] {outPath} signed for {release.Version} ({release.SigningKeyId})");
+            Console.WriteLine($"     sha256={release.Sha256}");
+            Console.WriteLine($"     url={release.Url}");
+            return 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or System.Security.Cryptography.CryptographicException or ArgumentException)
+        {
+            Console.Error.WriteLine($"[error] sign-release failed: {ex.Message}");
             return 1;
         }
     }
@@ -1118,6 +1232,11 @@ internal static class Program
         Console.WriteLine("Community: full core protection for free (1 seat).");
         Console.WriteLine("Pro / Enterprise add commercial features: EDR auto-response, TLS inspection,");
         Console.WriteLine("priority updates, multi-seat licensing and support.");
+        Console.WriteLine();
+        Console.WriteLine("What is enforced in code today: seats (max per tier), multi-seat lease");
+        Console.WriteLine("(one signed lease per device in %LOCALAPPDATA%\\Manticore\\seats, 6h heartbeat),");
+        Console.WriteLine("edr-auto-response, tls-inspection and priority-updates (interval 6h -> 1h).");
+        Console.WriteLine("central-policy, sso and sla-24h are contract/SLA items, not enforced flags.");
         return 0;
     }
 
@@ -1137,9 +1256,119 @@ internal static class Program
             Console.WriteLine($"    issued   : {p.IssuedAt:yyyy-MM-dd}");
             Console.WriteLine($"    expires  : {(p.ExpiresAt is null ? "never (perpetual)" : p.ExpiresAt.Value.ToString("yyyy-MM-dd"))}");
             Console.WriteLine($"    features : {(p.Features.Count == 0 ? "*" : string.Join(", ", p.Features))}");
+            Console.WriteLine(p.DeviceFingerprint is null
+                ? "    binding  : none (portable license)"
+                : $"    binding  : device {p.DeviceFingerprint}" +
+                  (status.DeviceMismatch ? "  ← this device does not match" : ""));
         }
         Console.WriteLine($"    key id   : {(status.KeyId.Length == 0 ? "-" : status.KeyId)}");
+        if (status.Valid)
+        {
+            // سیاست سطح: seats مؤثر و فاصلهٔ به‌روزرسانی همان چیزی است که برنامه اعمال می‌کند.
+            Console.WriteLine($"    seats max: {Manticore.Update.LicenseService.EffectiveSeats(status)}/{Manticore.Update.LicenseService.MaxSeatsFor(status.Tier)}");
+            Console.WriteLine($"    update   : every {Manticore.Update.LicenseService.UpdateIntervalHours(status)}h");
+        }
         return status.Valid ? 0 : 2;
+    }
+
+    /// <summary>
+    /// رزرو/نمایش نشست‌های هم‌زمان مجوز (multi-seat).
+    /// <para>
+    /// نشست‌ها فایل‌های امضاشده در پوشهٔ داده هستند؛ سقف مؤثر از سطح مجوز می‌آید و
+    /// برای مجوز بدون <c>multi-seat</c> به ۱ محدود می‌شود. برای رزرو کردن نشست،
+    /// کلید خصوصی فروشنده لازم است (فقط ابزار داخلی فروشنده؛ کاربر عادی هرگز آن را
+    /// ندارد). بدون کلید، فقط وضعیت نشان داده می‌شود.
+    /// </para>
+    /// </summary>
+    private static int CmdSeat(string[] args)
+    {
+        var sub = args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal)
+            ? args[0].ToLowerInvariant() : "status";
+        string? dir = null, licensePath = null, keyPath = null;
+        for (var i = 1; i < args.Length; i++)
+        {
+            var a = args[i];
+            var next = i + 1 < args.Length ? args[i + 1] : null;
+            switch (a)
+            {
+                case "--dir" when next is not null: dir = next; i++; break;
+                case "--license" when next is not null: licensePath = next; i++; break;
+                case "--key" when next is not null: keyPath = next; i++; break;
+            }
+        }
+        var status = LicenseService.Load(licensePath);
+        var seatDir = dir ?? Manticore.Update.SeatLeaseService.DefaultSeatDir;
+        if (sub == "list")
+        {
+            if (!status.Valid || status.Payload is not { } lp)
+            {
+                Console.Error.WriteLine($"[error] {status.Message}");
+                return 2;
+            }
+            var leases = Manticore.Update.SeatLeaseService.LiveLeases(seatDir, lp.LicenseId, DateTime.UtcNow, out var bad);
+            Console.WriteLine($"[i] seats dir : {seatDir}");
+            Console.WriteLine($"[i] license   : {lp.LicenseId} ({status.Tier})");
+            Console.WriteLine($"[i] live      : {leases.Count}/{Manticore.Update.LicenseService.EffectiveSeats(status)}");
+            foreach (var l in leases)
+                Console.WriteLine($"    {l.MachineId,-24} {l.Holder,-20} last seen {l.LastSeen:u}");
+            if (bad > 0) Console.WriteLine($"[!] {bad} unreadable/unsigned lease file(s) ignored");
+            return 0;
+        }
+        if (sub == "release")
+        {
+            var released = Manticore.Update.SeatLeaseService.Release(status, seatDir);
+            Console.WriteLine($"[{(released ? "ok" : "info")}] {(released ? "seat lease released for this device" : "no seat lease held by this device")}");
+            return released ? 0 : 0;
+        }
+        if (sub == "reserve")
+        {
+            if (keyPath is not null && !File.Exists(keyPath))
+            {
+                Console.Error.WriteLine($"[error] private key not found: {keyPath}");
+                return 1;
+            }
+            var pem = keyPath is null ? null : File.ReadAllText(keyPath);
+            var r = Manticore.Update.SeatLeaseService.Reserve(status, seatDir, privateKeyPem: pem);
+            Console.WriteLine($"[{(r.Allowed ? "ok" : "deny")}] {r.Message}");
+            return r.Allowed ? 0 : 3;
+        }
+        // status (پیش‌فرض)
+        Console.WriteLine($"[i] seats dir : {seatDir}");
+        Console.WriteLine($"[{(status.Valid ? "ok" : "info")}] {status.Message}");
+        if (status.Valid)
+        {
+            var effective = Manticore.Update.LicenseService.EffectiveSeats(status);
+            var multi = Manticore.Update.LicenseService.HasFeature(status, Manticore.Update.LicenseService.FeatureNames.MultiSeat);
+            Console.WriteLine($"    seats    : {effective} (multi-seat: {(multi ? "yes" : "no")})");
+            if (status.Payload is { } lp2)
+            {
+                var leases = Manticore.Update.SeatLeaseService.LiveLeases(seatDir, lp2.LicenseId, DateTime.UtcNow, out var bad);
+                Console.WriteLine($"    in use   : {leases.Count}/{effective}");
+                foreach (var l in leases)
+                    Console.WriteLine($"      {l.MachineId,-24} last seen {l.LastSeen:u}");
+                if (bad > 0) Console.WriteLine($"[!] {bad} unreadable/unsigned lease file(s) ignored");
+            }
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// چاپ شناسهٔ دستگاه و اثر انگشت «دستگاه + کاربر» این رایانه. خروجی اثر انگشت
+    /// برای گره‌زدن مجوز به این دستگاه به <c>license-issue --device</c> داده می‌شود.
+    /// </summary>
+    private static int CmdLicenseDevice(string[] args)
+    {
+        var id = DeviceIdentity.Current();
+        if (args.Contains("--fingerprint", StringComparer.OrdinalIgnoreCase))
+        {
+            Console.WriteLine(id.Fingerprint);
+            return 0;
+        }
+        Console.WriteLine($"machine    : {id.MachineId}");
+        Console.WriteLine($"user       : {id.UserName}");
+        Console.WriteLine($"fingerprint: {id.Fingerprint}");
+        Console.WriteLine("[i] به‌روزرسانی: manticore license-issue <private.pem> <holder> --device " + id.Fingerprint);
+        return 0;
     }
 
     private static int CmdLicenseKeygen(string[] args)
@@ -1150,8 +1379,14 @@ internal static class Program
             return 1;
         }
         var (pem, pub) = LicenseService.GenerateKeyPair();
-        File.WriteAllText(args[0], pem);
+        WriteFileAtomic(args[0], pem);
+        // کلید خصوصی فروشنده: هر کسی که این فایل را بخواند می‌تواند مجوز جعل کند.
+        // روی ویندوز ACL فایل به کاربر جاری/Administrators/System محدود می‌شود و
+        // اگر این کار ممکن نباشد صریح هشدار داده می‌شود.
+        var locked = Manticore.Core.Settings.DataFolderAcl.ApplyToFile(args[0]);
         Console.WriteLine($"[ok] private key written to {args[0]} (keep it secret, never commit)");
+        if (!locked && OperatingSystem.IsWindows())
+            Console.WriteLine("[warn] could not restrict the key file ACL; check permissions manually.");
         Console.WriteLine($"[i] pin this public key in LicenseService.VendorPublicKeyBase64:");
         Console.WriteLine($"    {pub}");
         return 0;
@@ -1161,7 +1396,8 @@ internal static class Program
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("usage: manticore license-issue <private.pem> <holder> [--tier pro] [--email <e>] [--days <n>] [--seats <n>] [--features a,b] [--out <license.json>]");
+            Console.Error.WriteLine("usage: manticore license-issue <private.pem> <holder> [--tier pro] [--email <e>] [--days <n>] [--seats <n>] [--features a,b] [--device <fingerprint>] [--out <license.json>]");
+            Console.Error.WriteLine("  --device <fingerprint>  مجوز را به دستگاه/کاربر با این اثر انگشت گره می‌زند (خروجی `manticore license device`).");
             return 1;
         }
         var keyPath = args[0];
@@ -1188,14 +1424,21 @@ internal static class Program
                     payload.ExpiresAt = DateTime.UtcNow.AddDays(days); i++; break;
                 case "--features" when next is not null:
                     payload.Features = next.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(); i++; break;
+                case "--device" when next is not null:
+                    payload.DeviceFingerprint = next.Trim();
+                    payload.MachineId = next.StartsWith(DeviceIdentity.IdPrefix, StringComparison.Ordinal)
+                        ? next.Trim() : null;
+                    i++; break;
                 case "--out" when next is not null: outPath = next; i++; break;
             }
         }
         if (!File.Exists(keyPath)) { Console.Error.WriteLine($"[error] private key not found: {keyPath}"); return 1; }
         var file = LicenseService.Issue(payload, File.ReadAllText(keyPath));
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
-        File.WriteAllText(outPath, LicenseService.Serialize(file));
+        WriteFileAtomic(outPath, LicenseService.Serialize(file));
         Console.WriteLine($"[ok] license {payload.LicenseId} issued for {holder} ({payload.Tier})");
+        Console.WriteLine(payload.DeviceFingerprint is null
+            ? "     binding: none (portable license)"
+            : $"     binding: device {payload.DeviceFingerprint}");
         Console.WriteLine($"     written to {outPath}");
         return 0;
     }

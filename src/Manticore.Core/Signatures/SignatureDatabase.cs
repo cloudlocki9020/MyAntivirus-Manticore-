@@ -535,6 +535,9 @@ public sealed class SignatureDatabase
         Array.Clear(ruleHit, 0, ruleCount);
         try
         {
+            // بودجهٔ زمان regex برای کل این فایل: هم مسیر ایندکس لنگر و هم
+            // مسیر قاعده‌های بدون لنگر از همین بودجه استفاده می‌کنند.
+            var regexCache = new RegexWindowCache();
             if (slotCount > 0)
             {
                 var matched = slotMatched!;
@@ -548,7 +551,7 @@ public sealed class SignatureDatabase
                 var hitContext = new HitContext(
                     data.ToArray(), upper.ToArray(),
                     matched, hits, slotRule, slotPatterns,
-                    new RegexWindowCache(), yieldEvery, ct);
+                    regexCache, yieldEvery, ct);
                 void OnHit(int slot, int anchorPosition) => hitContext.Handle(slot, anchorPosition);
                 var maxVisits = Math.Max(65_536L, data.Length * 8L);
                 var visits = 0L;
@@ -594,7 +597,7 @@ public sealed class SignatureDatabase
                     if (start > slotCount || ruleSlotCount[ri] < 0
                         || start + ruleSlotCount[ri] > slotCount) continue;
                     var results = slotMatched!.AsSpan(start, ruleSlotCount[ri]);
-                    if (!rule.MatchesWithPatternResults(data, results, out var identifier)) continue;
+                    if (!rule.MatchesWithPatternResults(data, results, out var identifier, regexCache.Budget)) continue;
                     return (rule, source, identifier);
                 }
                 if (!rule.Matches(data, upper, out var identifier2)) continue;

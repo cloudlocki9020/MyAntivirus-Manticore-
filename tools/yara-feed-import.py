@@ -31,7 +31,19 @@ UA = {"User-Agent": "Manticore-Nightly/1.0"}
 # (شناسهٔ منبع، مخزن، شاخه، مسیر ریشهٔ قواعد، برچسب Vendor)
 DEFAULT_SOURCES = [
     ("yara-rules-community", "Yara-Rules/rules", "master", "malware", "yara-rules-community"),
+    # شاخه‌های دیگر Yara-Rules: هر کدام یک ریشهٔ جدا در همان مخزن است و با
+    # شناسهٔ مستقل کش می‌شود تا اجرای شبانه بخش شکسته‌شده را دوباره نگیرد.
+    ("yara-rules-antidebug", "Yara-Rules/rules", "master", "antidebug_antivm", "yara-rules-community"),
+    ("yara-rules-capabilities", "Yara-Rules/rules", "master", "capabilities", "yara-rules-community"),
+    ("yara-rules-crypto", "Yara-Rules/rules", "master", "crypto", "yara-rules-community"),
+    ("yara-rules-cve", "Yara-Rules/rules", "master", "cve_rules", "yara-rules-community"),
+    ("yara-rules-email", "Yara-Rules/rules", "master", "email", "yara-rules-community"),
+    ("yara-rules-exploit-kits", "Yara-Rules/rules", "master", "exploit_kits", "yara-rules-community"),
+    ("yara-rules-maldocs", "Yara-Rules/rules", "master", "maldocs", "yara-rules-community"),
+    ("yara-rules-utils", "Yara-Rules/rules", "master", "utils", "yara-rules-community"),
     ("elastic-protections", "elastic/protections-artifacts", "main", "yara/rules", "elastic-protections"),
+    # Neo23x0/signature-base: ۷۵۴ فایل قاعدهٔ APT/وب‌شل/ابزار نشت اطلاعات.
+    ("neo23x0-signature-base", "Neo23x0/signature-base", "master", "yara", "neo23x0-signature-base"),
 ]
 
 RULE_START = re.compile(r"^\s*(?:private\s+|global\s+)?rule\s+([A-Za-z_][A-Za-z0-9_]*)", re.M)
@@ -41,6 +53,13 @@ MAGIC_ONLY = re.compile(
 )
 # برچسب‌های عمومی که قاعده را به «تشخیص کلاس سند» تبدیل می‌کنند، نه بدافزار مشخص.
 WEAK_TAGS = {"pdf", "raw", "maldoc", "suspicious"}
+
+# قاعده‌هایی که یک regex عمومی (base64/URL) را تشخیص می‌دهند و فایل‌های متنی سالم را
+# «تهدید» می‌کنند؛ نام‌ها با پیشوند فروشنده مقایسه می‌شوند و هرگز وارد پایگاه نمی‌شوند.
+BLOCKED_RULES = {
+    "yara-rules-community.contains_base64",
+    "yara-rules-community.url",
+}
 
 
 def fetch(url: str, timeout: int = 40) -> bytes:
@@ -181,6 +200,7 @@ def main() -> int:
     db = json.load(open(db_path, encoding="utf8"))
     existing = {(e.get("Vendor") or "", e.get("Name") or "") for e in db["Entries"]}
     existing_names = {e.get("Name") or "" for e in db["Entries"]}
+    existing_bodies = {_rule_body(e.get("Rule") or "") for e in db["Entries"] if e.get("Rule")}
 
     stats = {"sources": {}, "added": 0, "validated": 0, "rejected": 0, "filtered": 0}
     added_total = 0
@@ -215,9 +235,22 @@ def main() -> int:
                 if norm not in keep:
                     rejected += 1
                     continue
-                entry_name = f"{vendor}.{rule_name}"
+                # پیشوند نام باید کوتاه و یکنواخت باشد: نام‌های قبلی این منبع با
+                # «Neo23x0.» ثبت شده‌اند، پس همان الگو ادامه می‌یابد تا یک قاعده
+                # با دو نام در پایگاه نیاید.
+                name_prefix = "Neo23x0" if vendor == "neo23x0-signature-base" else vendor
+                entry_name = f"{name_prefix}.{rule_name}"
+                if entry_name in BLOCKED_RULES:
+                    filtered += 1
+                    continue
                 if entry_name in existing_names:
                     continue
+                # تکراری بر اساس بدنهٔ قاعده: نام‌های متفاوت با قاعدهٔ یکسان (مثلاً
+                # Neo23x0.SUSP_X و neo23x0-signature-base.SUSP_X) نباید دوباره وارد شوند.
+                if _rule_body(norm) in existing_bodies:
+                    rejected += 1
+                    continue
+                existing_bodies.add(_rule_body(norm))
                 existing_names.add(entry_name)
                 db["Entries"].append(
                     {
@@ -252,6 +285,11 @@ def main() -> int:
 
     print(json.dumps(stats, ensure_ascii=False))
     return 0
+
+
+def _rule_body(rule: str) -> str:
+    """بدنهٔ قاعده را برای مقایسهٔ تکراری‌ها یکسان می‌کند (فاصله‌ها/خطوط)."""
+    return re.sub(r"\s+", " ", (rule or "").strip())
 
 
 def batch_validate(pending, cache_dir: str) -> set[str]:

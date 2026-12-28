@@ -21,8 +21,8 @@ public sealed class CliPerformanceTests : IDisposable
         _output = output;
         _root = Path.Combine(Path.GetTempPath(), "manticore-cli-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_root);
-        // FindDataDir نامزد نسبی "data" (پوشهٔ کاری پردازه) هم دارد؛ تست باید در
-        // پوشه‌ای خالی اجرا شود تا پوشهٔ data مخزن جواب را نگیرد.
+        // نامزد نسبی "data" (پوشهٔ کاری پردازه) در پچ امنیتی حذف شد؛ تست همچنان
+        // در پوشه‌ای خالی اجرا می‌شود تا پوشهٔ data مخزن جواب را نگیرد.
         _previousCwd = Directory.GetCurrentDirectory();
         Directory.SetCurrentDirectory(_root);
     }
@@ -101,6 +101,27 @@ public sealed class CliPerformanceTests : IDisposable
             Assert.Equal(dataUnder, picked);
     }
 
+
+    [Fact]
+    public void FindDataDir_IgnoresDataFolderInWorkingDirectory()
+    {
+        // پچ امنیتی: نامزد نسبی «data» (پوشهٔ کاری) حذف شد. پوشهٔ کاری جاری
+        // (_root) را یک پوشهٔ data با signatures.json بسیار تازه می‌دهیم؛ چون
+        // نامزد sibling هم ../data از baseDir است، baseDir را دو سطح پایین‌تر
+        // می‌بریم تا _root/data هیچ‌کدام از نامزدهای مطلق نباشد و فقط از راه
+        // نامزد نسبیِ حذف‌شده قابل انتخاب بود.
+        var baseDir = Path.Combine(_root, "nested", "bin3");
+        Directory.CreateDirectory(baseDir);
+        var cwdData = Path.Combine(_root, "data");
+        Directory.CreateDirectory(cwdData);
+        var rogue = Path.Combine(cwdData, "signatures.json");
+        File.WriteAllText(rogue, "{}");
+        File.SetLastWriteTimeUtc(rogue, new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        var picked = Program.FindDataDir(baseDir);
+        Assert.NotEqual(Path.GetFullPath(cwdData), Path.GetFullPath(picked));
+        Assert.True(Path.IsPathFullyQualified(picked));
+    }
 
     [Fact]
     public void ScanReport_RejectsMissingValueInsteadOfWritingSwitchName()

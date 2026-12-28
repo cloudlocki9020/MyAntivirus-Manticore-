@@ -1,0 +1,285 @@
+# تغییرات Manticore Security Suite
+
+این فایل تاریخچهٔ نسخه‌ها را یک‌جا نگه می‌دارد. قالب: [Keep a Changelog](https://keepachangelog.com/fa/1.1.0/)
+و شماره‌گذاری معنایی (Major.Minor.Patch).
+
+نسخهٔ جاری: **۲٫۳۳٫۰**
+
+---
+
+## [Unreleased] — دورهای سخت‌سازی امنیتی (بدون تغییر نسخه)
+
+این تغییرات پس از بستهٔ ۲.۳۳.۰ انجام شده‌اند و در نسخهٔ بعدی منتشر می‌شوند. جزئیات
+کد و شاهد هر مورد در `PATCH-REPORT.md` است.
+
+### امنیت
+
+- **تأیید امضا بدون fallback متغیر محیطی**: کلید عمومی امضا فقط از
+  `SignatureUpdateService.PinnedKeys` می‌آید؛ مسیر `MANTICORE_SIGNING_PUBKEY` حذف شد
+  (`ManticoreCloudEngine` هم فقط `PinnedKeys` را می‌پذیرد).
+- **بررسی پایگاه روی دیسک پیش از پذیرش**: `VerifyDatabaseOnDisk` در
+  `MainWindow.LoadEngine` پیش از بارگذاری پایگاه یا `.bak`؛ نامزد نسبی `"data"` حذف شد
+  و بارگذاری `signatures.mcd` اولویت گرفت.
+- **سقف GunZip در برابر بمب فشرده‌سازی**: `BoundedGunZip` با سقف بایت واقعی
+  (۵۱۲MB پایگاه، ۲۵۶MB ایندکس/KEV، ۱۲۸MB آرشیو YARA، ۵۰٬۰۰۰ ورودی).
+- **احراز هویت مرز مینی‌فیلتر**: کوکی ۳۲ بایتی + بیت `MANTICORE_FLAG_AUTHENTICATED` +
+  اتصال تک‌کلاینتی در `ManticoreMinifilter.c`، `MinifilterProtocol`، `MinifilterClient`.
+- **اعتبارسنجی استثناها (`ExclusionPolicy`)**: رد مسیر نسبی، ریشهٔ درایو، پوشه‌های
+  سیستمی/پروفایل، `%VAR%`، نام کوتاه ۸.۳ و پیوند نمادین به پوشهٔ محافظت‌شده؛ تطبیق
+  از طریق مقصد پیوند. استثناهای ردشده در `RejectedExclusions` با هشدار در UI.
+- **یکپارچگی تنظیمات (`SettingsIntegrity`)**: پاکت `settings.json.sig` (HMAC-SHA256)؛
+  دست‌کاری فایل به پیش‌فرض‌های امن می‌انجامد.
+- **گره‌زدن مجوز به دستگاه/کاربر (`DeviceIdentity`)**: فیلد `device` اختیاری در payload
+  مجوز، `LicenseStatus.DeviceMismatch`، ترتیب بررسی امضا → انقضا → دستگاه، دستور
+  `license-device` و `license-issue --device`.
+- **بودجهٔ regex در سطح اسکن (`RegexBudget`)**: سقف ۱۵۰۰ms پیش‌فرض تا قاعدهٔ بدخیم
+  اسکن را قفل نکند؛ سقف `MaxSweepSeenEntries = 50_000` برای `_lastSweepSeen`.
+- **سخت‌سازی به‌روزرسانی باینری**: `ProductUpdateInstaller` با سقف ۲GB/۱۰۰٬۰۰۰ ورودی،
+  نسبت فشردگی ۲۰۰، بررسی Authenticode (`WinVerifyTrust` آفلاین)، ACL پوشهٔ پشتیبان و
+  `RollbackToBackup`.
+- **نصب‌کننده**: بررسی یکپارچگی `SHA256SUMS.txt` پیش از هر کپی
+  (`InstallerEngine.VerifyPayloadIntegrity`)؛ `Install.cmd` هم هش `Manticore.exe` را با
+  `certutil` مقایسه می‌کند؛ `tools/check-setup-package.ps1` هش‌ها و
+  `Test-Authenticode` را گزارش می‌کند.
+- **امضای `release.json` در انتشار**: دستور جدید `manticore sign-release` و مرحلهٔ
+  «Build and sign release.json» در `release.yml` (با `SIGNING_KEY_PEM`).
+- **CI/CD**: `permissions` حداقلی، کلید امضای موقت با ACL و حذف در `finally`، همهٔ
+  `uses:`ها با SHA چهل‌رقمی pin شدند و `.github/dependabot.yml` هفتگی اضافه شد.
+- **نوشتن اتمیک فایل‌ها**: `WriteFileAtomic` در CLI و `DataFolderAcl.ApplyToFile` برای
+  کلید مجوز.
+- **صفر شدن بافر AMSI** پس از هر اسکن (`Array.Clear` در `finally`).
+- **لاگ‌گیری از بالادست TLS نامعتبر** (`TlsInspectionProxy.Upstream`).
+- **سقف بایت واقعی در `ReadTextBounded`** برای فیدها.
+
+### افزوده
+
+- **وارد کردن مجوز در UI**: دکمهٔ «وارد کردن مجوز…» در نوار کناری؛ فایل `license.json`
+  اعتبارسنجی (امضا/انقضا/گره دستگاه) و فقط در صورت معتبر بودن در مسیر پیش‌فرض
+  نوشته می‌شود (`LicenseService.Deserialize`).
+- **به‌روزرسانی باینری در UI**: کارت «برنامه (باینری)» در صفحهٔ به‌روزرسانی —
+  `CheckAsync` → `DownloadAsync` → `ProductUpdateInstaller.Install`.
+- **`docs/SECURITY.md`**: سیاست افشای آسیب‌پذیری، مدل تهدید و تضمین‌ها.
+- **`CHANGELOG.md`**: همین فایل.
+- **`manticore sign-release`** برای ساخت و امضای `release.json`.
+- **`tools/sign-release.ps1`** و `docs/code-signing.md` برای امضای Authenticode.
+- **`installer/make-setup-package.py`**، `tools/check-setup-package.ps1`،
+  `tools/sign-release.ps1`.
+
+### تغییر
+
+- `app.manifest` به نسخهٔ `2.33.0.0` هم‌راستا شد.
+- CI حالا هر سه مجموعهٔ تست را اجرا می‌کند: `Manticore.Tests`، `Manticore.App.Tests`،
+  `Manticore.Setup.Tests`.
+- زمان‌بندی اسکن (`ScheduledScanTask`): بازهٔ ۱..۲۳ ساعت مستقیم `/SC HOURLY /MO n`،
+  ۲۴ ساعت `/SC DAILY /MO 1`، بیشتر از آن روزانه با سقف ۳۶۵ روز؛ پشتیبانی مسیر `.dll`
+  از طریق `dotnet.exe`.
+- `Diagnostics.cmd` هشدار حریم خصوصی را نشان می‌دهد.
+
+### اصلاح
+
+- تست شکنندهٔ `StartupEndToEndTests.DiagnoseStartup_OnTheRealLog_MatchesTheDfa` که به
+  `startup.log` مشترک وابسته بود (در حضور میزبان بیگانه skip می‌کند).
+- `ScheduledScanTask.BuildScheduleFlags` که بازهٔ ۱۲ ساعت را `/MO 1` روزانه می‌ساخت.
+
+---
+
+## [2.33.0] — 2026 — ریلیز بسته‌بندی (بدون تغییر رفتاری)
+
+### تغییر
+
+- **نسخهٔ محصول به ۲٫۳۳٫۰** در `Directory.Build.props` (AssemblyVersion/FileVersion
+  هم به‌روز شد) و بسته‌های `dist/`: `Manticore-2.33.0-win64.zip` (پرتابل)،
+  `Manticore-2.33.0-win64.msi` (WiX v3) و `Manticore-Setup-2.33.0-win64.zip` (نصاب
+  WPF + payload).
+- **بنر CLI دیگر نسخهٔ دستی ندارد**: `manticore --version` عدد نسخه را از
+  `AssemblyVersion` می‌خواند (`Program.ProductVersion`).
+
+---
+
+## [2.32.0] — رفع باگ‌های زندهٔ اجرا
+
+### اصلاح
+
+- **`IndexOutOfRangeException`/`ArgumentOutOfRangeException` در `MatchRules`**:
+  `ReleaseIndexes` و `MatchRules`/`MatchPlainPatterns` زیر قفل `_indexGate`؛ سه تست
+  هم‌زمانی در `IndexConcurrencyRegressionTests`.
+- **رگکس «همه‌گیر» در فیدها** (`/([\w\.-]+)/`): `YaraRule.IsCatchAllRegex` چنین
+  الگوهایی را در زمان تجزیه رد می‌کند (`CatchAllRegexRegressionTests`).
+- **دو باگ ایندکس اینتل**: نوع‌های `sha256_hash`/`md5_hash`/`sha1_hash` در ایندکس هش
+  ثبت می‌شوند؛ `Match` برخورد هش را برای فایل‌های خالی هم انجام می‌دهد.
+
+### افزوده
+
+- **سوئیچ `--multi-instance`** برای اجرای یک نمونهٔ دوم هنگام دیباگ.
+- **بستهٔ نصب ۲٫۳۲٫۰** و `./publish.sh` برای ساخت بستهٔ اپ و setup.
+- **پشتیبانی `.mcd` و فشرده‌سازی اینتل تهدید**: قالب `MCI1` برای `threat-intel.json`
+  (`ThreatIntelCodec`)، دستور `manticore compact-db [data-dir] [--intel]`.
+  روی دادهٔ واقعی: پایگاه ۸۳٪ و اینتل ۹۳٪ کوچک‌تر.
+- **تنظیمات زنده**: `SandboxAnalysisEnabled`/`MemoryAnalysisEnabled`/
+  `StaticDeepScanEnabled` به لایه‌های واقعی وصل شدند؛ `EdrSelfDefense` با
+  `MemorySnapshot` (سقف ۲MiB).
+- **سیاست `Untrusted`/`Confidence`**: امضای بدون اعتماد با اطمینان کمتر از ۵۰ یک پله
+  تنزل می‌یابد (`UntrustedConfidencePolicyTests`).
+
+### سخت‌سازی نصب‌کننده و CLI
+
+- `InstallCli` واقعاً اثر دارد (پوشهٔ `cli/` کپی نمی‌شود)، `UninstallString` درست شد،
+  کلید `App Paths\Manticore.exe` نوشته می‌شود.
+- شکست میان‌بر/رجیستری دیگر کل نصب را ناموفق نمی‌کند.
+- `--report` بدون مقدار پیام usage می‌دهد و با کد ۱ خارج می‌شود.
+- کارایی: Aho-Corasick DFA، `ProductVersion` کش‌شده، بافرهای `[ThreadStatic]` و
+  `ArrayPool<byte>` (به `OPTIMIZATION-NOTES.md` نگاه کنید).
+- **تست‌ها**: دو پروژهٔ تست جدید `tests/Manticore.App.Tests` و
+  `tests/Manticore.Setup.Tests`.
+
+---
+
+## [2.31.0] — تعمیر فیدهای مرده
+
+### اصلاح
+
+- منابعی که دیگر پاسخ نمی‌دادند جایگزین شدند: `database.clamav.net` (403)،
+  `talosintelligence.com/documents/ip-blacklist` (403)،
+  `urlhaus.abuse.ch/downloads/hostfile/` (410).
+
+### افزوده
+
+- منابع جدید: IPsum سطح ۲/۳/۴، OSINT.digitalside.it.
+
+---
+
+## [2.30.0] — به‌روزرسانی فیدها که واقعاً تمام می‌شود
+
+### اصلاح
+
+- پایان دادن به به‌روزرسانی‌هایی که نیمه‌کاره می‌ماندند (فیدهای بزرگ و مهلت).
+
+---
+
+## [2.29.0] — فایروال هوشمند در همهٔ سطوح حفاظت
+
+### تغییر
+
+- `WfpFirewall` روی همهٔ سطوح حفاظت فعال است (نه فقط سطح Full)؛ مسدودسازی
+  دامنه/آدرس و پاسخ خودکار به نشت شبکه به بالا بردن سطح حفاظت وابسته نیست.
+- `WinDivertCapture` روی همهٔ سطوح فعال است؛ نبود درایور فقط یادداشت است.
+
+---
+
+## [2.28.0] — ایندکس‌های سبک و اسکن منصفانه
+
+### تغییر
+
+- ایندکس‌های امضا/قاعده سبک‌تر و اسکن منصفانه‌تر (نوبت‌دهی `ScanFairness`).
+
+---
+
+## [2.27.0] — انتشار فقط نسخه
+
+`Directory.Build.props` روی `2.27.0`؛ اسکریپت‌های نصب و بنر CLI هم‌راستا شدند. بدون
+تغییر در تشخیص/حفاظت/رابط کاربری.
+
+---
+
+## [2.26.0] — سخت‌سازی، اسکن فایل بزرگ و قرنطینهٔ جریانی
+
+### امنیت
+
+- **کلیدهای امضای pin‌شده**: `SignatureUpdateService.PinnedKeys` (چهار کلید)؛ کلید عمومی
+  تزریق‌شده در پوشهٔ داده دیگر پذیرفته نمی‌شود.
+- **قرنطینهٔ جریانی** برای فایل‌های بزرگ.
+- **اسکن فایل بزرگ** تا ۱۲۸MiB.
+
+### اصلاح
+
+- **قضاوت منصفانه**: تشخیص هیوریستیک به‌تنهایی قرنطینه نمی‌کند؛ `ProcessSuspicion` با
+  امتیازدهی بازنویسی شد.
+- حافظهٔ محدود (سقف‌های صریح)، پس‌زمینهٔ بی‌صدا.
+
+---
+
+## [2.25.0] — تم روشن برای برنامه و نصاب
+
+- تم روشن (`LightTheme`) در UI و `Manticore.Setup`؛ `SetupTheme` روی `settings.json`
+  برنامه می‌نویسد.
+
+---
+
+## [2.24.0] — جادوگر نصب، دکتر وب و رفع یخ‌زدگی UI
+
+- **دکتر وب (Web Doctor)**: تعمیر یک‌کلیکی شبکه در برنامه و در CLI
+  (`manticore netdoctor check | fix | run`).
+- **جادوگر نصب** (`src/Manticore.Setup`).
+- رفع یخ‌زدگی رابط کاربری هنگام اسکن.
+
+---
+
+## [2.23.0] — رادار پروسه‌ها قرنطینه را رعایت می‌کند، استثناها همه‌جا اعمال می‌شوند
+
+- `PidRadarView` مسیرهای قرنطینه‌شده را نادیده می‌گیرد.
+- استثناها در همهٔ مسیرهای اسکن اعمال می‌شوند.
+
+---
+
+## [2.22.0] — بازگردانی گروهی قرنطینه و انتخاب سطر‌به‌سطر
+
+- انتخاب چندتایی و بازگردانی گروهی در صفحهٔ قرنطینه.
+
+---
+
+## [2.21.0] — پایگاه امضای بزرگ‌تر
+
+- آرشیوهای زندهٔ abuse.ch، ClamAV و حافظهٔ محلی؛ ادغام در پایگاه `+feeds`.
+
+---
+
+## [2.20.0] — منابع به‌روزرسانی، شکار لحظه‌ای، خودبازیابی، کنترل فایروال
+
+- منابع به‌روزرسانی چندگانه و آینه‌ها (`MANTICORE_UPDATE_SOURCE`,
+  `MANTICORE_UPDATE_MIRRORS`).
+- شکار لحظه‌ای و خودبازیابی سرویس.
+- کنترل فایروال از CLI: `manticore firewall status | on | off | secure | block | unblock`.
+
+---
+
+## [2.19.0] — IOCهای هش، دسته‌بندی پروسه‌ها با ETW، probeهای آگاه به دسترسی
+
+- پشتیبانی IOC هش SHA-1/SHA-256/MD5 در فیدها.
+- دسته‌بندی پروسه‌ها با ETW.
+- `manticore probe` کد خروج ۳ برای «نیازمند کنسول Administrator» می‌دهد.
+
+---
+
+## [2.18.0] — لایه‌های کرنل/شبکه، پشتیبانی SHA-1، مسدودسازی فیدمحور
+
+- لایه‌های کرنل و شبکه (WFP، WinDivert، مینی‌فیلتر).
+- مسدودسازی دامنه‌های فید زندهٔ تهدید.
+
+---
+
+## [2.17.0] — رادار پروسه‌ها، پرداخت UI و موتور
+
+- `ProcessSuspicion.Score` و رادار پروسه‌ها؛ نمایش پروسه‌های مشکوک.
+- نمایش CPU درصدی و نشان مشکوک در پایشگر پروسه‌ها.
+- `VirusTotalEngine` با سقف ۴ درخواست در دقیقه.
+
+---
+
+## [2.16.0] — سخت‌سازی امنیتی
+
+- **پیش‌فرض‌های امن**: `ProtectionMode = normal`، `EdrAutoResponseEnabled = false`،
+  `TlsInspectionEnabled = false`.
+- **اعمال استثناها** در موتور و محافظت لحظه‌ای.
+- **پاسخ EDR واقعی** با `ThreatResponseExecutor` و بررسی مسیر ایمیج پروسه پیش از
+  پایان دادن به آن (fail-closed).
+- **بودجهٔ آرشیو ۶۴MiB** که درست محاسبه می‌شود.
+- **تجزیهٔ مقاوم YARA-lite** (کلمهٔ `rule` واقعی، نه اولین زیررشته).
+- فایل‌های ردشده در خلاصهٔ اسکن صریح گزارش می‌شوند.
+- `MANTICORE_UPDATE_SOURCE` برای مبدأ به‌روزرسانی خودمیزبان.
+
+---
+
+## [2.15.0] و پیش از آن
+
+تاریخچهٔ کامل نسخه‌های ۲٫۱۵٫۰ و قدیمی‌تر در بخش نسخه‌ها در `README.md` آمده است
+(بخش‌های `## 2.15.0` تا `## 2.1.0`).

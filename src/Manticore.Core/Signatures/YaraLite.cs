@@ -7,9 +7,47 @@ namespace Manticore.Core.Signatures;
 
 public enum YaraPatternKind { Text, Hex, Regex }
 
+/// <summary>
+/// بودجهٔ زمان تطبیق regex در یک فایل. هر الگوی regex حداکثر ۲۵۰ میلی‌ثانیه
+/// طول می‌کشد (RegexMatchTimeoutException)، اما با هزاران قاعدهٔ regex در پایگاه
+/// یک فایل می‌توانست اسکن را دقیقه‌ها معلق کند (DoS روی محافظت لحظه‌ای).
+/// این بودجه جمع زمان تطبیق regex یک فایل را سقف‌دار می‌کند؛ پس از آن
+/// تطبیق‌های regex بعدی «بی‌تطبیق» برمی‌گردند و اسکن ادامه پیدا می‌کند.
+/// </summary>
+public sealed class RegexBudget
+{
+    /// <summary>سقف کل زمان تطبیق regex برای یک فایل (پیش‌فرض).</summary>
+    public static readonly TimeSpan DefaultLimit = TimeSpan.FromMilliseconds(1500);
+
+    private readonly long _deadlineTicks;
+    private bool _exhausted;
+
+    private RegexBudget(long deadlineTicks) => _deadlineTicks = deadlineTicks;
+
+    public static RegexBudget Start(TimeSpan limit) =>
+        new(Environment.TickCount64 + (long)Math.Max(1, limit.TotalMilliseconds));
+
+    public static RegexBudget Start() => Start(DefaultLimit);
+
+    /// <summary>آیا بودجه تمام شده است؟ (پس از این نقطه هیچ regex دیگری اجرا نمی‌شود.)</summary>
+    public bool IsExhausted
+    {
+        get
+        {
+            if (_exhausted) return true;
+            if (Environment.TickCount64 < _deadlineTicks) return false;
+            _exhausted = true;
+            return true;
+        }
+    }
+}
+
 internal sealed class RegexWindowCache
 {
     private string? _latin1;
+
+    /// <summary>بودجهٔ زمان regex این فایل؛ در اولین استفاده ساخته می‌شود.</summary>
+    public RegexBudget Budget { get; } = RegexBudget.Start();
 
     public string Latin1(ReadOnlySpan<byte> data)
     {
@@ -62,8 +100,9 @@ public sealed class YaraPattern
         if (Kind == YaraPatternKind.Regex)
         {
             if (Wide || AnchoredExpression is null || start >= YaraRule.MaxRegexBytes) return false;
+            if (cache.Budget.IsExhausted) return false;
             var text = cache.Latin1(data);
-            return YaraRule.MatchAnchoredRegex(data, this, start, text);
+            return YaraRule.MatchAnchoredRegex(data, this, start, text, cache.Budget);
         }
         if (NoCase && !upper.IsEmpty)
         {
@@ -411,11 +450,19 @@ public sealed class YaraRule
         var matchedIds = ArrayPool<string>.Shared.Rent(Math.Max(1, Patterns.Count));
         try
         {
+            // بودجهٔ زمان regex یک فایل: با هزاران قاعدهٔ regex در پایگاه، یک فایل
+            // می‌توانست اسکن را دقیقه‌ها معلق کند. پس از پایان بودجه، الگوهای
+            // regex بعدی بی‌تطبیق برمی‌گردند و بقیهٔ الگوها (متن/هکس/هش) عادی
+            // ادامه می‌دهند.
+            RegexBudget? budget = null;
             foreach (var pattern in Patterns)
             {
+                // بودجه فقط وقتی ساخته می‌شود که واقعاً الگوی regex در میان باشد؛
+                // قاعده‌های متنی/هکس مسیر داغ‌اند و نباید هزینهٔ اضافه بدهند.
+                if (budget is null && pattern.Kind == YaraPatternKind.Regex) budget = RegexBudget.Start();
                 var hit = _constraints is not null && _constraints.TryGetValue(pattern.Identifier, out var constraint)
-                    ? MatchesConstraint(data, upper, pattern, constraint)
-                    : FindPattern(data, upper, pattern);
+                    ? MatchesConstraint(data, upper, pattern, constraint, budget)
+                    : FindPattern(data, upper, pattern, budget);
                 if (!hit) continue;
                 if (IsExcluded(pattern.Identifier)) return false;
                 matchedIds[matchedCount++] = pattern.Identifier;
@@ -469,8 +516,16 @@ public sealed class YaraRule
         return true;
     }
 
-    /// <summary>ارزیابی شرط قاعده با استفاده از نتیجه‌ی تطبیق هر الگو از ایندکس لنگر، بدون اسکن مجدد فایل.</summary>
-    public bool MatchesWithPatternResults(ReadOnlySpan<byte> data, ReadOnlySpan<bool> patternMatches, out string? matchedIdentifier)
+    /// <summary>
+    /// ارزیابی شرط قاعده با استفاده از نتیجه‌ی تطبیق هر الگو از ایندکس لنگر، بدون اسکن مجدد فایل.
+    /// </summary>
+    /// <param name="budget">
+    /// بودجهٔ زمان regex که بین همهٔ قاعده‌های یک فایل مشترک است؛ اگر تمام شود،
+    /// نتیجهٔ الگوهای regex این قاعده نادیده گرفته می‌شود تا یک فایل با هزاران
+    /// قاعدهٔ regex اسکن را معلق نکند.
+    /// </param>
+    internal bool MatchesWithPatternResults(ReadOnlySpan<byte> data, ReadOnlySpan<bool> patternMatches,
+        out string? matchedIdentifier, RegexBudget? budget = null)
     {
         if (patternMatches.Length != Patterns.Count)
             throw new ArgumentException("pattern match count does not match rule patterns", nameof(patternMatches));
@@ -486,6 +541,9 @@ public sealed class YaraRule
             {
                 if (!patternMatches[i]) continue;
                 var pattern = Patterns[i];
+                // بودجهٔ regex تمام شده: الگوهای regex دیگر «تطبیق» حساب نمی‌شوند
+                // (الگوهای متنی/هکس که از ایندکس آمده‌اند دست‌نخورده می‌مانند).
+                if (budget is not null && pattern.Kind == YaraPatternKind.Regex && budget.IsExhausted) continue;
                 if (IsExcluded(pattern.Identifier)) return false;
                 matchedIds[matchedCount++] = pattern.Identifier;
                 if (_nameFilter is null || InFilter(pattern.Identifier))
@@ -556,9 +614,9 @@ public sealed class YaraRule
     }
 
     private static bool MatchesConstraint(ReadOnlySpan<byte> data, ReadOnlySpan<byte> upper,
-        YaraPattern pattern, PatternConstraint constraint)
+        YaraPattern pattern, PatternConstraint constraint, RegexBudget? budget = null)
     {
-        if (constraint.At is { } at) return MatchAt(data, upper, pattern, at);
+        if (constraint.At is { } at) return MatchAt(data, upper, pattern, at, budget);
         if (constraint.HasRange)
         {
             var start = Math.Max(0, constraint.Start);
@@ -567,14 +625,15 @@ public sealed class YaraRule
             var length = end - start + 1;
             var slice = data.Slice(start, length);
             var upperSlice = upper.IsEmpty ? upper : upper.Slice(start, length);
-            return FindPattern(slice, upperSlice, pattern);
+            return FindPattern(slice, upperSlice, pattern, budget);
         }
-        return FindPattern(data, upper, pattern);
+        return FindPattern(data, upper, pattern, budget);
     }
 
-    private static bool MatchAt(ReadOnlySpan<byte> data, ReadOnlySpan<byte> upper, YaraPattern pattern, int offset)
+    private static bool MatchAt(ReadOnlySpan<byte> data, ReadOnlySpan<byte> upper, YaraPattern pattern, int offset,
+        RegexBudget? budget = null)
     {
-        if (pattern.Kind == YaraPatternKind.Regex) return MatchRegexAt(data, pattern, offset);
+        if (pattern.Kind == YaraPatternKind.Regex) return MatchRegexAt(data, pattern, offset, budget);
         if (offset < 0 || offset + pattern.Bytes.Length > data.Length) return false;
         if (pattern.Kind == YaraPatternKind.Hex)
         {
@@ -682,9 +741,10 @@ public sealed class YaraRule
         return false;
     }
 
-    private static bool FindPattern(ReadOnlySpan<byte> data, ReadOnlySpan<byte> upper, YaraPattern pattern)
+    private static bool FindPattern(ReadOnlySpan<byte> data, ReadOnlySpan<byte> upper, YaraPattern pattern,
+        RegexBudget? budget = null)
     {
-        if (pattern.Kind == YaraPatternKind.Regex) return FindRegex(data, pattern);
+        if (pattern.Kind == YaraPatternKind.Regex) return FindRegex(data, pattern, budget);
         if (pattern.Bytes.Length == 0 || pattern.Bytes.Length > data.Length) return false;
         if (pattern.Kind == YaraPatternKind.Hex)
             return FindHex(data, pattern);
@@ -1113,9 +1173,10 @@ public sealed class YaraRule
 
     internal const int MaxRegexBytes = 4 * 1024 * 1024;
 
-    private static bool FindRegex(ReadOnlySpan<byte> data, YaraPattern pattern)
+    private static bool FindRegex(ReadOnlySpan<byte> data, YaraPattern pattern, RegexBudget? budget = null)
     {
         if (pattern.Expression is null || data.Length == 0) return false;
+        if (budget is not null && budget.IsExhausted) return false;
         var length = Math.Min(data.Length, MaxRegexBytes);
         try
         {
@@ -1140,9 +1201,11 @@ public sealed class YaraRule
         catch (RegexMatchTimeoutException) { return false; }
     }
 
-    internal static bool MatchAnchoredRegex(ReadOnlySpan<byte> data, YaraPattern pattern, int start, string text)
+    internal static bool MatchAnchoredRegex(ReadOnlySpan<byte> data, YaraPattern pattern, int start, string text,
+        RegexBudget? budget = null)
     {
         if (pattern.AnchoredExpression is null || start < 0 || start >= data.Length || start >= text.Length) return false;
+        if (budget is not null && budget.IsExhausted) return false;
         try
         {
             var match = pattern.AnchoredExpression.Match(text, start, text.Length - start);
@@ -1152,9 +1215,11 @@ public sealed class YaraRule
         catch (RegexMatchTimeoutException) { return false; }
     }
 
-    internal static bool MatchRegexAt(ReadOnlySpan<byte> data, YaraPattern pattern, int offset)
+    internal static bool MatchRegexAt(ReadOnlySpan<byte> data, YaraPattern pattern, int offset,
+        RegexBudget? budget = null)
     {
         if (pattern.Expression is null || offset < 0 || offset >= data.Length) return false;
+        if (budget is not null && budget.IsExhausted) return false;
         var length = Math.Min(data.Length - offset, MaxRegexBytes);
         try
         {

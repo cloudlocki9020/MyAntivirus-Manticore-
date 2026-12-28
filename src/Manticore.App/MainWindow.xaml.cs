@@ -102,7 +102,13 @@ public partial class MainWindow : Window
             AddActivity("ok", Loc.T($"پایگاه امضاها بارگذاری شد — v{_engine.Database.Version} با {Fa(_engine.SignatureCount)} امضا",
                 $"Signature database loaded — v{_engine.Database.Version} with {Fa(_engine.SignatureCount)} {Loc.Plural(_engine.SignatureCount, "signature", "signatures")}"));
         else
-            AddActivity("warn", Loc.T("پایگاه امضاها بارگذاری نشد؛ برنامه بدون امضا اجرا شد", "Signature database failed to load; running without signatures"));
+        {
+            // پایگاه رد شد یا پیدا نشد: دلیل را هم در گزارش فعالیت نشان بده تا
+            // کاربر بفهمد چرا موتور بدون امضا بالا آمده است.
+            AddActivity("warn", Loc.T("پایگاه امضاها بارگذاری نشد؛ برنامه بدون امضا اجرا شد",
+                "Signature database failed to load; running without signatures"));
+            AddActivity("warn", _dbNote);
+        }
 
         // رادار فرآیندها هر فرآیند مشکوک جدیدی را که ببیند در «فعالیت‌های اخیر» ثبت می‌کند
         // تا کاربر بدون نگاه‌کردن به داشبورد هم از آن باخبر شود.
@@ -176,6 +182,16 @@ public partial class MainWindow : Window
         {
             var file = ResolveDatabaseFile(dir);
             if (file is null) continue;
+            // پایگاهی که از دیسک خوانده می‌شود باید با manifest.json امضاشدهٔ همان
+            // پوشه بخواند (هش + امضا با کلید pin‌شده). پیش‌تر فقط UpdatedAt
+            // بزرگ‌تر برنده بود و یک signatures.json در پوشهٔ کاری یا پوشهٔ دادهٔ
+            // قابل‌نوشتن می‌توانست پایگاه سالم همراه باینری را کنار بزند و موتور
+            // تشخیص را عملاً خنثی کند.
+            if (!SignatureUpdateService.VerifyDatabaseOnDisk(file))
+            {
+                note ??= "پایگاه امضاها امضا/هش معتبر ندارد؛ نادیده گرفته شد: " + file;
+                continue;
+            }
             try
             {
                 var db = SignatureDatabase.LoadFromFile(file);
@@ -193,6 +209,12 @@ public partial class MainWindow : Window
                 // (.bak) را امتحان می‌کنیم تا برنامه با پایگاه سالم بالا بیاید.
                 var backup = file + ".bak";
                 if (!File.Exists(backup)) continue;
+                // نسخهٔ پشتیبان هم باید با همان manifest امضا شده باشد.
+                if (!SignatureUpdateService.VerifyDatabaseOnDisk(backup))
+                {
+                    note ??= "نسخهٔ پشتیبان پایگاه امضاها امضای معتبر ندارد؛ نادیده گرفته شد: " + backup;
+                    continue;
+                }
                 try
                 {
                     var restored = SignatureDatabase.LoadFromFile(backup);
@@ -225,7 +247,7 @@ public partial class MainWindow : Window
     /// <summary>
     /// The install directory first (a shortcut may start the app with any working
     /// directory), then per-user and machine-wide data folders used by updates;
-    /// the newest readable database wins.
+    /// the newest database whose manifest signature and hash verify wins.
     /// </summary>
     /// <summary>
     /// مسیر پایگاه امضا در یک پوشهٔ داده: <c>signatures.mcd</c> (فشرده) اگر
@@ -240,12 +262,18 @@ public partial class MainWindow : Window
         return File.Exists(json) ? json : null;
     }
 
-    private static string[] DataDirCandidates() => new[]
+    /// <summary>
+    /// پوشه‌های شناخته‌شدهٔ داده: پوشهٔ نصب، دادهٔ کاربر و دادهٔ ماشین.
+    /// «data» نسبی (پوشهٔ کاری) حذف شد: شورتکات یا لانچر می‌تواند پوشهٔ کاری را
+    /// هر جایی تنظیم کند و آن پوشه برای کاربر عادی قابل‌نوشتن است؛ قبلاً یک
+    /// signatures.json دست‌ساز همان‌جا با UpdatedAt جدیدتر پایگاه سالم را کنار
+    /// می‌زد.
+    /// </summary>
+    internal static string[] DataDirCandidates() => new[]
     {
         IOPath.Combine(AppContext.BaseDirectory, "data"),
         IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data"),
         IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Manticore", "data"),
-        "data",
     };
 
     // ---------------- protection / scans ----------------

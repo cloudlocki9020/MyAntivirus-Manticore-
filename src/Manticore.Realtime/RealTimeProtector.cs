@@ -48,8 +48,19 @@ public sealed class RealTimeProtector : IDisposable
     /// <summary>سقف زمانی هر کاوش تا یک پوشهٔ عظیم کارگر را معطل نکند.</summary>
     private static readonly TimeSpan SweepBudget = TimeSpan.FromSeconds(3);
     private const int SweepMaxFiles = 500;
+    /// <summary>
+    /// سقف اندازهٔ فرهنگ «آخرین بار دیده‌شده در کاوش». بدون این سقف هر مسیری که
+    /// یک بار دیده شود تا ابد در حافظه می‌ماند و در فرایند همیشه‌روشن با
+    /// میلیون‌ها فایل (یا پوشه‌های موقت با نام یکتا) حافظه بی‌مرز رشد می‌کند.
+    /// </summary>
+    internal const int MaxSweepSeenEntries = 50_000;
     private readonly Dictionary<string, long> _lastSweepSeen = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _sweepGate = new();
+    private long _sweepSeenEvictions;
+    /// <summary>تعداد ورودی‌هایی که از فرهنگ کاوش پاک شده‌اند (برای تست/عیب‌یابی).</summary>
+    internal long SweepSeenEvictions => Interlocked.Read(ref _sweepSeenEvictions);
+    /// <summary>اندازهٔ فعلی فرهنگ کاوش (برای تست).</summary>
+    internal int SweepSeenCount { get { lock (_sweepGate) return _lastSweepSeen.Count; } }
 
     public RealtimeState State { get; private set; } = RealtimeState.Stopped;
     public long FilesChecked => Interlocked.Read(ref _filesChecked);
@@ -426,6 +437,11 @@ public sealed class RealTimeProtector : IDisposable
                     {
                         if (_lastSweepSeen.TryGetValue(file, out var prev) && prev == _sweepStamp)
                             continue;
+                        // پاک‌سازی: اگر فرهنگ به سقف رسید، ورودی‌های مربوط به چرخه‌های
+                        // قدیمی‌تر حذف می‌شوند (نه چرخهٔ جاری) تا حافظه ثابت بماند و
+                        // تصمیم «این فایل در این چرخه دیده شده» درست کار کند.
+                        if (_lastSweepSeen.Count >= MaxSweepSeenEntries)
+                            PruneSweepSeenLocked(_sweepStamp);
                         _lastSweepSeen[file] = _sweepStamp;
                     }
                     scanned++;
@@ -438,6 +454,30 @@ public sealed class RealTimeProtector : IDisposable
             }
         }
         return scanned;
+    }
+
+    /// <summary>
+    /// ورودی‌های قدیمی فرهنگ کاوش را حذف می‌کند (باید داخل <c>_sweepGate</c> صدا زده شود).
+    /// اگر باز هم جا نبود، همهٔ ورودی‌های به‌جز چرخهٔ جاری حذف می‌شوند.
+    /// </summary>
+    private void PruneSweepSeenLocked(long currentStamp)
+    {
+        var stale = new List<string>();
+        foreach (var pair in _lastSweepSeen)
+        {
+            if (pair.Value != currentStamp) stale.Add(pair.Key);
+        }
+        foreach (var key in stale)
+        {
+            if (_lastSweepSeen.Remove(key)) _sweepSeenEvictions++;
+        }
+        if (_lastSweepSeen.Count >= MaxSweepSeenEntries)
+        {
+            // چرخهٔ جاری هم به سقف رسید (پوشه‌ای با فایل‌های بیشتر از سقف):
+            // فرهنگ را خالی می‌کنیم؛ این فقط یعنی یک بار دیگر اسکن می‌شوند.
+            _sweepSeenEvictions += _lastSweepSeen.Count;
+            _lastSweepSeen.Clear();
+        }
     }
 
     private async Task ProcessLoop()

@@ -94,20 +94,10 @@ public sealed class ManticoreEngine
         path = path.Trim();
         var exclusions = Volatile.Read(ref _exclusions);
         if (exclusions.Length == 0) return false;
-        string full;
-        try { full = Path.GetFullPath(path); }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
-        foreach (var raw in exclusions)
-        {
-            if (string.IsNullOrWhiteSpace(raw)) continue;
-            string excluded;
-            try { excluded = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw)); }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { continue; }
-            if (string.Equals(full, excluded, StringComparison.OrdinalIgnoreCase)) return true;
-            if (full.StartsWith(excluded + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
-            if (full.StartsWith(excluded + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return true;
-        }
-        return false;
+        // تطبیق با ExclusionPolicy انجام می‌شود: مسیر کامل/نرمال‌شده، بدون
+        // جداکنندهٔ پایانی، و نام‌های کوتاه ۸.۳ در فهرست استثنا نادیده گرفته می‌شوند
+        // تا مسیری مثل PROGRA~1 نتواند از مقایسهٔ رشته‌ای با پوشهٔ سیستمی فرار کند.
+        return Manticore.Core.Settings.ExclusionPolicy.Matches(path, exclusions);
     }
 
     public void ReplaceDatabase(SignatureDatabase db)
@@ -148,7 +138,12 @@ public sealed class ManticoreEngine
 
     public static ManticoreEngine LoadDefault(string dataDir = "data")
     {
-        var engine = new ManticoreEngine(SignatureDatabase.LoadFromFile(Path.Combine(dataDir, "signatures.json")));
+        // اگر پوشهٔ داده پایگاه فشرده (.mcd) دارد همان خوانده می‌شود، وگرنه
+        // signatures.json. (پیش‌تر فقط signatures.json خوانده می‌شد و CLI با
+        // پایگاه فشرده همیشه خطا می‌داد.)
+        var compact = Path.Combine(dataDir, "signatures.mcd");
+        var dbPath = File.Exists(compact) ? compact : Path.Combine(dataDir, "signatures.json");
+        var engine = new ManticoreEngine(SignatureDatabase.LoadFromFile(dbPath));
         engine.ReplaceIntel(Detection.ThreatIntelIndex.Load(dataDir));
         engine.ReplaceKev(Detection.KevCatalog.Load(dataDir));
         // پوشهٔ دادهٔ خودِ موتور (پایگاه امضا، امضای manifest، threat-intel و کلیدها)

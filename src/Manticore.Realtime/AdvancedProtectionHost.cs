@@ -128,6 +128,10 @@ public sealed class AdvancedProtectionHost : IDisposable
 
             if (_settings.KernelMinifilterEnabled && _gate.KernelMinifilter)
             {
+                // کوکی اتصال باید پیش از TryConnect آماده باشد: درایور اتصال بدون
+                // کوکی درست را رد می‌کند. پوشهٔ داده با DataFolderAcl محافظت شده
+                // تا فقط SYSTEM/Administrators/کاربر جاری کوکی را بخوانند.
+                Manticore.Realtime.Kernel.MinifilterClient.LoadConnectCookie();
                 var client = new MinifilterClient();
                 if (client.TryConnect(out var filterError))
                 {
@@ -135,6 +139,8 @@ public sealed class AdvancedProtectionHost : IDisposable
                     _minifilterCts = new CancellationTokenSource();
                     var token = _minifilterCts.Token;
                     _minifilterPump = Task.Run(() => MinifilterLoop(client, token));
+                    if (!client.IsAuthenticated)
+                        Note("Minifilter: connected without a connection cookie; blocking decisions are disabled by the driver.");
                 }
                 else
                 {

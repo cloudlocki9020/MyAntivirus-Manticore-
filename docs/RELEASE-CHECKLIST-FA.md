@@ -151,7 +151,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-setup-package.ps
 ## 8) انتشار
 
 - [ ] فایل‌های امضاشده به‌عنوان release asset آپلود می‌شوند (نه داخل مخزن)
-- [ ] `release.json` برای به‌روزرسانی باینری ساخته و **امضا** شده است:
+- [ ] `release.json` برای به‌روزرسانی باینری ساخته و **امضا** شده است (در `release.yml` خودکار: `manticore sign-release <key.pem> <key-id> <version> <url> <zip> --out release.json`):
   ```json
   { "version": "2.33.0", "published_at": "...", "url": "https://.../Manticore-2.33.0-win64.zip",
     "sha256": "...", "notes": "...", "min_version": "2.33.0",
@@ -171,7 +171,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-setup-package.ps
       روی پوشهٔ نصب برمی‌گرداند (پشتیبان‌ها حذف نمی‌شوند)؛ معادل خط فرمان آن، جایگزینی پوشهٔ نصب
       با پشتیبان است
 - [ ] برای نصب‌های Setup: بستهٔ نسخهٔ قبلی (`Manticore-Setup-<prev>-win64`) و `README.txt` آن نگه‌داری می‌شود
-- [ ] گزارش مشکل: ایمیل پشتیبانی + `docs/SECURITY.md` (سیاست افشای آسیب‌پذیری)
+- [ ] گزارش مشکل: کانال پشتیبانی قرارداد + `docs/SECURITY.md` (سیاست افشای آسیب‌پذیری، بخش‌های ۱ و ۸)
 
 ---
 

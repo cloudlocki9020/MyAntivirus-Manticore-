@@ -133,16 +133,18 @@ public class HardeningTests : IDisposable
 
 
     [Fact]
-    public async Task SignedManifest_WithOwnKey_IsAcceptedByUpdater()
+    public async Task Update_RejectsKeyFromEnvironment_EvenWhenSignatureIsValidForIt()
     {
+        // پچ امنیتی: پیش‌تر اگر signing_key_id در PinnedKeys نبود، کلید تأیید از
+        // متغیر محیطی MANTICORE_SIGNING_PUBKEY خوانده می‌شد و هر کسی که می‌توانست
+        // متغیر محیطی فرایند را ست کند، manifest و پایگاه امضای جعلی خودش را
+        // می‌پذیراند. حالا آن مسیر وجود ندارد.
         var dir = Path.Combine(Path.GetTempPath(), "manticore-resign-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var previousKey = Environment.GetEnvironmentVariable("MANTICORE_SIGNING_PUBKEY");
         try
         {
             var (manifest, publicKey, dbBytes) = SignedManifest("1.2.3", 1);
-            // از نسخهٔ ۲.۲۶.۰ کلید تزریق‌شده در پوشهٔ داده پذیرفته نمی‌شود؛ کلید
-            // تأییدشده فقط از راه متغیر محیطی (یا کلیدهای pin‌شدهٔ خود برنامه) می‌آید.
             Environment.SetEnvironmentVariable("MANTICORE_SIGNING_PUBKEY", Convert.ToBase64String(publicKey));
             Directory.CreateDirectory(Path.Combine(dir, "keys"));
             File.WriteAllText(Path.Combine(dir, "keys", manifest.SigningKeyId + ".pub"),
@@ -150,15 +152,217 @@ public class HardeningTests : IDisposable
             File.WriteAllBytes(Path.Combine(dir, "signatures.json"), dbBytes);
             File.WriteAllText(Path.Combine(dir, "manifest.json"),
                 System.Text.Json.JsonSerializer.Serialize(manifest));
-            var handler = new StubHandler();
-            var service = new SignatureUpdateService(dir, new HttpClient(handler));
+            var service = new SignatureUpdateService(dir, new HttpClient(new StubHandler()));
             var engine = new ManticoreEngine(new SignatureDatabase { Version = "0.0.1" });
+
             var result = await service.UpdateAsync(dir, engine);
-            Assert.True(result.Success, result.Message);
+
+            Assert.False(result.Success);
+            Assert.Contains("Unknown signing key", result.Message);
+            Assert.Equal("0.0.1", engine.Database.Version);
         }
         finally
         {
             Environment.SetEnvironmentVariable("MANTICORE_SIGNING_PUBKEY", previousKey);
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public async Task Update_RejectsManifestSignedWithUnknownKey()
+    {
+        // کنترل مثبت: بدون متغیر محیطی هم کلید ناشناخته رد می‌شود (تضمین این که
+        // تست بالا به‌خاطر نبود کلید pin‌شده شکست می‌خورد، نه چیز دیگر).
+        var dir = Path.Combine(Path.GetTempPath(), "manticore-unknown-key-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var (manifest, publicKey, dbBytes) = SignedManifest("1.2.3", 1);
+            Directory.CreateDirectory(Path.Combine(dir, "keys"));
+            File.WriteAllText(Path.Combine(dir, "keys", manifest.SigningKeyId + ".pub"),
+                Convert.ToBase64String(publicKey));
+            File.WriteAllBytes(Path.Combine(dir, "signatures.json"), dbBytes);
+            File.WriteAllText(Path.Combine(dir, "manifest.json"),
+                System.Text.Json.JsonSerializer.Serialize(manifest));
+            var service = new SignatureUpdateService(dir, new HttpClient(new StubHandler()));
+            var engine = new ManticoreEngine(new SignatureDatabase { Version = "0.0.1" });
+
+            var result = await service.UpdateAsync(dir, engine);
+
+            Assert.False(result.Success);
+            Assert.Contains("Unknown signing key", result.Message);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public async Task Update_WritesSignedManifestBesideDatabase_SoNextLoadVerifies()
+    {
+        // پس از به‌روزرسانی، manifest امضاشده باید کنار پایگاه ذخیره شود تا
+        // LoadEngine در اجرای بعدی پایگاه روی دیسک را تأیید کند.
+        var dir = Path.Combine(Path.GetTempPath(), "manticore-upd-manifest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var (manifest, publicKey, dbBytes) = SignedManifest("1.0.0", 1);
+            var service = new SignatureUpdateService(dir,
+                new HttpClient(ManifestHandler(manifest, dbBytes)),
+                verifier: (_, _) => publicKey);
+            var engine = new ManticoreEngine(new SignatureDatabase { Version = "0.0.1" });
+
+            var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+            Assert.True(result.Success, result.Message);
+            var manifestPath = Path.Combine(dir, "manifest.json");
+            Assert.True(File.Exists(manifestPath), "manifest.json was not written beside the database");
+            Assert.True(SignatureUpdateService.VerifyDatabaseOnDisk(
+                Path.Combine(dir, "signatures.json"), manifestPath, publicKey));
+            // و manifest روی دیسک همان امضای معتبر را دارد (با کلید pin‌شده/override).
+            Assert.True(SignatureUpdateService.VerifyDatabaseOnDisk(
+                Path.Combine(dir, "signatures.json"), manifestPath: null, pinnedKeyOverride: publicKey));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public async Task Update_WritesManifestThatVerifiesOnDisk_WithCompactDatabase()
+    {
+        // همان مسیر بالا، ولی برای پایگاه فشرده (.mcd) که برنامه در آن حالت
+        // به‌روزرسانی را ادامه می‌دهد؛ manifest باید کنار .mcd هم نوشته شود.
+        var dir = Path.Combine(Path.GetTempPath(), "manticore-upd-mcd-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            // یک پایگاه .mcd تازه (نسخهٔ جدید) در پوشهٔ داده ساخته می‌شود تا
+            // SignatureUpdateService مسیر فشرده را انتخاب کند.
+            var db = SignatureDatabase.Parse(DatabaseJson("1.0.0"));
+            CompactDb.Save(db, Path.Combine(dir, "signatures.mcd"));
+            var mcdBytes = File.ReadAllBytes(Path.Combine(dir, "signatures.mcd"));
+            var hash = Convert.ToHexString(SHA256.HashData(mcdBytes)).ToLowerInvariant();
+            using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var pub = ecdsa.ExportSubjectPublicKeyInfo();
+            var manifest = new SignatureManifest
+            {
+                Version = "1.0.0",
+                PublishedAt = DateTime.UtcNow,
+                DatabaseSha256 = hash,
+                SigningKeyId = "test-mcd-key",
+                ManifestVersion = 2,
+                EntryCount = db.Entries.Count,
+            };
+            manifest.SignatureBase64 = Convert.ToBase64String(
+                ecdsa.SignData(SignatureUpdateService.CanonicalPayload(manifest), HashAlgorithmName.SHA256));
+
+            var service = new SignatureUpdateService(dir,
+                new HttpClient(ManifestHandler(manifest, mcdBytes)),
+                verifier: (_, _) => pub);
+            var engine = new ManticoreEngine(new SignatureDatabase { Version = "0.0.1" });
+
+            var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+            Assert.True(result.Success, result.Message);
+            Assert.True(File.Exists(Path.Combine(dir, "manifest.json")));
+            Assert.True(SignatureUpdateService.VerifyDatabaseOnDisk(
+                Path.Combine(dir, "signatures.mcd"), manifestPath: null, pinnedKeyOverride: pub));
+            // فایل قدیمی .mcd جای خود را به نسخهٔ امضاشدهٔ جدید داده است.
+            Assert.Equal("1.0.0", engine.Database.Version);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void VerifyDatabaseOnDisk_RejectsUnsignedAndSelfSignedDatabases()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "manticore-ondisk-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            // ۱) پایگاه دست‌ساز بدون manifest → رد (پیش‌تر فقط UpdatedAt کافی بود).
+            var dbPath = Path.Combine(dir, "signatures.json");
+            File.WriteAllText(dbPath, DatabaseJson("9.9.9"));
+            Assert.False(SignatureUpdateService.VerifyDatabaseOnDisk(dbPath));
+
+            // ۲) manifest با keyId معتبر ولی امضای کلید مهاجم → رد.
+            var db = SignatureDatabase.LoadFromFile(dbPath);
+            var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(dbPath))).ToLowerInvariant();
+            var manifest = new SignatureManifest
+            {
+                Version = db.Version,
+                PublishedAt = DateTime.UtcNow,
+                DatabaseSha256 = hash,
+                SigningKeyId = "manticore-release-local",
+                ManifestVersion = 2,
+                EntryCount = db.Entries.Count,
+            };
+            // امضا را نمی‌توان بدون کلید خصوصی vendor ساخت؛ پس اینجا با کلید
+            // تصادفی امضا می‌کنیم و انتظار رد داریم (کلید عمومی pin‌شده جایگزین
+            // نمی‌شود).
+            using (var attacker = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+            {
+                manifest.SignatureBase64 = Convert.ToBase64String(
+                    attacker.SignData(SignatureUpdateService.CanonicalPayload(manifest), HashAlgorithmName.SHA256));
+            }
+            File.WriteAllText(Path.Combine(dir, "manifest.json"),
+                System.Text.Json.JsonSerializer.Serialize(manifest));
+            Assert.False(SignatureUpdateService.VerifyDatabaseOnDisk(dbPath));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void VerifyDatabaseOnDisk_AcceptsDatabaseWhoseManifestSignatureMatchesPinnedKey()
+    {
+        // مسیر مثبت: پایگاهی که manifest آن با کلید pin‌شده امضا شده پذیرفته
+        // می‌شود. برای امضا کلید خصوصی vendor را نداریم، پس در این تست کلید
+        // عمومی را صریحاً به overload داخلی VerifyDatabaseOnDisk می‌دهیم.
+        var dir = Path.Combine(Path.GetTempPath(), "manticore-ondisk-ok-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var dbPath = Path.Combine(dir, "signatures.json");
+            File.WriteAllText(dbPath, DatabaseJson("3.1.0"));
+            var db = SignatureDatabase.LoadFromFile(dbPath);
+            var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(dbPath))).ToLowerInvariant();
+            using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var pub = ecdsa.ExportSubjectPublicKeyInfo();
+            var manifest = new SignatureManifest
+            {
+                Version = db.Version,
+                PublishedAt = DateTime.UtcNow,
+                DatabaseSha256 = hash,
+                SigningKeyId = "test-pinned-key",
+                ManifestVersion = 2,
+                EntryCount = db.Entries.Count,
+            };
+            manifest.SignatureBase64 = Convert.ToBase64String(
+                ecdsa.SignData(SignatureUpdateService.CanonicalPayload(manifest), HashAlgorithmName.SHA256));
+            File.WriteAllText(Path.Combine(dir, "manifest.json"),
+                System.Text.Json.JsonSerializer.Serialize(manifest));
+
+            Assert.True(SignatureUpdateService.VerifyDatabaseOnDisk(dbPath, manifestPath: null, pinnedKeyOverride: pub));
+            // همان پایگاه با یک بایت دست‌کاری‌شده باید رد شود. بایت را وسط
+            // JSON عوض می‌کنیم تا فایل همچنان JSON معتبر بماند و تست واقعاً
+            // ناسازگاری هش را بسنجد، نه خطای تجزیه.
+            var text = File.ReadAllText(dbPath);
+            var marker = "EICAR-Test-File";
+            Assert.Contains(marker, text);
+            File.WriteAllText(dbPath, text.Replace(marker, "EICAR-Test-Filf"));
+            Assert.False(SignatureUpdateService.VerifyDatabaseOnDisk(dbPath, manifestPath: null, pinnedKeyOverride: pub));
+        }
+        finally
+        {
             try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
         }
     }

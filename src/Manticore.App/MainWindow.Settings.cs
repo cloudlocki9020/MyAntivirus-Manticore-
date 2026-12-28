@@ -35,6 +35,14 @@ public partial class MainWindow
         _settingsLoading = true;
         _settings = SettingsStore.Load(SettingsFile);
         _settingsLoading = false;
+        if (_settings.SettingsIntegrityFailed)
+        {
+            // فایل تنظیمات با پاکت امضایش نمی‌خواند (دست‌کاری‌شده): پیش‌فرض امن
+            // اعمال شد و به کاربر هشدار می‌دهیم؛ تنظیمات دستی باید بازبینی شود.
+            AddActivity("bad", Loc.T(
+                "فایل تنظیمات دست‌کاری شده بود؛ تنظیمات پیش‌فرض امن اعمال شد.",
+                "The settings file failed its integrity check; safe defaults were applied."));
+        }
         // تم ذخیره‌شده را اینجا هم اعمال می‌کنیم (پنجره ممکن است پیش از Loaded ساخته شده باشد)
         ThemeManager.Apply(_settings.LightTheme);
         PidRadar?.ApplyTheme();
@@ -59,7 +67,21 @@ public partial class MainWindow
     /// </summary>
     private List<string> LoadPersistedExclusions()
     {
-        try { return SettingsStore.Load(SettingsFile).Exclusions; }
+        try
+        {
+            var loaded = SettingsStore.Load(SettingsFile);
+            // تعداد ورودی‌هایی که سیاست استثنا رد کرده (ریشهٔ درایو، پوشهٔ سیستمی،
+            // متغیر محیطی، مسیر ۸.۳) در Normalize ثبت شده است؛ برای هشدار به کاربر.
+            if (loaded.SettingsIntegrityFailed)
+                AddActivity("bad", Loc.T(
+                    "فایل تنظیمات دست‌کاری شده بود؛ استثناهای آن نادیده گرفته شد.",
+                    "The settings file failed its integrity check; its exclusions were ignored."));
+            if (loaded.RejectedExclusions > 0)
+                AddActivity("warn", Loc.T(
+                    $"{Fa(loaded.RejectedExclusions)} مسیر مستثنی غیرمجاز از تنظیمات حذف شد.",
+                    $"{loaded.RejectedExclusions} disallowed exclusion(s) were removed from settings."));
+            return loaded.Exclusions;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
             or ArgumentException or System.Text.Json.JsonException)
         {
@@ -459,8 +481,11 @@ public partial class MainWindow
     private async Task AutoUpdateCheckAsync(bool force = false)
     {
         if (!_settings.AutoUpdateSignatures || _updateBusy) return;
+        // فاصلهٔ بررسی از سطح مجوز می‌آید: Community/Pro هر ۶ ساعت، مجوزی که
+        // قابلیت priority-updates دارد هر ۱ ساعت (LicenseService.UpdateIntervalHours).
+        var interval = TimeSpan.FromHours(Manticore.Update.LicenseService.UpdateIntervalHours(_licenseStatus));
         if (!force && _lastAutoUpdateAttemptUtc != DateTime.MinValue &&
-            DateTime.UtcNow - _lastAutoUpdateAttemptUtc < TimeSpan.FromHours(6)) return;
+            DateTime.UtcNow - _lastAutoUpdateAttemptUtc < interval) return;
         _lastAutoUpdateAttemptUtc = DateTime.UtcNow;
         try { await RunUpdateAsync(UpdateSourceUrl, allowFallback: true, background: true); }
         catch (Exception ex) { AppLog.Swallow("MainWindow.Settings", ex); }
@@ -524,6 +549,22 @@ public partial class MainWindow
         if (string.IsNullOrWhiteSpace(raw))
         {
             SettingsHintText.Text = Loc.T("یک مسیر معتبر وارد کنید.", "Enter a valid folder path.");
+            return;
+        }
+        // اعتبارسنجی مسیر: ریشهٔ درایو، پوشه‌های سیستمی و پروفایل کاربر پذیرفته
+        // نمی‌شوند؛ وگرنه یک استثنای اشتباه کل اسکن را خنثی می‌کند.
+        var validated = ExclusionPolicy.Validate(raw, out var reason);
+        if (validated is null)
+        {
+            SettingsHintText.Text = Loc.T($"این مسیر مجاز نیست: {reason}", $"This path cannot be excluded: {reason}");
+            AddActivity("warn", Loc.T($"استثنای ردشده: {raw} ({reason})", $"Exclusion rejected: {raw} ({reason})"));
+            return;
+        }
+        raw = validated;
+        if (_settings.Exclusions.Count >= ExclusionPolicy.MaxExclusions)
+        {
+            SettingsHintText.Text = Loc.T($"حداکثر {ExclusionPolicy.MaxExclusions} مسیر مستثنی مجاز است.",
+                $"At most {ExclusionPolicy.MaxExclusions} exclusions are allowed.");
             return;
         }
         if (!_settings.Exclusions.Contains(raw, StringComparer.OrdinalIgnoreCase))

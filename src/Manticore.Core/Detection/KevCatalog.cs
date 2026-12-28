@@ -305,15 +305,11 @@ public sealed class KevCatalog
         return false;
     }
 
-    private static byte[] GunZip(byte[] bytes, int offset)
-    {
-        using var inMs = new MemoryStream(bytes, offset, bytes.Length - offset, writable: false);
-        using var gz = new System.IO.Compression.GZipStream(inMs,
-            System.IO.Compression.CompressionMode.Decompress);
-        using var outMs = new MemoryStream();
-        gz.CopyTo(outMs);
-        return outMs.ToArray();
-    }
+    /// <summary>سقف حجم بدنهٔ بازشده (دفاع در برابر compression bomb).</summary>
+    public const int MaxDecompressedBytes = 256 * 1024 * 1024;
+
+    private static byte[] GunZip(byte[] bytes, int offset) =>
+        Manticore.Core.Signatures.BoundedGunZip.Decompress(bytes, offset, MaxDecompressedBytes);
 
     private static void WriteVarInt(BinaryWriter w, int value) { }
     private static int ReadVarInt(BinaryReader r)

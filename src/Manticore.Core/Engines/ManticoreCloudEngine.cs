@@ -60,7 +60,8 @@ public sealed class ManticoreCloudEngine : IVendorEngine, IDisposable
 
     /// <summary>
     /// کلیدهای عمومی ECDSA-P256 (SubjectPublicKeyInfo، base64) که پاسخ ابری با آن‌ها
-    /// امضا می‌شود. با متغیر محیطی MANTICORE_CLOUD_PUBKEY هم می‌توان کلید داد.
+    /// امضا می‌شود. کلید تأیید فقط از همین فهرست pin‌شده می‌آید؛ متغیر محیطی
+    /// MANTICORE_CLOUD_PUBKEY دیگر پذیرفته نمی‌شود (حذف‌شده در پچ امنیتی).
     /// </summary>
     public const string PublicKeyEnvironmentVariable = "MANTICORE_CLOUD_PUBKEY";
 
@@ -78,6 +79,9 @@ public sealed class ManticoreCloudEngine : IVendorEngine, IDisposable
 
     private readonly HttpClient _client;
     private readonly string _apiKey;
+    // فقط برای تست/تزریق وابستگی: کلید تأیید صریح به‌جای کلید pin‌شده. در مسیر
+    // محصول هیچ‌گاه از محیط خوانده نمی‌شود.
+    private readonly string? _publicKeyOverride;
     private readonly bool _ownsClient;
     private readonly ConcurrentDictionary<string, (DateTime Expires, VendorVerdict Verdict)> _cache = new();
     private readonly SemaphoreSlim _rate = new(1, 1);
@@ -98,8 +102,10 @@ public sealed class ManticoreCloudEngine : IVendorEngine, IDisposable
     /// <summary>آیا امضای پاسخ‌های امضاشده بررسی و تأیید شد؟</summary>
     public bool LastResponseVerified { get; private set; }
 
-    public ManticoreCloudEngine(string? apiKey = null, string? baseAddress = null, HttpClient? client = null)
+    public ManticoreCloudEngine(string? apiKey = null, string? baseAddress = null, HttpClient? client = null,
+        string? publicKeyBase64 = null)
     {
+        _publicKeyOverride = string.IsNullOrWhiteSpace(publicKeyBase64) ? null : publicKeyBase64.Trim();
         _apiKey = apiKey ?? Environment.GetEnvironmentVariable(ApiKeyEnvironmentVariable) ?? string.Empty;
         if (_apiKey.Length == 0)
             throw new InvalidOperationException(
@@ -165,7 +171,7 @@ public sealed class ManticoreCloudEngine : IVendorEngine, IDisposable
         // یا با امضای بد رد می‌شود تا سرورِ جعلی نتواند رأی جعل کند.
         if (RequireSignature)
         {
-            if (!VerifyResponseSignature(body, out var keyId, out var signature))
+            if (!VerifyResponseSignature(body, out var keyId, out var signature, _publicKeyOverride))
                 throw new JsonException(
                     $"Manticore cloud response signature is missing or invalid (keyId: {keyId ?? "(none)"}).");
             LastResponseVerified = true;
@@ -256,6 +262,10 @@ public sealed class ManticoreCloudEngine : IVendorEngine, IDisposable
     /// بدون فاصله. سرور باید همین شکل را امضا کند.
     /// </summary>
     public static bool VerifyResponseSignature(string json, out string? keyId, out string? signatureBase64)
+        => VerifyResponseSignature(json, out keyId, out signatureBase64, null);
+
+    internal static bool VerifyResponseSignature(string json, out string? keyId, out string? signatureBase64,
+        string? publicKeyOverride)
     {
         keyId = null;
         signatureBase64 = null;
@@ -270,7 +280,9 @@ public sealed class ManticoreCloudEngine : IVendorEngine, IDisposable
             signatureBase64 = sigEl.GetString();
             if (string.IsNullOrWhiteSpace(keyId) || string.IsNullOrWhiteSpace(signatureBase64)) return false;
 
-            var publicKey = ResolvePublicKey(keyId);
+            var publicKey = !string.IsNullOrWhiteSpace(publicKeyOverride)
+                ? Convert.FromBase64String(publicKeyOverride!.Trim())
+                : ResolvePinnedKey(keyId);
             if (publicKey is null) return false;
 
             var canonical = CanonicalPayload(root);
@@ -307,12 +319,29 @@ public sealed class ManticoreCloudEngine : IVendorEngine, IDisposable
         return ms.ToArray();
     }
 
-    private static byte[]? ResolvePublicKey(string? keyId = null)
+    private byte[]? ResolvePublicKey(string? keyId = null)
     {
-        if (!string.IsNullOrWhiteSpace(keyId) && PinnedKeys.TryGetValue(keyId, out var pinned))
-            return Convert.FromBase64String(pinned);
-        var fromEnv = Environment.GetEnvironmentVariable(PublicKeyEnvironmentVariable);
-        if (!string.IsNullOrWhiteSpace(fromEnv)) return Convert.FromBase64String(fromEnv.Trim());
+        if (_publicKeyOverride is not null) return Convert.FromBase64String(_publicKeyOverride);
+        return ResolvePinnedKey(keyId);
+    }
+
+    /// <summary>
+    /// کلید تأیید فقط از کلیدهای pin‌شدهٔ داخل باینری می‌آید. fallback قبلی به
+    /// متغیر محیطی MANTICORE_CLOUD_PUBKEY اجازه می‌داد با ست کردن یک متغیر
+    /// محیطی کلید مهاجم جای کلید vendor بنشیند و رأی جعلی «پاک» صادر شود.
+    /// </summary>
+    private static byte[]? ResolvePinnedKey(string? keyId)
+    {
+        if (!string.IsNullOrWhiteSpace(keyId))
+        {
+            return PinnedKeys.TryGetValue(keyId, out var pinned)
+                ? Convert.FromBase64String(pinned)
+                : null;
+        }
+        // keyId خالی: اگر فقط یک کلید pin‌شده وجود دارد همان استفاده می‌شود
+        // (سازگاری با سرورهای قدیمی که keyId را در پاسخ نمی‌فرستند).
+        if (PinnedKeys.Count != 1) return null;
+        foreach (var value in PinnedKeys.Values) return Convert.FromBase64String(value);
         return null;
     }
 

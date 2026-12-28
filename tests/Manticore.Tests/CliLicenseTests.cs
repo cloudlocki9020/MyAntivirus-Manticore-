@@ -36,6 +36,65 @@ public class CliLicenseTests : IDisposable
         Assert.Contains("Community", output);
     }
 
+    // --- sign-release: ساخت و امضای release.json برای به‌روزرسانی باینری --------
+
+    [Fact]
+    public void SignRelease_WritesVerifiableReleaseJson()
+    {
+        var (_, keyOut, _) = Run("license-keygen", Path.Combine(_dir, "release-key.pem"));
+        // خروجی license-keygen خط «[i] pin this public key ...» و بعدش کلید را
+        // در یک خط جداگانه با چهار فاصله چاپ می‌کند.
+        var pubBase64 = keyOut.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim())
+            .FirstOrDefault(l => l.StartsWith("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE", StringComparison.Ordinal));
+        Assert.NotNull(pubBase64);
+        var pkg = Path.Combine(_dir, "Manticore-2.34.0-win64.zip");
+        File.WriteAllText(pkg, "payload-bytes");
+        var outPath = Path.Combine(_dir, "release.json");
+        var (exit, stdout, stderr) = Run("sign-release", Path.Combine(_dir, "release-key.pem"),
+            "manticore-release-local", "2.34.0",
+            "https://github.com/example/repo/releases/download/v2.34.0/Manticore-2.34.0-win64.zip",
+            pkg, "--notes", "notes here", "--out", outPath);
+        Assert.True(exit == 0, stderr);
+        Assert.Contains("signed for 2.34.0", stdout);
+        Assert.True(File.Exists(outPath));
+
+        var text = File.ReadAllText(outPath);
+        var release = System.Text.Json.JsonSerializer.Deserialize<Manticore.Update.ProductRelease>(text,
+            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Equal("2.34.0", release.Version);
+        Assert.Equal("notes here", release.Notes);
+        Assert.Equal("manticore-release-local", release.SigningKeyId);
+        Assert.Equal(64, release.Sha256.Length);
+        Assert.NotEmpty(release.Signature);
+
+        // امضا باید با کلید عمومی همان جفت‌کلید تأیید شود (همان مسیری که
+        // ProductUpdateService.Verify در برنامه طی می‌کند).
+        Assert.True(Manticore.Update.ProductUpdateService.Verify(
+            Convert.FromBase64String(pubBase64!),
+            Manticore.Update.ProductUpdateService.CanonicalPayload(release),
+            release.Signature));
+    }
+
+    [Fact]
+    public void SignRelease_RejectsNonHttpUrlAndMissingPackage()
+    {
+        Run("license-keygen", Path.Combine(_dir, "release-key2.pem"));
+        var pkg = Path.Combine(_dir, "pkg.zip");
+        File.WriteAllText(pkg, "x");
+        var (exitBadUrl, _, errBadUrl) = Run("sign-release", Path.Combine(_dir, "release-key2.pem"),
+            "manticore-release-local", "2.34.0", "ftp://example.com/a.zip", pkg,
+            "--out", Path.Combine(_dir, "r1.json"));
+        Assert.Equal(1, exitBadUrl);
+        Assert.Contains("absolute http(s)", errBadUrl);
+
+        var (exitMissing, _, errMissing) = Run("sign-release", Path.Combine(_dir, "release-key2.pem"),
+            "manticore-release-local", "2.34.0", "https://example.com/a.zip",
+            Path.Combine(_dir, "does-not-exist.zip"), "--out", Path.Combine(_dir, "r2.json"));
+        Assert.Equal(1, exitMissing);
+        Assert.Contains("package not found", errMissing);
+    }
+
     [Fact]
     public void Keygen_WritesPrivateKeyAndPrintsPublicKey()
     {

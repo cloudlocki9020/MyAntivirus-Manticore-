@@ -30,6 +30,13 @@ public sealed class LicensePayload
     [JsonPropertyName("expires_at")] public DateTime? ExpiresAt { get; set; }
     [JsonPropertyName("features")] public List<string> Features { get; set; } = new();
     [JsonPropertyName("notes")] public string Notes { get; set; } = "";
+    /// <summary>
+    /// اثر انگشت «دستگاه + کاربر» که مجوز به آن گره خورده است (اختیاری).
+    /// خالی/null یعنی مجوز دستگاه‌آزاد است و هر کاربری می‌تواند استفاده کند.
+    /// </summary>
+    [JsonPropertyName("device")] public string? DeviceFingerprint { get; set; }
+    /// <summary>شناسهٔ خوانا (غیرقابل‌برگشت) دستگاه صادرکنندهٔ مجوز؛ فقط برای پشتیبانی.</summary>
+    [JsonPropertyName("machine")] public string? MachineId { get; set; }
 }
 
 /// <summary>فایل مجوز روی دیسک: payload (Base64 از JSON) + امضای ECDSA P-256 + شناسهٔ کلید.</summary>
@@ -46,10 +53,14 @@ public sealed record LicenseStatus(
     LicenseTier Tier,
     LicensePayload? Payload,
     string KeyId,
-    DateTime? ExpiresAt)
+    DateTime? ExpiresAt,
+    bool DeviceMismatch = false)
 {
-    public static LicenseStatus Invalid(string message, string keyId = "") =>
-        new(false, message, LicenseTier.Community, null, keyId, null);
+    public static LicenseStatus Invalid(string message, string keyId = "", bool deviceMismatch = false) =>
+        new(false, message, LicenseTier.Community, null, keyId, null, deviceMismatch);
+
+    /// <summary>امضا معتبر است ولی مجوز به دستگاه/کاربر دیگری گره خورده است.</summary>
+    public bool IsDeviceBound => Payload is not null && !string.IsNullOrWhiteSpace(Payload.DeviceFingerprint);
 
     public bool HasFeature(string feature) =>
         Payload is not null && (Payload.Features.Count == 0 ||
@@ -68,8 +79,16 @@ public static class LicenseService
     /// کلید عمومی فروشنده (SubjectPublicKeyInfo، Base64). با
     /// <c>manticore license-keygen</c> ساخته و اینجا pin می‌شود.
     /// </summary>
+    /// <remarks>
+    /// دور یازدهم: این کلید به‌روز شد تا با کلید خصوصیِ محلیِ فعلی
+    /// (<c>data/keys/manticore-release-local.pub</c>) یکی باشد. پیش‌تر کلید
+    /// عمومیِ کهنه اینجا pin بود و مجوزهای صادرشده با کلید فعلی «امضای نامعتبر»
+    /// می‌گرفتند؛ `manticore license-issue` همیشه کلید خصوصی داده‌شده را امضا
+    /// می‌کرد و بررسی در CLI با کلید pin‌شده انجام می‌شد. برای انتشار عمومی این
+    /// کلید باید با کلید واقعی فروشنده جایگزین شود.
+    /// </remarks>
     public const string VendorPublicKeyBase64 =
-        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEu0KTRxTw9QA84dZGzuWE/2t9vm0B6l/iLZHYRCzFv1HLyoKwYr7roXb8hw3Ck9fqt+y/qprGosMVvH2o5GRR4Q==";
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECU3wlTcLS8IaYaIBX8/vp11in2dRApLD+TLucfOC3OM34soNWYkA0GMf3LdX6pY1cXgLAH3CTNQb6umxnIA7qg==";
 
     public const string VendorKeyId = "manticore-release-local";
 
@@ -121,8 +140,38 @@ public static class LicenseService
         }
     }
 
+    /// <summary>
+    /// متن JSON مجوز را می‌خواند. برای مسیر «وارد کردن مجوز» در UI لازم است:
+    /// کاربر فایلی را انتخاب می‌کند که هنوز در مسیر پیش‌فرض نیست و باید پیش از
+    /// نوشتن اعتبارسنجی شود.
+    /// </summary>
+    public static LicenseFile? Deserialize(string text)
+    {
+        try
+        {
+            var file = JsonSerializer.Deserialize<LicenseFile>(text, JsonOptions);
+            if (file is null || string.IsNullOrWhiteSpace(file.Payload) || string.IsNullOrWhiteSpace(file.Signature))
+                return null;
+            return file;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>بررسی امضا و اعتبار زمانی یک مجوز خوانده‌شده.</summary>
-    public static LicenseStatus Verify(LicenseFile file, DateTime utcNow, string? vendorKeyBase64 = null)
+    public static LicenseStatus Verify(LicenseFile file, DateTime utcNow, string? vendorKeyBase64 = null) =>
+        Verify(file, utcNow, vendorKeyBase64, DeviceIdentity.Current());
+
+    /// <summary>
+    /// بررسی کامل مجوز: امضا، انقضا و (اگر مجوز به دستگاه گره خورده باشد) تطبیق
+    /// هویت دستگاه/کاربر جاری. ترتیب بررسی‌ها طوری است که مهاجم از پیام خطا
+    /// نتواند «دستگاه فرق دارد» را به‌عنوان پیش‌نمایش مجوز معتبر ببیند: انقضا و
+    /// امضا اول بررسی می‌شوند.
+    /// </summary>
+    public static LicenseStatus Verify(LicenseFile file, DateTime utcNow, string? vendorKeyBase64,
+        DeviceIdentity? device)
     {
         var keyB64 = vendorKeyBase64 ?? VendorPublicKeyBase64;
         if (string.IsNullOrWhiteSpace(file.KeyId) ||
@@ -164,6 +213,26 @@ public static class LicenseService
         if (payload.ExpiresAt is { } expires && expires.ToUniversalTime() < utcNow.ToUniversalTime())
             return new LicenseStatus(false, $"license expired on {expires:yyyy-MM-dd}.", tier, payload, file.KeyId, expires);
 
+        // گره‌زدن به دستگاه/کاربر: مجوزی که device دارد فقط روی همان دستگاه و با
+        // همان نام کاربری معتبر است؛ کپی‌کردن license.json روی ماشین دیگر رد می‌شود.
+        // سقف نشست (seat) هم بخشی از اعتبار مجوز است: payload امضاشده است ولی
+        // فروشنده/ابزار صدور ممکن است مقداری بیش از سقف سطح بنویسد. Community
+        // بیش از ۱ و Pro بیش از ۵ نشست پذیرفته نمی‌شود.
+        var maxSeats = MaxSeatsFor(tier);
+        if (payload.Seats < 1 || payload.Seats > maxSeats)
+            return LicenseStatus.Invalid(
+                $"license seats ({payload.Seats}) is outside the {tier} range (1..{maxSeats}).",
+                file.KeyId);
+
+        if (!string.IsNullOrWhiteSpace(payload.DeviceFingerprint))
+        {
+            var me = device ?? DeviceIdentity.Current();
+            if (!me.Matches(payload.DeviceFingerprint))
+                return LicenseStatus.Invalid(
+                    $"license is bound to another device/user (this device: {me.MachineId}, user: {me.UserName}).",
+                    file.KeyId, deviceMismatch: true);
+        }
+
         return new LicenseStatus(true, $"licensed to {payload.Holder} ({tier}).", tier, payload, file.KeyId, payload.ExpiresAt);
     }
 
@@ -203,5 +272,66 @@ public static class LicenseService
         var pem = ecdsa.ExportPkcs8PrivateKeyPem();
         var pub = Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo());
         return (pem, pub);
+    }
+
+    // ─── اعمال سیاست سطح (seats، فاصلهٔ به‌روزرسانی، قابلیت‌ها) ────────────────
+
+    /// <summary>قابلیت‌هایی که مجوز باید داشته باشد تا یک پرچم کاربری «روشن» بماند.</summary>
+    public static class FeatureNames
+    {
+        public const string CoreProtection = "core-protection";
+        public const string SignatureUpdates = "signature-updates";
+        public const string EdrAutoResponse = "edr-auto-response";
+        public const string TlsInspection = "tls-inspection";
+        public const string PriorityUpdates = "priority-updates";
+        public const string EmailSupport = "email-support";
+        public const string MultiSeat = "multi-seat";
+        public const string CentralPolicy = "central-policy";
+        public const string Sso = "sso";
+        public const string Sla24h = "sla-24h";
+    }
+
+    /// <summary>فاصلهٔ پیش‌فرض بررسی خودکار به‌روزرسانی (سطح Community/Pro).</summary>
+    public const int StandardUpdateIntervalHours = 6;
+
+    /// <summary>فاصلهٔ بررسی به‌روزرسانی برای مجوزهایی که <c>priority-updates</c> دارند.</summary>
+    public const int PriorityUpdateIntervalHours = 1;
+
+    /// <summary>
+    /// فاصلهٔ بررسی خودکار به‌روزرسانی امضا برای این مجوز. Community و Pro هر ۶ ساعت؛
+    /// Enterprise (یا هر مجوزی با قابلیت <c>priority-updates</c>) هر ۱ ساعت. مقدار
+    /// پیش‌فرض ثابت ۶ ساعته است تا نبود مجوز هرگز رفتار را سریع‌تر نکند.
+    /// </summary>
+    public static int UpdateIntervalHours(LicenseStatus? status)
+    {
+        if (status is not { Valid: true } s) return StandardUpdateIntervalHours;
+        return s.HasFeature(FeatureNames.PriorityUpdates) ? PriorityUpdateIntervalHours : StandardUpdateIntervalHours;
+    }
+
+    /// <summary>آیا مجوزِ داده‌شده قابلیت مشخص‌شده را دارد؟ (برای بررسی یک‌خطی در UI)</summary>
+    public static bool HasFeature(LicenseStatus? status, string feature) =>
+        status is { Valid: true } s && s.HasFeature(feature);
+
+    /// <summary>
+    /// آیا تعداد نشست (seat) مجوز معتبر است؟ مجوزی که <c>seats</c> آن از سقف سطح
+    /// بیشتر باشد ناسازگار است: فروشنده می‌تواند در payload مقدار دلخواه بگذارد، پس
+    /// سقف را خودِ برنامه اعمال می‌کند (Community 1، Pro 5، Enterprise 250).
+    /// مقدار ۰ یا منفی هم نامعتبر است.
+    /// </summary>
+    public static bool IsSeatCountValid(LicenseStatus? status)
+    {
+        if (status is not { Valid: true } s || s.Payload is not { } p) return false;
+        var max = MaxSeatsFor(s.Tier);
+        return p.Seats >= 1 && p.Seats <= max;
+    }
+
+    /// <summary>
+    /// سقف مؤثر نشست‌ها برای نمایش/اعمال: اگر payload مقدار نامعتبر داشت، به سقف
+    /// سطح برمی‌گردد تا عدد دلخواهِ مجوز به کاربر نشان داده نشود.
+    /// </summary>
+    public static int EffectiveSeats(LicenseStatus? status)
+    {
+        if (status is not { Valid: true } s || s.Payload is not { } p) return MaxSeatsFor(LicenseTier.Community);
+        return Math.Clamp(p.Seats, 1, MaxSeatsFor(s.Tier));
     }
 }

@@ -146,8 +146,17 @@ public sealed class AmsiScanner : IDisposable
                 _scanBuffer = buffer;
             }
             content.CopyTo(buffer);
-            var hr = AmsiScanBuffer(context, buffer, (uint)content.Length, contentName, IntPtr.Zero, out var result);
-            return hr == S_OK ? result : null;
+            try
+            {
+                var hr = AmsiScanBuffer(context, buffer, (uint)content.Length, contentName, IntPtr.Zero, out var result);
+                return hr == S_OK ? result : null;
+            }
+            finally
+            {
+                // بافر بین اسکن‌ها بازاستفاده می‌شود؛ پاک کردنش جلوی ماندن محتوای
+                // فایل قبلی در حافظهٔ فرایند (و نشت آن به اسکن/گزارش بعدی) را می‌گیرد.
+                Array.Clear(buffer, 0, content.Length);
+            }
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {

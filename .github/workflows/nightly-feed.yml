@@ -20,8 +20,11 @@ on:
         type: boolean
         default: true
 
+# حداقل دسترسی: workflow به‌طور پیش‌فرض فقط خواندن دارد؛ نوشتن فقط در
+# همین job و آن هم برای commit داده لازم است. اگر یک step آلوده شود،
+# نمی‌تواند به مخزن push کند مگر در همین job.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: nightly-feed
@@ -30,13 +33,15 @@ concurrency:
 jobs:
   refresh:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: '8.0.x'
 
@@ -85,6 +90,7 @@ jobs:
         env:
           SIGNING_KEY_PEM: ${{ secrets.SIGNING_KEY_PEM }}
           SIGNING_KEY_ID: ${{ vars.SIGNING_KEY_ID }}
+        shell: pwsh
         run: |
           if (-not $env:SIGNING_KEY_PEM) {
             Write-Host "SIGNING_KEY_PEM is not configured; keeping the existing signed manifest."
@@ -92,13 +98,26 @@ jobs:
           }
           $keyId = if ($env:SIGNING_KEY_ID) { $env:SIGNING_KEY_ID } else { "manticore-release-local" }
           $keyPath = Join-Path $env:RUNNER_TEMP "signing.pem"
+          # کلید خصوصی فقط در فایل موقت می‌نشیند و در پایان (حتی در خطا) حذف
+          # می‌شود؛ ACL فایل هم به کاربر جاری محدود می‌شود تا روی runner
+          # مشترک قابل خواندن نباشد.
           [IO.File]::WriteAllText($keyPath, $env:SIGNING_KEY_PEM)
-          $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
-          & dotnet $cli sign-manifest $keyPath $keyId data
-          if ($LASTEXITCODE -ne 0) { throw "sign-manifest failed" }
-          & dotnet $cli check-manifest data
-          if ($LASTEXITCODE -ne 0) { throw "check-manifest failed" }
-          Remove-Item $keyPath -Force
+          try {
+            $acl = New-Object System.Security.AccessControl.FileSecurity
+            $acl.SetAccessRuleProtection($true, $false)
+            $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+            $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
+              $me, 'FullControl', 'Allow')))
+            Set-Acl -LiteralPath $keyPath -AclObject $acl
+            $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
+            & dotnet $cli sign-manifest $keyPath $keyId data
+            if ($LASTEXITCODE -ne 0) { throw "sign-manifest failed" }
+            & dotnet $cli check-manifest data
+            if ($LASTEXITCODE -ne 0) { throw "check-manifest failed" }
+          }
+          finally {
+            Remove-Item -LiteralPath $keyPath -Force -ErrorAction SilentlyContinue
+          }
 
       - name: Verify the shipped database
         shell: pwsh
@@ -123,7 +142,7 @@ jobs:
 
       - name: Upload data snapshot
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: nightly-data
           path: |

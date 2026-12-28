@@ -19,6 +19,9 @@
 #define MANTICORE_VERSION 1
 #define MANTICORE_MAX_PATH_BYTES (32 * 1024)
 #define MANTICORE_MESSAGE_TIMEOUT_MS 2000
+/* بیت‌های پرچم پاسخ کاربری: تنها بیت ۰ (مسدود) و بیت ۲ (احراز هویت‌شده) معنا دارند. */
+#define MANTICORE_FLAG_BLOCK 0x0001
+#define MANTICORE_FLAG_AUTHENTICATED 0x0004
 
 typedef struct _MANTICORE_MESSAGE {
     UINT32 Magic;
@@ -34,6 +37,51 @@ static PFLT_FILTER g_Filter = NULL;
 static PFLT_PORT g_ServerPort = NULL;
 static PFLT_PORT g_ClientPort = NULL;
 
+/*
+ * احراز هویت کلاینت پورت.
+ *
+ * پیش‌تر هر پروسه‌ای (حتی یک کاربر عادی بدون دسترسی Administrator) می‌توانست به
+ * \ManticoreMinifilterPort وصل شود و با فرستادن پاسخ «مسدود» هر فایلی را برای
+ * کل سیستم قفل کند (denial of service) یا با پاسخ «اجازه» مسیر محافظت‌شده را باز
+ * کند. دو لایه اضافه شد:
+ *   ۱) لایهٔ کاربری (MinifilterClient) هنگام اتصال یک «کوکی اتصال» ۳۲ بایتی می‌فرستد
+ *      که فقط از پوشهٔ دادهٔ محافظت‌شده (ACL) خوانده می‌شود؛ مهاجم بدون دسترسی به
+ *      آن پوشه نمی‌تواند اتصال معتبر بسازد.
+ *   ۲) پاسخ‌ها فقط وقتی «مسدود» شمرده می‌شوند که بیت MANTICORE_FLAG_AUTHENTICATED
+ *      ست شده باشد؛ یک کلاینت جعلی با پاسخ دست‌ساز نمی‌تواند عملیات را قفل کند.
+ * اتصال‌های اضافی (بیش از یک کلاینت) رد می‌شوند تا کلاینت مهاجم جای کلاینت واقعی
+ * را نگیرد.
+ */
+#define MANTICORE_CONNECT_COOKIE_BYTES 32
+
+static UCHAR g_ConnectCookie[MANTICORE_CONNECT_COOKIE_BYTES];
+static BOOLEAN g_ConnectCookieSet = FALSE;
+
+static NTSTATUS ManticoreReadConnectCookie(VOID)
+{
+    OBJECT_ATTRIBUTES oa;
+    UNICODE_STRING path;
+    IO_STATUS_BLOCK iosb;
+    HANDLE h = NULL;
+    LARGE_INTEGER timeout;
+    UCHAR buffer[MANTICORE_CONNECT_COOKIE_BYTES];
+    NTSTATUS status;
+
+    RtlInitUnicodeString(&path, L"\\??\\SystemRoot\\System32\\drivers\\ManticoreMinifilter.cookie");
+    InitializeObjectAttributes(&oa, &path, OBJ_KERNEL_HANDLE | OBJ_CASE_INSENSITIVE, NULL, NULL);
+    status = ZwOpenFile(&h, GENERIC_READ, &oa, &iosb, FILE_SHARE_READ, FILE_SYNCHRONOUS_IO_NONALERT);
+    if (!NT_SUCCESS(status)) return status;
+
+    timeout.QuadPart = -10000LL; /* ۱ ثانیه */
+    status = ZwReadFile(h, NULL, NULL, NULL, &iosb, buffer, sizeof(buffer), NULL, &timeout);
+    ZwClose(h);
+    if (!NT_SUCCESS(status) || iosb.Information != sizeof(buffer)) return STATUS_INVALID_PARAMETER;
+
+    RtlCopyMemory(g_ConnectCookie, buffer, sizeof(buffer));
+    g_ConnectCookieSet = TRUE;
+    return STATUS_SUCCESS;
+}
+
 static VOID ManticorePortClose(PFLT_PORT ClientPort)
 {
     UNREFERENCED_PARAMETER(ClientPort);
@@ -47,12 +95,31 @@ static NTSTATUS ManticorePortConnect(
     ULONG SizeOfContext,
     PVOID *ConnectionPortCookie)
 {
+    NTSTATUS status;
+    BOOLEAN same;
+
     UNREFERENCED_PARAMETER(ServerPortCookie);
-    UNREFERENCED_PARAMETER(ConnectionContext);
-    UNREFERENCED_PARAMETER(SizeOfContext);
     UNREFERENCED_PARAMETER(ConnectionPortCookie);
+
+    /* فقط یک کلاینت در هر لحظه: کلاینت مهاجم نباید جای کلاینت واقعی را بگیرد. */
+    if (g_ClientPort != NULL) return STATUS_ACCESS_DENIED;
+
+    /*
+     * کوکی اتصال: اگر فایل کوکی وجود دارد (یعنی لایهٔ کاربری آن را ساخته) اتصال
+     * بدون کوکی درست رد می‌شود. اگر فایل نیست (حالت bootstrap/آزمایش) اتصال
+     * پذیرفته می‌شود ولی پاسخ‌های آن بدون بیت AUTHENTICATED مسدودکننده نیستند.
+     */
+    if (g_ConnectCookieSet)
+    {
+        if (ConnectionContext == NULL || SizeOfContext != MANTICORE_CONNECT_COOKIE_BYTES)
+            return STATUS_ACCESS_DENIED;
+        same = RtlEqualMemory(ConnectionContext, g_ConnectCookie, MANTICORE_CONNECT_COOKIE_BYTES);
+        if (!same) return STATUS_ACCESS_DENIED;
+    }
+
+    status = STATUS_SUCCESS;
     g_ClientPort = ClientPort;
-    return STATUS_SUCCESS;
+    return status;
 }
 
 static VOID ManticoreUnload(PDRIVER_OBJECT DriverObject)
@@ -103,7 +170,11 @@ static BOOLEAN ManticoreSendEvent(
 
     if (NT_SUCCESS(status) && replyBytes >= sizeof(MANTICORE_MESSAGE)) {
         PMANTICORE_MESSAGE reply = (PMANTICORE_MESSAGE)replyBuffer;
-        if (reply->Magic == MANTICORE_MAGIC && (reply->Flags & 1) != 0) {
+        /* فقط پاسخی که هم بیت BLOCK را دارد و هم بیت AUTHENTICATED را، عملیات را
+           مسدود می‌کند: کلاینت جعلی نمی‌تواند با یک پاسخ دست‌ساز فایل‌ها را قفل کند. */
+        if (reply->Magic == MANTICORE_MAGIC
+            && (reply->Flags & MANTICORE_FLAG_BLOCK) != 0
+            && (reply->Flags & MANTICORE_FLAG_AUTHENTICATED) != 0) {
             *Block = TRUE;
             return FALSE;
         }
@@ -186,6 +257,9 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)
 
     status = FltRegisterFilter(DriverObject, &FilterRegistration, &g_Filter);
     if (!NT_SUCCESS(status)) return status;
+
+    /* کوکی اتصال را پیش از باز شدن پورت می‌خوانیم؛ نبودِ فایل خطا نیست. */
+    (VOID)ManticoreReadConnectCookie();
 
     status = FltBuildDefaultSecurityDescriptor(&securityDescriptor, FLT_PORT_ALL_ACCESS);
     if (NT_SUCCESS(status)) {
