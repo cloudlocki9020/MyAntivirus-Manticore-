@@ -1,0 +1,44 @@
+{
+  "version": "1",
+  "feature_names": [
+    "is_pe",
+    "max_section_entropy",
+    "writable_executable",
+    "entry_outside_sections",
+    "no_import_table",
+    "suspicious_import_sets",
+    "unsigned",
+    "packer_section_name",
+    "tls_callbacks",
+    "large_overlay",
+    "section_count",
+    "unsigned_suspicious_imports"
+  ],
+  "weights": [
+    -5.441457,
+    0.554079,
+    1.477509,
+    1.607582,
+    1.712325,
+    1.066161,
+    1.044494,
+    3.817689,
+    3.74985,
+    0.398343,
+    0.140142,
+    5.355984
+  ],
+  "bias": -5.441457,
+  "threshold": 0.5,
+  "accuracy": 0.9917,
+  "true_positive_rate": 0.99,
+  "false_positive_rate": 0.0067,
+  "training_samples": 600,
+  "confusion": {
+    "tp": 297,
+    "tn": 298,
+    "fp": 2,
+    "fn": 3
+  },
+  "trained_by": "tools/train-ml-model.py"
+}
