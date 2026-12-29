@@ -210,8 +210,10 @@ public static class ExclusionPolicy
     /// <summary>آیا مسیر یک ریشهٔ درایو (C:\ یا C:/) یا ریشهٔ اشتراک شبکه است؟</summary>
     private static bool IsDriveOrShareRoot(string text)
     {
+        // ریشهٔ فایل‌سیستم POSIX (روی لینوکس/مک) هم «ریشه» است: «/».
+        if (text.Length == 1 && text[0] == '/') return true;
         var trimmed = text.TrimEnd('\\', '/');
-        if (trimmed.Length == 0) return false;
+        if (trimmed.Length == 0) return text.StartsWith('/');
         if (trimmed.Length == 2 && char.IsLetter(trimmed[0]) && trimmed[1] == ':') return true;
         // «\\server\share» ریشهٔ اشتراک است (بدون زیرپوشه).
         if (text.StartsWith(@"\\", StringComparison.Ordinal))
