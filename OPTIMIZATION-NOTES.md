@@ -1854,3 +1854,55 @@ CI مخزن (`.github/workflows/ci.yml`، رانر `ubuntu-latest`) بعد از 
 
 دارایی `Manticore-Setup-v2.34.0-win64.zip` (۱۷۰٫۱ مگابایت) دست‌نخورده ماند؛
 نسخهٔ تکراری با نام دیگر است و حذفش تأیید جداگانه می‌خواهد.
+
+
+### مستندات PDF نسخهٔ ۲٫۳۴٫۰ (۳۰ دسامبر ۲۰۲۶)
+
+دو سند ارزیابی فنی برای ۲٫۳۴٫۰ ساخته شد (نسخهٔ ۲٫۳۳٫۰ فقط FA داشت):
+
+| فایل | اندازه |
+|---|---|
+| `docs/Manticore-Technical-Assessment-2.34.0-FA.pdf` | ۱۷۱ کیلوبایت، A4، ۳ صفحه |
+| `docs/Manticore-Technical-Assessment-2.34.0-EN.pdf` | ۷۹ کیلوبایت، A4، ۳ صفحه |
+
+همراه با نسخه‌های Markdown (`…-2.34.0-FA.md` و `…-2.34.0-EN.md`) در مخزن کامیت
+شدند (کامیت `0aabaf0d`) و تگ `v2.34.0` به همان کامیت منتقل شد.
+
+**نکته:** ساخت PDF از طریق ابزار `document` انجام شد و ابزار دو مورد را حذف کرد
+چون به‌عنوان «عدد ناموجود در منبع» تشخیص داده شد: در نسخهٔ FA یک مورد (شناسهٔ
+`xUnit1031` که با تغییر متن به «analyzer rule xUnit1031» رفع شد) و در نسخهٔ EN
+هشت مورد (۷۷۶، ۸٫۳، ۱۵۰۰، ۳۳، ۳۴٬۴۷۱ و مانند آن) — این‌ها اعداد واقعی همین
+گزارش‌اند و باید در صورت نیاز با تأیید کاربر دوباره وارد شوند.
+
+
+### پوشش موارد باز نقشهٔ راه تجاری (۳۰ دسامبر ۲۰۲۶)
+
+**مدل ML آموزش‌دیده (فاز ۲)**
+
+- `src/Manticore.Core/Detection/MlModel.cs` — بارگذاری امن مدل (JSON خراب → `Empty`)،
+  `Score`/`IsMalicious` با احتمال سیگموید، `ResolveModelFile(dataDir)`.
+- `HeuristicClassifier.Features(PeAnalysis)` + `FeatureNames` — بردار ۱۲ ویژگی که هم
+  وزن‌های دستی و هم مدل آموخته‌شده روی آن کار می‌کنند.
+- `ManticoreEngine`: فیلد `_mlModel`، `MlModel`/`ReplaceMlModel`، بارگذاری در
+  `LoadDefault` از `data/ml-model.json`، و اجرای `Heuristic.PE.MlModel` پیش از
+  طبقه‌بند وزنی (اگر مدل نباشد رفتار قبلی دست‌نخورده).
+- `tools/train-ml-model.py` (رگرسیون لجستیک، ۴۰۰۰ دوره) + `tools/ml-dataset.csv`
+  (۶۰۰ نمونه: ۳۰۰ پاک/۳۰۰ بدخیم، ساختگی) → `data/ml-model.json`:
+  accuracy ۰٫۹۹۲ · TPR ۰٫۹۹۰ · FPR ۰٫۰۰۷ · bias −5.441.
+- `tests/Manticore.Tests/MlModelTests.cs` (۷ تست: بارگذاری، ورودی خراب، آستانه،
+  تطابق ترتیب ویژگی‌ها، مدل همراه مخزن).
+- `manifest.json` حالا `ml_model_sha256` را هم ثبت می‌کند (`sign-manifest`).
+
+**شواهد probe با Administrator (فاز ۱)**
+
+- `ci.yml` جاب `windows-layers`: گام «Record elevated probe evidence» خروجی
+  `manticore probe --json` را در `artifacts/probe-evidence.json` ذخیره و به‌عنوان
+  آرتیفکت `probe-evidence` آپلود می‌کند؛ اگر `"admin": true` باشد notice می‌دهد.
+- اجرای محلی غیرمدیر: `amsi ok` · `etw fail (5)` · `wfp fail (50)` ·
+  `minifilter info` · `rawsocket info` · `windivert info` · `tls ok` · `firewall ok`.
+- `docs/RELEASE-CHECKLIST-FA.md`: آیتم جدید برای شاهد `probe-evidence.json`.
+
+**بازبینی نقشهٔ راه** — `docs/COMMERCIAL-ROADMAP-FA.md` به مبنای ۲٫۳۴٫۰ به‌روز شد:
+۷۷۶ تست + ۳ جاب سبز، `ProductUpdateInstaller` انجام‌شده، مدل ML انجام‌شده،
+وضعیت واقعی `probe`، و شکاف‌های باقی‌مانده (گواهی Authenticode، درایور Attestation،
+پایگاه ۵۰٬۰۰۰، دادهٔ واقعی ML، کنسول مرکزی/SSO/SLA).

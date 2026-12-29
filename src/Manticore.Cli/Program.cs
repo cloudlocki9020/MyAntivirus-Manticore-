@@ -753,6 +753,10 @@ internal static class Program
         {
             var hash = HashFileHex(dbPath);
             var db = Manticore.Core.Signatures.SignatureDatabase.LoadFromFile(dbPath);
+            // اگر فایل مدل ML در پوشهٔ داده باشد، هش آن در مانیفست ثبت می‌شود تا
+            // دست‌کاری وزن‌ها پس از انتشار قابل تشخیص باشد.
+            var mlPath = Path.Combine(dataDir, "ml-model.json");
+            var mlHash = File.Exists(mlPath) ? HashFileHex(mlPath) : null;
             var manifest = new SignatureManifest
             {
                 Version = db.Version,
@@ -760,7 +764,8 @@ internal static class Program
                 DatabaseSha256 = hash,
                 SigningKeyId = keyId,
                 ManifestVersion = 2,
-                EntryCount = db.Entries.Count
+                EntryCount = db.Entries.Count,
+                MlModelSha256 = mlHash
             };
             var payload = SignatureUpdateService.CanonicalPayload(manifest);
             using var ecdsa = System.Security.Cryptography.ECDsa.Create();

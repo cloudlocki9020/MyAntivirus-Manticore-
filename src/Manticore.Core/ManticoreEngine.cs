@@ -13,6 +13,7 @@ public sealed class ManticoreEngine
     private SignatureDatabase _db;
     private Detection.ThreatIntelIndex _intel = Detection.ThreatIntelIndex.Empty;
     private Detection.KevCatalog _kev = Detection.KevCatalog.Empty;
+    private Detection.MlModel _mlModel = Detection.MlModel.Empty;
 
     /// <summary>
     /// سهم پردازنده‌ای که اسکن اجازه دارد مصرف کند (۵..۹۰ درصد از کل هسته‌ها).
@@ -136,6 +137,13 @@ public sealed class ManticoreEngine
     public void ReplaceKev(Detection.KevCatalog kev) =>
         Interlocked.Exchange(ref _kev, kev ?? Detection.KevCatalog.Empty);
 
+    /// <summary>مدل ML بارگذاری‌شده (اگر <c>data/ml-model.json</c> باشد).</summary>
+    public Detection.MlModel MlModel => Volatile.Read(ref _mlModel);
+
+    /// <summary>نصب مدل ML تازه (پس از به‌روزرسانی داده یا بارگذاری دستی).</summary>
+    public void ReplaceMlModel(Detection.MlModel model) =>
+        Interlocked.Exchange(ref _mlModel, model ?? Detection.MlModel.Empty);
+
     public static ManticoreEngine LoadDefault(string dataDir = "data")
     {
         // اگر پوشهٔ داده پایگاه فشرده (.mcd) دارد همان خوانده می‌شود، وگرنه
@@ -146,6 +154,9 @@ public sealed class ManticoreEngine
         var engine = new ManticoreEngine(SignatureDatabase.LoadFromFile(dbPath));
         engine.ReplaceIntel(Detection.ThreatIntelIndex.Load(dataDir));
         engine.ReplaceKev(Detection.KevCatalog.Load(dataDir));
+        engine.ReplaceMlModel(Detection.MlModel.ResolveModelFile(dataDir) is { } modelFile
+            ? Detection.MlModel.LoadFromFile(modelFile)
+            : Detection.MlModel.Empty);
         // پوشهٔ دادهٔ خودِ موتور (پایگاه امضا، امضای manifest، threat-intel و کلیدها)
         // هرگز نباید هدف اسکن شود: پایگاه امضا عیناً حاوی رشته‌های الگوهای بدافزار است
         // (مثلاً امضای sekurlsa::logonpasswords) و اسکن آن با هر اجرا چند «تهدید»
@@ -634,6 +645,27 @@ public sealed class ManticoreEngine
                 Evidence = $"entropy {analysis.MaxSectionEntropy:F2}",
                 Details = "Unsigned PE with writable+executable section, high entropy and entry point outside sections (packer/loader pattern)."
             };
+
+        // مدل ML آموزش‌دیده (اگر data/ml-model.json بار شده باشد) پیش از طبقه‌بند
+        // وزنی دستی اجرا می‌شود؛ اگر مدل نباشد، رفتار قبلی دست‌نخورده می‌ماند.
+        var mlModel = Volatile.Read(ref _mlModel);
+        if (analysis.IsPe && mlModel.IsLoaded)
+        {
+            var mlFeatures = Detection.HeuristicClassifier.Features(analysis);
+            if (mlModel.IsMalicious(mlFeatures))
+            {
+                var p = mlModel.Score(mlFeatures);
+                return new ThreatInfo
+                {
+                    FilePath = label, ThreatName = "Heuristic.PE.MlModel",
+                    DetectionType = DetectionType.Heuristic, Severity = ThreatSeverity.High,
+                    Sha256 = outer == label ? sha : string.Empty, FileSize = bytes.Length,
+                    Evidence = $"ml probability {p:0.000} (model v{mlModel.Version})",
+                    Details = $"Trained ML classifier (v{mlModel.Version}, {mlModel.TrainingSamples} samples, " +
+                              $"accuracy {mlModel.Accuracy:P1}) scored this PE {p:0.000} >= threshold {mlModel.Threshold:0.00}."
+                };
+            }
+        }
 
         // ML-style weighted verdict over the full feature set (defender-style inline model)
         var verdict = Detection.HeuristicClassifier.Score(analysis);

@@ -80,6 +80,7 @@ python installer/make-setup-package.py dist/Manticore-win64 "$TEMP/setuppub" dis
 - [ ] `selftest`: `all self-test checks passed`
 - [ ] `check-manifest`: `manifest and database are consistent`
 - [ ] `probe`: همهٔ بررسی‌ها `ok` (برای ETW/WFP/minifilter باید کنسول **Administrator** باشد)
+- [ ] خروجی `manticore probe --json` با `admin: true` ذخیره شده (`artifacts/probe-evidence.json`؛ در CI جاب `windows-layers` آن را به‌عنوان آرتیفکت `probe-evidence` آپلود می‌کند)
 - [ ] اسکن EICAR تهدید را تشخیص می‌دهد
 - [ ] اجرای `Manticore.exe` پنجره و آیکون ترِی را بالا می‌آورد (لاگ `startup complete`)
 

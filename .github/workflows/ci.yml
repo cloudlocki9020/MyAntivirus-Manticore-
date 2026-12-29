@@ -80,6 +80,36 @@ jobs:
           dotnet run --project src/Manticore.Cli/Manticore.Cli.csproj -c Release -- probe amsi
           dotnet run --project src/Manticore.Cli/Manticore.Cli.csproj -c Release -- probe etw
 
+      # شواهد لایه‌های هسته: روی رانر ویندوزی که این جاب با دسترسی Administrator
+      # اجرا می‌شود (runner کاربر ادمین است) خروجی JSON کامل probe ذخیره و به‌عنوان
+      # آرتیفکت نگه داشته می‌شود تا برای پذیرش تجاری (ETW/WFP/minifilter) سند باشد.
+      - name: Record elevated probe evidence
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          $out = "artifacts/probe-evidence.json"
+          $exe = "src/Manticore.Cli/bin/Release/net8.0/manticore.exe"
+          if (-not (Test-Path $exe)) { dotnet build src/Manticore.Cli/Manticore.Cli.csproj -c Release }
+          & $exe probe --json *> $out
+          $code = $LASTEXITCODE
+          Write-Host "probe exit code: $code"
+          Get-Content $out -TotalCount 40
+          if (Select-String -Path $out -Pattern '"admin":\s*true' -Quiet) {
+            Write-Host "probe ran elevated"
+            Write-Host "::notice title=probe::elevated probe recorded (see probe-evidence artifact)"
+          } else {
+            Write-Host "probe ran NOT elevated (runner without admin)"
+          }
+
+      - name: Upload probe evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: probe-evidence
+          path: artifacts/probe-evidence.json
+          if-no-files-found: warn
+
   windows-test:
     # دو مجموعهٔ تستی که به net8.0-windows و Microsoft.WindowsDesktop.App نیاز
     # دارند روی رانر لینوکس اجرا نمی‌شوند؛ این جاب آن‌ها را روی ویندوز اجرا

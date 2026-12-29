@@ -70,4 +70,36 @@ public static class HeuristicClassifier
         return new Verdict(Math.Round(score, 3),
             findings.Select(f => $"[{f.Weight:0.00}] {f.Name}").ToList());
     }
+
+    /// <summary>
+    /// بردار ویژگی‌های عددی PE برای مدل آموزش‌دیده (همان ویژگی‌هایی که وزن دستی
+    /// رویشان اعمال می‌شود). ترتیب این بردار با <c>MlModel.FeatureNames</c> یکی است
+    /// و نباید تغییر کند مگر با بازآموزی مدل.
+    /// </summary>
+    public static double[] Features(PeAnalysis analysis)
+    {
+        var importSets = analysis.SuspiciousImports.Count;
+        return new double[]
+        {
+            analysis.IsPe ? 1 : 0,
+            analysis.MaxSectionEntropy,
+            analysis.HasWritableExecutableSection ? 1 : 0,
+            analysis.EntryPointOutsideSections ? 1 : 0,
+            analysis.Imphash is null ? 1 : 0,
+            Math.Min(importSets, 8),
+            !analysis.HasAuthenticode ? 1 : 0,
+            analysis.PackerSectionNames.Count > 0 ? 1 : 0,
+            analysis.HasTlsCallbacks ? 1 : 0,
+            analysis.OverlaySize > 256 * 1024 ? 1 : 0,
+            Math.Min(analysis.SectionCount, 64),
+            analysis.IsPe && !analysis.HasAuthenticode && importSets > 0 ? 1 : 0,
+        };
+    }
+
+    public static readonly string[] FeatureNames =
+    {
+        "is_pe", "max_section_entropy", "writable_executable", "entry_outside_sections",
+        "no_import_table", "suspicious_import_sets", "unsigned", "packer_section_name",
+        "tls_callbacks", "large_overlay", "section_count", "unsigned_suspicious_imports"
+    };
 }

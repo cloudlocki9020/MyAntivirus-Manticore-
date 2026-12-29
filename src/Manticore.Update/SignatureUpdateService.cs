@@ -20,6 +20,12 @@ public sealed class SignatureManifest
     /// <summary>۲ یعنی امضا روی نسخه+هش+تاریخ است؛ غایب یعنی فقط هش (سازگاری قدیمی).</summary>
     [JsonPropertyName("manifest_version")] public int ManifestVersion { get; set; }
     [JsonPropertyName("entry_count")] public int EntryCount { get; set; }
+    /// <summary>
+    /// هش SHA-256 فایل مدل ML (<c>ml-model.json</c>) در صورت وجود؛ در امضا
+    /// وارد نمی‌شود (payload امضا فقط نسخه+هش پایگاه+تاریخ است) اما برای
+    /// تشخیص دست‌کاری وزن‌های مدل پس از انتشار ثبت می‌شود.
+    /// </summary>
+    [JsonPropertyName("ml_model_sha256")] public string? MlModelSha256 { get; set; }
 }
 
 /// <summary>
