@@ -133,3 +133,18 @@ Compress-Archive → Manticore-2.34.0-win64.zip (5.2 MB) و Manticore-Setup-2.34
 MSI ناقص (فقط cli) می‌مانند؛ (۲) `msiexec /a` مسیر `TARGETDIR` را با `/` نمی‌پذیرد و
 باید مسیر ویندوزی با `\` داد؛ (۳) امضای Authenticode هنوز نیست (بدون گواهی) و
 `dotnet test` در این محیط اجرا نشد.
+
+---
+
+## ۹) وضعیت CI و انتشار (پس از رفع اشکالات)
+
+- `CI` (`.github/workflows/ci.yml`) روی کامیت `052a01e0`: جاب‌های `build-test`
+  (۷۷۶ تست `Manticore.Tests`) و `windows-layers` هر دو **success**.
+- جاب `windows-test` (رانر `windows-latest`) برای اجرای `Manticore.App.Tests` و
+  `Manticore.Setup.Tests` اضافه شد؛ این دو مجموعه به `Microsoft.WindowsDesktop.App`
+  نیاز دارند و روی رانر لینوکس `Test Run Aborted` می‌دادند.
+- `Release` برای تگ `v2.34.0` ساخته شد (غیرپیش‌انتشار) با چهار فایل:
+  `Manticore-v2.34.0-win64.zip`، `Manticore-Setup-v2.34.0-win64.zip`،
+  `Manticore-2.34.0-win64.msi`، `Manticore-Setup-2.34.0-win64.zip`.
+- باقی‌مانده: امضای Authenticode (بدون گواهی)، اجرای تأییدی `nightly-feed` روی
+  GitHub Actions (نیاز به dispatch دستی)، و اجرای دستی `probe` با Administrator.

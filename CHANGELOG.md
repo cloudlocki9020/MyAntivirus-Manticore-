@@ -80,6 +80,15 @@
 - تست شکنندهٔ `StartupEndToEndTests.DiagnoseStartup_OnTheRealLog_MatchesTheDfa` که به
   `startup.log` مشترک وابسته بود (در حضور میزبان بیگانه skip می‌کند).
 - `ScheduledScanTask.BuildScheduleFlags` که بازهٔ ۱۲ ساعت را `/MO 1` روزانه می‌ساخت.
+- **CI سبز روی رانر لینوکس**: ۳۶ خطای `-warnaserror` (تبدیل تست‌های مسدودکننده به
+  `async`، `IDisposable` در `CveAndPhishingTests`، `[SupportedOSPlatform]` در
+  `AdminPathGuardTests`) و ۲۰ تست شکسته در `ExclusionPolicy`/`StartupDfa`/
+  `StartupRegistration`/`ScheduledScanTask`/`SignatureVerification` که رفتار
+  ویندوزی را روی لینوکس فرض می‌کردند. تست‌های `net8.0-windows`
+  (`App.Tests`، `Setup.Tests`) در جاب `windows-test` روی رانر ویندوز اجرا می‌شوند.
+- **`manticore update --feed a b c`**: مقدارهای بعد از `--feed` همه شناسهٔ فید
+  شمرده می‌شوند؛ پیش‌تر `usage` چاپ و با کد ۱ خارج می‌شد و گردش‌کار شبانهٔ فیدها
+  (`nightly-feed.yml`) را می‌شکست.
 
 ---
 

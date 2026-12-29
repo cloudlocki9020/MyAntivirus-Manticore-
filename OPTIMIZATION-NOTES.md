@@ -1724,3 +1724,33 @@ README (بخش ۲.۳۲.۰) و `manticore compact-db` در بخش CLI هم به�
   اصلاح شد. `MSBuild Manticore.sln -t:Build -p:Configuration=Release` بدون خطا.
 * بسته‌های ۲.۳۴.۰ با کد اصلاح‌شده بازتولید شدند: MSI ۴٫۸ MB (استخراج ۳۸ فایل،
   selftest ok)، zip پرتابل ۵٫۲ MB، zip Setup ۷۵٫۶ MB، `PACKAGE OK`.
+
+---
+
+## بخش ۵۰ — رفع اشکالات CI پس از انتشار ۲.۳۴.۰
+
+CI مخزن (`.github/workflows/ci.yml`، رانر `ubuntu-latest`) بعد از کامیت ۲.۳۴.۰ قرمز بود.
+ریشه‌یابی و رفع در ۶ کامیت روی `main` (تگ `v2.34.0` همراه منتقل شد):
+
+1. **بیلد با `-warnaserror`** — ۳۶ خطا:
+   - `xUnit1031` (۸ مورد): `Task.WaitAll` و `.GetAwaiter().GetResult()` در تست‌ها به
+     `async/await` تبدیل شد (`EngineAndQuarantineTests`, `HardeningUpgradeTests`,
+     `IndexConcurrencyRegressionTests`, `CloudSignatureTests`, `TestCloudSignature`).
+   - `xUnit1013`: `CveAndPhishingTests` باید `IDisposable` باشد.
+   - `CA1416` (۲۴ مورد): `[SupportedOSPlatform("windows")]` روی `AdminPathGuardTests`.
+2. **تست‌های شکسته روی لینوکس** (۷۷۶ تست):
+   - `ExclusionPolicy`: ریشهٔ `/` روی لینوکس خالی می‌شد و هر مسیر مطلقی «ریشه» شمرده
+     می‌شد؛ ریشهٔ درایو/اشتراک پیش از بررسی مطلق‌بودن رد می‌شود؛ نرمال‌سازی مسیر
+     ویندوزی روی لینوکس جداکنندهٔ `\` را نگه می‌دارد؛ مقایسه با جداکنندهٔ یکسان؛
+     تطبیق از طریق لینک/جانکشن دوطرفه (`ResolveLink`).
+   - `StartupDfa.ForeignHostName`: نام فایل از مسیر ویندوزی روی لینوکس.
+   - `StartupRegistration` / `ScheduledScanTask`: `IsFullyQualified` برای مسیر درایو.
+   - `SignatureVerification.HasValidAuthenticode`: روی غیرویندوز permissive
+     (`ProductUpdateInstaller` خودش گارد دارد).
+3. **`manticore update`**: مقدارهای بعد از `--feed` همه شناسهٔ فید شمرده می‌شوند؛
+   قبلاً `--feed a b c` در اسکریپت شبانه `usage` چاپ می‌کرد و با کد ۱ خارج می‌شد.
+4. **CI**: دو پروژهٔ تست `net8.0-windows` (App.Tests / Setup.Tests) که به
+   `Microsoft.WindowsDesktop.App` نیاز دارند فقط روی رانر ویندوز اجرا می‌شوند.
+
+نتیجه: `CI` برای کامیت `052a01e0` سبز شد — `build-test success` (۷۷۶ تست) و
+`windows-layers success`.
