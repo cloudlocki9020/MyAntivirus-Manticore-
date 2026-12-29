@@ -8,6 +8,7 @@ using Manticore.Firewall;
 using Manticore.Realtime;
 using Manticore.Update;
 using Manticore.Core.Detection;
+using Manticore.Core.Signatures;
 
 namespace Manticore.Cli;
 
@@ -1045,7 +1046,21 @@ internal static class Program
             ? SignatureUpdateSources.Primary
             : requested;
         var dataDir = ResolveWritableDataDir();
-        var engine = ManticoreEngine.LoadDefault(dataDir);
+        ManticoreEngine engine;
+        try
+        {
+            engine = ManticoreEngine.LoadDefault(dataDir);
+        }
+        catch (FileNotFoundException)
+        {
+            // پوشهٔ داده می‌تواند بدون پایگاه باشد (مثلاً کلون تازه در CI که
+            // signatures.json در آن نیست، یا نسخهٔ نصب‌شدهٔ ناقص). پیش‌تر این
+            // حالت با «signature database not found» کل اجرا را می‌شکست؛ حالا
+            // با پایگاه خالی شروع می‌کنیم تا فیدها/به‌روزرسانی امضا بتوانند
+            // پایگاه را بسازند.
+            Console.Error.WriteLine($"[warn] no signature database in {dataDir}; starting from an empty database");
+            engine = new ManticoreEngine(new SignatureDatabase());
+        }
         using var svc = new AutomaticUpdateService(dataDir)
         {
             MergeFeedIntoDatabase = mergeFeeds,
