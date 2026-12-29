@@ -102,7 +102,7 @@ public static class ExclusionPolicy
         // تشخیص داده می‌شد و دلیل «system folders…» هرگز نمی‌رسید. وقتی مسیر با
         // الگوی درایو ویندوزی است، ریشه را از خود مسیر می‌گیریم (C:/).
         if (LooksLikeAbsolutePath(full) && full.Length >= 3 && char.IsLetter(full[0]) && full[1] == ':')
-            root = full[..3].TrimEnd('/');
+            root = full[..3].TrimEnd('/', '\\');
         if (root.Length == 0 ||
             string.Equals(Path.TrimEndingDirectorySeparator(full), root, StringComparison.OrdinalIgnoreCase))
         {
@@ -157,8 +157,11 @@ public static class ExclusionPolicy
         var text = path.Trim();
         if (!OperatingSystem.IsWindows())
         {
-            // روی لینوکس مسیرهای ویندوزی (C:\Temp) معتبر نیستند؛ فقط جداکننده‌ها
-            // یکسان می‌شوند تا تست‌های تنظیمات همان رفتار را ببینند.
+            // روی لینوکس/مک: مسیر ویندوزی (C:\Temp) با همان جداکنندهٔ «\\» نرمال
+            // می‌شود تا خروجی با ویندوز یکی باشد؛ مسیر POSIX فقط '/' پایانی‌اش
+            // برداشته می‌شود (وگرنه تنظیمات روی لینوکس «C:/Temp» می‌شد و
+            // مقایسه/نمایش با ویندوز فرق می‌کرد).
+            if (LooksLikeAbsolutePath(text)) return text.TrimEnd('\\', '/');
             return text.Replace('\\', '/').TrimEnd('/');
         }
         text = text.Replace('/', Path.DirectorySeparatorChar);
@@ -208,10 +211,17 @@ public static class ExclusionPolicy
 
     private static bool IsSameOrChild(string candidate, string parent)
     {
-        if (string.Equals(candidate, parent, StringComparison.OrdinalIgnoreCase)) return true;
-        var prefix = parent.EndsWith(Path.DirectorySeparatorChar) ? parent : parent + Path.DirectorySeparatorChar;
-        return candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+        // جداکننده روی هر پلتفرمی یکی نیست (ویندوز '\\'، لینوکس '/')؛ مسیرها را
+        // یک‌شکل می‌کنیم تا مقایسه روی لینوکس هم برای مسیرهای ویندوزی درست باشد.
+        var a = UnifySeparators(candidate);
+        var b = UnifySeparators(parent);
+        if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+        var prefix = b.EndsWith('/') ? b : b + "/";
+        return a.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>جداکننده‌های مسیر را برای مقایسه یکسان می‌کند ('/' ).</summary>
+    private static string UnifySeparators(string path) => path.Replace('\\', '/');
 
     /// <summary>آیا مسیر یک ریشهٔ درایو (C:\ یا C:/) یا ریشهٔ اشتراک شبکه است؟</summary>
     private static bool IsDriveOrShareRoot(string text)
