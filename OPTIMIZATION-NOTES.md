@@ -1797,3 +1797,60 @@ CI مخزن (`.github/workflows/ci.yml`، رانر `ubuntu-latest`) بعد از 
   `[ok] all self-test checks passed`)، و Commit.
 - گام Commit پیام «nothing changed» داد و چیزی push نشد: پایگاه امضاشدهٔ مخزن
   (۲.۲۱.۱۳) با نتیجهٔ ادغام این اجرا یکی است، پس تغییر واقعی وجود نداشت.
+
+
+### فهرست کارهای باقی‌مانده و وضعیت (۳۰ دسامبر ۲۰۲۶)
+
+| مورد | وضعیت |
+|---|---|
+| امضای Authenticode بسته‌ها | ❌ نیاز به گواهی Code Signing (خارج از دسترس)؛ `tools/sign-release.ps1` آماده است |
+| `installer/Manticore.wxs` با `Version="2.24.0"` | ✅ رفع شد — کامیت `39d8e036` آن را به ۲٫۳۴٫۰ برد |
+| `dist/Manticore-2.34.0-win64.msi` (ساخته‌شده از wxs قدیمی) | ⚠️ باید با wxs تازه بازسازی شود تا جدول ProductVersion هم ۲٫۳۴٫۰ شود |
+| nightly-feed | ✅ آخرین اجرا `52541521621` سبز |
+| CI | ✅ آخرین اجرا `52543792766` سبز (۳ job) |
+
+
+#### جمع‌بندی نهایی (اجرای CI `52547992299` روی کامیت `39d8e036`: ✅ success)
+
+| مشکل | وضعیت |
+|---|---|
+| `installer/Manticore.wxs` هنوز `Version="2.24.0"` بود | ✅ به ۲٫۳۴٫۰ اصلاح و کامیت شد (`39d8e036`) |
+| MSI ساخته‌شده با wxs قدیمی (ProductVersion در جدول MSI = ۲٫۲۴٫۰) | ✅ با `tools/build-msi.ps1` بازسازی شد |
+| امضای Authenticode | ❌ باقی — نیاز به گواهی Code Signing دارد |
+| nightly-feed | ✅ `52541521621` سبز |
+| CI | ✅ `52547992299` سبز |
+
+
+### بازسازی کامل بسته‌ها (۳۰ دسامبر ۲۰۲۶)
+
+`dotnet` در این ماشین نیست (فقط `MSBuild.exe`)، پس `publish.sh` قابل اجرا نبود؛
+مراحلش دستی با MSBuild انجام شد:
+
+1. `MSBuild src/Manticore.App -t:Publish -p:RuntimeIdentifier=win-x64 -p:SelfContained=false -p:PublishDir=dist/Manticore-2.34.0-win64/`
+2. `MSBuild src/Manticore.Cli -t:Publish … -p:PublishDir=…/cli/`
+3. `data/threat-intel.json` از `dist/Manticore-win64/data/` (۶۵ مگابایتی، کامل)
+   کپی شد؛ نسخهٔ قبلی payload فقط ۴٫۵ مگابایت بود.
+4. `SHA256SUMS.txt` برای ۳۵ فایل بازتولید شد.
+5. `MSBuild src/Manticore.Setup -t:Publish -p:SelfContained=true` → `dist/ManticoreSetup-publish`
+6. `python installer/make-setup-package.py dist/Manticore-2.34.0-win64 dist/ManticoreSetup-publish dist/Manticore-Setup-2.34.0-win64 2.34.0`
+   (۴۶۶ فایل setup، ۳۶ فایل payload)
+7. `tools/build-msi.ps1 -Version 2.34.0` → MSI با ProductVersion = ۲٫۳۴٫۰ (۸٫۵ مگابایت)
+8. zip هر دو بسته با `Compress-Archive` بازساخته شد.
+
+**بازبینی:** `tools/check-setup-package.ps1` → **PACKAGE OK** (نسخه ۲٫۳۴٫۰،
+۳۶ فایل payload، manifest ۳۵ فایل، cli و selftest سالم). تنها هشدارها
+«NotSigned» برای ManticoreSetup.exe و payload/Manticore.exe است (گواهی Authenticode).
+
+
+### جایگزینی دارایی‌های Release v2.34.0 (۳۰ دسامبر ۲۰۲۶)
+
+سه دارایی Release با بسته‌های بازساخته‌شده جایگزین شدند (حذف + آپلود مجدد با REST API):
+
+| دارایی | قبل | بعد |
+|---|---|---|
+| `Manticore-2.34.0-win64.msi` | ۶۸٫۰ مگابایت | **۸٫۵ مگابایت** |
+| `Manticore-Setup-2.34.0-win64.zip` | ۱۷۰٫۱ مگابایت | **۷۷٫۵ مگابایت** |
+| `Manticore-v2.34.0-win64.zip` | ۱۰۴٫۵ مگابایت | **۸٫۸ مگابایت** |
+
+دارایی `Manticore-Setup-v2.34.0-win64.zip` (۱۷۰٫۱ مگابایت) دست‌نخورده ماند؛
+نسخهٔ تکراری با نام دیگر است و حذفش تأیید جداگانه می‌خواهد.
