@@ -68,6 +68,8 @@ internal static class Program
                 case "license-keygen": return CmdLicenseKeygen(args[1..]);
                 case "license-issue": return CmdLicenseIssue(args[1..]);
                 case "seat": return CmdSeat(args[1..]);
+                case "central": return CmdCentral(args[1..]);
+                case "sso": return CmdSso(args[1..]);
                 case "app-update": return await CmdAppUpdateAsync(args[1..]);
                 default: Help(); return 1;
             }
@@ -127,6 +129,8 @@ internal static class Program
         Console.WriteLine("  manticore license-keygen <private.pem>");
         Console.WriteLine("  manticore license-issue <private.pem> <holder> [--tier pro|enterprise|community] [--email <e>] [--days <n>] [--seats <n>] [--features a,b] [--out <license.json>]");
         Console.WriteLine("  manticore seat reserve|status|release|list [--dir <seats-dir>] [--license <license.json>]");
+        Console.WriteLine("  manticore central status | apply | report | aggregate <dir> [--out <file.json>] [--data-dir <dir>] [--license <license.json>]");
+        Console.WriteLine("  manticore sso metadata <entity-id> <acs-url> | request <idp-url> <acs-url> <sp-entity-id> | verify <assertion.xml> <idp-cert.b64>");
         Console.WriteLine("  manticore app-update [check|download] [source]");
     }
 
@@ -1410,6 +1414,182 @@ internal static class Program
             }
         }
         return 0;
+    }
+
+    /// <summary>
+    /// SSO/SAML (سطح Enterprise): تولید متادیتای SP، ساخت AuthnRequest و بررسی
+    /// Assertion امضاشده با گواهی IdP. خروجی ماشین‌خوان برای استفاده در کنسول/اسکریپت.
+    /// </summary>
+    private static int CmdSso(string[] args)
+    {
+        var sub = args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal)
+            ? args[0].ToLowerInvariant() : "";
+        if (sub == "metadata" && args.Length >= 3)
+        {
+            Console.WriteLine(SamlService.BuildSpMetadata(args[1], args[2]));
+            return 0;
+        }
+        if (sub == "request" && args.Length >= 4)
+        {
+            var xml = SamlService.BuildAuthnRequest(args[1], args[2], args[3], Guid.NewGuid().ToString("N"), DateTime.UtcNow);
+            Console.WriteLine($"[i] redirect url: {args[1]}?SAMLRequest={SamlService.EncodeAuthnRequest(xml)}");
+            Console.WriteLine(xml);
+            return 0;
+        }
+        if (sub == "verify" && args.Length >= 3)
+        {
+            if (!File.Exists(args[1]))
+            {
+                Console.Error.WriteLine($"[error] assertion file not found: {args[1]}");
+                return 1;
+            }
+            var cert = args[2];
+            if (File.Exists(cert)) cert = File.ReadAllText(cert).Trim();
+            var result = SamlService.ValidateAssertion(File.ReadAllText(args[1]), cert, DateTime.UtcNow);
+            Console.WriteLine($"[{(result.Valid ? "ok" : "fail")}] {result.Message}");
+            if (result.Valid) Console.WriteLine($"    subject: {result.Subject}\n    issuer : {result.Issuer}");
+            return result.Valid ? 0 : 1;
+        }
+        Console.Error.WriteLine("usage: manticore sso metadata <entity-id> <acs-url> | request <idp-url> <acs-url> <sp-entity-id> | verify <assertion.xml> <idp-cert.b64>");
+        return 1;
+    }
+
+    /// <summary>
+    /// کنسول مدیریت مرکزی: سیاست سازمان (<c>central-policy.json</c>) را می‌بیند و
+    /// اعمال می‌کند، گزارش وضعیت دستگاه را می‌سازد و گزارش چند دستگاه را جمع می‌زند.
+    /// سیاست فقط با قابلیت <c>central-policy</c> (سطح Enterprise) اعمال می‌شود.
+    /// </summary>
+    private static int CmdCentral(string[] args)
+    {
+        var sub = args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal)
+            ? args[0].ToLowerInvariant() : "status";
+        string? dataDir = null, licensePath = null, outPath = null;
+        for (var i = 1; i < args.Length; i++)
+        {
+            var a = args[i];
+            var next = i + 1 < args.Length ? args[i + 1] : null;
+            switch (a)
+            {
+                case "--data-dir" when next is not null: dataDir = next; i++; break;
+                case "--license" when next is not null: licensePath = next; i++; break;
+                case "--out" when next is not null: outPath = next; i++; break;
+            }
+        }
+        dataDir ??= FindDataDir();
+        var settingsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "settings.json");
+        var status = LicenseService.Load(licensePath);
+        var policyPath = Manticore.Core.Policy.CentralPolicy.PolicyPathFor(dataDir);
+        var policy = Manticore.Core.Policy.CentralPolicy.LoadFromFile(policyPath);
+        var allowed = LicenseService.HasFeature(status, Manticore.Core.Policy.CentralPolicy.FeatureName);
+
+        if (sub == "status")
+        {
+            Console.WriteLine($"[i] policy file : {policyPath}");
+            if (!policy.IsLoaded)
+            {
+                Console.WriteLine("[info] no central policy is applied on this device");
+            }
+            else
+            {
+                Console.WriteLine($"[ok] policy loaded: {policy.Name} ({policy.Organization})");
+                Console.WriteLine($"     exclusions: {policy.Exclusions.Count}, update sources: {policy.ExtraUpdateSources.Count}");
+            }
+            Console.WriteLine($"[{(allowed ? "ok" : "info")}] central-policy feature: {(allowed ? "licensed" : "not licensed (Enterprise)")}");
+            return 0;
+        }
+
+        if (sub == "apply")
+        {
+            if (!policy.IsLoaded)
+            {
+                Console.Error.WriteLine("[error] no central-policy.json in the data folder");
+                return 1;
+            }
+            if (!allowed)
+            {
+                Console.Error.WriteLine("[deny] the central-policy feature is not licensed (Enterprise tier required)");
+                return 3;
+            }
+            var settings = SettingsStore.Load(settingsPath);
+            policy.Apply(settings);
+            SettingsStore.Save(settingsPath, settings);
+            Console.WriteLine($"[ok] central policy applied to {settingsPath}");
+            Console.WriteLine($"     protection level: {Manticore.Core.Settings.ProtectionLevelPolicy.Name(settings.Level)}");
+            Console.WriteLine($"     exclusions: {settings.Exclusions.Count}, update sources: {settings.ExtraUpdateSources.Count}");
+            return 0;
+        }
+
+        if (sub == "report")
+        {
+            var settings = SettingsStore.Load(settingsPath);
+            var applied = policy.IsLoaded && allowed;
+            if (applied) policy.Apply(settings);
+            var id = DeviceIdentity.Current();
+            var features = status.Valid ? LicenseService.FeaturesFor(status.Tier).ToList() : new List<string>();
+            var report = Manticore.Core.Policy.CentralReport.Build(
+                settings, applied ? policy : null, id.MachineId, id.UserName, ProductVersion,
+                status.Payload?.LicenseId ?? string.Empty, status.Tier.ToString(), status.Valid,
+                status.ExpiresAt, features);
+            var json = report.ToJson();
+            if (outPath is not null)
+            {
+                File.WriteAllText(outPath, json);
+                Console.WriteLine($"[ok] report written to {outPath}");
+            }
+            else
+            {
+                Console.WriteLine(json);
+            }
+            return 0;
+        }
+
+        if (sub == "aggregate")
+        {
+            var dir = args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal)
+                ? args[1] : Environment.CurrentDirectory;
+            if (!Directory.Exists(dir))
+            {
+                Console.Error.WriteLine($"[error] report folder not found: {dir}");
+                return 1;
+            }
+            var reports = new List<Manticore.Core.Policy.CentralReport>();
+            var skipped = 0;
+            foreach (var file in Directory.EnumerateFiles(dir, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                var r = Manticore.Core.Policy.CentralReport.FromJson(File.ReadAllText(file));
+                if (r is null) { skipped++; continue; }
+                reports.Add(r);
+            }
+            Console.WriteLine($"[i] reports: {reports.Count} (skipped {skipped} unreadable)");
+            Console.WriteLine("machine                   user              tier        level   policy  exclusions  license");
+            foreach (var r in reports.OrderBy(r => r.MachineId, StringComparer.OrdinalIgnoreCase))
+            {
+                Console.WriteLine($"{r.MachineId,-25} {r.User,-17} {r.LicenseTier,-11} {r.ProtectionLevel,-7} " +
+                                  $"{(r.PolicyApplied ? "yes" : "no"),-7} {r.ExclusionsCount,10}  " +
+                                  $"{(r.LicenseValid ? "valid" : "invalid")}");
+            }
+            var aggregate = new
+            {
+                generated_at = DateTime.UtcNow,
+                devices = reports.Count,
+                licensed = reports.Count(r => r.LicenseValid),
+                policy_applied = reports.Count(r => r.PolicyApplied),
+                by_tier = reports.GroupBy(r => r.LicenseTier).ToDictionary(g => g.Key, g => g.Count()),
+                by_level = reports.GroupBy(r => r.ProtectionLevel).ToDictionary(g => g.Key, g => g.Count()),
+            };
+            var aggregateJson = System.Text.Json.JsonSerializer.Serialize(aggregate,
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            if (outPath is not null)
+            {
+                File.WriteAllText(outPath, aggregateJson);
+                Console.WriteLine($"[ok] aggregate written to {outPath}");
+            }
+            return 0;
+        }
+
+        Console.Error.WriteLine("usage: manticore central status | apply | report | aggregate <dir> [--out <file.json>]");
+        return 1;
     }
 
     /// <summary>

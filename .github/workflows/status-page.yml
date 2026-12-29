@@ -1,0 +1,59 @@
+name: status-page
+
+# صفحهٔ وضعیت و SLA: هر ۳۰ دقیقه منابعی که محصول به آن‌ها وابسته است بررسی
+# می‌شوند و status.json + landing/status.html به‌روز می‌شوند (فقط در صورت تغییر).
+# این گردش‌کار فقط می‌خواند و اندازه می‌گیرد؛ هیچ چیزی را نصب یا حذف نمی‌کند.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: status-page
+  cancel-in-progress: true
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Run status monitor
+        run: python tools/status-monitor.py --out status.json --page landing/status.html --timeout 20
+
+      - name: Show summary
+        run: |
+          python - <<'PY'
+          import json
+          d = json.load(open('status.json', encoding='utf-8'))
+          print('summary:', d['summary'])
+          for c in d['checks']:
+              print(f"  {c['id']:<22} {c['status']:<9} http={c['http']} {c['ms']}ms {c['error'][:60]}")
+          PY
+
+      - name: Commit status refresh
+        shell: bash
+        run: |
+          if git diff --quiet -- status.json landing/status.html; then
+            echo "status unchanged"
+            exit 0
+          fi
+          git config user.name "manticore-status[bot]"
+          git config user.email "manticore-status@users.noreply.github.com"
+          git add status.json landing/status.html
+          git commit -m "chore(status): refresh status page"
+          git push
+
+      - name: Upload status artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: status-json
+          path: status.json
+          retention-days: 14

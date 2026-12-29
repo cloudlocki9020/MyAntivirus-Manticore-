@@ -1931,3 +1931,25 @@ CI مخزن (`.github/workflows/ci.yml`، رانر `ubuntu-latest`) بعد از 
 `abuse.ch key configured: False; OTX key configured: False` → «no authenticated-feed
 secret is configured; skipping keyed feeds» (رفتار درست بدون راز)،
 `manifest and database are consistent`، `selftest` همه ok، `Commit` → `nothing changed`.
+
+
+## پوشش کنسول مرکزی، SSO/SAML، صفحهٔ وضعیت و SLA (۳۰ دسامبر ۲۰۲۶)
+
+- **سیاست مرکزی**: `src/Manticore.Core/Policy/CentralPolicy.cs` — فایل `central-policy.json`
+  تنظیمات محلی را قفل می‌کند (سطح حفاظت، EDR، TLS، بازرسی‌ها، فاصلهٔ اسکن خودکار،
+  ابری، تم) و مسیرهای مستثنا/منابع به‌روزرسانی سازمان را اضافه می‌کند. مقادیر نامعتبر
+  (سطح ناشناخته، مسیر مستثنای خطرناک) رد می‌شوند. `CentralReport` گزارش دستگاه را بدون
+  هیچ مسیر/نام فایلی می‌سازد.
+- **CLI**: `manticore central status|apply|report|aggregate <dir> [--out]` و
+  `manticore sso metadata|request|verify`.
+- **SSO/SAML**: `src/Manticore.Update/SamlService.cs` — AuthnRequest، متادیتای SP و
+  اعتبارسنجی Assertion با امضای RSA-SHA256 (canonical بدون ds:Signature) + پنجرهٔ
+  زمانی Conditions + رد assertion بدون امضای معتبر.
+- **صفحهٔ وضعیت**: `tools/status-monitor.py` (۱۰ منبع، خروجی `status.json` و
+  `landing/status.html`)، گردش‌کار `.github/workflows/status-page.yml` (cron هر ۳۰ دقیقه).
+- **SLA**: `docs/SLA-FA.md`؛ **یادداشت انتشار**: `docs/RELEASE-NOTES-2.34.0-FA.md`.
+- **تست‌ها**: `tests/Manticore.Tests/CentralPolicyTests.cs` (۱۱ تست) و
+  `tests/Manticore.Tests/SsoSamlTests.cs` (۷ تست).
+- **بازبینی صادقانه**: سیاست مرکزی و SSO «قابلیت‌های تجاری»اند اما اعمال سیاست هنوز
+  به دستور `central apply` وابسته است (اتصال خودکار در `App` در گام بعد)؛ SSO جریان
+  مرورگری IdP را ندارد و Assertion را اعتبارسنجی می‌کند.

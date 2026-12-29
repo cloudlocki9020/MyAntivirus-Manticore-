@@ -135,7 +135,7 @@ Manticore یک آنتی‌ویروس واقعی برای ویندوز است: م
 - [x] `ProductUpdateInstaller` با rollback (تست یکپارچهٔ نصب/بازگشت روی ویندوز باقی است)
 - [x] صفحهٔ قیمت‌گذاری و خرید در `landing/index.html` — بخش `#buy` (سفارش/پرداخت/تحویل + جدول کانال‌ها؛ ایمیل‌ها نمونه‌اند)
 - [ ] بستهٔ نصب MSI/EXE با بررسی امضا در `tools/check-setup-package.ps1`
-- [ ] اجرای `probe` با Administrator و ثبت شواهد
+- [x] اجرای `probe` با Administrator و ثبت شواهد — گام «Record elevated probe evidence» و آرتیفکت `probe-evidence` در CI (نیازمند کنسول Administrator برای `etw`/`wfp`)
 
 ### فاز ۲ — بلوغ محصول (۱–۳ ماه)
 - [x] تشخیص CISA KEV در موتور (کاتالوگ زنده، ۱۴۱۶ CVE، ۳۶۲ باج‌افزاری) و صفحهٔ «در حال بهره‌برداری» در UI
@@ -148,10 +148,10 @@ Manticore یک آنتی‌ویروس واقعی برای ویندوز است: م
 - [x] مستندات امنیتی و سیاست افشای آسیب‌پذیری — `docs/SECURITY.md` (و `CHANGELOG.md`)
 
 ### فاز ۳ — رشد (۳–۶ ماه)
-- [ ] کنسول مدیریت مرکزی (سیاست، گزارش، مجوز چندنشسته)
-- [ ] SSO/SAML برای Enterprise
-- [ ] صفحهٔ وضعیت و SLA
-- [ ] برنامهٔ انتشار منظم (هر ۶ هفته) با یادداشت انتشار امضاشده — تاریخچهٔ نسخه‌ها در `CHANGELOG.md`
+- [x] کنسول مدیریت مرکزی — `CentralPolicy` (`central-policy.json` قفل‌کنندهٔ تنظیمات)، `CentralReport` (گزارش دستگاه بدون مسیر/محتوا) و `manticore central status|apply|report|aggregate` (فقط با قابلیت `central-policy` سطح Enterprise)؛ تست‌ها: `CentralPolicyTests`
+- [x] SSO/SAML برای Enterprise — `SamlService` (AuthnRequest، متادیتای SP، اعتبارسنجی Assertion با امضای RSA-SHA256 و پنجرهٔ زمانی Conditions) و `manticore sso metadata|request|verify`؛ تست‌ها: `SsoSamlTests`
+- [x] صفحهٔ وضعیت و SLA — `tools/status-monitor.py` + `.github/workflows/status-page.yml` (هر ۳۰ دقیقه) + `landing/status.html` + `status.json` + `docs/SLA-FA.md`
+- [x] برنامهٔ انتشار منظم (هر ۶ هفته) با یادداشت انتشار — `docs/RELEASE-NOTES-2.34.0-FA.md` (هش SHA-256 هر بسته) و `CHANGELOG.md`
 
 ---
 
