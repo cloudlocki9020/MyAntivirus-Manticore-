@@ -1924,3 +1924,10 @@ CI مخزن (`.github/workflows/ci.yml`، رانر `ubuntu-latest`) بعد از 
 - **باقی‌مانده:** رازهای `MANTICORE_ABUSECH_AUTH_KEY` و `MANTICORE_OTX_API_KEY` در
   GitHub Actions تنظیم نشده‌اند (فهرست secrets مخزن خالی است)؛ تا آن‌جا نشوند گام
   کلیددار فقط پیام «no authenticated-feed secret is configured» می‌دهد.
+
+
+**نتیجهٔ اجرای ۵۲۵۵۸۷۴۶۵۸۷ (پس از کامیت `53f69bea`):** هر ۱۱ گام **success** —
+`feeds: 40` (۳۸/۴۴ منبع، +۳۴٬۴۷۱ امضا)، گام ۶ «Run authenticated feeds»:
+`abuse.ch key configured: False; OTX key configured: False` → «no authenticated-feed
+secret is configured; skipping keyed feeds» (رفتار درست بدون راز)،
+`manifest and database are consistent`، `selftest` همه ok، `Commit` → `nothing changed`.
