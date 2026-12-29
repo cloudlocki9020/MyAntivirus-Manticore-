@@ -1,105 +1,78 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using Manticore.Core.Diagnostics;
 
 namespace Manticore.Update;
 
 /// <summary>
-/// هویت دستگاهی که یک مجوز به آن گره زده می‌شود.
+/// هویت پایدار «دستگاه + کاربر» برای گره‌زدن مجوز به یک رایانه.
 /// <para>
-/// شناسه از «منبع سخت‌افزاری/سیستمی پایدار» ساخته می‌شود (نه از نام کاربر یا مسیر
-/// پوشه که با یک کپی سادهٔ فایل جابه‌جا می‌شوند) و با SHA-256 هش می‌شود تا هیچ
-/// مقدار خامی از سیستم در فایل مجوز دیده نشود.
+/// <see cref="MachineId"/> یک شناسهٔ خوانا با پیشوند نسخه‌دار (<c>mcd1-…</c>) است که از
+/// شناسهٔ ماشین ویندوز (MachineGuid) یا روی سیستم‌های دیگر از نام میزبان مشتق می‌شود.
+/// <see cref="Fingerprint"/> هش SHA-256 از «شناسهٔ دستگاه + نام کاربر» است و هیچ‌کدام را
+/// به‌صورت خام لو نمی‌دهد؛ مجوز با <c>--device &lt;fingerprint&gt;</c> به آن گره می‌خورد.
 /// </para>
 /// </summary>
-public sealed class DeviceIdentity
+public sealed record DeviceIdentity(string MachineId, string UserName, string Fingerprint)
 {
-    /// <summary>پیشوند نسخه‌دار شناسه؛ اگر روزی الگوریتم عوض شد نسخه بالا می‌رود.</summary>
     public const string IdPrefix = "mcd1-";
 
-    public string MachineId { get; }
-    public string UserName { get; }
+    /// <summary>نمونهٔ ساختگی برای تست‌ها (بدون خواندن شناسهٔ واقعی سیستم).</summary>
+    public static DeviceIdentity ForTests(string machineId, string userName) =>
+        new(machineId, userName, ComputeFingerprint(machineId, userName));
 
-    public DeviceIdentity(string machineId, string userName)
+    public static DeviceIdentity Current() => new(CurrentMachineId(), Environment.UserName ?? string.Empty,
+        ComputeFingerprint(CurrentMachineId(), Environment.UserName ?? string.Empty));
+
+    public bool Matches(string? fingerprint) =>
+        !string.IsNullOrWhiteSpace(fingerprint) &&
+        CryptographicOperations.FixedTimeEquals(
+            Encoding.ASCII.GetBytes(Fingerprint.Trim().ToLowerInvariant()),
+            Encoding.ASCII.GetBytes(fingerprint.Trim().ToLowerInvariant()));
+
+    private static string ComputeFingerprint(string machineId, string userName)
     {
-        MachineId = machineId;
-        UserName = userName;
+        var material = Encoding.UTF8.GetBytes("Manticore.DeviceIdentity.v1|" +
+            machineId.Trim().ToLowerInvariant() + "|" + userName.Trim().ToLowerInvariant());
+        return Convert.ToHexString(SHA256.HashData(material)).ToLowerInvariant();
     }
 
-    /// <summary>هویت واقعی این دستگاه/کاربر.</summary>
-    public static DeviceIdentity Current() => new(CurrentMachineId(), SafeUserName());
-
-    /// <summary>هویت آزمایشی (برای تست‌ها).</summary>
-    public static DeviceIdentity ForTests(string machineId, string userName = "tester") =>
-        new(machineId, userName);
-
-    private static string SafeUserName()
+    private static string CurrentMachineId()
     {
-        try { return Environment.UserName; }
-        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
-        {
-            AppLog.Swallow("DeviceIdentity.UserName", ex);
-            return "unknown";
-        }
+        var raw = OperatingSystem.IsWindows() ? TryReadWindowsMachineGuid() : null;
+        if (string.IsNullOrWhiteSpace(raw)) raw = Environment.MachineName;
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw!.Trim().ToLowerInvariant())))
+            .ToLowerInvariant();
+        return IdPrefix + hash[..16];
     }
 
     /// <summary>
-    /// شناسهٔ ماشین: روی ویندوز از <c>MachineGuid</c> رجیستری (HKLM\SOFTWARE\Microsoft\
-    /// Cryptography) خوانده می‌شود؛ اگر در دسترس نبود از نام رایانه + نام دامنه.
-    /// هر دو با یک «نمک» هش می‌شوند تا شناسه قابل برگشت نباشد.
+    /// MachineGuid از رجیستری ویندوز (HKLM\SOFTWARE\Microsoft\Cryptography). اگر خوانده
+    /// نشود null برمی‌گردد و نام میزبان جای آن استفاده می‌شود.
     /// </summary>
-    public static string CurrentMachineId()
+    private static string? TryReadWindowsMachineGuid()
     {
-        var source = ReadMachineGuid() ?? FallbackSource();
-        return IdPrefix + ShortHash(source);
-    }
-
-    private static string? ReadMachineGuid()
-    {
-        if (!OperatingSystem.IsWindows()) return null;
+        const string subKey = @"SOFTWARE\Microsoft\Cryptography";
+        var size = 256;
+        var buffer = new StringBuilder(size);
         try
         {
-            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
-                @"SOFTWARE\Microsoft\Cryptography", writable: false);
-            if (key?.GetValue("MachineGuid") is string guid && !string.IsNullOrWhiteSpace(guid))
-                return "guid:" + guid.Trim().ToLowerInvariant();
+            var status = RegGetValueW(HKEY_LOCAL_MACHINE, subKey, "MachineGuid",
+                RRF_RT_REG_SZ, IntPtr.Zero, buffer, ref size);
+            if (status != 0) return null;
+            var value = buffer.ToString().Trim();
+            return value.Length == 0 ? null : value;
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException
-                                       or IOException or PlatformNotSupportedException)
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
-            AppLog.Swallow("DeviceIdentity.MachineGuid", ex);
+            return null;
         }
-        return null;
     }
 
-    private static string FallbackSource()
-    {
-        var name = Environment.MachineName ?? "unknown";
-        var user = Environment.UserDomainName ?? string.Empty;
-        return "host:" + name.ToLowerInvariant() + "\\" + user.ToLowerInvariant();
-    }
+    private static readonly IntPtr HKEY_LOCAL_MACHINE = new(-2147483646);
+    private const int RRF_RT_REG_SZ = 0x00000002;
 
-    /// <summary>هش کوتاه و پایدار (۱۶ بایت اول SHA-256، Base64Url بدون padding).</summary>
-    private static string ShortHash(string value)
-    {
-        var digest = SHA256.HashData(Encoding.UTF8.GetBytes("manticore-device-v1|" + value));
-        return Convert.ToBase64String(digest, 0, 16)
-            .Replace('+', '-').Replace('/', '_').TrimEnd('=');
-    }
-
-    /// <summary>
-    /// اثر انگشت «دستگاه + کاربر» که در payload مجوز نوشته می‌شود. اگر مجوز به
-    /// دستگاه گره خورده باشد، روی رایانه/کاربر دیگر امضایش معتبر است ولی تطبیق
-    /// شناسه رد می‌شود.
-    /// </summary>
-    public string Fingerprint => ShortHash(MachineId + "|" + UserName.ToLowerInvariant());
-
-    /// <summary>آیا این هویت با اثر انگشت داده‌شده یکی است؟ (مقایسهٔ ثابت‌زمان)</summary>
-    public bool Matches(string? fingerprint)
-    {
-        if (string.IsNullOrWhiteSpace(fingerprint)) return false;
-        var a = Encoding.UTF8.GetBytes(Fingerprint);
-        var b = Encoding.UTF8.GetBytes(fingerprint.Trim());
-        return CryptographicOperations.FixedTimeEquals(a, b);
-    }
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int RegGetValueW(IntPtr hkey, string lpSubKey, string lpValue,
+        int dwFlags, IntPtr pdwType, StringBuilder pvData, ref int pcbData);
 }

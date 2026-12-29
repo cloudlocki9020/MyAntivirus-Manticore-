@@ -123,6 +123,20 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
 
+## 2.34.0 — سخت‌سازی امنیتی
+
+* **نسخهٔ محصول به ۲٫۳۴٫۰** در `Directory.Build.props` (AssemblyVersion/FileVersion هم
+  به‌روز شد) و بسته‌های `dist/`: `Manticore-2.34.0-win64.zip` (پرتابل)،
+  `Manticore-2.34.0-win64.msi` (WiX v3) و `Manticore-Setup-2.34.0-win64.zip` (نصاب
+  WPF + payload). `tools/check-setup-package.ps1` → `PACKAGE OK` (۳۵ هش، ۳۶ فایل
+  payload) و استخراج MSI با `msiexec /a` نسخهٔ ۲٫۳۴٫۰ و `selftest` سالم را نشان داد.
+* **دور سخت‌سازی امنیتی**: تأیید امضا بدون fallback متغیر محیطی، سقف GunZip
+  (`BoundedGunZip`)، احراز هویت مرز مینی‌فیلتر، `ExclusionPolicy`، `SettingsIntegrity`،
+  `DeviceIdentity`، بودجهٔ regex، سخت‌سازی به‌روزرسانی باینری و بررسی یکپارچگی payload
+  نصاب — جزئیات و شاهد هر مورد در `CHANGELOG.md` (بخش `[2.34.0]`) و `PATCH-REPORT.md`.
+* **امضا و انتشار**: دستور `manticore sign-release` و مرحلهٔ امضای `release.json` در
+  `release.yml`؛ همهٔ `uses:`ها با SHA چهل‌رقمی pin شدند.
+
 ## 2.33.0 — ریلیز بسته‌بندی (بدون تغییر رفتاری)
 
 * **نسخهٔ محصول به ۲٫۳۳٫۰** در `Directory.Build.props` (AssemblyVersion/FileVersion هم

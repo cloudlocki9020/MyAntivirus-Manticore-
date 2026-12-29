@@ -156,7 +156,7 @@ public class SeatLeaseTests : IDisposable
     [Fact]
     public void NoLicense_MeansNoSeat()
     {
-        var r = SeatLeaseService.Reserve(LicenseStatus.Invalid("none"), _dir, DeviceIdentity.ForTests("mcd1-aaa"));
+        var r = SeatLeaseService.Reserve(LicenseStatus.Invalid("none"), _dir, DeviceIdentity.ForTests("mcd1-aaa", "alice"));
         Assert.False(r.Allowed);
         Assert.Equal(0, r.Seats);
     }

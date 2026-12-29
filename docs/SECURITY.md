@@ -1,163 +1,139 @@
-# سیاست امنیتی Manticore Security Suite
+# Security policy — Manticore Security Suite
 
-این سند می‌گوید چه چیزی در این پروژه «مرز امنیتی» حساب می‌شود، چگونه یک
-آسیب‌پذیری را گزارش کنید، و در چه بازه‌ای پاسخ می‌گیرید. مخاطب آن هم
-کاربران/مشتریان تجاری است و هم پژوهشگران امنیتی.
-
-آخرین به‌روزرسانی: ۲.۳۳.۰ (پس از دورهای سخت‌سازی امنیتی ۱ تا ۶)
+Applies to the Manticore Security Suite desktop app (WPF), the `manticore` CLI, the
+setup package and the shipped signature database. Current version: **2.33.0**.
 
 ---
 
-## ۱) گزارش آسیب‌پذیری
+## 1) Reporting a vulnerability
 
-**راه ارتباطی:** یک گزارش خصوصی در GitHub با
-[Security Advisories](https://github.com/cloudlocki9020/MyAntivirus-Manticore-/security/advisories/new)
-باز کنید (این تنها کانال رسمی و پیگیری‌پذیر است).
+Report privately, never in a public issue:
 
-لطفاً در گزارش بنویسید:
+- **e-mail:** security@[your-domain] (replace with the project's real contact)
+- **subject:** `Manticore security report — <short title>`
+- **include:** affected version (`manticore --version`), component (engine, CLI,
+  installer, updater, firewall, minifilter), reproduction steps, and impact.
 
-- نسخهٔ محصول (خروجی `manticore --version`) و معماری (x64).
-- سیستم‌عامل و نسخهٔ آن، و اینکه کنسول با دسترسی Administrator بوده یا نه.
-- گام‌های بازتولید، یا حتی یک PoC کوچک.
-- اثر مورد انتظار: دسترسی/افزایش سطح دسترسی، دور زدن تشخیص، جعل به‌روزرسانی،
-  افشای داده، از کار انداختن سرویس و مانند آن.
+What to expect:
 
-از انتشار عمومی جزئیات **پیش از** انتشار وصله خودداری کنید. اگر می‌خواهید
-آسیب‌پذیری را به‌صورت عمومی گزارش کنید (مسیر GitHub Issues)، لطفاً اول همان
-گزارش خصوصی را باز کنید تا هم‌زمان یک وصله و یادداشت انتشار آماده کنیم.
+| Stage | Target |
+|---|---|
+| Acknowledgement of the report | 3 working days |
+| Triage (severity, affected versions, workaround) | 10 working days |
+| Fix in a release, or a documented mitigation | 30 days for High/Critical, 90 days otherwise |
+| Public credit (if you want it) | in the release notes, after the fix ships |
 
-## ۲) زمان‌بندی پاسخ
+Please do not include personal data, malware samples outside a password-protected
+archive, or private keys in the report. We will tell you if we need a sample.
 
-| مرحله | بازهٔ هدف |
-| --- | --- |
-| تأیید دریافت گزارش | ۳ روز کاری |
-| ارزیابی اولیه (معتبر/نامعتبر + شدت) | ۷ روز کاری |
-| وصله یا راه‌حل موقت برای آسیب‌پذیری بحرانی/بالا | ۳۰ روز |
-| انتشار وصله + یادداشت انتشار | همراه نسخهٔ بعدی یا زودتر |
+**Coordinated disclosure:** we ask for 90 days before publishing details, or less
+if a fix is released sooner. If a report is about a third-party feed we consume,
+we will also notify that feed's maintainer.
 
-این بازه‌ها هدف‌اند نه تعهد قراردادی؛ برای مشتریان Enterprise با SLA جداگانه
-(بند «sla-24h» در سطح Enterprise) قرارداد پشتیبانی حاکم است.
+---
 
-## ۳) چه چیزی در محدودهٔ این سیاست است
+## 2) Supported versions
 
-- موتور تشخیص و پایگاه امضا (`src/Manticore.Core`).
-- محافظت لحظه‌ای و لایه‌های ویندوزی: AMSI، ETW، WFP، WinDivert، بازرسی TLS،
-  مینی‌فیلتر کرنل (`src/Manticore.Realtime`، `src/Manticore.Firewall`،
-  `native/minifilter`).
-- به‌روزرسانی امضا و به‌روزرسانی باینری، امضای ECDSA و کلیدهای pin‌شده
-  (`src/Manticore.Update`).
-- مجوز تجاری، گره‌زدن مجوز به دستگاه/کاربر (`DeviceIdentity`، `LicenseService`).
-- نصب‌کننده و بسته‌بندی (`src/Manticore.Setup`، `installer/`، `dist/`).
-- جریان‌های CI/CD و انتشار (`.github/workflows`).
+| Version | Supported |
+|---|---|
+| 2.33.x | ✅ security fixes |
+| ≤ 2.32.x | ⛔ upgrade to the current release |
 
-خارج از محدوده: آسیب‌پذیری‌هایی که فقط با دسترسی Administrator/کرنل از قبل
-وجود دارد و مرز امنیتی را رد نمی‌کنند؛ ناتوانی در تشخیص یک نمونهٔ خاص
-(این «ضعف تشخیصی» است و با گزارش تشخیص/فید رسیدگی می‌شود، نه مشاورهٔ امنیتی)؛
-دستگاه‌های شخص ثالث که فید یا بسته‌شان را تأمین می‌کنند.
+---
 
-## ۴) مدل تهدید و تضمین‌های فعلی
+## 3) Threat model
 
-این بخش صادقانه می‌گوید محصول امروز **چه** چیزی را تضمین می‌کند و **چه** چیزی را
-نه. مبنای هر بند کد همین مخزن است.
+Manticore runs with the privileges of the user (or administrator, when the user
+elevates it). The assets it protects are:
 
-### آنچه تضمین می‌شود
+1. **Detection integrity** — the signature database, YARA rules, threat-intel index
+   and the settings file must not be replaced by an attacker to silence detection.
+2. **The user's files** — quarantine must not become a way to move or delete files
+   on behalf of a third party.
+3. **The install directory** — the binary update path must not let anyone replace
+   `Manticore.exe` with their own copy.
 
-- **به‌روزرسانی‌ها بدون امضای معتبر پذیرفته نمی‌شوند.** `manifest.json` پایگاه
-  امضا و `release.json` به‌روزرسانی باینری با ECDSA P-256 امضا می‌شوند و فقط
-  کلیدهای ثابت‌شده در خود باینری (`SignatureUpdateService.PinnedKeys`) پذیرفته
-  می‌شوند. هیچ متغیر محیطی یا فایل کلیدی می‌تواند جای کلید pin‌شده را بگیرد
-  (fallback قبلی حذف شد).
-- **پایگاه روی دیسک پیش از پذیرش دوباره بررسی می‌شود**
-  (`SignatureUpdateService.VerifyDatabaseOnDisk`): تغییر دستی پایگاه یا `.bak`
-  باعث بارگذاری پایگاه نمی‌شود.
-- **مجوز تجاری با امضا تأیید می‌شود** و می‌تواند به هویت دستگاه/کاربر گره بخورد
-  (`DeviceIdentity`، فیلد `device` در payload)؛ ترتیب بررسی امضا → انقضا → دستگاه
-  است تا پیام خطا نتواند به‌عنوان پیش‌نمایش مجوز معتبر استفاده شود.
-- **فشرده‌سازی گزافه‌ساز (zip/gzip/tar) محدود است**: سقف بایت واقعی و تعداد ورودی
-  (`BoundedGunZip`، `OpenThreatImporter`، `ProductUpdateInstaller`)، نسبت
-  فشردگی سقف‌دار و مسیرهای خروجی نرمال‌سازی‌شده (بدون `..`).
-- **استثناها اعتبارسنجی می‌شوند** (`ExclusionPolicy`): مسیر نسبی، ریشهٔ درایو،
-  پوشه‌های سیستمی/پروفایل، متغیر محیطی (`%VAR%`)، نام کوتاه ۸.۳ و پیوند
-  نمادین/جانکشن که به پوشهٔ محافظت‌شده اشاره کند رد می‌شود؛ تطبیق از طریق مقصد
-  پیوند هم انجام می‌شود.
-- **تنظیمات یکپارچگی دارند** (`SettingsIntegrity`): پاکت `settings.json.sig` با
-  HMAC-SHA256؛ دست‌کاری فایل به پیش‌فرض‌های امن می‌انجامد نه مقادیر مشکوک.
-  (کلید این HMAC داخل باینری است، پس نقش آن «تشخیص دست‌کاری» است نه «اثبات
-  هویت»؛ برای امنیت واقعی، ACL پوشهٔ داده هم اعمال می‌شود.)
-- **مرز IPC مینی‌فیلتر احراز هویت دارد**: کوکی ۳۲ بایتی و بیت
-  `MANTICORE_FLAG_AUTHENTICATED` در پروتکل، و اتصال تک‌کلاینتی
-  (`MinifilterProtocol`، `ManticoreMinifilter.c`).
-- **نصب‌کننده یکپارچگی بسته را بررسی می‌کند**: `SHA256SUMS.txt` کنار payload،
-  پیش از هر کپی تطبیق داده می‌شود؛ فایل ناهم‌خوان نصب را متوقف می‌کند
-  (`InstallerEngine.VerifyPayloadIntegrity`). `Install.cmd` هم هش `Manticore.exe`
-  را با `certutil` مقایسه می‌کند.
-- **بازگشت‌پذیری به‌روزرسانی**: `ProductUpdateInstaller` پیش از جایگزینی
-  `install.backup-<timestamp>` می‌سازد و در خطا خودکار بازمی‌گردد؛ بستهٔ
-  به‌روزرسانی هم هش SHA-256 و (در صورت وجود گواهی) امضای Authenticode دارد.
-- **سقف منابع در برابر DoS**: بودجهٔ زمانی regex در سطح اسکن
-  (`RegexBudget`، ۱۵۰۰ms پیش‌فرض)، سقف فایل‌های دیده‌شدهٔ sweep
-  (`MaxSweepSeenEntries = 50_000`)، سقف اندازهٔ فایل/آرشیو/ورودی.
-- **دادهٔ حساس پاک می‌شود**: بافر اسکن AMSI پس از هر اسکن صفر می‌شود
-  (`AmsiScanner`).
+Out of scope: a local administrator who can write to the install directory, debug
+the process, or patch the binary (no user-mode security product defends against a
+fully privileged attacker on the same machine); hardware/firmware attacks; and
+vulnerabilities in the upstream public feeds themselves.
 
-### آنچه تضمین نمی‌شود (وضعیت واقعی امروز)
+### Mitigations in place (2.33.0)
 
-- **امضای Authenticode فایل‌های EXE/MSI انجام نشده است.** اسکریپت‌ها
-  (`tools/sign-release.ps1`) و چک‌لیست (`docs/code-signing.md`،
-  `docs/RELEASE-CHECKLIST-FA.md`) آماده‌اند ولی تا زمان خرید گواهی کد امضا و
-  اجرای آن‌ها، ویندوز SmartScreen برای این بسته‌ها هشدار می‌دهد. بررسی
-  `tools/check-setup-package.ps1` هم اگر امضا نبود فقط `warn` می‌دهد.
-- **درایور مینی‌فیلتر فقط سورس است** (`native/minifilter`): با WDK ساخته و با
-  Attestation مایکروسافت امضا نشده و نصب‌کننده آن را نصب نمی‌کند.
-- **لایه‌های ویندوزی آزمون زندهٔ پیوسته ندارند**: CI فقط `probe amsi`/`probe etw`
-  را (اطلاعاتی، با `continue-on-error`) روی ویندوز اجرا می‌کند؛ WFP/minifilter/
-  WinDivert/TLS باید دستی و با کنسول Administrator با `manticore probe` بررسی
-  شوند.
-- **محافظت لحظه‌ای در حالت کاربر اجرا می‌شود** (`FileSystemWatcher`)؛ کسی که از
-  قبل دسترسی Administrator دارد می‌تواند آن را متوقف کند.
-- **بدون تلمتری/گزارش کرش آنلاین**: خطاها فقط محلی لاگ می‌شوند
-  (`AppLog`، `ReportFatal`).
-- **سیاست مرکزی/SSO/SLA فقط برای سطح Enterprise در فهرست قابلیت‌ها آمده‌اند** و
-  امروز کد اجرایی متناظر ندارند؛ به `docs/COMMERCIAL-ROADMAP-FA.md` نگاه کنید.
+| Risk | Mitigation |
+|---|---|
+| Forged signature database | `manifest.json` is signed with ECDSA P-256 and verified against keys pinned in the binary (`SignatureUpdateService.PinnedKeys`); there is no environment-variable or data-folder fallback (`MANTICORE_SIGNING_PUBKEY` was removed). The database on disk is hashed and checked before it is accepted (`VerifyDatabaseOnDisk`). |
+| Decompression bomb in a feed / database | `BoundedGunZip` caps real decompressed bytes (512 MB database, 256 MB index/KEV, 128 MB YARA archive, 50 000 entries). |
+| Tampered `settings.json` (protection switched off, dangerous exclusions added) | `SettingsIntegrity` writes an HMAC-SHA256 envelope `settings.json.sig`; a mismatch falls back to safe defaults. |
+| Dangerous exclusions | `ExclusionPolicy` rejects relative paths, drive roots, system/profile folders, `%VAR%`, 8.3 short names and symlinks into protected folders; rejected entries are reported in the UI. |
+| Malicious licence file | `LicenseService` verifies the ECDSA signature, expiry and (optionally) the device fingerprint; a licence is only written to the default path after it verifies. |
+| ReDoS from a feed rule | `RegexBudget` (1500 ms default per scan) bounds regex evaluation; catch-all regexes are rejected when a rule is parsed. |
+| Signed update for another host / tampered package | Update hosts are allow-listed (`UpdatePolicy`); `ProductUpdateInstaller` caps size (2 GB / 100 000 entries), compression ratio (200), verifies Authenticode offline (`WinVerifyTrust`), sets an ACL on the backup folder and can `RollbackToBackup`. |
+| Tampered setup package | `InstallerEngine.VerifyPayloadIntegrity` checks every payload file against `SHA256SUMS.txt` before copying; the installer refuses to install on a mismatch. |
+| Minifilter port hijack | The port requires a 32-byte cookie and the `MANTICORE_FLAG_AUTHENTICATED` flag, and accepts a single client (`ManticoreMinifilter.c`, `MinifilterProtocol`, `MinifilterClient`). |
+| Secrets left in memory after a scan | The AMSI buffer is zeroed in a `finally` block after every scan. |
+| Unbounded feed downloads | `ReadTextBounded` caps the real byte count of every feed body. |
 
-## ۵) کلیدها و امضا
+---
 
-| کلید | کاربرد | محل کلید عمومی |
-| --- | --- | --- |
-| `manticore-master-2026q4*` | امضای پایگاه امضا (`manifest.json`) | `SignatureUpdateService.PinnedKeys` و `data/keys/*.pub` |
-| `manticore-release-*` | امضای پایگاه و `release.json` | همان |
-| کلید فروشنده (`VendorPublicKeyBase64`) | امضای مجوز تجاری (`license.json`) | `LicenseService` |
-| گواهی Authenticode (EV/OV) | امضای EXE/MSI/نصاب | انبار گواهی ویندوز (هنوز خریداری نشده) |
+## 4) Guarantees (and what is not guaranteed)
 
-قواعد:
+- **No telemetry is sent by default.** The engine works offline; cloud lookups
+  (VirusTotal, Manticore cloud) only happen when the user enables them and provides
+  a key, and are rate-limited (VirusTotal: 4 requests/minute).
+- **Quarantine is encrypted** and stored under the data folder; restoring requires
+  the same machine/user context.
+- **Nothing is uploaded automatically** when a threat is found.
+- **Not guaranteed:** protection against a local administrator, kernel-mode
+  attackers, or a compromised operating system. Authenticode signing of the
+  released binaries requires a commercial certificate (see `docs/code-signing.md`);
+  until it is applied, Windows SmartScreen may show "unknown publisher".
+- The kernel minifilter is **optional**: it needs the WDK build and a Microsoft
+  attestation signature; without it Manticore falls back to user-mode protection.
 
-- کلید خصوصی هیچ‌گاه در مخزن نیست؛ در CI فقط از راز `SIGNING_KEY_PEM` خوانده
-  می‌شود، در `RUNNER_TEMP` با ACL محدود نوشته و در `finally` حذف می‌شود.
-- کلید خصوصی هرگز چاپ یا کپی نمی‌شود؛ `sign-manifest`/`sign-release` فقط کلید
-  عمومی را می‌نویسند.
-- چرخش کلید با `key_id` جدید و افزودن کلید عمومی به `PinnedKeys` انجام می‌شود؛
-  کلید قدیمی تا پایان عمر نسخه‌های پشتیبانی‌شده باید در فهرست بماند.
-- اگر کلید خصوصی یک `key_id` لو رفت، فوراً گزارش دهید تا کلید از `PinnedKeys`
-  حذف و پایگاه/`release.json` با کلید جدید امضا شود.
+---
 
-## ۶) مسئولیت‌پذیری و افشا
+## 5) Hardening recommendations for operators
 
-- وصله‌ها در نسخهٔ بعدی منتشر و در `CHANGELOG.md` (و یادداشت انتشار) با
-  شناسهٔ گزارش و اثر آن ثبت می‌شوند.
-- اگر گزارش‌دهنده بخواهد، نامش در یادداشت انتشار می‌آید؛ در غیر این صورت ناشناس
-  می‌ماند.
-- تاریخ افشای هماهنگ: ۹۰ روز پس از وصله، یا زودتر اگر گزارش‌دهنده موافق باشد.
+1. Install to `C:\Program Files\Manticore` (ACL-protected) rather than a user folder.
+2. Keep `data\keys\` read-only for standard users.
+3. Run `manticore check-manifest` after every signature update.
+4. Use `manticore probe` in an elevated console to confirm ETW / WFP / minifilter
+   status on the machine.
+5. Verify the SHA-256 of the downloaded package against the release notes before
+   installing.
 
-## ۷) بررسی‌های امنیتی داخلی
+---
 
-این مخزن چند دور سخت‌سازی امنیتی را پشت سر گذاشته است. خلاصهٔ کارها و شاهد
-کد هر مورد در `PATCH-REPORT.md` (دورهای ۱ تا ۶) و فهرست یافته‌ها/وضعیت آن‌ها در
-`گزارش-نقاط-ضعف-Manticore.md` (کنار همین مخزن، در پوشهٔ کار) ثبت شده است.
-تست‌های بازگشتی این سخت‌سازی‌ها در `tests/Manticore.Tests/HardeningRound2Tests.cs`،
-`CompressionBombTests.cs`، `LicenseTests.cs` و `SetupPerformanceTests.cs` هستند.
+## 6) Cryptography
 
-## ۸) تماس
+| Purpose | Algorithm |
+|---|---|
+| Manifest / licence / release signature | ECDSA P-256 (SHA-256) |
+| Settings envelope | HMAC-SHA256 |
+| Package integrity | SHA-256 |
+| Quarantine | AES-256-GCM with a per-install key (32-byte random seed in `.machine.key`, DPAPI-protected on Windows, SHA-256 derived) |
+| Key pinning | public keys compiled into the binary (`PinnedKeys`, `VendorPublicKeyBase64`) |
 
-- آسیب‌پذیری امنیتی: GitHub Security Advisories (بخش ۱).
-- مشکل عملکردی/تشخیصی: Issues مخزن با قالب گزارش خطا.
-- مشتری تجاری: کانال پشتیبانی قرارداد (برای سطح Enterprise با SLA).
+Private keys never ship in the repository or in a package; the release key is a CI
+secret (`SIGNING_KEY_PEM`) and the code-signing certificate is `SIGNING_CERT_PFX` /
+`SIGNING_CERT_PASSWORD`.
+
+---
+
+## 7) Dependency and supply-chain policy
+
+- NuGet and GitHub Actions dependencies are pinned; `dependabot.yml` runs weekly.
+- Every `uses:` in `.github/workflows` is pinned to a 40-character commit SHA.
+- CI builds with `-warnaserror`; nullable and unused warnings are not suppressed.
+- Release artifacts are built by CI from a tagged commit; the tag, the manifest and
+  `release.json` are all signed.
+
+---
+
+## 8) Contact
+
+- Security reports: security@[your-domain]
+- General support: support@[your-domain] (Pro/Enterprise customers: the channel in
+  their contract, 24 h SLA)
+- This document is reviewed with every minor release.

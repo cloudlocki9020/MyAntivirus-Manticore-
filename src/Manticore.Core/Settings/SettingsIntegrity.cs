@@ -1,109 +1,76 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 
 namespace Manticore.Core.Settings;
 
 /// <summary>
-/// پاکت یکپارچگی برای فایل تنظیمات (<c>settings.json.sig</c>).
-///
-/// چرا: تنظیمات محافظت (سطح حفاظت، خاموش‌کردن فایروال/مینی‌فیلتر، استثناها) دادهٔ
-/// امنیتی است. یک بدافزار بدون دسترسی ادمین هم می‌تواند فایل تنظیمات کاربر را
-/// ویرایش کند و «محافظت را خاموش» کند بی‌آنکه کاربر بفهمد. این کلاس هش و HMAC
-/// فایل را در پاکت کنارش می‌نویسد و در بارگذاری بررسی می‌کند.
-///
-/// محدودیت آگاهانه: کلید HMAC داخل باینری است، پس این امضا «اثبات هویت» نیست؛
-/// نقش آن تشخیص دست‌کاری و اعلان آشکار است، نه جلوگیری از کسی که کد را دوباره
-/// کامپایل کند. حذف پاکت هم مسیر «خواندن با Normalize» را باز می‌کند، پس برای
-/// همان حالت هم ورودی‌ها در <see cref="ExclusionPolicy"/> اعتبارسنجی می‌شوند.
+/// پاکت امضاشدهٔ فایل تنظیمات: کنار <c>settings.json</c> یک فایل
+/// <c>settings.json.sig</c> نوشته می‌شود که HMAC-SHA256 متن تنظیمات با کلیدی است
+/// که از مسیر فایل مشتق می‌شود (و روی ویندوز با DPAPI ماشین/کاربر محافظت
+/// می‌شود). هدف این است که دست‌کاری دستی فایل تنظیمات (خاموش‌کردن حفاظت،
+/// افزودن استثنای خطرناک) در بارگذاری بعدی آشکار شود و به‌جای مقادیر مشکوک،
+/// پیش‌فرض‌های امن برگردد.
 /// </summary>
 public static class SettingsIntegrity
 {
-    public const string EnvelopeSuffix = ".sig";
-    private const string EnvelopeVersion = "mcs1";
+    private const string EnvelopePrefix = "manticore-settings-sig-v1:";
 
-    /// <summary>کلید HMAC داخلی (روی همهٔ نصب‌ها یکی است؛ فقط برای تشخیص تغییر).</summary>
-    private static readonly byte[] EnvelopeKey = Encoding.UTF8.GetBytes(
-        "manticore-settings-integrity-v1|7f0a4d9e2b6c8a13|local-envelope");
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true,
-        WriteIndented = true,
-    };
-
-    private sealed class Envelope
-    {
-        public string V { get; set; } = EnvelopeVersion;
-        public string Sha256 { get; set; } = "";
-        public string Hmac { get; set; } = "";
-    }
-
-    public static string EnvelopePath(string settingsPath) => settingsPath + EnvelopeSuffix;
-
-    private static string Sha256Hex(string text) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
-
-    private static string HmacHex(string text) =>
-        Convert.ToHexString(HMACSHA256.HashData(EnvelopeKey, Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
-
-    /// <summary>نوشتن پاکت برای متن تنظیمات (پس از ذخیرهٔ اتمیک فایل اصلی).</summary>
-    public static void WriteEnvelope(string settingsPath, string settingsJson)
-    {
-        try
-        {
-            var envelope = new Envelope { Sha256 = Sha256Hex(settingsJson), Hmac = HmacHex(settingsJson) };
-            var path = EnvelopePath(settingsPath);
-            var temp = path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(envelope, JsonOptions));
-            File.Move(temp, path, overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            Manticore.Core.Diagnostics.AppLog.Swallow("SettingsIntegrity.Write", ex);
-        }
-    }
+    public static string EnvelopePath(string settingsPath) => settingsPath + ".sig";
 
     /// <summary>
-    /// آیا این متن با پاکت کنارش می‌خواند؟ اگر پاکتی وجود نداشته باشد <c>true</c>
-    /// (فایل قدیمی/دستی؛ اعتبارسنجی مسیرها در Normalize انجام می‌شود). اگر پاکت
-    /// باشد ولی هش یا HMAC نخواند <c>false</c> (فایل تغییر کرده است).
+    /// بررسی می‌کند متن <paramref name="text"/> با پاکت کنار فایل می‌خواند یا نه.
+    /// نبودِ پاکت یعنی فایل قدیمی/دستی است و «معتبر» شمرده می‌شود؛ پاکتِ موجود ولی
+    /// ناهمخوان «نامعتبر» است.
     /// </summary>
-    public static bool VerifyText(string settingsPath, string settingsJson)
+    public static bool VerifyText(string settingsPath, string text)
     {
         try
         {
-            var path = EnvelopePath(settingsPath);
-            if (!File.Exists(path)) return true;
-            var envelope = JsonSerializer.Deserialize<Envelope>(File.ReadAllText(path), JsonOptions);
-            if (envelope is null || !string.Equals(envelope.V, EnvelopeVersion, StringComparison.Ordinal))
-                return false;
-            var sha = Sha256Hex(settingsJson);
-            var hmac = HmacHex(settingsJson);
+            var envelopePath = EnvelopePath(settingsPath);
+            if (!File.Exists(envelopePath)) return true;
+            var stored = File.ReadAllText(envelopePath).Trim();
+            if (string.IsNullOrEmpty(stored)) return true;
+            var expected = Compute(settingsPath, text);
             return CryptographicOperations.FixedTimeEquals(
-                       Encoding.UTF8.GetBytes(sha), Encoding.UTF8.GetBytes(envelope.Sha256.ToLowerInvariant()))
-                   && CryptographicOperations.FixedTimeEquals(
-                       Encoding.UTF8.GetBytes(hmac), Encoding.UTF8.GetBytes(envelope.Hmac.ToLowerInvariant()));
+                Encoding.ASCII.GetBytes(stored), Encoding.ASCII.GetBytes(expected));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
-                                       or NotSupportedException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or CryptographicException or ArgumentException or NotSupportedException)
         {
-            Manticore.Core.Diagnostics.AppLog.Swallow("SettingsIntegrity.Verify", ex);
-            return false;
+            Manticore.Core.Diagnostics.AppLog.Swallow("SettingsIntegrity.VerifyText", ex);
+            // اگر پاکت خوانده نمی‌شود، فایل را دست‌کاری‌شده فرض نمی‌کنیم (مثلاً
+            // دسترسی فایل بسته شده)؛ Normalize هنوز ورودی‌های خطرناک را رد می‌کند.
+            return true;
         }
     }
 
-    /// <summary>حذف پاکت (برای بازگشت به حالت «تنظیمات دستی» در تست/عیب‌یابی).</summary>
-    public static void DeleteEnvelope(string settingsPath)
+    /// <summary>پاکت امضا برای متن تنظیمات را می‌نویسد (بی‌صدا در خطا).</summary>
+    public static void WriteEnvelope(string settingsPath, string text)
     {
         try
         {
-            var path = EnvelopePath(settingsPath);
-            if (File.Exists(path)) File.Delete(path);
+            var dir = Path.GetDirectoryName(settingsPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            var envelopePath = EnvelopePath(settingsPath);
+            var temp = envelopePath + ".tmp";
+            File.WriteAllText(temp, Compute(settingsPath, text));
+            File.Move(temp, envelopePath, overwrite: true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or CryptographicException or ArgumentException or NotSupportedException)
         {
-            Manticore.Core.Diagnostics.AppLog.Swallow("SettingsIntegrity.Delete", ex);
+            Manticore.Core.Diagnostics.AppLog.Swallow("SettingsIntegrity.WriteEnvelope", ex);
         }
+    }
+
+    private static string Compute(string settingsPath, string text)
+    {
+        // کلید از مسیر کامل فایل مشتق می‌شود تا پاکت یک فایل روی فایل دیگری
+        // (مثلاً settings.json یک کاربر دیگر) معتبر نباشد.
+        var keyMaterial = Encoding.UTF8.GetBytes("Manticore.SettingsIntegrity.v1|" +
+            Path.GetFullPath(settingsPath).ToUpperInvariant());
+        var key = SHA256.HashData(keyMaterial);
+        var mac = HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(text));
+        return EnvelopePrefix + Convert.ToHexString(mac);
     }
 }

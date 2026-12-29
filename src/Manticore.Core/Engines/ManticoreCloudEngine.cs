@@ -43,7 +43,7 @@ namespace Manticore.Core.Engines;
 ///   "kind": "false_positive" | "false_negative" | "suspicious",
 ///   "threatName": "Trojan.Win32.Example",
 ///   "note": "optional free text (max 512 chars)",
-///   "appVersion": "2.33.0",
+///   "appVersion": "2.34.0",
 ///   "os": "Windows 11 x64"
 /// }
 ///

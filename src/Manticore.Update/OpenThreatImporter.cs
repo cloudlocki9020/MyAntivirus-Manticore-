@@ -97,8 +97,10 @@ public static class OpenThreatImporter
         var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var ndbIndex = 0;
 
-        using var compressed = new MemoryStream(cvd, 512, cvd.Length - 512, writable: false);
-        using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
+        // باز کردن با سقف: بدنهٔ gzip یک CVD می‌تواند چند برابر باد شود و
+        // TarReader روی GZipStream خام هیچ سقفی روی حجم بازشده ندارد (bomb).
+        var decompressed = Manticore.Core.Signatures.BoundedGunZip.Decompress(cvd, 512, MaxCvdBytes);
+        using var gzip = new MemoryStream(decompressed, writable: false);
         using var reader = new TarReader(gzip);
 
         while (entries.Count < maxEntries)

@@ -1647,3 +1647,61 @@ README (بخش ۲.۳۲.۰) و `manticore compact-db` در بخش CLI هم به�
 * `docs/Manticore-Technical-Assessment-2.33.0-FA.pdf`: همان سند فارسی، ساخته‌شده با
   ابزار `document` (A4، ۲ صفحه، بررسی چاپ پاس).
 * `README.md`: ارجاع مستندات به `...-2.33.0-FA.pdf` (نسخهٔ جاری) به‌روز شد.
+
+## بخش ۴۷ — بازتولید بسته‌های ۲.۳۳.۰ پس از دور سخت‌سازی + MSI
+
+پس از دور سخت‌سازی امنیتی (بخش `[Unreleased]` در `CHANGELOG.md`، شاهدها در
+`PATCH-REPORT.md`) بسته‌ها دوباره از درخت فعلی ساخته شدند:
+
+* بیلد: `MSBuild.exe Manticore.sln -t:Build -p:Configuration=Release` → بدون خطا
+  (`Manticore.Core`, `Manticore.App`, `Manticore.Cli`, `Manticore.Setup`, سه پروژهٔ تست).
+* Publish اپ (`dist/Manticore-win64`, ۴۴ فایل + `data/`) و CLI
+  (`dist/Manticore-win64/cli/manticore.exe`, engine 2.33.0).
+* `SHA256SUMS.txt` بازتولید شد (۴۴ خط، مسیرهای نسبی با `/`) چون مانیفست قدیمی با
+  فایل‌های تازه ۱۸ `hash mismatch` می‌داد.
+* `installer/make-setup-package.py dist/Manticore-win64
+  src/Manticore.Setup/bin/Release/net8.0-windows/win-x64 dist/Manticore-Setup-2.33.0-win64 2.33.0`
+  → `setup files=466 payload files=45` (نکته: `dist/ManticoreSetup-publish` فایل
+  `ManticoreSetup.exe` را نداشت؛ از خروجی publish خود پروژه استفاده شد).
+* `tools/check-setup-package.ps1` → `PACKAGE OK` (۴۴ هش، ۴۵ فایل payload،
+  `installed cli selftest` ok).
+* `tools/wix` دوباره دانلود شد (`wix314-binaries.zip`، ۴۱MB) و
+  `tools/build-msi.ps1 -Version 2.33.0` → `dist/Manticore-2.33.0-win64.msi` (۷٫۰ MB،
+  دو هشدار CNDL1077 مثل قبل)؛ استخراج با `msiexec /a` → ۴۷ فایل، `selftest` ok.
+* zipها: `Manticore-2.33.0-win64.zip` (۱۳٫۱ MB،
+  `a190288e…`)، `Manticore-Setup-2.33.0-win64.zip` (۸۰٫۳ MB، `94d1c845…`).
+* اعتبارسنجی زنده: `check-manifest` چهار بررسی ok (۱۰٬۵۳۶ امضا، نسخهٔ ۲.۲۱.۱۳،
+  امضا `manticore-release-local`)، `selftest` ok، EICAR → `1 THREAT(S) FOUND`،
+  `compact-db` → ۱۱٬۵۴۸٬۰۳۲ → ۲٬۰۸۵٬۷۶۵ بایت (۸۲٪)، `probe` بدون Administrator →
+  AMSI ok، ETW/WFP fail (نیازمند کنسول مدیر).
+* `docs/SECURITY.md` و `PATCH-REPORT.md` نوشته شدند (فایل‌هایی که README و
+  CHANGELOG به آن‌ها ارجاع می‌دادند ولی در مخزن نبودند).
+* `dotnet test` اجرا نشد: `dotnet.exe` واقعی در این محیط نیست (فقط SDK 11.0.101 و
+  `MSBuild.exe`)؛ بیلد پروژه‌های تست بدون خطاست.
+
+## بخش ۴۸ — ریلیز ۲.۳۴.۰ (بازتولید کامل بسته‌ها با مسیر Publish درست)
+
+* `Directory.Build.props` روی ۲٫۳۴٫۰ بود ولی `dist/Manticore-2.34.0-win64` فقط `cli/` و
+  `data/` داشت: publish اپ در `dist/Manticore-2.34.0-win64/` (بدون اسلش انتهایی) نوشته
+  شده بود و MSBuild به‌جای آن پوشهٔ `Manticore-2.34.0-win64/Manticore-2.34.0-win64` را
+  ساخته بود؛ در نتیجه MSI هم ۲٫۹ MB و ناقص (فقط cli) بود.
+* بازتولید: `MSBuild src/Manticore.App -t:Publish -p:RuntimeIdentifier=win-x64
+  -p:SelfContained=false -p:PublishDir=<abs>/dist/Manticore-2.34.0-win64/` و سپس
+  `src/Manticore.Cli -t:Publish … -p:PublishDir=<abs>/dist/Manticore-2.34.0-win64/cli/`
+  → ۳۵ فایل (۱۳ فایل اپ + ۱۳ فایل cli + ۹ فایل data) و `SHA256SUMS.txt` بازتولید شد.
+* `installer/make-setup-package.py dist/Manticore-2.34.0-win64
+  src/Manticore.Setup/bin/Release/net8.0-windows/win-x64 dist/Manticore-Setup-2.34.0-win64 2.34.0`
+  → `setup files=466 payload files=36`.
+* `tools/check-setup-package.ps1` → `PACKAGE OK` (app/setup version 2.34.0، ۳۵ هش
+  منطبق، ۳۶ فایل payload، `installed cli selftest` ok؛ فقط هشدار NotSigned).
+* `tools/build-msi.ps1` → `dist/Manticore-2.34.0-win64.msi` (۳٫۵ MB، دو هشدار CNDL1077
+  مثل قبل)؛ `msiexec /a` → ۴۲ فایل زیر `Manticore\` (۱۵ فایل اپ + ۱۳ cli + ۹ data +
+  ManticoreSetup.exe) و `cli/manticore.exe selftest` → `[ok] all self-test checks passed`.
+  نکته: `msiexec /a` مسیر `TARGETDIR` را با `/` نمی‌پذیرد؛ باید مسیر ویندوزی با `\` داد.
+* zipها بازتولید شدند: `Manticore-2.34.0-win64.zip` (۳٫۶ MB، ۲۴ ورودی) و
+  `Manticore-Setup-2.34.0-win64.zip` (۷۴ MB، ۵۰۳ ورودی).
+* مستندات هم‌گام شد: `CHANGELOG.md` (بخش `[Unreleased]` → `[2.34.0]`، نسخهٔ جاری
+  ۲٫۳۴٫۰)، `README.md` (بخش 2.34.0)، `docs/RELEASE-CHECKLIST-FA.md` (همهٔ ارجاع‌های
+  ۲٫۳۳٫۰ → ۲٫۳۴٫۰ و اندازه‌های واقعی بسته‌ها).
+* `dotnet test` مثل بخش ۴۷ اجرا نشد (`dotnet.exe` در این محیط نیست؛ فقط
+  `MSBuild.exe` از SDK 11.0.101).
