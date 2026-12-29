@@ -109,7 +109,7 @@ internal static class Program
         Console.WriteLine("  manticore monitor");
         Console.WriteLine("  manticore quarantine list | restore <id> | restore-all | restore-folder <folder> | delete <id>");
         Console.WriteLine("  manticore update [auto|<source-folder-or-url>] [--feeds-only] [--merge-feeds] [--no-feeds] [--feed <id>]...");
-        Console.WriteLine("  manticore feed-ids [--public]");
+        Console.WriteLine("  manticore feed-ids [--public|--keyed|--keyed-ready]");
         Console.WriteLine("  manticore sign-manifest <private-key.pem> <key-id> [data-dir]");
         Console.WriteLine("  manticore sign-release <private-key.pem> <key-id> <version> <url> <package.zip> [--notes <text>] [--min-version <v>] [--out release.json]");
         Console.WriteLine("  manticore license-device [--fingerprint]");
@@ -1130,11 +1130,32 @@ internal static class Program
         return res.Success ? 0 : 1;
     }
 
-    /// <summary>فهرست شناسهٔ فیدهای عمومی برای خط لوله/اسکریپت‌ها؛ با --public فقط فیدهای بدون کلید.</summary>
+    /// <summary>
+    /// فهرست شناسهٔ فیدها برای خط لوله/اسکریپت‌ها:
+    ///   بدون گزینه → همه · <c>--public</c> → فقط فیدهای بدون کلید ·
+    ///   <c>--keyed</c> → فقط فیدهای کلیددار (abuse.ch/OTX) ·
+    ///   <c>--keyed-ready</c> → فقط کلیددارهایی که رازشان در محیط هست.
+    /// </summary>
     private static int CmdFeedIds(string[] args)
     {
         var publicOnly = args.Length > 0 && args[0] == "--public";
-        var ids = publicOnly ? ThreatFeedSources.PublicIdsWithoutAuth() : ThreatFeedSources.AllIds();
+        var keyedOnly = args.Length > 0 && args[0] == "--keyed";
+        var keyedReady = args.Length > 0 && args[0] == "--keyed-ready";
+        IReadOnlyList<string> ids;
+        if (publicOnly)
+            ids = ThreatFeedSources.PublicIdsWithoutAuth();
+        else if (keyedOnly)
+            ids = ThreatFeedSources.All.Where(s => s.RequiresAuthKey).Select(s => s.Id).ToList();
+        else if (keyedReady)
+        {
+            // فیدهای کلیددار که کلیدشان واقعاً در محیط تنظیم شده است.
+            var missing = ThreatFeedUpdater.SourcesMissingAuthKey(ThreatFeedSources.All)
+                .Select(s => s.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            ids = ThreatFeedSources.All.Where(s => s.RequiresAuthKey && !missing.Contains(s.Id))
+                .Select(s => s.Id).ToList();
+        }
+        else
+            ids = ThreatFeedSources.AllIds();
         foreach (var id in ids) Console.WriteLine(id);
         return 0;
     }

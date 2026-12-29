@@ -1906,3 +1906,21 @@ CI مخزن (`.github/workflows/ci.yml`، رانر `ubuntu-latest`) بعد از 
 ۷۷۶ تست + ۳ جاب سبز، `ProductUpdateInstaller` انجام‌شده، مدل ML انجام‌شده،
 وضعیت واقعی `probe`، و شکاف‌های باقی‌مانده (گواهی Authenticode، درایور Attestation،
 پایگاه ۵۰٬۰۰۰، دادهٔ واقعی ML، کنسول مرکزی/SSO/SLA).
+
+
+### فیدهای کلیددار abuse.ch/OTX در گردش‌کار شبانه (۳۰ دسامبر ۲۰۲۶)
+
+- `manticore feed-ids` حالا سه حالت دارد: `--public` (۴۰ فید بدون کلید)،
+  `--keyed` (چهار فید کلیددار: `threatfox-export`، `feodo-tracker`، `sslbl-ip`،
+  `otx-pulses`) و `--keyed-ready` (فقط کلیددارهایی که رازشان در محیط هست).
+- `.github/workflows/nightly-feed.yml` گام «Run authenticated feeds» را بازنویسی شد:
+  رازهای `MANTICORE_ABUSECH_AUTH_KEY` و `MANTICORE_OTX_API_KEY` را می‌بیند، فهرست را از
+  خودِ CLI می‌گیرد (`feed-ids --keyed-ready`) نه از فهرست دستی در YAML، و اگر هیچ
+  رازی نباشد بی‌صدا رد می‌شود. خطای فید کلیددار غیرکشنده است.
+- `tests/Manticore.Tests/KeyedFeedSelectionTests.cs` (۳ تست: هم‌خوانی فهرست کلیددار با
+  `RequiresAuthKey`، خالی بودن `--keyed-ready` بدون راز، و فعال‌شدن سه فید abuse.ch با
+  کلید abuse.ch بدون فعال شدن OTX).
+- `docs/RELEASE-CHECKLIST-FA.md` و `docs/COMMERCIAL-ROADMAP-FA.md` به‌روز شدند.
+- **باقی‌مانده:** رازهای `MANTICORE_ABUSECH_AUTH_KEY` و `MANTICORE_OTX_API_KEY` در
+  GitHub Actions تنظیم نشده‌اند (فهرست secrets مخزن خالی است)؛ تا آن‌جا نشوند گام
+  کلیددار فقط پیام «no authenticated-feed secret is configured» می‌دهد.

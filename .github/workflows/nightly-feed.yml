@@ -62,18 +62,40 @@ jobs:
           & dotnet $cli update --feeds-only @merge @feedArgs
           if ($LASTEXITCODE -ne 0) { throw "feed update failed with $LASTEXITCODE" }
 
+      # فیدهای کلیددار abuse.ch و OTX: با راز MANTICORE_ABUSECH_AUTH_KEY و
+      # MANTICORE_OTX_API_KEY فعال می‌شوند. اگر راز نباشد، فقط «نیازمند کلید» گزارش
+      # می‌شود و بقیهٔ خط لوله (فیدهای عمومی، امضا، commit) بدون تغییر ادامه می‌دهد.
       - name: Run authenticated feeds (when the secret exists)
         continue-on-error: true
         env:
           MANTICORE_ABUSECH_AUTH_KEY: ${{ secrets.MANTICORE_ABUSECH_AUTH_KEY }}
+          MANTICORE_OTX_API_KEY: ${{ secrets.MANTICORE_OTX_API_KEY }}
         shell: pwsh
         run: |
-          if (-not $env:MANTICORE_ABUSECH_AUTH_KEY) {
-            Write-Host "MANTICORE_ABUSECH_AUTH_KEY is not configured; skipping authenticated feeds."
+          $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
+          $haveAbuse = -not [string]::IsNullOrWhiteSpace($env:MANTICORE_ABUSECH_AUTH_KEY)
+          $haveOtx = -not [string]::IsNullOrWhiteSpace($env:MANTICORE_OTX_API_KEY)
+          Write-Host "abuse.ch key configured: $haveAbuse; OTX key configured: $haveOtx"
+          if (-not $haveAbuse -and -not $haveOtx) {
+            Write-Host "no authenticated-feed secret is configured; skipping keyed feeds."
             exit 0
           }
-          $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
-          & dotnet $cli update --feeds-only --merge-feeds --feed threatfox-export --feed feodo-tracker --feed sslbl-ip
+
+          # فهرست فیدهایی که کلیدشان هست، از خودِ CLI گرفته می‌شود تا با
+          # ThreatFeedSources یکی بماند (نه فهرست دستی در YAML).
+          $keyed = & dotnet $cli feed-ids --keyed-ready
+          if ($LASTEXITCODE -ne 0) { throw "feed-ids --keyed-ready failed" }
+          if (-not $keyed) {
+            Write-Host "no keyed feed has its secret configured; skipping."
+            exit 0
+          }
+          $feedArgs = @()
+          foreach ($id in $keyed) { $feedArgs += @("--feed", $id) }
+          Write-Host "keyed feeds: $($keyed.Count) -> $($keyed -join ', ')"
+          & dotnet $cli update --feeds-only --merge-feeds @feedArgs
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "keyed feed update failed with $LASTEXITCODE (non-fatal; public feeds stay)"
+          }
           # فید کلیددار ممکن است در دسترس نباشد؛ شکستش اجرای شبانه را قرمز نمی‌کند.
 
       - name: Refresh YARA feeds (Yara-Rules + Elastic)

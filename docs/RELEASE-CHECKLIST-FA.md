@@ -179,7 +179,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-setup-package.ps
 ## خط لولهٔ شبانه (GitHub Actions)
 
 - فایل: `.github/workflows/nightly-feed.yml` · اجرا: هر شب `17 2 * * *` UTC یا دستی (workflow_dispatch با گزینهٔ `merge_feeds`)
-- رازهای لازم: `SIGNING_KEY_PEM` (PEM کلید ECDSA که کلید عمومی‌اش در `SignatureUpdateService.PinnedKeys` تثبیت است)، اختیاری `vars.SIGNING_KEY_ID`، اختیاری `MANTICORE_ABUSECH_AUTH_KEY` برای فیدهای abuse.ch.
+- رازهای لازم: `SIGNING_KEY_PEM` (PEM کلید ECDSA که کلید عمومی‌اش در `SignatureUpdateService.PinnedKeys` تثبیت است)، اختیاری `vars.SIGNING_KEY_ID`، اختیاری `MANTICORE_ABUSECH_AUTH_KEY` برای فیدهای abuse.ch، اختیاری `MANTICORE_OTX_API_KEY` برای `otx-pulses`.
+- فیدهای کلیددار: `manticore feed-ids --keyed` همهٔ آن‌ها را می‌دهد (`threatfox-export`، `feodo-tracker`، `sslbl-ip`، `otx-pulses`) و `--keyed-ready` فقط آن‌هایی را که رازشان در محیط هست. گام «Run authenticated feeds» همین فهرست را می‌دواند و اگر هیچ رازی نباشد بی‌صدا رد می‌شود.
 - گام‌ها: بیلد CLI → `manticore feed-ids --public` → `manticore update --feeds-only --merge-feeds --feed <id>...` → فیدهای کلیددار (اختیاری) → **فید YARA** (`tools/yara-feed-import.py` + `tools/yara-validate`: دانلود از Yara-Rules/rules و elastic/protections-artifacts، اعتبارسنجی دسته‌ای با `YaraRule.Parse`، فیلتر قواعد کم‌اختصاص PEiD/ماجیک‌بایتی/برچسب عمومی) → `sign-manifest` → `check-manifest` + `selftest` → commit خودکار (`data/signatures.json`, `data/manifest.json`, `data/keys/`).
 - اگر `SIGNING_KEY_PEM` تنظیم نباشد، مرحلهٔ امضا رد می‌شود و مانیفست قبلی دست‌نخورده می‌ماند؛ اجرای بعدی CI ممکن است به‌خاطر ناسازگاری پایگاه/مانیفست قرمز شود، پس راز امضا را حتماً تنظیم کنید.
 
