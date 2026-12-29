@@ -35,12 +35,22 @@ public class MlModelTests
         Assert.Equal(600, model.TrainingSamples);
     }
 
+    // مدلی که فقط یک وزن دارد (نه ۱۲) با «هم‌اندازه بودن» پذیرفته می‌شود؛
+    // سازگاری با ویژگی‌های PE را امتیازدهی بررسی می‌کند (Score با طول اشتباه = ۰).
+    [Fact]
+    public void LoadFromJson_MinimalModel_LoadsButScoresZeroOnMismatchedVector()
+    {
+        var model = MlModel.LoadFromJson("""{"weights":[1],"feature_names":["a"],"bias":0}""");
+        Assert.True(model.IsLoaded);
+        Assert.Single(model.Weights);
+        Assert.Equal(0, model.Score(new double[12]));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not json")]
     [InlineData("{}")]
     [InlineData("""{"weights":[1,2],"feature_names":["a"]}""")]
-    [InlineData("""{"weights":[1],"feature_names":["a"],"bias":0}""")]
     public void LoadFromJson_Invalid_ReturnsEmpty(string json)
     {
         var model = MlModel.LoadFromJson(json);

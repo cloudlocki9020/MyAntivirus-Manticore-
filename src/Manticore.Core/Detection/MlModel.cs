@@ -68,7 +68,10 @@ public sealed class MlModel
                 TrainingSamples = root.TryGetProperty("training_samples", out var n) && n.ValueKind == JsonValueKind.Number ? n.GetInt32() : 0,
             };
         }
-        catch (Exception)
+        // INTENTIONAL-CATCH: مدل خراب/ناقص نباید اسکن را متوقف کند؛ Empty
+        // یعنی «مدل در دسترس نیست» و موتور به طبقه‌بند وزن‌دار برمی‌گردد.
+        catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException
+                                       or ArgumentException or NotSupportedException)
         {
             return Empty;
         }
@@ -81,7 +84,10 @@ public sealed class MlModel
             if (!File.Exists(path)) return Empty;
             return LoadFromJson(File.ReadAllText(path));
         }
-        catch (Exception)
+        // INTENTIONAL-CATCH: خواندن فایل مدل (IO/دسترسی/رمزگذاری) نباید اسکن را بشکند.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                       or NotSupportedException or ArgumentException
+                                       or System.Security.SecurityException)
         {
             return Empty;
         }
