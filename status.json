@@ -1,0 +1,91 @@
+{
+  "generated_at": "2026-12-29T16:35:21Z",
+  "summary": {
+    "up": 5,
+    "degraded": 0,
+    "down": 5,
+    "total": 10
+  },
+  "checks": [
+    {
+      "id": "github-release-api",
+      "url": "https://api.github.com/repos/cloudlocki9020/MyAntivirus-Manticore-/releases/latest",
+      "status": "up",
+      "http": 200,
+      "ms": 654,
+      "error": ""
+    },
+    {
+      "id": "github-advisories",
+      "url": "https://api.github.com/advisories?per_page=1",
+      "status": "up",
+      "http": 200,
+      "ms": 786,
+      "error": ""
+    },
+    {
+      "id": "cisa-kev",
+      "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+      "status": "down",
+      "http": null,
+      "ms": 15383,
+      "error": "<urlopen error _ssl.c:1064: The handshake operation timed out>"
+    },
+    {
+      "id": "ipsum",
+      "url": "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/2.txt",
+      "status": "up",
+      "http": 200,
+      "ms": 398,
+      "error": ""
+    },
+    {
+      "id": "yara-rules",
+      "url": "https://codeload.github.com/Yara-Rules/rules/tar.gz/refs/heads/master",
+      "status": "down",
+      "http": null,
+      "ms": 150,
+      "error": "<urlopen error [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions>"
+    },
+    {
+      "id": "elastic-yara",
+      "url": "https://codeload.github.com/elastic/protections-artifacts/tar.gz/refs/heads/main",
+      "status": "down",
+      "http": null,
+      "ms": 15,
+      "error": "<urlopen error [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions>"
+    },
+    {
+      "id": "eset-ioc",
+      "url": "https://codeload.github.com/eset/malware-ioc/tar.gz/refs/heads/master",
+      "status": "down",
+      "http": null,
+      "ms": 15,
+      "error": "<urlopen error [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions>"
+    },
+    {
+      "id": "cisco-talos",
+      "url": "https://codeload.github.com/Cisco-Talos/IOCs/tar.gz/refs/heads/main",
+      "status": "down",
+      "http": null,
+      "ms": 15,
+      "error": "<urlopen error [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions>"
+    },
+    {
+      "id": "feodo-tracker",
+      "url": "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
+      "status": "up",
+      "http": 200,
+      "ms": 15984,
+      "error": ""
+    },
+    {
+      "id": "sslbl",
+      "url": "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt",
+      "status": "up",
+      "http": 200,
+      "ms": 845,
+      "error": ""
+    }
+  ]
+}
