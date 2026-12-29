@@ -37,6 +37,12 @@ public static class ExclusionPolicy
             if (ex.Length == 0) continue;
             if (IsSameOrChild(full, ex)) return true;
             if (resolved.Length > 0 && IsSameOrChild(resolved, ex)) return true;
+            // سمت استثنا هم ممکن است لینک باشد (پوشهٔ alias در تنظیمات): مقصد
+            // واقعی لینک هم باید تطبیق داده شود.
+            var resolvedEx = ResolveLink(ex);
+            if (resolvedEx.Length == 0) continue;
+            if (IsSameOrChild(full, resolvedEx)) return true;
+            if (resolved.Length > 0 && IsSameOrChild(resolved, resolvedEx)) return true;
         }
         return false;
     }
@@ -68,7 +74,7 @@ public static class ExclusionPolicy
         // «drive root» بماند، حتی وقتی سیاست روی لینوکس اجرا می‌شود.
         if (IsDriveOrShareRoot(text))
         {
-            reason = "drive or share root cannot be excluded";
+            reason = "drive root or share root cannot be excluded";
             return null;
         }
         if (!LooksLikeAbsolutePath(text) && !Path.IsPathFullyQualified(text))
@@ -170,14 +176,20 @@ public static class ExclusionPolicy
     {
         try
         {
-            var info = new FileInfo(full);
-            if (info.LinkTarget is null)
+            // پوشه اول: اگر خود مسیر یک دایرکتوری (یا لینک به آن) باشد. FileInfo روی
+            // دایرکتوری LinkTarget را null می‌دهد، پس هر دو حالت را جدا می‌سنجیم.
+            if (Directory.Exists(full))
             {
                 var dir = new DirectoryInfo(full);
-                if (dir.LinkTarget is null) return string.Empty;
-                var target = dir.ResolveLinkTarget(returnFinalTarget: true);
-                return target is null ? string.Empty : NormalizePath(target.FullName);
+                if (dir.LinkTarget is not null)
+                {
+                    var target = dir.ResolveLinkTarget(returnFinalTarget: true);
+                    return target is null ? string.Empty : NormalizePath(target.FullName);
+                }
+                return string.Empty;
             }
+            var info = new FileInfo(full);
+            if (info.LinkTarget is null) return string.Empty;
             var resolved = info.ResolveLinkTarget(returnFinalTarget: true);
             return resolved is null ? string.Empty : NormalizePath(resolved.FullName);
         }
