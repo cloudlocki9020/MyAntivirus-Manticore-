@@ -28,11 +28,15 @@ public static class ExclusionPolicy
         if (string.IsNullOrWhiteSpace(path) || exclusions is null) return false;
         var full = NormalizePath(path);
         if (full.Length == 0) return false;
+        // مسیرهای کوتاه‌شده (لینک/جانکشن) هم باید با مسیر واقعی خودشان بسنجند؛
+        // وگرنه یک لینک به پوشهٔ مستثنا از فیلتر رد می‌شود.
+        var resolved = ResolveLink(full);
         foreach (var raw in exclusions)
         {
             var ex = NormalizePath(raw);
             if (ex.Length == 0) continue;
             if (IsSameOrChild(full, ex)) return true;
+            if (resolved.Length > 0 && IsSameOrChild(resolved, ex)) return true;
         }
         return false;
     }
@@ -60,11 +64,21 @@ public static class ExclusionPolicy
             reason = "8.3 short names are not allowed";
             return null;
         }
-        if (!LooksLikeAbsolutePath(text))
+        // ریشهٔ درایو ویندوزی/ریشهٔ شبکه پیش از «مطلق بودن» رد می‌شود تا دلیل
+        // «drive root» بماند، حتی وقتی سیاست روی لینوکس اجرا می‌شود.
+        if (IsDriveOrShareRoot(text))
+        {
+            reason = "drive or share root cannot be excluded";
+            return null;
+        }
+        if (!LooksLikeAbsolutePath(text) && !Path.IsPathFullyQualified(text))
         {
             reason = "path must be absolute";
             return null;
         }
+        // روی لینوکس/مک مسیرهای ویندوزی را با جداکنندهٔ '/' نرمال می‌کنیم (نه
+        // Path.GetFullPath)؛ وگرنه اعتبارسنجی سیاست روی CI لینوکس معنای دیگری
+        // می‌گرفت و مسیرهای سیستمی ویندوزی از گارد رد می‌شدند.
         var full = NormalizePath(text);
         if (full.Length == 0)
         {
@@ -148,11 +162,52 @@ public static class ExclusionPolicy
         }
     }
 
+    /// <summary>
+    /// مسیر واقعی مقصد یک لینک/جانکشن، یا رشتهٔ خالی اگر لینک نباشد/خواندنش
+    /// ممکن نباشد. برای تطبیق استثنا با فایل‌هایی که از طریق لینک دیده می‌شوند.
+    /// </summary>
+    private static string ResolveLink(string full)
+    {
+        try
+        {
+            var info = new FileInfo(full);
+            if (info.LinkTarget is null)
+            {
+                var dir = new DirectoryInfo(full);
+                if (dir.LinkTarget is null) return string.Empty;
+                var target = dir.ResolveLinkTarget(returnFinalTarget: true);
+                return target is null ? string.Empty : NormalizePath(target.FullName);
+            }
+            var resolved = info.ResolveLinkTarget(returnFinalTarget: true);
+            return resolved is null ? string.Empty : NormalizePath(resolved.FullName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException or System.Security.SecurityException)
+        {
+            return string.Empty;
+        }
+    }
+
     private static bool IsSameOrChild(string candidate, string parent)
     {
         if (string.Equals(candidate, parent, StringComparison.OrdinalIgnoreCase)) return true;
         var prefix = parent.EndsWith(Path.DirectorySeparatorChar) ? parent : parent + Path.DirectorySeparatorChar;
         return candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>آیا مسیر یک ریشهٔ درایو (C:\ یا C:/) یا ریشهٔ اشتراک شبکه است؟</summary>
+    private static bool IsDriveOrShareRoot(string text)
+    {
+        var trimmed = text.TrimEnd('\\', '/');
+        if (trimmed.Length == 0) return false;
+        if (trimmed.Length == 2 && char.IsLetter(trimmed[0]) && trimmed[1] == ':') return true;
+        // «\\server\share» ریشهٔ اشتراک است (بدون زیرپوشه).
+        if (text.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            var parts = trimmed.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length <= 2) return true;
+        }
+        return false;
     }
 
     private static bool LooksLikeAbsolutePath(string text) =>
