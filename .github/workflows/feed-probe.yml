@@ -1,0 +1,65 @@
+name: feed-probe
+
+# عیب‌یابی فیدها: همان URLهایی که ThreatFeedSources استفاده می‌کند را از یک
+# runner گیت‌هاب (شبکهٔ آزاد) بررسی می‌کند تا «شبکهٔ محلی بسته است» از «فید واقعاً
+# خراب است» جدا شود. فقط می‌خواند و گزارش می‌دهد؛ چیزی نصب یا تغییر نمی‌دهد.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Probe feed endpoints
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, urllib.error, time
+          urls = {
+            "cisa-kev": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+            "cisa-kev-github": "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json",
+            "yara-rules": "https://codeload.github.com/Yara-Rules/rules/tar.gz/refs/heads/master",
+            "elastic-yara": "https://codeload.github.com/elastic/protections-artifacts/tar.gz/refs/heads/main",
+            "eset-ioc": "https://codeload.github.com/eset/malware-ioc/tar.gz/refs/heads/master",
+            "cisco-talos": "https://codeload.github.com/Cisco-Talos/IOCs/tar.gz/refs/heads/main",
+            "yara-raw-index": "https://raw.githubusercontent.com/Yara-Rules/rules/master/index.yar",
+            "elastic-raw": "https://raw.githubusercontent.com/elastic/protections-artifacts/main/yara/rules/Windows_Trojan_Emotet.yar",
+            "jsdelivr-yara": "https://cdn.jsdelivr.net/gh/Yara-Rules/rules@master/index.yar",
+            "jsdelivr-elastic": "https://cdn.jsdelivr.net/gh/elastic/protections-artifacts@main/yara/rules/Windows_Trojan_Emotet.yar",
+            "github-advisories": "https://api.github.com/advisories?per_page=1",
+            "github-release-api": "https://api.github.com/repos/cloudlocki9020/MyAntivirus-Manticore-/releases/latest",
+          }
+          rows = []
+          for name, url in urls.items():
+              started = time.time()
+              row = {"id": name, "url": url, "status": None, "ms": 0, "error": ""}
+              for attempt in range(2):
+                  try:
+                      req = urllib.request.Request(url, headers={"User-Agent": "Manticore-FeedProbe/1.0"})
+                      with urllib.request.urlopen(req, timeout=30) as r:
+                          row["status"] = r.status
+                          r.read(2048)
+                      break
+                  except urllib.error.HTTPError as e:
+                      row["status"] = e.code
+                      break
+                  except Exception as e:
+                      row["error"] = str(e)[:120]
+                      time.sleep(2)
+              row["ms"] = int((time.time() - started) * 1000)
+              rows.append(row)
+              print(f"{name:<20} status={row['status']} {row['ms']}ms {row['error']}")
+          open("feed-probe.json", "w").write(json.dumps(rows, indent=2))
+          bad = [r for r in rows if r["status"] != 200]
+          print("not 200:", [r["id"] for r in bad])
+          PY
+
+      - name: Upload probe report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: feed-probe
+          path: feed-probe.json
+          retention-days: 7
