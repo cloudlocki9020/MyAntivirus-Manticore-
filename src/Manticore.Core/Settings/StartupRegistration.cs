@@ -19,9 +19,19 @@ public static class StartupRegistration
         // کوتیشن داخل مسیر (یا مسیر نسبی) در Run یک دستور شکسته می‌سازد؛ مسیر
         // باید مطلق باشد تا Windows Explorer دقیقاً همان فایل را اجرا کند.
         if (clean.Contains('"')) return string.Empty;
-        if (!Path.IsPathFullyQualified(clean)) return string.Empty;
+        if (!IsFullyQualified(clean)) return string.Empty;
         return "\"" + clean + "\"";
     }
+
+    /// <summary>
+    /// مسیر مطلق؛ <see cref="Path.IsPathFullyQualified(string)"/> روی لینوکس مسیر
+    /// ویندوزی (C:\Apps\a.exe) را نسبی می‌داند و بدون این بررسی تست‌ها و رفتار
+    /// فرمان Run در CI لینوکس فرق می‌کرد.
+    /// </summary>
+    private static bool IsFullyQualified(string path) =>
+        Path.IsPathFullyQualified(path)
+        || (path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/'))
+        || path.StartsWith(@"\\", StringComparison.Ordinal);
 
     public static bool TryApply(bool enabled, string exePath, out string message)
     {

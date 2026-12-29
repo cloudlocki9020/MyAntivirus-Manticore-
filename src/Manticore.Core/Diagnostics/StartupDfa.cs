@@ -115,7 +115,10 @@ public static class StartupDfa
             if (exe.Length == 0) continue;
             try
             {
-                var name = Path.GetFileName(exe);
+                // Path.GetFileName روی لینوکس «\» را جداکننده نمی‌داند و کل مسیر
+                // ویندوزی را برمی‌گرداند؛ آن‌وقت تشخیص میزبان بیگانه در CI لینوکس
+                // شکست می‌خورد. نام فایل را با هر دو جداکننده در می‌آوریم.
+                var name = Path.GetFileName(exe.Replace('\\', '/'));
                 if (name.Length > 0) return name;
             }
             catch (ArgumentException) { }

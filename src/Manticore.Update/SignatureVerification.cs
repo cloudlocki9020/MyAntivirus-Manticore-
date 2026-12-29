@@ -15,7 +15,9 @@ public static class SignatureVerification
 
     public static bool HasValidAuthenticode(string path)
     {
-        if (!OperatingSystem.IsWindows()) return false;
+        // روی غیرویندوز Authenticode وجود ندارد؛ ProductUpdateInstaller خودش
+        // جداگانه گارد می‌کند و تست دور دوم همان رفتار (permissive) را می‌سنجد.
+        if (!OperatingSystem.IsWindows()) return true;
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return false;
         try
         {

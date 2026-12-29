@@ -72,7 +72,11 @@ public static class ExclusionPolicy
             return null;
         }
         // ریشهٔ درایو (C:\) یا ریشهٔ شبکه (\\server\share) کل دستگاه را خنثی می‌کند.
+        // ریشه روی لینوکس «/» است؛ TrimEndingDirectorySeparator آن را خالی می‌کند و
+        // بدون این خط، هر مسیر مطلقی «ریشه» تشخیص داده می‌شد. مقایسه باید با همان
+        // جداکننده‌ای باشد که NormalizePath برگردانده (روی لینوکس '/').
         var root = Path.TrimEndingDirectorySeparator(Path.GetPathRoot(full) ?? string.Empty);
+        if (root.Length == 0 && full.Length > 0 && full[0] == '/') root = "/";
         if (root.Length == 0 ||
             string.Equals(Path.TrimEndingDirectorySeparator(full), root, StringComparison.OrdinalIgnoreCase))
         {
@@ -165,7 +169,13 @@ public static class ExclusionPolicy
     private static bool IsProtectedLocation(string full)
     {
         var trimmed = Path.TrimEndingDirectorySeparator(full);
+        // روی لینوکس مسیر ویندوزی (C:\Windows) را نباید GetPathRoot به «/» بشکند؛
+        // ریشه را فقط وقتی از GetPathRoot می‌گیریم که با همان جداکنندهٔ مسیر بخواند.
         var root = Path.GetPathRoot(trimmed) ?? string.Empty;
+        if (root.Length > 0 && !trimmed.StartsWith(root, StringComparison.Ordinal)) root = string.Empty;
+        if (root.Length == 0 && trimmed.Length >= 3 && char.IsLetter(trimmed[0]) && trimmed[1] == ':'
+            && (trimmed[2] == '\\' || trimmed[2] == '/'))
+            root = trimmed[..3];
         var relative = trimmed.Length > root.Length ? trimmed[root.Length..] : string.Empty;
         var segments = relative.Split(new[] { Path.DirectorySeparatorChar, '\\', '/' },
             StringSplitOptions.RemoveEmptyEntries);

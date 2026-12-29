@@ -25,7 +25,7 @@ public static class ScheduledScanTask
         // کوتیشن در مسیر، آرگومان /TR را می‌شکند (تزریق آرگمان به schtasks)؛
         // مسیر اجرایی باید مطلق باشد تا Task Scheduler دقیقاً همان فایل را اجرا کند.
         if (exe.Contains('"') || target.Contains('"')) return string.Empty;
-        if (!Path.IsPathFullyQualified(exe)) return string.Empty;
+        if (!IsFullyQualified(exe)) return string.Empty;
         // Task Scheduler باید یک فایل اجرایی را اجرا کند؛ اگر مسیر .dll باشد با
         // میزبان dotnet و آرگومان dll اجرا می‌شود (چون .dll در ویندوز خوداجرا نیست).
         var isManagedDll = exe.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
@@ -39,6 +39,17 @@ public static class ScheduledScanTask
         return $"schtasks /Create /TN \"{TaskName}\" {BuildScheduleFlags(hours)} " +
                $"/TR \"{action}\" /F";
     }
+
+
+    /// <summary>
+    /// آیا مسیر مطلق است؟ <see cref="Path.IsPathFullyQualified(string)"/> روی
+    /// لینوکس مسیرهای ویندوزی (C:\Apps\a.exe) را نسبی می‌داند؛ مسیرهای ویندوزی
+    /// باید همیشه مطلق شمرده شوند تا فرمان schtasks روی هر پلتفرمی یکسان ساخته شود.
+    /// </summary>
+    private static bool IsFullyQualified(string path) =>
+        Path.IsPathFullyQualified(path)
+        || (path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/'))
+        || path.StartsWith(@"\\", StringComparison.Ordinal);
 
     /// <summary>
     /// پرچم‌های زمان‌بندی schtasks برای یک بازهٔ ساعت.
