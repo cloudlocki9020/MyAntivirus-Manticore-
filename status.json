@@ -1,42 +1,42 @@
 {
-  "generated_at": "2026-12-29T17:23:27Z",
+  "generated_at": "2026-12-29T22:33:00Z",
   "summary": {
-    "up": 8,
+    "up": 10,
     "degraded": 0,
-    "down": 2,
+    "down": 0,
     "total": 10
   },
   "checks": [
     {
       "id": "github-release-api",
       "url": "https://api.github.com/repos/cloudlocki9020/MyAntivirus-Manticore-/releases/latest",
-      "status": "down",
-      "http": null,
-      "ms": 97,
-      "error": "<urlopen error [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions>"
+      "status": "up",
+      "http": 200,
+      "ms": 171,
+      "error": ""
     },
     {
       "id": "github-advisories",
       "url": "https://api.github.com/advisories?per_page=1",
-      "status": "down",
-      "http": null,
-      "ms": 0,
-      "error": "<urlopen error [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions>"
+      "status": "up",
+      "http": 200,
+      "ms": 240,
+      "error": ""
     },
     {
       "id": "cisa-kev",
-      "url": "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json",
+      "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
       "status": "up",
       "http": 200,
-      "ms": 16871,
-      "error": "primary unreachable (<urlopen error _ssl.c:1064: The handshake operation timed out>); mirror OK"
+      "ms": 126,
+      "error": ""
     },
     {
       "id": "ipsum",
       "url": "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/2.txt",
       "status": "up",
       "http": 200,
-      "ms": 1325,
+      "ms": 15,
       "error": ""
     },
     {
@@ -44,7 +44,7 @@
       "url": "https://codeload.github.com/Yara-Rules/rules/tar.gz/refs/heads/master",
       "status": "up",
       "http": 200,
-      "ms": 737,
+      "ms": 299,
       "error": ""
     },
     {
@@ -52,7 +52,7 @@
       "url": "https://codeload.github.com/elastic/protections-artifacts/tar.gz/refs/heads/main",
       "status": "up",
       "http": 200,
-      "ms": 721,
+      "ms": 92,
       "error": ""
     },
     {
@@ -60,7 +60,7 @@
       "url": "https://codeload.github.com/eset/malware-ioc/tar.gz/refs/heads/master",
       "status": "up",
       "http": 200,
-      "ms": 620,
+      "ms": 101,
       "error": ""
     },
     {
@@ -68,7 +68,7 @@
       "url": "https://codeload.github.com/Cisco-Talos/IOCs/tar.gz/refs/heads/main",
       "status": "up",
       "http": 200,
-      "ms": 732,
+      "ms": 94,
       "error": ""
     },
     {
@@ -76,7 +76,7 @@
       "url": "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
       "status": "up",
       "http": 200,
-      "ms": 15739,
+      "ms": 58,
       "error": ""
     },
     {
@@ -84,7 +84,7 @@
       "url": "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt",
       "status": "up",
       "http": 200,
-      "ms": 808,
+      "ms": 56,
       "error": ""
     }
   ]
