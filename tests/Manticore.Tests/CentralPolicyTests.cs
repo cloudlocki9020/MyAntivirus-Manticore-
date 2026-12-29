@@ -29,7 +29,7 @@ public class CentralPolicyTests : IDisposable
       "self_scan_interval_hours": 12,
       "cloud_lookup_enabled": true,
       "cloud_lookup_url": "https://cloud.acme.example",
-      "exclusions": ["C:\\Program Files\\Acme\\Agent"],
+      "exclusions": ["D:\\Acme\\Agent"],
       "extra_update_sources": ["https://updates.acme.example/manticore"]
     }
     """;
@@ -51,7 +51,7 @@ public class CentralPolicyTests : IDisposable
         Assert.True(settings.CloudLookupEnabled);
         Assert.Equal("https://cloud.acme.example", settings.CloudLookupUrl);
         Assert.Equal(12, settings.SelfScanIntervalHours);
-        Assert.Contains("C:\\Program Files\\Acme\\Agent", settings.Exclusions);
+        Assert.Contains("D:\\Acme\\Agent", settings.Exclusions);
         Assert.Contains("https://updates.acme.example/manticore", settings.ExtraUpdateSources);
     }
 
@@ -62,7 +62,7 @@ public class CentralPolicyTests : IDisposable
         var settings = new ManticoreSettings();
         settings.Exclusions.Add("C:\\Users\\alice\\Projects");
         policy.Apply(settings);
-        Assert.Contains("C:\\Program Files\\Acme\\Agent", settings.Exclusions);
+        Assert.Contains("D:\\Acme\\Agent", settings.Exclusions);
         Assert.Contains("C:\\Users\\alice\\Projects", settings.Exclusions);
     }
 
@@ -79,11 +79,21 @@ public class CentralPolicyTests : IDisposable
     [Theory]
     [InlineData("")]
     [InlineData("not json")]
-    [InlineData("{}")]
     public void InvalidPolicyJson_IsIgnored(string json)
     {
         var policy = CentralPolicy.LoadFromJson(json);
         Assert.False(policy.IsLoaded);
+    }
+
+    [Fact]
+    public void EmptyJsonPolicy_LoadsButChangesNothing()
+    {
+        var policy = CentralPolicy.LoadFromJson("{}");
+        Assert.True(policy.IsLoaded);
+        Assert.Null(policy.ProtectionMode);
+        var settings = new ManticoreSettings { ProtectionMode = "silent" };
+        policy.Apply(settings);
+        Assert.Equal("silent", settings.ProtectionMode);
     }
 
     [Fact]
