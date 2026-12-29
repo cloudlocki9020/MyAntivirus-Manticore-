@@ -65,6 +65,35 @@
 - **`installer/make-setup-package.py`**، `tools/check-setup-package.ps1`،
   `tools/sign-release.ps1`.
 
+- **مدل ML آموزش‌دیده**: `src/Manticore.Core/Detection/MlModel.cs` (رگرسیون لجستیک روی
+  ۱۲ ویژگی PE)، آموزش با `tools/train-ml-model.py` روی ۶۰۰ نمونه (دقت ۰٫۹۹۱۷،
+  TPR ۰٫۹۹۰، FPR ۰٫۰۰۶۷)، خروجی `data/ml-model.json` و هش `ml_model_sha256` در
+  `data/manifest.json`؛ اتصال به موتور با `Heuristic.PE.MlModel`.
+- **سیاست مرکزی**: `src/Manticore.Core/Policy/CentralPolicy.cs` و `CentralReport.cs`
+  (`central-policy.json`)، دستور `manticore central status|apply|report|aggregate`
+  (فقط با قابلیت `central-policy` سطح Enterprise؛ بدون آن کد خروج ۳) و
+  `tests/Manticore.Tests/CentralPolicyTests.cs` (۱۲ تست).
+- **SSO/SAML**: `src/Manticore.Update/SamlService.cs` — ساخت AuthnRequest
+  (Base64+deflate)، متادیتای SP، و اعتبارسنجی Assertion با امضای RSA-SHA256 روی
+  فرم کانونیک قطعی و پنجرهٔ زمانی ۲ دقیقه‌ای؛ دستور
+  `manticore sso metadata|request|verify` و `tests/Manticore.Tests/SsoSamlTests.cs`
+  (۷ تست). بدون بستهٔ بیرونی (`System.Security.Cryptography.Xml` استفاده نشد).
+- **صفحهٔ وضعیت و SLA**: `tools/status-monitor.py` (۱۰ بررسی → `status.json` +
+  `landing/status.html`)، `.github/workflows/status-page.yml` (هر ۳۰ دقیقه،
+  `*/30 * * * *`) و `docs/SLA-FA.md` (سطح‌های S1–S4، `sla-24h` = پاسخ ۲۴ ساعته).
+- **فیدهای کلیددار**: `manticore feed-ids --keyed|--keyed-ready`،
+  `KeyedFeedSelectionTests.cs` و گام «Run authenticated feeds» در
+  `nightly-feed.yml` (رازهای `MANTICORE_ABUSECH_AUTH_KEY` / `MANTICORE_OTX_API_KEY`؛
+  بدون راز، گام بی‌صدا رد می‌شود و فیدهای عمومی دست‌نخورده می‌مانند).
+- **MalwareBazaar به منبع کلیددار `mb-api` سوییچ شد**: مسیر قدیمی ZIP/datalake
+  بالا دست‌بالادست بازنشسته شد (۴۱۰/۴۰۳). منبع اکنون
+  `https://mb-api.abuse.ch/v2/files/exports/{auth-key}/recent.csv` با
+  `ThreatFeedFormat.AbuseChCsv`، `RequiresAuthKey = true` و هدر `Auth-Key`؛
+  جای‌نگهدار `{auth-key}` هم به شکل خام و هم به شکل percent-encoded
+  (`%7Bauth-key%7D`) پر می‌شود و `mb-api.abuse.ch` به `AllowedHosts` اضافه شد.
+- **شواهد probe با دسترسی Administrator** در CI (گام «Record elevated probe evidence»
+  و آرتیفکت `probe-evidence`).
+
 ### تغییر
 
 - `app.manifest` به نسخهٔ `2.33.0.0` هم‌راستا شد.
@@ -89,6 +118,27 @@
 - **`manticore update --feed a b c`**: مقدارهای بعد از `--feed` همه شناسهٔ فید
   شمرده می‌شوند؛ پیش‌تر `usage` چاپ و با کد ۱ خارج می‌شد و گردش‌کار شبانهٔ فیدها
   (`nightly-feed.yml`) را می‌شکست.
+
+### فیدها و پایش (پس از انتشار)
+
+- **`spamhaus-edrop` حذف شد**: Spamhaus آن را در `drop.txt` ادغام کرده و
+  `edrop.txt` فقط هدر برمی‌گرداند («This list has been merged into
+  https://www.spamhaus.org/drop/drop.txt»)، پس هر شب `[feed --] spamhaus-edrop: no
+  usable indicators in response` می‌داد. محدوده‌هایش در `spamhaus-drop` هست؛ تعداد
+  فیدها ۴۴ → ۴۳ (۳۸ عمومی + ۵ کلیددار).
+- **`.github/workflows/feed-probe.yml`**: همان URLهای `ThreatFeedSources` را از رانر
+  گیت‌هاب می‌زند، خلاصه را در job summary می‌نویسد و اگر هر منبعی کد ۲۰۰ ندهد با
+  خطا تمام می‌شود؛ **هر روز ۰۵:۳۰ UTC (۰۹:۰۰ تهران)** اجرا می‌شود. اجرای آزمایشی
+  `52577402744`: سبز، ۱۲/۱۲ کد ۲۰۰.
+- **`tools/status-monitor.py`**: هر منبع یک آینه دارد (`raw.githubusercontent`,
+  jsDelivr)؛ اگر URL اصلی جواب نداد آینه زده می‌شود تا قطعی شبکهٔ محلی با «سرویس از
+  دسترس خارج» اشتباه نشود. اجرای محلی: ۸ فعال از ۱۰.
+- **اجرای شبانهٔ تأییدشده**: `52574582467` روی `c304cccb` سبز، صفر `[feed --]`،
+  `Threat feeds updated: 38/43 sources, +34471 signatures` — از جمله `cisa-kev`
+  (۱۸۷۰ آسیب‌پذیری)، `yara-rules` (۱۵۰ امضا)، `elastic-yara` (۳۰۰)،
+  `eset-malware-ioc` (۱۲۳۵۵) و `cisco-talos-iocs` (۶۸۰۹ امضا + ۸۱۹۱ نشانگر).
+- **وضعیت تست‌ها**: ۸۱۲ تست در `Manticore.Tests` + ۱۲ تست `Manticore.App.Tests` +
+  ۱۹ تست `Manticore.Setup.Tests`، هر سه جاب CI سبز (`52578038680` روی `f8ece80e`).
 
 ---
 

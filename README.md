@@ -4,16 +4,16 @@ Manticore is a Windows security suite (WPF app + CLI) with a signature and behav
 
 ## Layout
 
-- `src/Manticore.Core` — detection engine: signature database, YaraLite rule matcher (text/hex/regex patterns, `pe.is_pe`/`pe.number_of_sections`/`pe.imports`, `at`/`in` offsets, magic/filesize, hash lookups), PE/document analyzers, script deobfuscation, CVE/phishing/worm/memory heuristics, quarantine, settings, threat management and behavioral anomaly engine.
+- `src/Manticore.Core` — detection engine: signature database, ML model over PE features (`MlModel`), central policy (`Policy/CentralPolicy.cs`), YaraLite rule matcher (text/hex/regex patterns, `pe.is_pe`/`pe.number_of_sections`/`pe.imports`, `at`/`in` offsets, magic/filesize, hash lookups), PE/document analyzers, script deobfuscation, CVE/phishing/worm/memory heuristics, quarantine, settings, threat management and behavioral anomaly engine.
 - `src/Manticore.Realtime` — real-time protection (`FileSystemWatcher`), AMSI scanner, ETW session/decoder, kernel minifilter protocol, ransomware canary/behavior guard, network behavior monitor, automated response executor.
 - `src/Manticore.Firewall` — stateful packet filter, deep packet inspector, WFP rule builder, WinDivert sensor, TLS ClientHello/proxy inspection, TCP/IP hardening and connection monitor.
-- `src/Manticore.Update` — signed manifest verification (ECDSA P-256), threat-feed updater (43 public and vendor IOC sources), ClamAV/YARA/advisory importers, automatic update service.
+- `src/Manticore.Update` — signed manifest verification (ECDSA P-256), threat-feed updater (43 configured sources: 38 public + 5 keyed), ClamAV/YARA/advisory importers, automatic update service, SAML/SSO assertion service (`SamlService`), license/seats and product update installer.
 - `native/minifilter/` — Windows kernel minifilter source (protocol, INF and user-mode client); built and signed separately with the WDK on Windows.
 - `src/Manticore.App` — WPF UI (dashboard, scans, firewall, quarantine, updates, settings, about, Web Doctor).
 - `src/Manticore.Cli` — command-line scanner and administration tool.
 - `data/` — shipped signature database (`signatures.json`), signed manifest (`manifest.json`) and public signing key (`keys/`).
 - `installer/` — MSI build scripts (`build-msi.sh`, `gen-wxs.py`).
-- `tests/Manticore.Tests` — xUnit suite (engine, rules, signatures, firewall, settings, hardening, threat feeds).
+- `tests/Manticore.Tests` — xUnit suite (engine, rules, signatures, firewall, settings, hardening, threat feeds, ML model, central policy, SSO/SAML, keyed-feed selection).
 
 ## Build and test
 
@@ -42,6 +42,11 @@ bash installer/build-msi.sh
 manticore scan <path> [--mode Quick|Full|Custom] [--action Quarantine|Delete|LogOnly]
 manticore netdoctor check | fix | run
 manticore compact-db [data-dir] [--intel]   # پایگاه JSON را به .mcd و اینتل را به MCI1 فشرده می‌کند
+manticore feed-ids [--public|--keyed|--keyed-ready]   # فهرست فیدها؛ keyed-ready آن‌هایی که رازشان تنظیم است
+manticore central status | apply | report | aggregate <dir> [--out <file.json>] [--data-dir <dir>] [--license <license.json>]
+manticore sso metadata <entity-id> <acs-url> | request <idp-url> <acs-url> <sp-entity-id> | verify <assertion.xml> <idp-cert.b64>
+manticore sign-release <release.json> <private.pem> <key-id>
+manticore app-update [check|download] [source]
 ```
 
 `netdoctor` is the command-line form of the Web Doctor page — see
@@ -59,15 +64,18 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 - The Windows-only runtime layers (AMSI, ETW, WFP, WinDivert, TLS inspection, minifilter driver) are covered by unit tests on Linux but not live-tested against a running Windows host here.
 - No Authenticode signing of the produced EXE/MSI and no self-update of the application binary.
 - The shipped signature database has 10,536 entries (v2.21.13, signed manifest kept valid — re-sign `manifest.json` with the release key when the database changes); detection coverage grows by importing the 43 configured public/vendor feeds, whose entries are merged into an unsigned `+feeds` database while signed base updates remain manifest-verified.
-- The ML-style classifier is a deterministic weighted model over static PE features, and memory analysis is heuristic; neither is a trained corpus model or a live sandbox driver.
+- The ML classifier (`src/Manticore.Core/Detection/MlModel.cs`) is a logistic-regression model over 12 static PE features trained by `tools/train-ml-model.py` (600 samples, accuracy 0.9917, TPR 0.990, FPR 0.0067) and shipped as `data/ml-model.json`; its SHA-256 is pinned in `manifest.json` as `ml_model_sha256`. It is a small corpus model, not a live sandbox: memory analysis remains heuristic.
+- Five feeds are keyed (abuse.ch MalwareBazaar export, ThreatFox, Feodo Tracker, SSLBL, OTX pulses) and stay skipped, with a note in the run log, until `MANTICORE_ABUSECH_AUTH_KEY` / `MANTICORE_OTX_API_KEY` are set as repository secrets; the 38 public feeds run on every nightly refresh.
 - Some proprietary vendors (Kaspersky, QuickHeal, BullGuard) publish no public signature/IOC feed; vendor feeds with explicit public repositories (ESET, SophosLabs, Bitdefender, Gen Digital, WithSecure, NortonLifeLock, Unit 42, Mandiant, Intezer) are configured.
 - Document inspection decodes FlateDecode PDF streams; encrypted PDFs and other stream filters are not decrypted.
 
 Documentation: `docs/SECURITY.md` (threat model, guarantees and vulnerability
 disclosure policy), `CHANGELOG.md` (release history),
-`docs/Manticore-Technical-Assessment-2.33.0-FA.pdf` (Persian, current),
-`docs/Manticore-Technical-Assessment-2.33.0-FA.md` / `...-EN.md` (sources),
-`docs/Manticore-Technical-Assessment-2.31.0-EN.pdf` (English) and
+`docs/Manticore-Technical-Assessment-2.34.0-FA.pdf` (Persian, current) and
+`...-2.34.0-EN.pdf` (English, current), their sources `...-FA.md` / `...-EN.md`,
+`docs/RELEASE-NOTES-2.34.0-FA.md`, `docs/SLA-FA.md` (service levels),
+`docs/COMMERCIAL-ROADMAP-FA.md` (roadmap and open items),
+`landing/status.html` + `status.json` (live status of the feed sources) and
 `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
 
 ## Live probe of the Windows layers
@@ -134,6 +142,25 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
   (`BoundedGunZip`)، احراز هویت مرز مینی‌فیلتر، `ExclusionPolicy`، `SettingsIntegrity`،
   `DeviceIdentity`، بودجهٔ regex، سخت‌سازی به‌روزرسانی باینری و بررسی یکپارچگی payload
   نصاب — جزئیات و شاهد هر مورد در `CHANGELOG.md` (بخش `[2.34.0]`) و `PATCH-REPORT.md`.
+* **قابلیت‌های تجاری نسخه**: مدل ML آموزش‌دیده (`MlModel`، ۱۲ ویژگی PE،
+  `data/ml-model.json`، دقت ۰٫۹۹۱۷ روی ۶۰۰ نمونه، هش `ml_model_sha256` در مانیفست)،
+  سیاست مرکزی (`CentralPolicy`/`CentralReport` + `manticore central
+  status|apply|report|aggregate`، فقط با قابلیت `central-policy` سطح Enterprise)،
+  SSO/SAML (`SamlService` + `manticore sso metadata|request|verify`)، صفحهٔ وضعیت و
+  SLA (`tools/status-monitor.py`، `.github/workflows/status-page.yml` هر ۳۰ دقیقه،
+  `landing/status.html`، `docs/SLA-FA.md`)، و فیدهای کلیددار
+  (`manticore feed-ids --keyed|--keyed-ready` + گام «Run authenticated feeds» در
+  `nightly-feed`). جزئیات در `docs/RELEASE-NOTES-2.34.0-FA.md` و
+  `docs/COMMERCIAL-ROADMAP-FA.md`.
+* **فیدها و پایش**: ۴۳ منبع پیکربندی‌شده (۳۸ عمومی + ۵ کلیددار)؛ `spamhaus-edrop`
+  حذف شد چون Spamhaus آن را در DROP ادغام کرده و فایلش دیگر CIDR ندارد.
+  `tools/status-monitor.py` برای هر منبع یک آینه دارد (raw.githubusercontent،
+  jsDelivr) و `.github/workflows/feed-probe.yml` هر روز ۰۵:۳۰ UTC همان URLها را
+  از رانر گیت‌هاب می‌زند و در صورت کد غیر ۲۰۰ خطا می‌دهد. آخرین اجرای شبانه:
+  ۳۸/۴۳ منبع، +۳۴٬۴۷۱ امضا، بدون هیچ منبع شکست‌خورده.
+* **تست‌ها**: ۸۱۲ تست در `Manticore.Tests` (جاب `build-test`) به‌علاوهٔ ۱۲ تست
+  `Manticore.App.Tests` و ۱۹ تست `Manticore.Setup.Tests` در جاب `windows-test`؛
+  هر سه جاب CI سبز (اجرای `52578038680` روی `f8ece80e`).
 * **امضا و انتشار**: دستور `manticore sign-release` و مرحلهٔ امضای `release.json` در
   `release.yml`؛ همهٔ `uses:`ها با SHA چهل‌رقمی pin شدند.
 

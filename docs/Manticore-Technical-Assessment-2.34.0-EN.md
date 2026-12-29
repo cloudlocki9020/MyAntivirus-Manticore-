@@ -1,7 +1,7 @@
 # Manticore Technical Assessment — Version 2.34.0
 
 **Security hardening, green CI on Linux and Windows, and the nightly feed workflow**
-December 2026 · version 2.34.0 · 776 green tests in `Manticore.Tests` · 3 green CI jobs
+December 2026 · version 2.34.0 · 812 green tests in `Manticore.Tests` · 3 green CI jobs
 
 ---
 
@@ -15,9 +15,9 @@ and CI went from red to three green jobs. The nightly feed workflow
 | Metric | Value |
 |---|---|
 | Version | 2.34.0 |
-| Tests (CI) | 776 in `Manticore.Tests` plus `App.Tests`/`Setup.Tests` in the Windows job |
+| Tests (CI) | 812 in `Manticore.Tests` plus 12 in `App.Tests` and 19 in `Setup.Tests` (Windows job) |
 | CI jobs | `build-test` · `windows-layers` · `windows-test` — all green |
-| Packages | `Manticore-2.34.0-win64.msi` (8.5 MB) · `Manticore-2.34.0-win64.zip` (8.8 MB) · `Manticore-Setup-2.34.0-win64.zip` (77.5 MB) |
+| Packages | `Manticore-2.34.0-win64.msi` · `Manticore-v2.34.0-win64.zip` · `Manticore-Setup-2.34.0-win64.zip` |
 | Package check | `tools/check-setup-package.ps1` → `PACKAGE OK` |
 | Tag / release | `v2.34.0` |
 
@@ -65,8 +65,8 @@ The CI repair took eight rounds:
 4. **Windows job**: `App.Tests`/`Setup.Tests` moved to the `windows-test` job because
    they need `Microsoft.WindowsDesktop.App` and aborted on the Linux runner.
 
-Result: `build-test` with 776 tests, `windows-layers` and `windows-test` are all
-green (run `52547992299` on commit `39d8e036`).
+Result: `build-test` with 812 tests, `windows-layers` and `windows-test` are all
+green (latest confirmation: run `52578038680` on commit `f8ece80e`).
 
 ---
 
@@ -87,15 +87,33 @@ Result of run `52541521621`: all 11 steps **success** — public feeds 38/44 sou
 and +34,471 signatures, manifest signing, `check-manifest`, `selftest`, and the
 Commit step ("nothing changed", since the repository database already matched).
 
+Two more fixes landed on the same workflow after the release:
+
+3. **`spamhaus-edrop` went empty** — Spamhaus merged EDROP into `drop.txt` and
+   `edrop.txt` now returns a header only, so every night logged
+   `[feed --] spamhaus-edrop: no usable indicators in response`. The source was
+   removed from `ThreatFeedSources` (feeds 44 → 43: 38 public + 5 keyed).
+4. **Daily `feed-probe`** — `.github/workflows/feed-probe.yml` fetches the same
+   `ThreatFeedSources` URLs from a GitHub runner every day at 05:30 UTC (09:00
+   Tehran), writes the result table into the job summary, and fails the run when any
+   endpoint is not HTTP 200.
+
+Confirmed nightly run `52574582467` on `c304cccb`: **green**, no `[feed --]` line,
+`Threat feeds updated: 38/43 sources, +34471 signatures` — including `cisa-kev`
+(1,870 vulnerabilities), `yara-rules` (150 signatures), `elastic-yara` (300),
+`eset-malware-ioc` (12,355) and `cisco-talos-iocs` (6,809 signatures + 8,191 indicators).
+
 ---
 
 ## 5) Release packages and checks
 
 ```
-Manticore-2.34.0-win64.msi         8.5 MB
-Manticore-2.34.0-win64.zip         8.8 MB
-Manticore-Setup-2.34.0-win64.zip  77.5 MB
+Manticore-2.34.0-win64.msi
+Manticore-v2.34.0-win64.zip
+Manticore-Setup-2.34.0-win64.zip
 ```
+
+The size and SHA-256 of each asset are in `docs/RELEASE-NOTES-2.34.0-FA.md`.
 
 Checks:
 
@@ -112,7 +130,38 @@ with three refreshed assets (MSI, portable zip and WPF setup).
 
 ## 6) Summary
 
-776 green tests in CI and three green jobs, a Release build with no errors, hardened
-trust and install paths, a green nightly feed workflow, and installers rebuilt and
-checked. Code signing (Authenticode) was not done: no Code Signing certificate and
+812 green tests in CI (plus 12 and 19 in the Windows-only suites) and three green
+jobs, a Release build with no errors, hardened trust and install paths, a green
+nightly feed workflow with 38/43 sources, daily feed probing, and installers rebuilt
+and checked. Code signing (Authenticode) was not done: no Code Signing certificate and
 no `SIGNING_CERT_PFX`/`SIGNING_CERT_PASSWORD` secrets are configured.
+
+
+---
+
+## 7) Feed health after the release (30 December 2026)
+
+The five sources that had been reported as unreachable — `cisa-kev`, `yara-rules`,
+`elastic-yara`, `eset-ioc` and `cisco-talos` — are healthy. The report had two
+separate roots:
+
+1. **Local network, not the product** — from the machine that ran the status page,
+   `codeload.github.com` was blocked (`WinError 10013`) and `www.cisa.gov` timed out
+   its TLS handshake, so `tools/status-monitor.py` showed five sources as down. The
+   `feed-probe` run on a GitHub runner (`c3e7ac42`) saw HTTP 200 for all 12 URLs, and
+   the nightly run `52571976065` logged `[feed ok]` for each of the five:
+   `cisa-kev` 1,870 vulnerabilities, `yara-rules` 150 signatures, `elastic-yara` 300,
+   `eset-ioc` 12,355, `cisco-talos` 6,809 signatures.
+2. **Spamhaus EDROP was genuinely empty** — since 2026 `edrop.txt` returns only a
+   header saying the list was merged into `drop.txt`, so every night logged
+   `[feed --] spamhaus-edrop: no usable indicators in response`. The source was
+   removed from `ThreatFeedSources` (feeds 44 → 43); its ranges live in
+   `spamhaus-drop`.
+
+`tools/status-monitor.py` now has a **mirror** for each source (raw.githubusercontent,
+jsDelivr) and falls back to it when the primary URL does not answer, so a local
+network block is no longer reported as an outage. A local run shows 8 of 10 up (the
+two GitHub API checks are blocked from this network).
+
+The daily `feed-probe` workflow (05:30 UTC / 09:00 Tehran) keeps this honest: it
+prints a result table into the job summary and fails when any endpoint is not 200.
