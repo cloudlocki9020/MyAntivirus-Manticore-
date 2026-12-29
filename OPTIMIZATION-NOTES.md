@@ -1786,3 +1786,14 @@ CI مخزن (`.github/workflows/ci.yml`، رانر `ubuntu-latest`) بعد از 
 **گام بعدی (انجام‌نشده):** `selftest` باید پوشهٔ دادهٔ صریح بگیرد
 (`manticore selftest data`) یا `FindDataDir` باید `data/` کنار مخزن (cwd) را هم
 نامزد کند؛ سپس گام ۹ و ۱۰ (commit دادهٔ تازه‌شده) سبز می‌شوند.
+
+
+### نتیجهٔ نهایی (اجرای `52541521621`، کامیت `1b3c6b33`)
+- `selftest` اکنون پوشهٔ دادهٔ صریح می‌گیرد: `manticore selftest [data-dir]`؛
+  گام «Verify the shipped database» در ورک‌فلو `selftest data` را اجرا می‌کند.
+- هر ۱۱ گام job **success**: فیدهای عمومی (۳۸/۴۴ منبع، ۳۴٬۴۷۱ امضا)، فیدهای
+  کلیددار، YARA، امضای مانیفست، `check-manifest`، `selftest`
+  (`[i] signatures loaded: 10536 (db v2.21.13) from …\data` و
+  `[ok] all self-test checks passed`)، و Commit.
+- گام Commit پیام «nothing changed» داد و چیزی push نشد: پایگاه امضاشدهٔ مخزن
+  (۲.۲۱.۱۳) با نتیجهٔ ادغام این اجرا یکی است، پس تغییر واقعی وجود نداشت.
