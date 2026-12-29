@@ -26,8 +26,16 @@ jobs:
         run: dotnet build Manticore.sln -c Release --no-restore -warnaserror
 
       - name: Test
+        # Manticore.Tests روی هر پلتفرمی اجرا می‌شود. دو پروژهٔ دیگر
+        # (App.Tests / Setup.Tests) به net8.0-windows و Microsoft.WindowsDesktop.App
+        # نیاز دارند که روی رانر لینوکس نصب نیست؛ بیلدشان بالا انجام شده و اجرای
+        # تست‌شان باید روی ویندوز (یا رانر windows-latest) باشد.
         run: |
           dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --no-build -v minimal --logger "trx;LogFileName=results.trx" --logger "console;verbosity=normal"
+
+      - name: Test (Windows desktop projects)
+        if: runner.os == 'Windows'
+        run: |
           dotnet test tests/Manticore.App.Tests/Manticore.App.Tests.csproj -c Release -v minimal
           dotnet test tests/Manticore.Setup.Tests/Manticore.Setup.Tests.csproj -c Release -v minimal
 
