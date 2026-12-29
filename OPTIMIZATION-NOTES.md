@@ -1754,3 +1754,35 @@ CI مخزن (`.github/workflows/ci.yml`، رانر `ubuntu-latest`) بعد از 
 
 نتیجه: `CI` برای کامیت `052a01e0` سبز شد — `build-test success` (۷۷۶ تست) و
 `windows-layers success`.
+
+
+---
+
+## بخش ۵۱ — گردش‌کار شبانهٔ فیدها (nightly-feed) روی GitHub Actions
+
+اجرای دستی (`workflow_dispatch`) روی کامیت `cdebc8f3` با شکست روبه‌رو شد:
+گام «Run public feeds» با `[error] signature database not found` متوقف شد، چون
+کلون تازه در CI فایل `data/signatures.json` را ندارد و `manticore update` با
+`ManticoreEngine.LoadDefault` بی‌درنگ خطا می‌داد.
+
+**رفع (کامیت `9327cc24`):** در `CmdUpdateAsync` اگر پایگاه در پوشهٔ داده نبود،
+با یک پایگاه خالی (`new SignatureDatabase()`) شروع می‌شود و هشدار
+`[warn] no signature database in …; starting from an empty database` می‌دهد.
+
+**اجرای دوباره (کامیت `9327cc24`، اجرای `52537975038`):**
+- گام‌های ۱ تا ۸ همه **success**: فیدهای عمومی ۳۸/۴۴ منبع و ۳۴٬۴۷۱ امضا،
+  فیدهای کلیددار، YARA، و امضای مانیفست.
+- گام ۹ «Verify the shipped database» شکست: `check-manifest` سالم بود ولی
+  `selftest` در `eicar-detection` گفت «EICAR was NOT detected».
+
+**ریشه‌یابی:** `selftest` پایگاه را از `FindDataDir()` می‌خواند که
+`%LOCALAPPDATA%\Manticore\data` را ترجیح می‌دهد؛ روی رانر تازه این پوشه وجود
+ندارد، پس به `src/Manticore.Cli/bin/Release/net8.0/data` می‌افتد و آن‌جا
+`signatures.json` نیست → موتور با پایگاه خالی بارگذاری می‌شود (خروجی
+`[i] signatures loaded: 34471 (db v0+feeds)` در حالی که `data/signatures.json`
+مخزن ۱۰٬۵۳۶ امضای ۲.۲۱.۱۳ است). یعنی امضاهای EICAR موجود بودند ولی
+`selftest` آن‌ها را نمی‌خواند.
+
+**گام بعدی (انجام‌نشده):** `selftest` باید پوشهٔ دادهٔ صریح بگیرد
+(`manticore selftest data`) یا `FindDataDir` باید `data/` کنار مخزن (cwd) را هم
+نامزد کند؛ سپس گام ۹ و ۱۰ (commit دادهٔ تازه‌شده) سبز می‌شوند.

@@ -125,7 +125,11 @@ jobs:
           $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
           & dotnet $cli check-manifest data
           if ($LASTEXITCODE -ne 0) { throw "manifest/database are not consistent" }
-          & dotnet $cli selftest
+          # پوشهٔ داده صریح پاس داده می‌شود: روی رانر تازه، FindDataDir پوشهٔ
+          # %LOCALAPPDATA%\Manticore\data را ندارد و به پوشهٔ کنار باینری
+          # (بدون پایگاه) می‌افتاد؛ آن‌وقت selftest پایگاه خالی را می‌آزمود و
+          # EICAR را «شناسایی‌نشده» گزارش می‌کرد.
+          & dotnet $cli selftest data
           if ($LASTEXITCODE -ne 0) { throw "selftest failed" }
 
       - name: Commit refreshed data

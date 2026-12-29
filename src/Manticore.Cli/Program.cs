@@ -53,7 +53,7 @@ internal static class Program
                 case "firewall": return CmdFirewall(args[1..]);
                 case "threat": return CmdThreat(args[1..]);
                 case "schedule": return CmdSchedule(args[1..]);
-                case "selftest": return CmdSelfTest();
+                case "selftest": return CmdSelfTest(args[1..]);
                 case "version": return 0;
                 case "diagnose-startup": return DiagnoseStartupCommand.Run(args[1..]);
                 case "netdoctor": return NetDoctorCommand.Run(args[1..]);
@@ -115,6 +115,7 @@ internal static class Program
         Console.WriteLine("  manticore license-device [--fingerprint]");
         Console.WriteLine("  manticore compact-db [data-dir] [--intel]");
         Console.WriteLine("  manticore check-manifest [data-dir]");
+        Console.WriteLine("  manticore selftest [data-dir]");
         Console.WriteLine("  manticore probe [all|amsi|etw|wfp|minifilter|rawsocket|windivert|tls|firewall] [--json]   (alias: layers)");
         Console.WriteLine("  manticore firewall status | on | off | secure | block <exe> | unblock <exe>");
         Console.WriteLine("  manticore threat posture | harden");
@@ -1184,9 +1185,26 @@ internal static class Program
         _ => raw
     };
 
-    private static int CmdSelfTest()
+    private static int CmdSelfTest(string[] args)
     {
-        var (engine, _) = CreateEngine();
+        // آرگومان اختیاری: پوشهٔ داده. بدون آن، FindDataDir پوشهٔ کاربر
+        // (%LOCALAPPDATA%\Manticore\data) را ترجیح می‌دهد؛ روی رانر CI که چنین
+        // پوشه‌ای ندارد، پایگاه خالی بارگذاری می‌شد و selftest بی‌دلیل EICAR را
+        // نمی‌دید. گام «Verify the shipped database» در nightly-feed اکنون
+        // `selftest data` را اجرا می‌کند تا دقیقاً همان پایگاهی که تازه ساخته
+        // شده آزموده شود.
+        var explicitDataDir = args.Length > 0 ? args[0] : null;
+        ManticoreEngine engine;
+        QuarantineManager quarantine;
+        if (explicitDataDir is null) (engine, quarantine) = CreateEngine();
+        else
+        {
+            var resolved = Path.GetFullPath(explicitDataDir);
+            engine = ManticoreEngine.LoadDefault(resolved);
+            quarantine = new QuarantineManager();
+            Console.WriteLine($"[i] signatures loaded: {engine.SignatureCount} (db v{engine.Database.Version}) from {resolved}");
+        }
+        _ = quarantine;
         var workDir = Path.Combine(Path.GetTempPath(), "manticore-selftest-" + Guid.NewGuid().ToString("N"));
         try
         {
