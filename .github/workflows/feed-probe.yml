@@ -3,9 +3,22 @@ name: feed-probe
 # عیب‌یابی فیدها: همان URLهایی که ThreatFeedSources استفاده می‌کند را از یک
 # runner گیت‌هاب (شبکهٔ آزاد) بررسی می‌کند تا «شبکهٔ محلی بسته است» از «فید واقعاً
 # خراب است» جدا شود. فقط می‌خواند و گزارش می‌دهد؛ چیزی نصب یا تغییر نمی‌دهد.
+#
+# زمان‌بندی: هر روز ۰۵:۳۰ UTC (۰۹:۰۰ به وقت تهران) — پیش از اجرای شبانهٔ فیدها،
+# تا اختلال یک منبع همان روز دیده شود. خروجی: آرتیفکت `feed-probe` و در صورت
+# خرابی، هشدار در خلاصهٔ اجرا (job summary).
 
 on:
+  schedule:
+    - cron: '30 5 * * *'
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: feed-probe
+  cancel-in-progress: true
 
 jobs:
   probe:
@@ -17,7 +30,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import json, urllib.request, urllib.error, time
+          import json, urllib.request, urllib.error, time, os
           urls = {
             "cisa-kev": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
             "cisa-kev-github": "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json",
@@ -55,11 +68,30 @@ jobs:
           open("feed-probe.json", "w").write(json.dumps(rows, indent=2))
           bad = [r for r in rows if r["status"] != 200]
           print("not 200:", [r["id"] for r in bad])
+
+          # خلاصه در job summary تا بدون باز کردن آرتیفکت هم دیده شود.
+          lines = ["## نتیجهٔ probe فیدها", "", "| منبع | وضعیت | کد | زمان |", "|---|---|---|---|"]
+          for r in rows:
+              mark = "OK" if r["status"] == 200 else "FAIL"
+              lines.append(f"| {r['id']} | {mark} | {r['status']} | {r['ms']} ms |")
+          if bad:
+              lines += ["", f"**{len(bad)} منبع پاسخ نداد:** " + ", ".join(f"`{r['id']}`" for r in bad)]
+          else:
+              lines += ["", "همهٔ منابع پاسخ ۲۰۰ دادند."]
+          path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if path:
+              with open(path, "a", encoding="utf-8") as f:
+                  f.write("\n".join(lines) + "\n")
+
+          # اختلال واقعی باید دیده شود: خروج با خطا، ولی آرتیفکت همچنان بارگذاری می‌شود.
+          if bad:
+              raise SystemExit(f"feed probe: {len(bad)} endpoint(s) not 200")
           PY
 
       - name: Upload probe report
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: feed-probe
           path: feed-probe.json
-          retention-days: 7
+          retention-days: 14
