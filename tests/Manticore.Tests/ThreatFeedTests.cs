@@ -111,7 +111,10 @@ public class ThreatFeedTests : IDisposable
             Assert.Equal(1, result.ImportedSignatures);
             var sent = Assert.Single(handler.Requests);
             Assert.Equal("mb-api.abuse.ch", sent.RequestUri!.Host);
-            Assert.Contains("/v2/files/exports/test-auth-key/recent.csv", sent.RequestUri.AbsoluteUri);
+            // Uri.AbsoluteUri، «{auth-key}» را به‌صورت درصد-کدگذاری برمی‌گرداند؛
+            // مسیر خام را با UnescapeDataString بررسی می‌کنیم.
+            Assert.Contains("/v2/files/exports/test-auth-key/recent.csv",
+                Uri.UnescapeDataString(sent.RequestUri.AbsoluteUri));
             Assert.True(sent.Headers.TryGetValues("Auth-Key", out var values));
             Assert.Equal("test-auth-key", Assert.Single(values));
             Assert.Contains(engine.Database.Entries, e => e.Sha256 == hash);
