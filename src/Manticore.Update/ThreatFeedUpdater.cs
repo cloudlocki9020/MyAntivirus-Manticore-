@@ -725,11 +725,15 @@ public sealed class ThreatFeedUpdater : IDisposable
         // برخی فیدهای کلیددار (mb-api.abuse.ch/v2/files/exports/<AUTH-KEY>/…) کلید را
         // در خود مسیر می‌خواهند. جای‌گذار فقط برای فید نیازمند کلید و فقط وقتی کلید
         // در محیط هست انجام می‌شود تا خطای «کلید تنظیم نشده» گمراه‌کننده نباشد.
-        if (source.RequiresAuthKey && !string.IsNullOrWhiteSpace(authKey)
-            && target.AbsoluteUri.Contains(ThreatFeedSources.AuthKeyPlaceholder, StringComparison.Ordinal))
+        // Uri.AbsoluteUri جای‌گذار «{auth-key}» را به‌صورت «%7Bauth-key%7D» درصد-کدگذاری
+        // برمی‌گرداند، پس هم شکل خام و هم شکل کدگذاری‌شده جای‌گذاری می‌شود.
+        if (source.RequiresAuthKey && !string.IsNullOrWhiteSpace(authKey))
         {
-            target = new Uri(target.AbsoluteUri.Replace(ThreatFeedSources.AuthKeyPlaceholder,
-                Uri.EscapeDataString(authKey.Trim()), StringComparison.Ordinal));
+            var escapedKey = Uri.EscapeDataString(authKey.Trim());
+            var replaced = target.AbsoluteUri.Replace(ThreatFeedSources.AuthKeyPlaceholder, escapedKey, StringComparison.Ordinal)
+                .Replace(Uri.EscapeDataString(ThreatFeedSources.AuthKeyPlaceholder), escapedKey, StringComparison.Ordinal);
+            if (!string.Equals(replaced, target.AbsoluteUri, StringComparison.Ordinal))
+                target = new Uri(replaced);
         }
         for (var hop = 0; ; hop++)
         {
