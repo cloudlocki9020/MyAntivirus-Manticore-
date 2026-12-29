@@ -1978,3 +1978,8 @@ secret is configured; skipping keyed feeds» (رفتار درست بدون را�
   دیگر هیچ CIDR ندارد و هر شب «no usable indicators» می‌داد).
 - `tools/status-monitor.py`: هر منبع یک آینه دارد و اگر URL اصلی جواب نداد آینه
   زده می‌شود؛ اجرای محلی ۸/۱۰ فعال.
+
+
+- `feed-probe` زمان‌بندی شد: `cron: '30 5 * * *'` (۰۹:۰۰ تهران)، خلاصه در job summary،
+  خطا در صورت کد غیر ۲۰۰، آرتیفکت با `if: always()`. اجرای آزمایشی `52577402744` سبز
+  (۱۲/۱۲ URL کد ۲۰۰).
