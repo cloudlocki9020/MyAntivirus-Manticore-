@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Manticore.Core.Settings;
@@ -12,6 +13,7 @@ namespace Manticore.Tests;
 /// نمی‌کنند: یا تابع خالص را می‌سنجند، یا روی یک پوشهٔ موقتِ خودمان ACL
 /// اعمال می‌کنیم و بعد پاکش می‌کنیم.
 /// </summary>
+[SupportedOSPlatform("windows")]
 public class AdminPathGuardTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "manticore-admin-tests", Guid.NewGuid().ToString("N"));

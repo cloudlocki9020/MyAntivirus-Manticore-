@@ -93,7 +93,7 @@ public class CloudSignatureTests
     private static string Hash(char c) => new(c, 64);
 
     [Fact]
-    public void EnvironmentVariable_DoesNotReplacePinnedCloudKey()
+    public async Task EnvironmentVariable_DoesNotReplacePinnedCloudKey()
     {
         // پچ امنیتی: MANTICORE_CLOUD_PUBKEY دیگر مسیر تعیین کلید تأیید نیست.
         // با ست کردن متغیر محیطی به کلید مهاجم، موتور نباید کلید vendor را
@@ -110,7 +110,7 @@ public class CloudSignatureTests
                     Content = new StringContent(json, Encoding.UTF8, "application/json"),
                 })));
             Assert.True(engine.RequireSignature); // کلید pin‌شده هست
-            var ex = Record.Exception(() => engine.CheckAsync(Id(hash)).GetAwaiter().GetResult());
+            var ex = await Record.ExceptionAsync(() => engine.CheckAsync(Id(hash)));
             Assert.IsType<JsonException>(ex);
             Assert.False(engine.LastResponseVerified);
         }

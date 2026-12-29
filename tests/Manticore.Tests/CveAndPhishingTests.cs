@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Manticore.Tests;
 
-public class CveAndPhishingTests
+public class CveAndPhishingTests : IDisposable
 {
     // --- CveExploitScanner -------------------------------------------------
 

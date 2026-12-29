@@ -29,7 +29,7 @@ public class IndexConcurrencyRegressionTests
     }
 
     [Fact]
-    public void MatchRules_ConcurrentWithRebuild_DoesNotThrow()
+    public async Task MatchRules_ConcurrentWithRebuild_DoesNotThrow()
     {
         var db = BuildDb(200);
         var data = new byte[64 * 1024];
@@ -73,12 +73,12 @@ public class IndexConcurrencyRegressionTests
             catch (Exception ex) { failure ??= ex; }
         });
 
-        Task.WaitAll(scanners.Append(rebuilder).ToArray());
+        await Task.WhenAll(scanners.Append(rebuilder).ToArray());
         Assert.Null(failure);
     }
 
     [Fact]
-    public void MatchPlainPatterns_ConcurrentWithRebuild_DoesNotThrow()
+    public async Task MatchPlainPatterns_ConcurrentWithRebuild_DoesNotThrow()
     {
         var db = new SignatureDatabase { Version = "race" };
         for (var i = 0; i < 500; i++)
@@ -107,12 +107,12 @@ public class IndexConcurrencyRegressionTests
             try { while (DateTime.UtcNow < stop) { db.RebuildIndex(); Thread.Sleep(1); } }
             catch (Exception ex) { failure ??= ex; }
         });
-        Task.WaitAll(t1, t2);
+        await Task.WhenAll(t1, t2);
         Assert.Null(failure);
     }
 
     [Fact]
-    public void ReleaseIndexes_DuringScan_IsRecoveredWithoutException()
+    public async Task ReleaseIndexes_DuringScan_IsRecoveredWithoutException()
     {
         var db = BuildDb(100);
         var data = new byte[32 * 1024];
@@ -138,7 +138,7 @@ public class IndexConcurrencyRegressionTests
             try { while (DateTime.UtcNow < stop) { db.ReleaseIndexes(); Thread.Sleep(2); } }
             catch (Exception ex) { failure ??= ex; }
         });
-        Task.WaitAll(scanner, releaser);
+        await Task.WhenAll(scanner, releaser);
         Assert.Null(failure);
     }
 }

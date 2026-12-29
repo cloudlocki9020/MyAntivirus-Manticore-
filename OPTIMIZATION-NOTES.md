@@ -1705,3 +1705,22 @@ README (بخش ۲.۳۲.۰) و `manticore compact-db` در بخش CLI هم به�
   ۲٫۳۳٫۰ → ۲٫۳۴٫۰ و اندازه‌های واقعی بسته‌ها).
 * `dotnet test` مثل بخش ۴۷ اجرا نشد (`dotnet.exe` در این محیط نیست؛ فقط
   `MSBuild.exe` از SDK 11.0.101).
+
+## بخش ۴۹ — کامیت و تگ v2.34.0 روی گیت‌هاب
+
+* چون `git`/`gh` روی این سیستم نیست، کار با REST API گیت‌هاب انجام شد (همان روش
+  بخش ۴۴): `POST /git/blobs` برای ۱۸ فایل تغییر‌یافته، `POST /git/trees` با
+  `base_tree` کامیت قبلی، `POST /git/commits` با والد `8638ce30f8` و
+  `PATCH /git/refs/heads/main` (بدون force).
+* کامیت `2a9054a8103dba5e06a99796f576c1e08aea3886` روی `main` و تگ سبک `v2.34.0`
+  روی همان کامیت (مثل `v2.33.0` که سبک است).
+* پیش از کامیت، درخت کاری با `tree` گیت‌هاب مقایسه شد: ۷۴ فایل مخزن که در پوشهٔ
+  کاری نبودند از `git/blobs` همان کامیت برگردانده شدند تا حذف‌شدن آن‌ها در کامیت
+  نیفتد (فونت‌ها، `design/`، `public/brand/`، مستندات PDF قدیمی و ۳ تست).
+* تناقض `SeatLeaseService` پیدا و رفع شد: `src/Manticore.Update/SeatLeaseService.cs`
+  (کپی قدیمی با `record SeatLease` و API دیگر) با `SeatLease.cs` (کلاس + سرویس
+  نهایی که تست‌ها و CLI با آن کار می‌کنند) تضاد داشت و بیلد را می‌شکست؛ فایل قدیمی
+  حذف و `SeatLeaseTests.cs:159` (فراخوانی `DeviceIdentity.ForTests` بدون `userName`)
+  اصلاح شد. `MSBuild Manticore.sln -t:Build -p:Configuration=Release` بدون خطا.
+* بسته‌های ۲.۳۴.۰ با کد اصلاح‌شده بازتولید شدند: MSI ۴٫۸ MB (استخراج ۳۸ فایل،
+  selftest ok)، zip پرتابل ۵٫۲ MB، zip Setup ۷۵٫۶ MB، `PACKAGE OK`.

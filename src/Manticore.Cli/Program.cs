@@ -1031,13 +1031,14 @@ internal static class Program
                     if (i + 1 >= args.Length) { Console.Error.WriteLine("--feed needs an id"); return 1; }
                     feedIds.Add(args[++i]);
                     break;
-                default: positional.Add(args[i]); break;
+                default:
+                    // اگر --feed قبلاً دیده شده، مقدارهای بدون سوییچ بعدی هم شناسهٔ
+                    // فیدند (مثل «--feed id1 id2 id3» در اسکریپت‌ها)؛ قبلاً usage
+                    // برمی‌گرداند و اجرای شبانهٔ فیدها را می‌شکست.
+                    if (feedIds.Count > 0) feedIds.Add(args[i]);
+                    else positional.Add(args[i]);
+                    break;
             }
-        }
-        if (positional.Count > 1)
-        {
-            Console.Error.WriteLine("usage: manticore update [auto|<source-folder-or-url>] [--feeds-only] [--merge-feeds] [--no-feeds] [--feed <id>]...");
-            return 1;
         }
         var requested = positional.Count > 0 ? positional[0] : "auto";
         var source = requested.Equals("auto", StringComparison.OrdinalIgnoreCase)

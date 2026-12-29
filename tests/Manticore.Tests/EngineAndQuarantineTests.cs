@@ -141,7 +141,7 @@ public class EngineAndQuarantineTests : IDisposable
     }
 
     [Fact]
-    public void UpdateService_RejectsUnsignedOrBadManifest()
+    public async Task UpdateService_RejectsUnsignedOrBadManifest()
     {
         var dataDir = Path.Combine(_dir, "data");
         Directory.CreateDirectory(dataDir);
@@ -156,13 +156,13 @@ public class EngineAndQuarantineTests : IDisposable
             "\"signature\":\"\",\"signing_key_id\":\"manticore-master-2026q4\"}");
         var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
         var svc = new SignatureUpdateService(dataDir);
-        var res = svc.UpdateAsync(sourceDir, engine).GetAwaiter().GetResult();
+        var res = await svc.UpdateAsync(sourceDir, engine);
         Assert.False(res.Success, "Unsigned manifest must be rejected");
         Assert.Contains("not signed", res.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void Scan_SkipsInaccessibleSubdirectories_AndStillFindsThreats()
+    public async Task Scan_SkipsInaccessibleSubdirectories_AndStillFindsThreats()
     {
         if (OperatingSystem.IsWindows()) return;
         var root = Path.Combine(_dir, "scan-root");
@@ -174,7 +174,7 @@ public class EngineAndQuarantineTests : IDisposable
         try
         {
             var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
-            var report = engine.ScanAsync(root, ScanMode.Full).GetAwaiter().GetResult();
+            var report = await engine.ScanAsync(root, ScanMode.Full);
             Assert.Equal(1, report.ThreatsFound);
             Assert.Contains(report.Threats, t => t.FilePath.EndsWith("eicar.com", StringComparison.Ordinal));
         }
@@ -186,14 +186,14 @@ public class EngineAndQuarantineTests : IDisposable
     }
 
     [Fact]
-    public void QuickScan_ScansNestedFolders_AndFindsThreats()
+    public async Task QuickScan_ScansNestedFolders_AndFindsThreats()
     {
         var root = Path.Combine(_dir, "quick-root");
         var nested = Path.Combine(root, "sub");
         Directory.CreateDirectory(nested);
         File.WriteAllText(Path.Combine(nested, "eicar.com"), Eicar);
         var engine = new ManticoreEngine(SignatureDatabaseForTests.Build());
-        var report = engine.ScanAsync(root, ScanMode.Quick).GetAwaiter().GetResult();
+        var report = await engine.ScanAsync(root, ScanMode.Quick);
         Assert.Equal(1, report.ThreatsFound);
     }
 

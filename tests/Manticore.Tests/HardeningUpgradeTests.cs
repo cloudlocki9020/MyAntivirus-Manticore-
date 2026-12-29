@@ -47,7 +47,7 @@ public class HardeningUpgradeTests : IDisposable
     // ---- exclusions are enforced ------------------------------------------
 
     [Fact]
-    public void Engine_Exclusion_SkipsFileAndItsSubtree()
+    public async Task Engine_Exclusion_SkipsFileAndItsSubtree()
     {
         var excludedDir = Path.Combine(_dir, "excluded");
         Directory.CreateDirectory(Path.Combine(excludedDir, "nested"));
@@ -61,8 +61,7 @@ public class HardeningUpgradeTests : IDisposable
             Exclusions = new[] { excludedDir }
         };
 
-        var report = engine.ScanAsync(_dir, ScanMode.Custom, ThreatAction.LogOnly, null)
-            .GetAwaiter().GetResult();
+        var report = await engine.ScanAsync(_dir, ScanMode.Custom, ThreatAction.LogOnly, null);
 
         Assert.Equal(1, report.ThreatsFound);
         Assert.Equal(otherFile, report.Threats[0].FilePath);

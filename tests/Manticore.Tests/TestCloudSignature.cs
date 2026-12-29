@@ -16,7 +16,11 @@ public static class TestCloudSignature
 
     public static HttpResponseMessage SignResponse(HttpResponseMessage response, ECDsa key)
     {
-        var body = response.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? "{}";
+        // تست‌ها روی رشتهٔ پاسخ داخل StringContent کار می‌کنند؛ خواندن رشته‌ای
+        // بدون بلوکه‌کردن نخ (xUnit1031) و مستقل از async بودن بدنه.
+        var body = response.Content is StringContent sc && sc.ReadAsStringAsync().IsCompletedSuccessfully
+            ? sc.ReadAsStringAsync().Result
+            : "{}";
         var signed = SignJson(body, key, TestKeyId);
         response.Content = new StringContent(signed, Encoding.UTF8, "application/json");
         return response;
