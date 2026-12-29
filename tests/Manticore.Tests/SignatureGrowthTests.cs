@@ -135,11 +135,14 @@ public class SignatureGrowthTests
         Assert.DoesNotContain("urlhaus", ids);
         Assert.Contains("malwarebazaar-hourly", ids);
         var source = ThreatFeedSources.All.Single(s => s.Id == "malwarebazaar-hourly");
-        Assert.Equal(ThreatFeedFormat.MalwareBazaarZip, source.Format);
-        Assert.Equal("https://datalake.abuse.ch/malware-bazaar/hourly/", source.Url);
+        Assert.Equal(ThreatFeedFormat.AbuseChCsv, source.Format);
+        // MalwareBazaar از ۲۰۲۶ همهٔ اکسپورت‌ها را کلیددار کرده: مسیر mb-api با Auth-Key.
+        Assert.Equal("https://mb-api.abuse.ch/v2/files/exports/{auth-key}/recent.csv", source.Url);
+        Assert.True(source.RequiresAuthKey);
+        Assert.Equal(ThreatFeedSources.AbuseChAuthKeyEnv, source.AuthEnvVar);
         var policy = new UpdatePolicy();
         policy.Validate(new Uri(source.Url));
-        Assert.Contains("datalake.abuse.ch", policy.AllowedHosts);
+        Assert.Contains("mb-api.abuse.ch", policy.AllowedHosts);
         Assert.Contains("threatfox-api.abuse.ch", policy.AllowedHosts);
     }
 

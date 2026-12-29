@@ -43,6 +43,9 @@ public static class ThreatFeedSources
 {
     public const string AbuseChAuthKeyEnv = "MANTICORE_ABUSECH_AUTH_KEY";
 
+    /// <summary>جای‌گذار کلید در مسیر فید (مثل <c>mb-api.abuse.ch/v2/files/exports/{auth-key}/</c>).</summary>
+    public const string AuthKeyPlaceholder = "{auth-key}";
+
     /// <summary>شناسه‌های همهٔ فیدهای عمومی (برای خط لولهٔ شبانه).</summary>
     public static IReadOnlyList<string> AllIds()
     {
@@ -62,12 +65,19 @@ public static class ThreatFeedSources
 
     public static readonly IReadOnlyList<ThreatFeedSource> All = new[]
     {
-        // abuse.ch در ۲۰۲۵ خروجی CSV قدیمی را بازنشسته کرد (HTTP 410 Gone)؛
-        // MalwareBazaar اکنون آرشیو ZIP ساعتی/روزانه می‌دهد که نام هر عضو آن
-        // هش SHA-256 نمونه است. ThreatFox/URLhaus به Auth-Key نیاز دارند و در
-        // صورت تنظیم MANTICORE_ABUSECH_AUTH_KEY از مسیر اکسپورت جدید خوانده می‌شوند.
-        new ThreatFeedSource("malwarebazaar-hourly", "abuse.ch MalwareBazaar (hourly archive)",
-            "https://datalake.abuse.ch/malware-bazaar/hourly/", ThreatFeedFormat.MalwareBazaarZip, false, 60_000),
+        // abuse.ch در ۲۰۲۵ خروجی CSV قدیمی را بازنشسته کرد (HTTP 410 Gone) و
+        // MalwareBazaar هم از ۲۰۲۶ همهٔ اکسپورت‌ها را پشت Auth-Key گذاشت:
+        // bazaar.abuse.ch/export/* بدون کلید 410/403 و mb-api.abuse.ch 403 می‌دهد.
+        // آرشیو ZIP ساعتی/روزانه (نام هر عضو = هش SHA-256 نمونه) از مسیر
+        // v2/files/exports/{auth-key}/recent.csv خوانده می‌شود؛ جای‌گذار در
+        // FetchAsync با کلید محیط پر می‌شود و Auth-Key در هدر هم می‌رود. بدون کلید،
+        // فید به‌عنوان «نیازمند کلید» گزارش می‌شود و بقیهٔ فیدهای عمومی ادامه می‌یابند.
+        // خروجی مستند abuse.ch برای recent.csv از نوع CSV است (نه ZIP)؛ فرمت ZIP
+        // ساعتی/روزانهٔ قدیمی در ۲۰۲۶ بازنشسته شد. پارسر CSV ستون sha256_hash را
+        // می‌خواند و همین برای امضای هش کافی است.
+        new ThreatFeedSource("malwarebazaar-hourly", "abuse.ch MalwareBazaar (authenticated export)",
+            "https://mb-api.abuse.ch/v2/files/exports/" + AuthKeyPlaceholder + "/recent.csv", ThreatFeedFormat.AbuseChCsv, true, 60_000,
+            ThreatFeedSources.AbuseChAuthKeyEnv),
         new ThreatFeedSource("threatfox-export", "abuse.ch ThreatFox export",
             "https://threatfox-api.abuse.ch/v2/files/exports/", ThreatFeedFormat.AbuseChCsv, true, 0,
             ThreatFeedSources.AbuseChAuthKeyEnv),
@@ -712,6 +722,15 @@ public sealed class ThreatFeedUpdater : IDisposable
     {
         var authEnv = source.AuthEnvVar ?? (source.RequiresAuthKey ? ThreatFeedSources.AbuseChAuthKeyEnv : null);
         var authKey = authEnv is null ? null : Environment.GetEnvironmentVariable(authEnv);
+        // برخی فیدهای کلیددار (mb-api.abuse.ch/v2/files/exports/<AUTH-KEY>/…) کلید را
+        // در خود مسیر می‌خواهند. جای‌گذار فقط برای فید نیازمند کلید و فقط وقتی کلید
+        // در محیط هست انجام می‌شود تا خطای «کلید تنظیم نشده» گمراه‌کننده نباشد.
+        if (source.RequiresAuthKey && !string.IsNullOrWhiteSpace(authKey)
+            && target.AbsoluteUri.Contains(ThreatFeedSources.AuthKeyPlaceholder, StringComparison.Ordinal))
+        {
+            target = new Uri(target.AbsoluteUri.Replace(ThreatFeedSources.AuthKeyPlaceholder,
+                Uri.EscapeDataString(authKey.Trim()), StringComparison.Ordinal));
+        }
         for (var hop = 0; ; hop++)
         {
             _policy.Validate(target);

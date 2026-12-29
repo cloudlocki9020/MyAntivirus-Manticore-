@@ -1953,3 +1953,16 @@ secret is configured; skipping keyed feeds» (رفتار درست بدون را�
 - **بازبینی صادقانه**: سیاست مرکزی و SSO «قابلیت‌های تجاری»اند اما اعمال سیاست هنوز
   به دستور `central apply` وابسته است (اتصال خودکار در `App` در گام بعد)؛ SSO جریان
   مرورگری IdP را ندارد و Assertion را اعتبارسنجی می‌کند.
+
+
+### MalwareBazaar → مسیر کلیددار mb-api (۳۰ دسامبر ۲۰۲۶)
+
+- منبع `malwarebazaar-hourly` از `datalake.abuse.ch/malware-bazaar/hourly/` (که دیگر
+  در دسترس نیست) به `https://mb-api.abuse.ch/v2/files/exports/{auth-key}/recent.csv`
+  با فرمت `AbuseChCsv`، `RequiresAuthKey = true` و `AuthEnvVar = MANTICORE_ABUSECH_AUTH_KEY`
+  منتقل شد؛ `mb-api.abuse.ch` به `SignatureUpdateService.AllowedHosts` اضافه شد.
+- `ThreatFeedUpdater.FetchAsync` جای‌گذار `{auth-key}` را فقط برای فید نیازمند کلید و
+  فقط وقتی کلید در محیط تنظیم است با مقدار `Uri.EscapeDataString` پر می‌کند (تا خطای
+  «کلید تنظیم نشده» گمراه‌کننده نباشد) و همان کلید را در هدر `Auth-Key` هم می‌فرستد.
+- تست‌های جدید: `ThreatFeedTests.MalwareBazaarExport_FillsAuthKeyPlaceholder_AndImportsCsvHashes`
+  و `ThreatFeedTests.MalwareBazaarExport_WithoutKey_ReportsMissingKeyHint`.

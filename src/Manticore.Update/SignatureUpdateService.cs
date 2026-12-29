@@ -64,7 +64,8 @@ public sealed class UpdatePolicy
         "www.talosintelligence.com",
         "otx.alienvault.com",
         "datalake.abuse.ch",
-        "threatfox-api.abuse.ch"
+        "threatfox-api.abuse.ch",
+        "mb-api.abuse.ch"
     };
 
     public int MaxDatabaseSize { get; init; } = MaxDatabaseBytes;

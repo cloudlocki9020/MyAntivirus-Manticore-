@@ -83,6 +83,15 @@ Manticore یک آنتی‌ویروس واقعی برای ویندوز است: م
 - **اقدام:** اتصال به منابع عمومی (MalwareBazaar، URLhaus، Feodo، OpenPhish — واردکنندهٔ
   `OpenThreatImporter` موجود است)، خط لولهٔ شبانه برای ساخت و امضای مانیفست، و هدف
   ≥ ۵۰٬۰۰۰ امضا در فاز اول.
+- **وضعیت MalwareBazaar (۳۰ دسامبر ۲۰۲۶):** abuse.ch همهٔ اکسپورت‌ها را کلیددار کرد
+  (`bazaar.abuse.ch/export/*` → HTTP 410، `mb-api.abuse.ch` بدون کلید → 403). منبع
+  `malwarebazaar-hourly` به مسیر رسمی `https://mb-api.abuse.ch/v2/files/exports/{auth-key}/recent.csv`
+  با `ThreatFeedFormat.AbuseChCsv`، `RequiresAuthKey = true` و کلید
+  `MANTICORE_ABUSECH_AUTH_KEY` سوییچ شد؛ `mb-api.abuse.ch` به `AllowedHosts` اضافه شد و
+  جای‌گذار `{auth-key}` در `FetchAsync` (فقط برای فید کلیددار و فقط وقتی کلید در محیط است)
+  پر می‌شود. بدون کلید، فید در گزارش «نیازمند کلید» می‌شود و بقیهٔ فیدهای عمومی ادامه
+  می‌یابند. تست‌ها: `ThreatFeedTests.MalwareBazaarExport_*` و
+  `SignatureGrowthTests.ThreatFeedSources_UseLiveAbuseChEndpoints`.
 - **معیار پذیرش:** پایگاه ≥ ۵۰٬۰۰۰ امضا، مانیفست امضاشده، نرخ خطای مثبت < ۰.۱٪ روی
   مجموعهٔ پاک.
 

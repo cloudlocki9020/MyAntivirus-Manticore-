@@ -90,6 +90,64 @@ public class ThreatFeedTests : IDisposable
     }
 
     [Fact]
+    public async Task MalwareBazaarExport_FillsAuthKeyPlaceholder_AndImportsCsvHashes()
+    {
+        var previous = Environment.GetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv);
+        Environment.SetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv, "test-auth-key");
+        try
+        {
+            var hash = new string('c', 64);
+            var csv = "\"firstseen_utc\",\"sha256_hash\",\"md5_hash\",\"file_name\",\"signature\",\"tags\"\n" +
+                      "\"2026-12-17 10:00:00\",\"" + hash + "\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"x.exe\",\"AsyncRAT\",\"rat\"\n";
+            var handler = new StubHandler { Respond = _ => Text(csv) };
+            var source = ThreatFeedSources.All.Single(s => s.Id == "malwarebazaar-hourly");
+            using var http = new HttpClient(handler);
+            using var updater = new ThreatFeedUpdater(_dir, http, sources: new[] { source });
+            var engine = new ManticoreEngine(new SignatureDatabase { Version = "2.2.0" });
+
+            var result = await updater.UpdateAsync(engine);
+
+            Assert.True(result.Success, string.Join("; ", result.Warnings));
+            Assert.Equal(1, result.ImportedSignatures);
+            var sent = Assert.Single(handler.Requests);
+            Assert.Equal("mb-api.abuse.ch", sent.RequestUri!.Host);
+            Assert.Contains("/v2/files/exports/test-auth-key/recent.csv", sent.RequestUri.AbsoluteUri);
+            Assert.True(sent.Headers.TryGetValues("Auth-Key", out var values));
+            Assert.Equal("test-auth-key", Assert.Single(values));
+            Assert.Contains(engine.Database.Entries, e => e.Sha256 == hash);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv, previous);
+        }
+    }
+
+    [Fact]
+    public async Task MalwareBazaarExport_WithoutKey_ReportsMissingKeyHint()
+    {
+        var previous = Environment.GetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv);
+        Environment.SetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv, null);
+        try
+        {
+            var handler = new StubHandler { Respond = _ => Text("", HttpStatusCode.Forbidden) };
+            var source = ThreatFeedSources.All.Single(s => s.Id == "malwarebazaar-hourly");
+            using var http = new HttpClient(handler);
+            using var updater = new ThreatFeedUpdater(_dir, http, sources: new[] { source });
+            var engine = new ManticoreEngine(new SignatureDatabase { Version = "2.2.0" });
+
+            var result = await updater.UpdateAsync(engine);
+
+            var warning = Assert.Single(result.Warnings);
+            Assert.Contains("MANTICORE_ABUSECH_AUTH_KEY", warning);
+            Assert.DoesNotContain("{auth-key}", string.Join("; ", result.Warnings));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(ThreatFeedSources.AbuseChAuthKeyEnv, previous);
+        }
+    }
+
+    [Fact]
     public async Task CidrFeed_ImportsNetworks_AndMergesIntelOnSecondRun()
     {
         var handler = new StubHandler
