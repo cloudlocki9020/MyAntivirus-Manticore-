@@ -97,6 +97,12 @@ public static class ExclusionPolicy
         // جداکننده‌ای باشد که NormalizePath برگردانده (روی لینوکس '/').
         var root = Path.TrimEndingDirectorySeparator(Path.GetPathRoot(full) ?? string.Empty);
         if (root.Length == 0 && full.Length > 0 && full[0] == '/') root = "/";
+        // روی لینوکس/مک مسیر «C:\Windows» به «C:/Windows» نرمال می‌شود و
+        // GetPathRoot آن را ریشهٔ «/» می‌بیند، پس هر مسیر ویندوزی «ریشه»
+        // تشخیص داده می‌شد و دلیل «system folders…» هرگز نمی‌رسید. وقتی مسیر با
+        // الگوی درایو ویندوزی است، ریشه را از خود مسیر می‌گیریم (C:/).
+        if (LooksLikeAbsolutePath(full) && full.Length >= 3 && char.IsLetter(full[0]) && full[1] == ':')
+            root = full[..3].TrimEnd('/');
         if (root.Length == 0 ||
             string.Equals(Path.TrimEndingDirectorySeparator(full), root, StringComparison.OrdinalIgnoreCase))
         {
