@@ -182,3 +182,26 @@ Manticore یک آنتی‌ویروس واقعی برای ویندوز است: م
 - ≥ ۵۰٬۰۰۰ امضا در پایگاه
 - زمان پاسخ پشتیبانی < ۲۴ ساعت برای Enterprise
 - ۱۰ مشتری پایلوت در فاز ۲
+
+
+## وضعیت فیدها پس از عیب‌یابی (۳۰ دسامبر ۲۰۲۶)
+
+`cisa-kev`، `yara-rules`، `elastic-yara`، `eset-ioc` و `cisco-talos` در اجرای شبانه
+با موفقیت کار می‌کنند. شکایت «از دسترس خارج» دو ریشهٔ جدا داشت:
+
+1. **شبکهٔ محلی** — از این اتصال، `codeload.github.com` (دانلود آرشیوهای tar.gz)
+   با `WinError 10013` بسته است و `www.cisa.gov` هندشیک SSL را تایم‌اوت می‌کند؛
+   به همین دلیل `tools/status-monitor.py` پنج منبع را «down» نشان می‌داد.
+   اجرای `feed-probe` روی runner گیت‌هاب (`c3e7ac42`) همهٔ ۱۲ URL را **۲۰۰** دید،
+   و اجرای شبانهٔ `52571976065` هر پنج فید را با `[feed ok]` تأیید کرد:
+   `cisa-kev` ۱۸۷۰ آسیب‌پذیری، `yara-rules` ۱۵۰ امضا، `elastic-yara` ۳۰۰،
+   `eset-ioc` ۱۲۳۵۵، `cisco-talos` ۶۸۰۹ امضا.
+2. **Spamhaus EDROP** — واقعاً خالی است: `edrop.txt` از ۲۰۲۶ فقط هدر دارد و
+   «This list has been merged into drop.txt» را برمی‌گرداند. منبع `spamhaus-edrop`
+   از `ThreatFeedSources` حذف شد (محدوده‌هایش در `spamhaus-drop` است) تا هر شب
+   به‌عنوان «no usable indicators» گزارش نشود. تعداد فیدها ۴۴ → ۴۳.
+
+`tools/status-monitor.py` اکنون برای هر منبع یک **آینه** دارد (raw.githubusercontent،
+jsDelivr) و اگر URL اصلی جواب نداد آینه را می‌زند؛ بنابراین قطعی شبکهٔ محلی با
+«از دسترس خارج» اشتباه نمی‌شود. اجرای محلی: ۸ فعال از ۱۰ (دو مورد API گیت‌هاب که
+از این شبکه بسته است).

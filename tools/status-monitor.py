@@ -21,40 +21,70 @@ import sys
 import urllib.error
 import urllib.request
 
+# هر ورودی: (id، برچسب، URL اصلی، URL جایگزین/آینه). اگر URL اصلی جواب نداد
+# (قطعی، بلاک شبکه یا تغییر مسیر)، آینه امتحان می‌شود تا «سرویس از دسترس خارج»
+# از «این شبکه به آن مسیر دسترسی ندارد» جدا شود. آینه‌ها همان چیزی هستند که
+# Manticore خودش در زمان به‌روزرسانی می‌پسندد (raw.githubusercontent، jsDelivr).
 CHECKS = [
-    ("github-release-api", "GitHub Releases API", "https://api.github.com/repos/cloudlocki9020/MyAntivirus-Manticore-/releases/latest"),
-    ("github-advisories", "GitHub Security Advisories", "https://api.github.com/advisories?per_page=1"),
-    ("cisa-kev", "CISA KEV feed", "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"),
-    ("ipsum", "IPsum threat intel", "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/2.txt"),
-    ("yara-rules", "YARA-Rules community pack", "https://codeload.github.com/Yara-Rules/rules/tar.gz/refs/heads/master"),
-    ("elastic-yara", "Elastic protections YARA", "https://codeload.github.com/elastic/protections-artifacts/tar.gz/refs/heads/main"),
-    ("eset-ioc", "ESET Malware IoCs", "https://codeload.github.com/eset/malware-ioc/tar.gz/refs/heads/master"),
-    ("cisco-talos", "Cisco Talos IoCs", "https://codeload.github.com/Cisco-Talos/IOCs/tar.gz/refs/heads/main"),
-    ("feodo-tracker", "abuse.ch Feodo Tracker", "https://feodotracker.abuse.ch/downloads/ipblocklist.txt"),
-    ("sslbl", "abuse.ch SSL Blacklist", "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt"),
+    ("github-release-api", "GitHub Releases API",
+     "https://api.github.com/repos/cloudlocki9020/MyAntivirus-Manticore-/releases/latest", None),
+    ("github-advisories", "GitHub Security Advisories",
+     "https://api.github.com/advisories?per_page=1", None),
+    ("cisa-kev", "CISA KEV feed",
+     "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+     "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json"),
+    ("ipsum", "IPsum threat intel",
+     "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/2.txt", None),
+    ("yara-rules", "YARA-Rules community pack",
+     "https://codeload.github.com/Yara-Rules/rules/tar.gz/refs/heads/master",
+     "https://cdn.jsdelivr.net/gh/Yara-Rules/rules@master/index.yar"),
+    ("elastic-yara", "Elastic protections YARA",
+     "https://codeload.github.com/elastic/protections-artifacts/tar.gz/refs/heads/main",
+     "https://cdn.jsdelivr.net/gh/elastic/protections-artifacts@main/yara/rules/Windows_Trojan_Emotet.yar"),
+    ("eset-ioc", "ESET Malware IoCs",
+     "https://codeload.github.com/eset/malware-ioc/tar.gz/refs/heads/master",
+     "https://raw.githubusercontent.com/eset/malware-ioc/master/README.adoc"),
+    ("cisco-talos", "Cisco Talos IoCs",
+     "https://codeload.github.com/Cisco-Talos/IOCs/tar.gz/refs/heads/main",
+     "https://raw.githubusercontent.com/Cisco-Talos/IOCs/main/README.md"),
+    ("feodo-tracker", "abuse.ch Feodo Tracker",
+     "https://feodotracker.abuse.ch/downloads/ipblocklist.txt", None),
+    ("sslbl", "abuse.ch SSL Blacklist",
+     "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt", None),
 ]
 
 
-def check(name: str, url: str, timeout: int) -> dict:
-    started = dt.datetime.now(dt.timezone.utc)
-    status = "down"
-    code = None
-    error = ""
+def probe(url: str, timeout: int) -> tuple[str, int | None, str]:
+    """یک URL را می‌زند و (وضعیت، کد HTTP، خطا) برمی‌گرداند."""
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Manticore-StatusMonitor/1.0"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            code = r.status
             r.read(64)
-            status = "up" if 200 <= code < 400 else "down"
+            return ("up" if 200 <= r.status < 400 else "down"), r.status, ""
     except urllib.error.HTTPError as e:
-        code = e.code
         # 404/403 از یک API گیت‌هاب یعنی سرویس بالاست ولی مسیر/مجوز نه.
         status = "degraded" if e.code in (403, 404, 429) else "down"
-        error = f"HTTP {e.code}"
+        return status, e.code, f"HTTP {e.code}"
     except Exception as e:  # noqa: BLE001 - a status check must never crash the run
-        error = str(e)[:200]
+        return "down", None, str(e)[:200]
+
+
+def check(name: str, url: str, mirror: str | None, timeout: int) -> dict:
+    started = dt.datetime.now(dt.timezone.utc)
+    status, code, error = probe(url, timeout)
+    used = url
+    # اگر URL اصلی جواب نداد، آینه را امتحان کن: سرویس ممکن است سالم باشد و فقط
+    # این مسیر/شبکه بسته باشد.
+    if status == "down" and mirror:
+        mirror_status, mirror_code, mirror_error = probe(mirror, timeout)
+        if mirror_status == "up":
+            return {"id": name, "url": mirror, "status": "up", "http": mirror_code,
+                    "ms": int((dt.datetime.now(dt.timezone.utc) - started).total_seconds() * 1000),
+                    "error": f"primary unreachable ({error}); mirror OK"}
+        status, code, error = mirror_status, mirror_code, mirror_error
+        used = mirror
     elapsed = (dt.datetime.now(dt.timezone.utc) - started).total_seconds()
-    return {"id": name, "url": url, "status": status, "http": code,
+    return {"id": name, "url": used, "status": status, "http": code,
             "ms": int(elapsed * 1000), "error": error}
 
 
@@ -66,7 +96,7 @@ def main() -> int:
     ap.add_argument("--no-page", action="store_true")
     args = ap.parse_args()
 
-    results = [check(name, url, args.timeout) for name, _label, url in CHECKS]
+    results = [check(name, url, mirror, args.timeout) for name, _label, url, mirror in CHECKS]
     now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     up = sum(1 for r in results if r["status"] == "up")
     degraded = sum(1 for r in results if r["status"] == "degraded")

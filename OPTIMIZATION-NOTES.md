@@ -1966,3 +1966,15 @@ secret is configured; skipping keyed feeds» (رفتار درست بدون را�
   «کلید تنظیم نشده» گمراه‌کننده نباشد) و همان کلید را در هدر `Auth-Key` هم می‌فرستد.
 - تست‌های جدید: `ThreatFeedTests.MalwareBazaarExport_FillsAuthKeyPlaceholder_AndImportsCsvHashes`
   و `ThreatFeedTests.MalwareBazaarExport_WithoutKey_ReportsMissingKeyHint`.
+
+
+### عیب‌یابی فیدهای گزارش‌شده (۳۰ دسامبر ۲۰۲۶)
+
+- `feed-probe` (`.github/workflows/feed-probe.yml`) همان URLهای `ThreatFeedSources`
+  را از runner گیت‌هاب می‌زند: همه ۲۰۰. نتیجه: `cisa-kev`، `yara-rules`،
+  `elastic-yara`، `eset-ioc` و `cisco-talos` سالم‌اند و مشکل، بسته بودن
+  `codeload.github.com` و تایم‌اوت `www.cisa.gov` روی شبکهٔ محلی بود.
+- `spamhaus-edrop` از `ThreatFeedSources` حذف شد (ادغام EDROP در DROP؛ `edrop.txt`
+  دیگر هیچ CIDR ندارد و هر شب «no usable indicators» می‌داد).
+- `tools/status-monitor.py`: هر منبع یک آینه دارد و اگر URL اصلی جواب نداد آینه
+  زده می‌شود؛ اجرای محلی ۸/۱۰ فعال.

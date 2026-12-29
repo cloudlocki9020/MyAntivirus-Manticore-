@@ -107,8 +107,10 @@ public static class ThreatFeedSources
             "https://rules.emergingthreats.net/blockrules/compromised-ips.txt", ThreatFeedFormat.HostList),
         new ThreatFeedSource("spamhaus-drop", "Spamhaus DROP",
             "https://www.spamhaus.org/drop/drop.txt", ThreatFeedFormat.CidrList),
-        new ThreatFeedSource("spamhaus-edrop", "Spamhaus EDROP",
-            "https://www.spamhaus.org/drop/edrop.txt", ThreatFeedFormat.CidrList),
+        // Spamhaus EDROP از ۲۰۲۶ در DROP ادغام شد: edrop.txt فقط یک هدر توضیحی
+        // برمی‌گرداند و هیچ CIDR ندارد (در گزارش شبانه «no usable indicators»).
+        // DROP (spamhaus-drop) همان محدوده‌ها را دارد؛ پس EDROP از فهرست حذف شد
+        // تا هر شب به‌عنوان منبع شکست‌خورده گزارش نشود.
         new ThreatFeedSource("feodo-tracker", "abuse.ch Feodo Tracker",
             "https://feodotracker.abuse.ch/downloads/ipblocklist.txt", ThreatFeedFormat.HostList, true),
         // URLhaus hostfile از ۲۰۲۵ HTTP 410 Gone می‌دهد؛ به‌جای آن از IPSum (سطح ۳)

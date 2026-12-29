@@ -1,82 +1,82 @@
 {
-  "generated_at": "2026-12-29T16:35:21Z",
+  "generated_at": "2026-12-29T17:23:27Z",
   "summary": {
-    "up": 5,
+    "up": 8,
     "degraded": 0,
-    "down": 5,
+    "down": 2,
     "total": 10
   },
   "checks": [
     {
       "id": "github-release-api",
       "url": "https://api.github.com/repos/cloudlocki9020/MyAntivirus-Manticore-/releases/latest",
-      "status": "up",
-      "http": 200,
-      "ms": 654,
-      "error": ""
+      "status": "down",
+      "http": null,
+      "ms": 97,
+      "error": "<urlopen error [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions>"
     },
     {
       "id": "github-advisories",
       "url": "https://api.github.com/advisories?per_page=1",
-      "status": "up",
-      "http": 200,
-      "ms": 786,
-      "error": ""
+      "status": "down",
+      "http": null,
+      "ms": 0,
+      "error": "<urlopen error [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions>"
     },
     {
       "id": "cisa-kev",
-      "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-      "status": "down",
-      "http": null,
-      "ms": 15383,
-      "error": "<urlopen error _ssl.c:1064: The handshake operation timed out>"
+      "url": "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json",
+      "status": "up",
+      "http": 200,
+      "ms": 16871,
+      "error": "primary unreachable (<urlopen error _ssl.c:1064: The handshake operation timed out>); mirror OK"
     },
     {
       "id": "ipsum",
       "url": "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/2.txt",
       "status": "up",
       "http": 200,
-      "ms": 398,
+      "ms": 1325,
       "error": ""
     },
     {
       "id": "yara-rules",
       "url": "https://codeload.github.com/Yara-Rules/rules/tar.gz/refs/heads/master",
-      "status": "down",
-      "http": null,
-      "ms": 150,
-      "error": "<urlopen error [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions>"
+      "status": "up",
+      "http": 200,
+      "ms": 737,
+      "error": ""
     },
     {
       "id": "elastic-yara",
       "url": "https://codeload.github.com/elastic/protections-artifacts/tar.gz/refs/heads/main",
-      "status": "down",
-      "http": null,
-      "ms": 15,
-      "error": "<urlopen error [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions>"
+      "status": "up",
+      "http": 200,
+      "ms": 721,
+      "error": ""
     },
     {
       "id": "eset-ioc",
       "url": "https://codeload.github.com/eset/malware-ioc/tar.gz/refs/heads/master",
-      "status": "down",
-      "http": null,
-      "ms": 15,
-      "error": "<urlopen error [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions>"
+      "status": "up",
+      "http": 200,
+      "ms": 620,
+      "error": ""
     },
     {
       "id": "cisco-talos",
       "url": "https://codeload.github.com/Cisco-Talos/IOCs/tar.gz/refs/heads/main",
-      "status": "down",
-      "http": null,
-      "ms": 15,
-      "error": "<urlopen error [WinError 10013] An attempt was made to access a socket in a way forbidden by its access permissions>"
+      "status": "up",
+      "http": 200,
+      "ms": 732,
+      "error": ""
     },
     {
       "id": "feodo-tracker",
       "url": "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
       "status": "up",
       "http": 200,
-      "ms": 15984,
+      "ms": 15739,
       "error": ""
     },
     {
@@ -84,7 +84,7 @@
       "url": "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt",
       "status": "up",
       "http": 200,
-      "ms": 845,
+      "ms": 808,
       "error": ""
     }
   ]
