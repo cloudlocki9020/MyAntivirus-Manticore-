@@ -368,7 +368,7 @@ public static class DocumentAnalyzer
         {
             // INTENTIONAL-CATCH: تشخیص موقت
             var selfKey = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
-            var selfU = selfKey is null ? "null" : Convert.ToHexString(ComputeUserKeyForTests(selfKey, firstId, r.Value));
+            var selfU = selfKey is null ? "null" : Convert.ToHexString(PdfStandardSecurity.ComputeUserKeyForTests(selfKey, firstId, r.Value));
             var seedHex = Convert.ToHexString(Concat(PdfPasswordBytes(string.Empty), o, Concat(new byte[] {
                 (byte)((uint)p & 0xFF), (byte)(((uint)p >> 8) & 0xFF), (byte)(((uint)p >> 16) & 0xFF), (byte)(((uint)p >> 24) & 0xFF) }, firstId, Array.Empty<byte>())));
             throw new InvalidOperationException(
