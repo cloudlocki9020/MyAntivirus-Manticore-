@@ -147,6 +147,7 @@ jobs:
             exit 1
           }
           Write-Host "required Windows layers (amsi, tls, firewall) are ok on a real host"
+          exit 0
 
   windows-test:
     # دو مجموعهٔ تستی که به net8.0-windows و Microsoft.WindowsDesktop.App نیاز
