@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using Manticore.Core.Models;
 
@@ -92,9 +93,27 @@ public static class DocumentAnalyzer
     private static DocumentVerdict? AnalyzePdf(ReadOnlySpan<byte> bytes)
     {
         if (!LooksLikePdf(bytes)) return null;
-        var text = PdfSearchableText(bytes);
+        // سند رمزدار با رمز خالی (فقط «قفل» شده): یک کپی رمزگشایی‌شده می‌سازیم و
+        // همان را تحلیل می‌کنیم تا محتوای streamها هم دیده شود. اگر رمز خالی کار
+        // نکند، متن اصلی (دیکشنری‌ها) تحلیل می‌شود و یافتهٔ «رمزنگاری‌شده» ثبت است.
+        var working = bytes;
+        if (HasPdfToken(Encoding.Latin1.GetString(bytes), "/Encrypt"))
+        {
+            var plain = TryDecryptPdfWithEmptyPassword(bytes.ToArray());
+            if (plain is not null) working = plain;
+        }
+        var text = PdfSearchableText(working);
         var findings = new List<string>();
         var score = 0;
+
+        // سند رمزنگاری‌شده: محتوای streamها بدون کلید قابل رمزگشایی نیست، پس
+        // تحلیل محتوا ممکن است ناقص باشد و این را باید صریح گفت (نه «پاک»).
+        // این یافته به‌تنهایی امتیاز مثبت نمی‌دهد؛ PDF رمزدارِ بی‌نشانهٔ فعال
+        // نتیجه‌ای نمی‌دهد ولی PDF رمزدار با /OpenAction یا /JavaScript از دست
+        // نمی‌رود چون دیکشنری‌ها خوانا می‌مانند.
+        var encryptedPdf = text.Contains("%MANTICORE-ENCRYPTED-PDF", StringComparison.Ordinal);
+        if (encryptedPdf)
+            findings.Add("PDF is encrypted: stream contents could not be decoded, so content analysis is incomplete.");
 
         var hasJs = HasPdfToken(text, "/JavaScript") || HasPdfToken(text, "/JS");
         if (hasJs)
@@ -136,7 +155,10 @@ public static class DocumentAnalyzer
             score += 15;
             findings.Add("PDF contains a large hex-encoded payload blob.");
         }
-        if (score == 0) return null;
+        if (score == 0)
+            return encryptedPdf
+                ? new DocumentVerdict(false, ThreatSeverity.Low, 0, "Info.PDF.Encrypted", findings)
+                : null;
         return Verdict(score, "Exploit.PDF.ActiveContent", findings);
     }
 
@@ -190,40 +212,770 @@ public static class DocumentAnalyzer
         return Verdict(score, "Exploit.RTF.EmbeddedObject", findings);
     }
 
+    /// <summary>
+    /// PDF stream filters this analyzer can undo. FlateDecode (zlib/deflate),
+    /// the ASCII-hex (ASCIIHexDecode) and ASCII-base85 (ASCII85Decode) encodings,
+    /// and LZW (LZWDecode) are supported; filter chains such as
+    /// [/ASCII85Decode /FlateDecode] are decoded in the order the PDF declares.
+    /// Encrypted documents are opened with the Standard security handler when
+    /// the empty user password works (RC4, AES-128 and AES-256 / V5-R6); when
+    /// a real password is required the document is reported as encrypted rather
+    /// than clean.
+    /// </summary>
+    private static readonly Dictionary<string, string> PdfFilterAliases = new(StringComparer.Ordinal)
+    {
+        ["/FlateDecode"] = "/FlateDecode", ["/Fl"] = "/FlateDecode",
+        ["/ASCIIHexDecode"] = "/ASCIIHexDecode", ["/AHx"] = "/ASCIIHexDecode",
+        ["/ASCII85Decode"] = "/ASCII85Decode", ["/A85"] = "/ASCII85Decode",
+        ["/LZWDecode"] = "/LZWDecode", ["/LZW"] = "/LZWDecode",
+    };
+
+    private static readonly string[] PdfFilterStopTokens =
+    {
+        "/FlateDecode", "/Fl", "/ASCIIHexDecode", "/AHx", "/ASCII85Decode", "/A85",
+        "/LZWDecode", "/LZW", "/RunLengthDecode", "/RL", "/CCITTFaxDecode", "/CCF",
+        "/DCTDecode", "/DCT", "/JBIG2Decode", "/JPXDecode", "/Crypt",
+        "/Filter", "/DecodeParms", "/DP", "/Length", "/Encrypt",
+    };
+
     private static string PdfSearchableText(ReadOnlySpan<byte> bytes)
     {
         // بدون تبدیل کل فایل به رشته: جست‌وجوی «stream» مستقیم روی بایت‌ها انجام
         // می‌شود و فقط بخش‌های لازم رمزگشایی/رشته می‌شوند. (پیش‌تر کل فایل
         // دوبار به رشته تبدیل می‌شد: یک بار این‌جا و یک بار در StringBuilder.)
         var text = Encoding.Latin1.GetString(bytes);
-        if (!text.Contains("stream", StringComparison.Ordinal)) return text;
+        if (!text.Contains("stream", StringComparison.Ordinal) && !text.Contains("/Encrypt", StringComparison.Ordinal))
+            return text;
         var sb = new StringBuilder(text.Length);
         sb.Append(text);
         const int maxStreams = 128, maxPerStream = 4 * 1024 * 1024, maxTotal = 16 * 1024 * 1024;
         var streams = 0;
         var total = 0;
         var pos = 0;
+        // /Encrypt در ترایلر (نه در یک stream): سند رمزنگاری‌شده است و محتوای
+        // streamها بدون کلید قابل خواندن نیست. این را صریح در متن جست‌وجو
+        // می‌گذاریم تا یافتهٔ «سند رمزنگاری‌شده» ثبت شود. اگر رمز خالی کار
+        // کرده باشد، AnalyzePdf نسخهٔ رمزگشایی‌شده را می‌دهد که این نشانه را ندارد.
+        if (HasPdfToken(text, "/Encrypt") && !text.Contains("%MANTICORE-ENCRYPTED-PDF", StringComparison.Ordinal))
+            sb.Append("\n%MANTICORE-ENCRYPTED-PDF");
         while (streams < maxStreams && total < maxTotal)
         {
             var s = text.IndexOf("stream", pos, StringComparison.Ordinal);
             if (s < 0) break;
             if (s >= 3 && string.CompareOrdinal(text, s - 3, "end", 0, 3) == 0) { pos = s + 6; continue; }
             pos = s + 6;
-            var dictStart = Math.Max(0, s - 512);
-            if (!text.AsSpan(dictStart, s - dictStart).Contains("/FlateDecode", StringComparison.Ordinal)) continue;
+            var dictStart = Math.Max(0, s - 1024);
+            var dict = text.Substring(dictStart, s - dictStart);
+            var filters = PdfStreamFilters(dict);
+            if (filters.Count == 0) continue;
             var dataStart = s + 6;
             if (dataStart < bytes.Length && bytes[dataStart] == '\r') dataStart++;
             if (dataStart < bytes.Length && bytes[dataStart] == '\n') dataStart++;
             var dataEnd = text.IndexOf("endstream", dataStart, StringComparison.Ordinal);
             if (dataEnd <= dataStart) continue;
             streams++;
-            var decoded = TryInflateStream(bytes, dataStart, dataEnd - dataStart,
-                Math.Min(maxPerStream, maxTotal - total));
-            if (decoded is null || decoded.Length == 0) continue;
-            sb.Append('\n').Append(Encoding.Latin1.GetString(decoded));
-            total += decoded.Length;
+            // فیلترها به ترتیب اعمال می‌شوند (اولی که در /Filter آمده اول
+            // رمزگشایی می‌شود)؛ سقف حجم روی خروجی هر مرحله است.
+            byte[]? current = bytes.Slice(dataStart, dataEnd - dataStart).ToArray();
+            foreach (var filter in filters)
+            {
+                var budget = Math.Min(maxPerStream, maxTotal - total);
+                current = filter switch
+                {
+                    "/FlateDecode" => TryInflateStream(current, 0, current.Length, budget),
+                    "/ASCIIHexDecode" => TryDecodeAsciiHex(current, budget),
+                    "/ASCII85Decode" => TryDecodeAscii85(current, budget),
+                    "/LZWDecode" => TryDecodeLzw(current, budget),
+                    _ => null,
+                };
+                if (current is null || current.Length == 0) break;
+            }
+            if (current is null || current.Length == 0) continue;
+            sb.Append('\n').Append(Encoding.Latin1.GetString(current));
+            total += current.Length;
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// رمزگشایی سادهٔ رمز PDF (Standard security handler): سندی که فقط «قفل» شده
+    /// و با رمز خالی باز می‌شود (الگوریتم‌های RC4، AES-128 و AES-256/V5-R6). رمز واقعی شکسته
+    /// نمی‌شود؛ این مسیر فقط برای این است که محتوای سند قفل‌شده هم اسکن شود.
+    /// اگر رمز خالی کار نکند، null برمی‌گردد و فراخوان مثل قبل سند را
+    /// «رمزنگاری‌شده» گزارش می‌کند.
+    /// </summary>
+    public static byte[]? TryDecryptPdfWithEmptyPassword(byte[] pdf)
+    {
+        try
+        {
+            return TryDecryptPdfCore(pdf);
+        }
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException
+            or InvalidDataException or IndexOutOfRangeException or OverflowException
+            or FormatException or KeyNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    private static byte[]? TryDecryptPdfCore(byte[] pdf)
+    {
+        var text = Encoding.Latin1.GetString(pdf);
+        if (!HasPdfToken(text, "/Encrypt")) return null;
+        var encryptIndex = text.LastIndexOf("/Encrypt", StringComparison.Ordinal);
+        if (encryptIndex < 0) return null;
+        // /Encrypt 5 0 R  → دیکشنری همان شیء.
+        var tail = text.Substring(encryptIndex, Math.Min(64, text.Length - encryptIndex));
+        var m = System.Text.RegularExpressions.Regex.Match(tail, @"/Encrypt\s+(\d+)\s+\d+\s+R");
+        if (!m.Success) return null;
+        var objNum = m.Groups[1].Value;
+        // شمارهٔ نسل ممکن است ۰ نباشد و شیء می‌تواند در ابتدای فایل باشد؛ با regex
+        // مرزِ شیء را پیدا می‌کنیم (نه فقط "\n<num> 0 obj").
+        var objHeader = System.Text.RegularExpressions.Regex.Match(text,
+            @"(?<![0-9])" + objNum + @"\s+\d+\s+obj\b");
+        if (!objHeader.Success) return null;
+        var objIdx = objHeader.Index;
+        var dictOpen = text.IndexOf("<<", objIdx, StringComparison.Ordinal);
+        if (dictOpen < 0) return null;
+        var dictEnd = FindPdfDictEnd(text, dictOpen);
+        if (dictEnd < 0) return null;
+        var dict = text.Substring(dictOpen, dictEnd - dictOpen);
+
+        var v = ParseInt(dict, "/V");
+        var r = ParseInt(dict, "/R");
+        var lengthBits = ParseInt(dict, "/Length") ?? 40;
+        // CF: /CF << /StdCF << /CFM /V2 ... /Length 16 >> >>  (V4) یا /V 5 (AES-256).
+        // CFM داخل دیکشنری رمز است؛ /V2 = RC4، /AESV2 = AES-128، /AESV3 = AES-256.
+        var cfmMatch = System.Text.RegularExpressions.Regex.Match(dict, @"/CFM\s*/(\w+)");
+        var cfm = cfmMatch.Success ? cfmMatch.Groups[1].Value : "V2";
+        var cfLength = 16;
+        var cfLenMatch = System.Text.RegularExpressions.Regex.Match(dict, @"/Length\s+(\d+)");
+        if (cfLenMatch.Success) int.TryParse(cfLenMatch.Groups[1].Value, out cfLength);
+        // /EncryptMetadata اگر نباشد پیش‌فرض true است (طبق PDF 1.7، 7.6.1)؛ فقط
+        // false صریح ۴ بایت FFFFFFFF را به ورودی MD5 اضافه می‌کند.
+        var encryptMeta = !System.Text.RegularExpressions.Regex.IsMatch(dict,
+            System.Text.RegularExpressions.Regex.Escape("/EncryptMetadata") + @"\s+false\b");
+        var o = ParseHexString(dict, "/O");
+        var u = ParseHexString(dict, "/U");
+        var p = ParseInt(dict, "/P") ?? 0;
+        var idArray = ParsePdfString(text, "/ID");
+        var firstId = idArray is { Count: >= 2 } ? idArray[0] : Array.Empty<byte>();
+        if (o is null || u is null) return null;
+        if (v is null or < 1 || r is null) return null;
+        if (v >= 5 || cfm == "AESV3") return TryDecryptPdfAes256(pdf, text, dict, cfLength);
+
+        var keyLength = Math.Clamp((v >= 4 ? cfLength : lengthBits) / 8, 5, 16);
+        var key = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
+        if (key is null) return null;
+        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value)) return null;
+        var objectCrypt = cfm == "AESV2";
+
+        var decryptedPdf = DecryptStreamsWithObjectKey(pdf, text, key, useAesObjectKey: objectCrypt, keyLength);
+        // اگر رمزگشایی چیزی عوض نکرد، سند با رمز خالی باز نمی‌شود و باید
+        // «رمزنگاری‌شده» گزارش شود (نه نسخهٔ دست‌نخورده که انگار باز شده).
+        return decryptedPdf.AsSpan().SequenceEqual(pdf) ? null : decryptedPdf;
+    }
+
+    /// <summary>
+    /// همهٔ streamهای یک سند رمزدار را با کلید شیء رمزگشایی می‌کند: کلید هر شیء
+    /// MD5(key + objNum(3 bytes LE) + genNum(2 bytes LE) [+ "sAlT" برای AES]) است
+    /// (الگوریتم ۱). خروجی کپی سند با streamهای رمزگشایی‌شده است.
+    /// </summary>
+    private static byte[] DecryptStreamsWithObjectKey(byte[] pdf, string text, byte[] fileKey,
+        bool useAesObjectKey, int keyLength)
+    {
+        var result = new byte[pdf.Length];
+        Array.Copy(pdf, result, pdf.Length);
+        var pos = 0;
+        while (true)
+        {
+            var s = text.IndexOf("stream", pos, StringComparison.Ordinal);
+            if (s < 0) break;
+            if (s >= 3 && string.CompareOrdinal(text, s - 3, "end", 0, 3) == 0) { pos = s + 6; continue; }
+            var objHeaderStart = Math.Max(0, s - 4096);
+            var header = text.Substring(objHeaderStart, s - objHeaderStart);
+            // آخرین شیء (نه اولین شیء ۴۰۹۶ بایت قبل): دیکشنری و /Length متعلق به
+            // همان شیئی است که stream در آن قرار دارد.
+            var objMatch = System.Text.RegularExpressions.Regex.Match(header, @"(\d+)\s+(\d+)\s+obj\b",
+                System.Text.RegularExpressions.RegexOptions.RightToLeft);
+            if (!objMatch.Success) { pos = s + 6; continue; }
+            var objNumValue = int.Parse(objMatch.Groups[1].Value);
+            var genNum = int.Parse(objMatch.Groups[2].Value);
+            var dictStart = header.LastIndexOf("<<", StringComparison.Ordinal);
+            var streamDict = dictStart >= 0 ? header.Substring(dictStart) : string.Empty;
+            // /Length فقط داخل همان دیکشنری stream معنا دارد.
+            var streamDictEnd = streamDict.IndexOf(">>", StringComparison.Ordinal);
+            if (streamDictEnd >= 0) streamDict = streamDict.Substring(0, streamDictEnd);
+            // AES/RC4 از فیلتر رمز سند می‌آید (V4 /CFM) نه از نام فیلتر stream.
+            var dataStart = s + 6;
+            if (dataStart < pdf.Length && pdf[dataStart] == '\r') dataStart++;
+            if (dataStart < pdf.Length && pdf[dataStart] == '\n') dataStart++;
+            var dataEnd = text.IndexOf("endstream", dataStart, StringComparison.Ordinal);
+            if (dataEnd <= dataStart) { pos = s + 6; continue; }
+            var declaredLength = ParseInt(streamDict, "/Length");
+            var length = declaredLength ?? (dataEnd - dataStart);
+            if (length > dataEnd - dataStart) length = dataEnd - dataStart;
+            if (length <= 0) { pos = s + 6; continue; }
+            var objKey = ComputeObjectKey(fileKey, objNumValue, genNum, useAesObjectKey);
+            byte[] decrypted;
+            try
+            {
+                decrypted = useAesObjectKey
+                    ? DecryptAesCbc(pdf, dataStart, length, objKey)
+                    : DecryptRc4(pdf, dataStart, length, objKey);
+            }
+            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
+            {
+                pos = s + 6;
+                continue;
+            }
+            if (decrypted.Length == length)
+            {
+                // طول یکی است (RC4) → جای داده را عوض کن.
+                Array.Copy(decrypted, 0, result, dataStart, decrypted.Length);
+            }
+            else if (decrypted.Length > 0 && useAesObjectKey)
+            {
+                // AES: خروجی کوتاه‌تر است؛ همان‌جا می‌نویسیم و بقیه را با فاصله پر می‌کنیم
+                // تا آفست streamهای بعدی به‌هم نخورد (طول اعلامی /Length دست‌نخورده).
+                Array.Copy(decrypted, 0, result, dataStart, Math.Min(decrypted.Length, length));
+            }
+            pos = dataEnd + 9;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// رمز AES-256 (PDF 2.0، V5/R6، /CFM /AESV3) با رمز خالی: کلید فایل از
+    /// U و UE با SHA-256 مشتق می‌شود (الگوریتم ۲.A). کلید هر شیء مستقیم همان
+    /// کلید فایل است (نه MD5)، و هر stream با AES-256-CBC رمزگشایی می‌شود.
+    /// </summary>
+    private static byte[]? TryDecryptPdfAes256(byte[] pdf, string text, string dict, int cfLength)
+    {
+        var r = ParseInt(dict, "/R") ?? 6;
+        var u = ParseHexString(dict, "/U");
+        var ue = ParseHexString(dict, "/UE");
+        if (u is null || ue is null || u.Length < 48 || ue.Length < 32) return null;
+        var keyLength = cfLength > 0 ? Math.Min(cfLength, 32) : 32;
+        var key = ComputePdfAes256FileKey(u, ue, r, keyLength);
+        if (key is null) return null;
+        return DecryptStreamsWithObjectKey(pdf, text, key, useAesObjectKey: true, keyLength);
+    }
+
+    private static byte[]? ComputePdfAes256FileKey(byte[] u, byte[] ue, int revision, int keyLength)
+    {
+        // U = hash(32) || validation salt(8) || key salt(8)
+        var validationSalt = u.AsSpan(32, 8).ToArray();
+        var keySalt = u.AsSpan(40, 8).ToArray();
+        var password = Array.Empty<byte>();
+        using var sha = SHA256.Create();
+        byte[] hash;
+        if (revision >= 6)
+        {
+            // R6: hash iterative (الگوریتم ۲.B) با رمز خالی.
+            hash = PdfAes256Hash(password, validationSalt, Array.Empty<byte>(), sha);
+        }
+        else
+        {
+            hash = sha.ComputeHash(Concat(password, validationSalt, Array.Empty<byte>()));
+        }
+        if (!hash.AsSpan(0, 32).SequenceEqual(u.AsSpan(0, 32))) return null;
+        byte[] keyHash;
+        if (revision >= 6)
+        {
+            keyHash = PdfAes256Hash(password, keySalt, Array.Empty<byte>(), sha);
+        }
+        else
+        {
+            keyHash = sha.ComputeHash(Concat(password, keySalt, Array.Empty<byte>()));
+        }
+        using var aes = System.Security.Cryptography.Aes.Create();
+        aes.Key = keyHash;
+        aes.IV = new byte[16];
+        aes.Mode = CipherMode.CBC;
+        aes.Padding = PaddingMode.None;
+        using var decryptor = aes.CreateDecryptor();
+        var fileKey = decryptor.TransformFinalBlock(ue, 0, 32);
+        return fileKey[..Math.Min(keyLength, fileKey.Length)];
+    }
+
+    private static byte[] Concat(byte[] a, byte[] b, byte[] c)
+    {
+        var result = new byte[a.Length + b.Length + c.Length];
+        Array.Copy(a, 0, result, 0, a.Length);
+        Array.Copy(b, 0, result, a.Length, b.Length);
+        Array.Copy(c, 0, result, a.Length + b.Length, c.Length);
+        return result;
+    }
+
+    /// <summary>
+    /// الگوریتم ۲.B (R6) با رمز خالی: hash = SHA256(pwd + salt + userKey)؛ سپس
+    /// تا وقتی شرط توقف برقرار نشده: block = hash×64 + pwd + userKey،
+    /// E = AES-128-CBC(key=hash[0..16], iv=hash[16..32], data=block)،
+    /// hash = SHA256(E). حداقل ۶۴ دور (تعداد واقعی را بایت آخر hash تعیین می‌کند).
+    /// </summary>
+    private static byte[] PdfAes256Hash(byte[] password, byte[] salt, byte[] userKey, SHA256 sha)
+    {
+        var hash = sha.ComputeHash(Concat(password, salt, userKey));
+        var round = 0;
+        while (round < 64 || round < ((hash[^1] & 0xFF) + 32))
+        {
+            var block = new byte[hash.Length * 64 + password.Length + userKey.Length];
+            var pos = 0;
+            for (var i = 0; i < 64; i++)
+            {
+                Array.Copy(hash, 0, block, pos, hash.Length);
+                pos += hash.Length;
+            }
+            Array.Copy(password, 0, block, pos, password.Length);
+            pos += password.Length;
+            Array.Copy(userKey, 0, block, pos, userKey.Length);
+            using var aes = System.Security.Cryptography.Aes.Create();
+            aes.Key = hash[..16];
+            aes.IV = hash[16..32];
+            aes.Mode = CipherMode.CBC;
+            aes.Padding = PaddingMode.None;
+            using var encryptor = aes.CreateEncryptor();
+            var data = new byte[block.Length - block.Length % 16];
+            Array.Copy(block, data, data.Length);
+            var e = encryptor.TransformFinalBlock(data, 0, data.Length);
+            hash = sha.ComputeHash(e);
+            round++;
+            if (round > 300) break; // ایمنی: در R6 تعداد دور حداکثر 287 است
+        }
+        return hash;
+    }
+
+    private static int FindPdfDictEnd(string text, int start)
+    {
+        var depth = 0;
+        for (var i = start; i < text.Length - 1; i++)
+        {
+            if (text[i] == '<' && text[i + 1] == '<') { depth++; i++; }
+            else if (text[i] == '>' && text[i + 1] == '>') { depth--; i++; if (depth == 0) return i + 1; }
+        }
+        return -1;
+    }
+
+    private static int? ParseInt(string dict, string key)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(dict,
+            System.Text.RegularExpressions.Regex.Escape(key) + @"\s+(-?\d+)");
+        return m.Success && int.TryParse(m.Groups[1].Value, out var v) ? v : null;
+    }
+
+    private static bool ParseBool(string dict, string key) =>
+        System.Text.RegularExpressions.Regex.IsMatch(dict,
+            System.Text.RegularExpressions.Regex.Escape(key) + @"\s+(true|false)\s*") &&
+        System.Text.RegularExpressions.Regex.Match(dict,
+            System.Text.RegularExpressions.Regex.Escape(key) + @"\s+(true|false)\s*").Groups[1].Value == "true";
+
+    private static byte[]? ParseHexString(string dict, string key)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(dict,
+            System.Text.RegularExpressions.Regex.Escape(key) + @"\s*<([0-9A-Fa-f\s]*)>");
+        if (!m.Success) return null;
+        var hex = System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, @"\s+", "");
+        if (hex.Length % 2 != 0) hex += "0";
+        var bytes = new byte[hex.Length / 2];
+        for (var i = 0; i < bytes.Length; i++)
+            bytes[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+        return bytes;
+    }
+
+    /// <summary>آرایهٔ رشته‌ای /ID [ &lt;hex&gt; &lt;hex&gt; ] یا (literal).</summary>
+    private static List<byte[]>? ParsePdfString(string text, string key)
+    {
+        var idx = text.LastIndexOf(key + " [", StringComparison.Ordinal);
+        if (idx < 0) return null;
+        var open = text.IndexOf('[', idx);
+        var close = text.IndexOf(']', open);
+        if (open < 0 || close < 0) return null;
+        var body = text.Substring(open + 1, close - open - 1);
+        var result = new List<byte[]>(2);
+        var i = 0;
+        while (i < body.Length)
+        {
+            var c = body[i];
+            if (c == '<')
+            {
+                var end = body.IndexOf('>', i);
+                if (end < 0) break;
+                var hex = System.Text.RegularExpressions.Regex.Replace(body.Substring(i + 1, end - i - 1), @"\s+", "");
+                if (hex.Length % 2 != 0) hex += "0";
+                var bytes = new byte[hex.Length / 2];
+                for (var k = 0; k < bytes.Length; k++)
+                    bytes[k] = Convert.ToByte(hex.Substring(k * 2, 2), 16);
+                result.Add(bytes);
+                i = end + 1;
+            }
+            else if (c == '(')
+            {
+                var depth = 1;
+                var sb = new StringBuilder();
+                var k = i + 1;
+                for (; k < body.Length && depth > 0; k++)
+                {
+                    if (body[k] == '\\' && k + 1 < body.Length) { sb.Append(body[k + 1]); k++; continue; }
+                    if (body[k] == '(') depth++;
+                    else if (body[k] == ')') { depth--; if (depth == 0) break; }
+                    sb.Append(body[k]);
+                }
+                result.Add(Encoding.Latin1.GetBytes(sb.ToString()));
+                i = k + 1;
+            }
+            else i++;
+        }
+        return result;
+    }
+
+    private const int PdfKeySaltLength = 32;
+
+    private static readonly byte[] PdfPasswordPadding =
+    {
+        0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
+        0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
+    };
+
+    private static byte[]? ComputePdfEncryptionKey(byte[] fileId, byte[] o, uint permissions, int keyLength,
+        int revision, bool encryptMetadata)
+    {
+        // الگوریتم ۲ (R2-R4): MD5(pwd(32 bytes) + O + P(4 LE) + ID[0] [+ FFFFFFFF برای R>=4])
+        using var md5 = MD5.Create();
+        var input = new List<byte>(PdfKeySaltLength + o.Length + 4 + fileId.Length + 4);
+        input.AddRange(PdfPasswordBytes(string.Empty));
+        input.AddRange(o);
+        input.Add((byte)(permissions & 0xFF));
+        input.Add((byte)((permissions >> 8) & 0xFF));
+        input.Add((byte)((permissions >> 16) & 0xFF));
+        input.Add((byte)((permissions >> 24) & 0xFF));
+        input.AddRange(fileId);
+        if (revision >= 4 && !encryptMetadata) input.AddRange(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF });
+        var hash = md5.ComputeHash(input.ToArray());
+        // الگوریتم ۳ (R3+): ۵۰ دور MD5 روی keyLength بایت اول خروجی قبلی؛ در
+        // پایان برش به keyLength. (R2 فقط یک MD5 و برش به ۵ بایت.)
+        if (revision >= 3)
+        {
+            for (var i = 0; i < 50; i++)
+                hash = md5.ComputeHash(hash, 0, keyLength);
+            return hash[..keyLength];
+        }
+        return hash[..Math.Min(5, hash.Length)];
+    }
+
+    private static byte[] PdfPasswordBytes(string password)
+    {
+        // الگوریتم ۲: رمز (حتی خالی) به ۳۲ بایت با رشتهٔ padding استاندارد PDF پر می‌شود.
+        // رمز خالی = خودِ ۳۲ بایت padding. (پیش‌تر ۳۲ بایت صفر بود و کلید با
+        // کلید استاندارد PDF فرق داشت.)
+        var bytes = Encoding.Latin1.GetBytes(password);
+        var buf = new byte[PdfKeySaltLength];
+        var n = Math.Min(PdfKeySaltLength, bytes.Length);
+        Array.Copy(bytes, buf, n);
+        if (n < PdfKeySaltLength) Array.Copy(PdfPasswordPadding, 0, buf, n, PdfKeySaltLength - n);
+        return buf;
+    }
+
+    /// <summary>
+    /// /U استاندارد (الگوریتم ۵ برای R3+، RC4(padding) برای R2). همان کدی که
+    /// VerifyEmptyPasswordUserKey برای تأیید استفاده می‌کند تا تست و رمزگشا
+    /// هرگز از هم جدا نشوند.
+    /// </summary>
+    private static byte[] BuildUserKey(byte[] key, byte[] fileId, int revision)
+    {
+        if (revision < 3) return Rc4(PdfPasswordPadding, key);
+        using var md5 = MD5.Create();
+        var input = new List<byte>(PdfKeySaltLength + fileId.Length);
+        input.AddRange(PdfPasswordPadding);
+        input.AddRange(fileId);
+        var hash = md5.ComputeHash(input.ToArray());
+        for (var i = 0; i < 20; i++)
+        {
+            var keyXor = new byte[key.Length];
+            for (var k = 0; k < key.Length; k++) keyXor[k] = (byte)(key[k] ^ i);
+            hash = Rc4(md5.ComputeHash(hash), keyXor);
+        }
+        var lastKey = new byte[key.Length];
+        for (var k = 0; k < key.Length; k++) lastKey[k] = (byte)(key[k] ^ 19);
+        var final = new byte[32];
+        Array.Copy(hash, 0, final, 0, 16);
+        Array.Copy(PdfPasswordPadding, 0, final, 16, 16);
+        return Rc4(final, lastKey);
+    }
+
+    private static bool VerifyEmptyPasswordUserKey(byte[] key, byte[] u, byte[] fileId, int revision)
+    {
+        var expected = BuildUserKey(key, fileId, revision);
+        if (u.Length >= expected.Length && expected.AsSpan().SequenceEqual(u.AsSpan(0, expected.Length))) return true;
+        // بعضی سازنده‌ها /U را با کلید ۱۶ بایتی ولی padding کوتاه‌شده (R2-style) می‌نویسند؛
+        // برای سازگاری، شکل RC4(padding) را هم می‌پذیریم.
+        if (revision >= 3)
+        {
+            var legacy = Rc4(PdfPasswordPadding, key);
+            if (u.Length >= legacy.Length && legacy.AsSpan().SequenceEqual(u.AsSpan(0, legacy.Length))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// کلید هر شیء (الگوریتم ۱): MD5(key + objNum(3 LE) + genNum(2 LE) [+ "sAlT" برای
+    /// AES]) و برش به min(n+5, 16). برای AES-256 (V5) کلید شیء خودِ کلید فایل
+    /// است و این تابع صدا زده نمی‌شود.
+    /// </summary>
+    private static byte[] ComputeObjectKey(byte[] fileKey, int objNum, int genNum, bool isAes)
+    {
+        if (fileKey.Length == 32) return fileKey;
+        using var md5 = MD5.Create();
+        var input = new List<byte>(fileKey.Length + 5 + 4);
+        input.AddRange(fileKey);
+        input.Add((byte)(objNum & 0xFF));
+        input.Add((byte)((objNum >> 8) & 0xFF));
+        input.Add((byte)((objNum >> 16) & 0xFF));
+        input.Add((byte)(genNum & 0xFF));
+        input.Add((byte)((genNum >> 8) & 0xFF));
+        if (isAes) input.AddRange(Encoding.ASCII.GetBytes("sAlT"));
+        var hash = md5.ComputeHash(input.ToArray());
+        return hash[..Math.Min(fileKey.Length + 5, 16)];
+    }
+
+    private static byte[] DecryptRc4(byte[] pdf, int offset, int length, byte[] key)
+    {
+        var data = new byte[length];
+        Array.Copy(pdf, offset, data, 0, length);
+        return Rc4(data, key);
+    }
+
+    private static byte[] Rc4(byte[] data, byte[] key)
+    {
+        var s = new byte[256];
+        for (var i = 0; i < 256; i++) s[i] = (byte)i;
+        var j = 0;
+        for (var i = 0; i < 256; i++)
+        {
+            j = (j + s[i] + key[i % key.Length]) & 0xFF;
+            (s[i], s[j]) = (s[j], s[i]);
+        }
+        var output = new byte[data.Length];
+        int a = 0, b = 0;
+        for (var k = 0; k < data.Length; k++)
+        {
+            a = (a + 1) & 0xFF;
+            b = (b + s[a]) & 0xFF;
+            (s[a], s[b]) = (s[b], s[a]);
+            output[k] = (byte)(data[k] ^ s[(s[a] + s[b]) & 0xFF]);
+        }
+        return output;
+    }
+
+    private static byte[] DecryptAesCbc(byte[] pdf, int offset, int length, byte[] key)
+    {
+        if (length < 16) return Array.Empty<byte>();
+        // AES: ۱۶ بایت اول = IV، بقیه بلوک‌های CBC با padding.
+        var iv = new byte[16];
+        Array.Copy(pdf, offset, iv, 0, 16);
+        var cipher = new byte[length - 16];
+        Array.Copy(pdf, offset + 16, cipher, 0, cipher.Length);
+        if (cipher.Length == 0 || cipher.Length % 16 != 0) return Array.Empty<byte>();
+        using var aes = System.Security.Cryptography.Aes.Create();
+        aes.Key = key;
+        aes.IV = iv;
+        aes.Mode = CipherMode.CBC;
+        aes.Padding = PaddingMode.PKCS7;
+        using var decryptor = aes.CreateDecryptor();
+        var plain = decryptor.TransformFinalBlock(cipher, 0, cipher.Length);
+        return plain;
+    }
+
+    /// <summary>
+    /// فیلترهای یک stream را از دیکشنری جلوی آن می‌خواند: هم فرم ساده
+    /// <c>/Filter /FlateDecode</c> و هم آرایه‌ای <c>/Filter [ /ASCII85Decode /FlateDecode ]</c>
+    /// و هم با نام‌های کوتاه (/Fl, /AHx, /A85, /LZW). فیلتر ناشناخته (مثل
+    /// /DCTDecode تصویر) نادیده گرفته می‌شود چون محتوای متنی ندارد.
+    /// </summary>
+    private static List<string> PdfStreamFilters(string dict)
+    {
+        var result = new List<string>(2);
+        var idx = dict.LastIndexOf("/Filter", StringComparison.Ordinal);
+        if (idx < 0) idx = dict.LastIndexOf("/F ", StringComparison.Ordinal);
+        if (idx < 0) return result;
+        var open = dict.IndexOf('[', idx);
+        var close = open >= 0 ? dict.IndexOf(']', open) : -1;
+        if (open >= 0 && close > open)
+        {
+            var body = dict.Substring(open + 1, close - open - 1);
+            foreach (var token in body.Split(new[] { ' ', '\t', '\r', '\n', '\f' }, StringSplitOptions.RemoveEmptyEntries))
+                if (PdfFilterAliases.TryGetValue(token, out var canonical) && !result.Contains(canonical))
+                    result.Add(canonical);
+            return result;
+        }
+        // فرم ساده: فقط توکن بعد از /Filter (تا رسیدن به کلید بعدی دیکشنری).
+        var rest = dict.Substring(idx + 7);
+        foreach (var token in rest.Split(new[] { ' ', '\t', '\r', '\n', '\f', '/', '[', ']', '<', '>', '(', ')' },
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (token.Length == 0) continue;
+            var key = "/" + token;
+            if (PdfFilterStopTokens.Contains(key, StringComparer.Ordinal) && !PdfFilterAliases.ContainsKey(key))
+                break;
+            if (PdfFilterAliases.TryGetValue(key, out var canonical))
+            {
+                result.Add(canonical);
+                break;
+            }
+            break;
+        }
+        return result;
+    }
+
+    /// <summary>ASCIIHexDecode: جفت نویسه‌های هگز تا '>'؛ فاصله‌ها نادیده گرفته می‌شوند.</summary>
+    private static byte[]? TryDecodeAsciiHex(byte[] data, int limit)
+    {
+        if (data.Length == 0 || limit <= 0) return null;
+        var output = new List<byte>(Math.Min(data.Length / 2 + 1, limit));
+        var hi = -1;
+        foreach (var b in data)
+        {
+            if (b == '>') break;
+            if (b is (byte)' ' or (byte)'\r' or (byte)'\n' or (byte)'\t' or (byte)'\f' or 0) continue;
+            var v = HexValue(b);
+            if (v < 0) return null;
+            if (hi < 0) hi = v;
+            else
+            {
+                if (output.Count >= limit) return null;
+                output.Add((byte)((hi << 4) | v));
+                hi = -1;
+            }
+        }
+        if (hi >= 0) output.Add((byte)(hi << 4)); // نیبل تنها = صفر در انتها (طبق PDF)
+        return output.ToArray();
+    }
+
+    private static int HexValue(byte b) => b switch
+    {
+        >= (byte)'0' and <= (byte)'9' => b - '0',
+        >= (byte)'a' and <= (byte)'f' => b - 'a' + 10,
+        >= (byte)'A' and <= (byte)'F' => b - 'A' + 10,
+        _ => -1,
+    };
+
+    /// <summary>ASCII85Decode: گروه‌های پنج‌نویسه‌ای base85 تا '~&gt;'، با پشتیبانی z.</summary>
+    private static byte[]? TryDecodeAscii85(byte[] data, int limit)
+    {
+        if (data.Length == 0 || limit <= 0) return null;
+        var output = new List<byte>(Math.Min(data.Length * 4 / 5 + 4, limit));
+        var group = new uint[5];
+        var count = 0;
+        var i = 0;
+        if (data.Length >= 2 && data[0] == '<' && data[1] == '~') i = 2;
+        for (; i < data.Length; i++)
+        {
+            var b = data[i];
+            if (b is (byte)' ' or (byte)'\r' or (byte)'\n' or (byte)'\t' or (byte)'\f' or 0) continue;
+            if (b == '~') break;
+            if (b == 'z' && count == 0)
+            {
+                for (var k = 0; k < 4; k++)
+                {
+                    if (output.Count >= limit) return null;
+                    output.Add(0);
+                }
+                continue;
+            }
+            if (b < 33 || b > 117) return null;
+            group[count++] = (uint)(b - 33);
+            if (count == 5)
+            {
+                ulong value = 0;
+                for (var k = 0; k < 5; k++) value = value * 85 + group[k];
+                if (value > 0xFFFFFFFF) return null;
+                for (var k = 3; k >= 0; k--)
+                {
+                    if (output.Count >= limit) return null;
+                    output.Add((byte)((value >> (8 * k)) & 0xFF));
+                }
+                count = 0;
+            }
+        }
+        if (count > 0)
+        {
+            // گروه ناقص: به پنج نویسه با 'u' پر می‌شود و count-1 بایت خروجی می‌دهد.
+            for (var k = count; k < 5; k++) group[k] = 84;
+            ulong value = 0;
+            for (var k = 0; k < 5; k++) value = value * 85 + group[k];
+            if (value > 0xFFFFFFFF) return null;
+            for (var k = 0; k < count - 1; k++)
+            {
+                if (output.Count >= limit) return null;
+                output.Add((byte)((value >> (8 * (3 - k))) & 0xFF));
+            }
+        }
+        return output.ToArray();
+    }
+
+    /// <summary>
+    /// LZWDecode (PDF variant: 8-bit literals, variable-width codes 9..12 bits,
+    /// clear 256, EOD 257, optional EarlyChange). The decoder is bounded by the
+    /// output limit, so a decompression bomb inside LZW cannot run away.
+    /// </summary>
+    private static byte[]? TryDecodeLzw(byte[] data, int limit)
+    {
+        if (data.Length == 0 || limit <= 0) return null;
+        var output = new List<byte>(Math.Min(data.Length * 3, limit));
+        var table = new List<byte[]>(4096);
+        void ResetTable()
+        {
+            table.Clear();
+            for (var i = 0; i < 256; i++) table.Add(new[] { (byte)i });
+            table.Add(Array.Empty<byte>()); // 256 = clear
+            table.Add(Array.Empty<byte>()); // 257 = EOD
+        }
+        ResetTable();
+        var codeLength = 9;
+        var bitPos = 0;
+        int? previous = null;
+        while (true)
+        {
+            if (bitPos + codeLength > data.Length * 8) break;
+            var code = 0;
+            for (var k = 0; k < codeLength; k++)
+            {
+                var bitIndex = bitPos + k;
+                var bit = (data[bitIndex >> 3] >> (7 - (bitIndex & 7))) & 1;
+                code = (code << 1) | bit;
+            }
+            bitPos += codeLength;
+            if (code == 256) { ResetTable(); codeLength = 9; previous = null; continue; }
+            if (code == 257) break;
+            byte[] entry;
+            if (code < table.Count && code != 256 && code != 257) entry = table[code];
+            else if (code == table.Count && previous is not null)
+            {
+                var prevEntry = table[previous.Value];
+                entry = new byte[prevEntry.Length + 1];
+                Array.Copy(prevEntry, entry, prevEntry.Length);
+                entry[^1] = prevEntry[0];
+            }
+            else return null;
+            if (output.Count + entry.Length > limit) return null;
+            output.AddRange(entry);
+            if (previous is not null && table.Count < 4096)
+            {
+                var prevEntry = table[previous.Value];
+                var newEntry = new byte[prevEntry.Length + 1];
+                Array.Copy(prevEntry, newEntry, prevEntry.Length);
+                newEntry[^1] = entry[0];
+                table.Add(newEntry);
+            }
+            previous = code;
+            // PDF LZW: عرض کد از ۹ تا ۱۲ بیت و EarlyChange=1 (پیش‌فرض): عرض
+            // کد درست وقتی عوض می‌شود که جدول به 1<<codeLength خانه رسید
+            // (۵۱۲/۱۰۲۴/۲۰۴۸ → ۵۱۱/۱۰۲۳/۲۰۴۷ ورودی، چون خانهٔ ۲۵۶/۲۵۷
+            // رزرو است). این همان جایی است که انکدرِ استاندارد PDF هم عرض را
+            // عوض می‌کند.
+            if (table.Count >= (1 << codeLength) && codeLength < 12) codeLength++;
+        }
+        return output.ToArray();
     }
 
     // بافرهای مشترک inflate: هر استریم پیش‌تر یک بافر ۱۶ کیلوبایتی تازه می‌ساخت
@@ -231,14 +983,14 @@ public static class DocumentAnalyzer
     [ThreadStatic] private static byte[]? _inflateBuffer;
     [ThreadStatic] private static MemoryStream? _inflateCollector;
 
-    private static byte[]? TryInflateStream(ReadOnlySpan<byte> bytes, int offset, int count, int limit)
+    private static byte[]? TryInflateStream(byte[] bytes, int offset, int count, int limit)
     {
         if (count <= 0 || limit <= 0) return null;
         foreach (var zlib in new[] { true, false })
         {
             try
             {
-                using var input = new MemoryStream(bytes.Slice(offset, count).ToArray(), writable: false);
+                using var input = new MemoryStream(bytes, offset, count, writable: false);
                 using Stream decoder = zlib
                     ? new ZLibStream(input, CompressionMode.Decompress)
                     : new DeflateStream(input, CompressionMode.Decompress);
@@ -515,6 +1267,30 @@ public static class DocumentAnalyzer
             if (run.Length >= 4) sb.Append(run);
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Standard security handler مینیمال برای PDF: محاسبهٔ کلید از رمز خالی،
+    /// تأیید با /U، و رمزگشایی RC4/AES-CBC. فقط برای اسکن محتوا؛ سند را تغییر
+    /// نمی‌دهد و هیچ کلید یا رمزی را ذخیره نمی‌کند.
+    /// </summary>
+    internal static class PdfStandardSecurity
+    {
+        /// <summary>
+        /// برای تست: یک stream را با کلید شیء (RC4) رمز می‌کند. کلید سند باید از
+        /// ComputePdfEncryptionKey با همان /O و /ID بیاید.
+        /// </summary>
+        public static byte[] EncryptRc4(byte[] data, byte[] objectKey) => Rc4(data, objectKey);
+
+        public static byte[] ComputeKeyForTests(byte[] fileId, byte[] o, uint permissions, int keyLength, int revision)
+            => ComputePdfEncryptionKey(fileId, o, permissions, keyLength, revision, true) ?? Array.Empty<byte>();
+
+        public static byte[] ComputeObjectKeyForTests(byte[] fileKey, int objNum, int genNum, bool aes)
+            => ComputeObjectKey(fileKey, objNum, genNum, aes);
+
+        public static byte[] ComputeUserKeyForTests(byte[] key, byte[] fileId, int revision)
+            => BuildUserKey(key, fileId, revision);
+
     }
 
     private static byte[] ReadLimited(ZipArchiveEntry entry, int max)

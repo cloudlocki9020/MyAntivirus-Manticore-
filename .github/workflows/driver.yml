@@ -1,0 +1,54 @@
+name: Driver (WDK build)
+
+# ساخت درایور مینی‌فیلتر با WDK روی رانر ویندوزی. خروجی (ManticoreMinifilter.sys
+# و .inf) به‌عنوان آرتیفکت نگه داشته می‌شود تا برای امضای EV/Attestation و
+# انتشار آماده باشد. امضا در این جاب انجام نمی‌شود چون گواهی EV و ثبت در
+# Microsoft Hardware Dev Center لازم دارد (docs/code-signing.md).
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'native/minifilter/**'
+      - '.github/workflows/driver.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install WDK (winget)
+        shell: pwsh
+        run: |
+          # WDK 10 با Visual Studio Build Tools نصب می‌شود؛ رانر windows-latest
+          # VS 2022 را دارد. اگر نصب نشد، شکست می‌دهیم (خروجی ساخت درایور لازم است).
+          winget install --id Microsoft.WindowsWDK.10.0.26100 --accept-source-agreements --accept-package-agreements --disable-interactivity
+          $wdk = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Include' -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^10\.' } | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $wdk) { throw 'WDK headers not found after install' }
+          Write-Host "WDK: $($wdk.FullName)"
+
+      - name: Build driver (x64 Release)
+        shell: pwsh
+        run: |
+          $msbuild = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022' -Recurse -Filter msbuild.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'amd64' } | Select-Object -First 1
+          if (-not $msbuild) { throw 'msbuild not found' }
+          & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /m /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "driver build failed with $LASTEXITCODE" }
+          $sys = "native\minifilter\x64\Release\ManticoreMinifilter.sys"
+          if (-not (Test-Path $sys)) { throw "driver not produced at $sys" }
+          Get-Item $sys | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+
+      - name: Upload driver artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: minifilter-driver
+          path: |
+            native/minifilter/x64/Release/*.sys
+            native/minifilter/*.inf
+          if-no-files-found: warn

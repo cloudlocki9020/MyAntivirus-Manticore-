@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  پروژهٔ WDK برای ساخت درایور مینی‌فیلتر Manticore (x64).
+  ساخت (روی ویندوز با Visual Studio 2022 + WDK 10):
+      msbuild native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64
+  خروجی: x64\Release\ManticoreMinifilter.sys
+  امضا (توصیه‌شده با گواهی EV و Attestation Signing مایکروسافت):
+      signtool sign /fd SHA256 /f manticore.pfx /p <password> /tr http://timestamp.digicert.com /td SHA256 x64\Release\ManticoreMinifilter.sys
+  نصب: pnputil /add-driver ManticoreMinifilter.inf /install
+-->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{7E2E5F5A-9C0B-4A5D-9E1F-3F0B2C9D4A61}</ProjectGuid>
+    <RootNamespace>ManticoreMinifilter</RootNamespace>
+    <ConfigurationType>Driver</ConfigurationType>
+    <DriverType>WDM</DriverType>
+    <PlatformToolset>WindowsKernelModeDriver10.0</PlatformToolset>
+    <TargetVersion>Windows10</TargetVersion>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <TargetName>ManticoreMinifilter</TargetName>
+    <OutDir>$(ProjectDir)$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)obj\$(Platform)\$(Configuration)\</IntDir>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Release'">false</UseDebugLibraries>
+    <EnableInf2cat>false</EnableInf2cat>
+  </PropertyGroup>
+  <ItemGroup>
+    <ClCompile Include="ManticoreMinifilter.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <FilesToPackage Include="ManticoreMinifilter.inf" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets" />
+</Project>

@@ -11,7 +11,14 @@ Steps on a Windows build machine (Administrator):
 
 1. Install Visual Studio 2022 + WDK 10, open a "x64 Native Tools" prompt.
 2. Build `ManticoreMinifilter.c` against `fltKernel.lib` and produce
-   `ManticoreMinifilter.sys` (or add the file to an empty WDK filter project).
+   `ManticoreMinifilter.sys`. The WDK project file is checked in, so a plain
+   MSBuild works without creating a project by hand:
+
+   ```
+   msbuild native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64
+   ```
+
+   The output is `native/minifilter/x64/Release/ManticoreMinifilter.sys`.
 3. Sign with `signtool sign /fd SHA256 /a /tr <timestamp-url> ManticoreMinifilter.sys`.
 4. Stage next to the INF and create the catalog with `Inf2Cat`, then install:
 

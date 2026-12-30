@@ -27,18 +27,33 @@ public sealed class ProductUpdateInstaller
 
     private readonly string _installRoot;
     private readonly Func<string, bool>? _verifyFileSignature;
+    private readonly Func<string, string?>? _signerSubject;
+
+    /// <summary>
+    /// ناشر (CN گواهی Authenticode) که بستهٔ به‌روزرسانی باید با آن امضا شده
+    /// باشد. اگر null باشد فقط «امضای معتبر» کافی است؛ اگر تنظیم شود، هر
+    /// EXE/DLL/SYS باید با همین ناشر امضا شده باشد و بستهٔ امضاشده با گواهی
+    /// شخص ثالث (هر گواهی معتبری) رد می‌شود. برای به‌روزرسانی خودکار، ناشر
+    /// را از تنظیمات ManticoreSignerSubject پر می‌کنیم.
+    /// </summary>
+    public string? ExpectedSignerSubject { get; set; } =
+        Environment.GetEnvironmentVariable("MANTICORE_SIGNER_SUBJECT") is { Length: > 0 } fromEnv
+            ? fromEnv
+            : null;
 
     /// <param name="verifyFileSignature">
     /// تأییدکنندهٔ امضای Authenticode هر فایل اجرایی/DLL پیش از جایگزینی
     /// (پیش‌فرض: <see cref="SignatureVerification.HasValidAuthenticode"/> روی ویندوز).
     /// در تست‌ها می‌توان یک تابع همیشه‌درست تزریق کرد.
     /// </param>
-    public ProductUpdateInstaller(string installRoot, Func<string, bool>? verifyFileSignature = null)
+    public ProductUpdateInstaller(string installRoot, Func<string, bool>? verifyFileSignature = null,
+        Func<string, string?>? signerSubject = null)
     {
         if (string.IsNullOrWhiteSpace(installRoot))
             throw new ArgumentException("install root is required.", nameof(installRoot));
         _installRoot = Path.GetFullPath(installRoot);
         _verifyFileSignature = verifyFileSignature;
+        _signerSubject = signerSubject;
     }
 
     /// <summary>
@@ -98,6 +113,9 @@ public sealed class ProductUpdateInstaller
                     if (IsExecutablePayload(file) && !VerifySignature(file))
                         return new ProductUpdateInstallResult(false,
                             "package contains an unsigned or invalidly signed executable: " + relative);
+                    if (IsExecutablePayload(file) && !MatchesExpectedSigner(file))
+                        return new ProductUpdateInstallResult(false,
+                            $"package executable is signed by an unexpected publisher: {relative}");
 
                     var target = Path.Combine(_installRoot, relative);
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -233,10 +251,26 @@ public sealed class ProductUpdateInstaller
                || ext.Equals(".sys", StringComparison.OrdinalIgnoreCase);
     }
 
+    private bool MatchesExpectedSigner(string path)
+    {
+        var expected = ExpectedSignerSubject;
+        if (string.IsNullOrWhiteSpace(expected)) return true;
+        var subject = _signerSubject is not null
+            ? _signerSubject(path)
+            : (OperatingSystem.IsWindows() ? SignatureVerification.GetSignerSubject(path) : null);
+        // روی غیرویندوز (تست‌ها) ناشر خوانده نمی‌شود؛ فقط اگر تابع تزریق شده
+        // باشد بررسی انجام می‌شود.
+        if (_signerSubject is null && !OperatingSystem.IsWindows()) return true;
+        if (string.IsNullOrEmpty(subject)) return false;
+        return subject.Contains(expected, StringComparison.OrdinalIgnoreCase);
+    }
+
     private bool VerifySignature(string path)
     {
         // روی غیرویندوز امضای Authenticode وجود ندارد؛ اگر تأییدکننده تزریق نشده
-        // باشد فقط روی ویندوز بررسی می‌کنیم (و آنجا هم نبود امضا = رد).
+        // باشد فقط روی ویندوز بررسی می‌کنیم (و آنجا هم نبود امضا = رد). ناشر
+        // مورد انتظار اگر تنظیم شده باشد روی هر پلتفرمی بررسی می‌شود (با
+        // تابع تزریق‌شده در تست‌ها، و روی ویندوز با WinVerifyTrust).
         if (_verifyFileSignature is not null) return _verifyFileSignature(path);
         if (!OperatingSystem.IsWindows()) return true;
         return SignatureVerification.HasValidAuthenticode(path);
