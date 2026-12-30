@@ -121,7 +121,7 @@ public class PdfRtfDocumentTests
         var fileId = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
         var o = new byte[32];
         for (var i = 0; i < o.Length; i++) o[i] = (byte)(0x40 + i);
-        const uint permissions = 0xFFFFF0C0;
+        const uint permissions = 0xFFFFFFC0;
         var fileKey = DocumentAnalyzer.PdfStandardSecurity.ComputeKeyForTests(fileId, o, permissions, 16, 3);
         var userKey = DocumentAnalyzer.PdfStandardSecurity.ComputeUserKeyForTests(fileKey, fileId, 3);
         var objectKey = DocumentAnalyzer.PdfStandardSecurity.ComputeObjectKeyForTests(fileKey, 4, 0, aes: false);
@@ -139,14 +139,10 @@ public class PdfRtfDocumentTests
         pdf.AddRange(Encoding.Latin1.GetBytes("\nendstream\nendobj\n"));
         pdf.AddRange(Encoding.Latin1.GetBytes("trailer <</Encrypt 1 0 R /ID [<" + Convert.ToHexString(fileId) + "> <" +
             Convert.ToHexString(fileId) + ">]>>\n%%EOF"));
-        string thrown = string.Empty;
-        DocumentVerdict? verdict = null;
-        try { verdict = DocumentAnalyzer.Analyze("locked.pdf", pdf.ToArray()); }
-        catch (Exception ex) { thrown = ex.Message; }
-        Assert.True(verdict is { IsMalicious: true },
-            "trace=" + thrown + " | " + (verdict is null ? "null" : string.Join("|", verdict.Findings)) + " | " +
-            DocumentAnalyzer.DebugDecryptTrace(pdf.ToArray()));
-        Assert.Contains(verdict!.Findings, f => f.Contains("JavaScript"));
+        var verdict = DocumentAnalyzer.Analyze("locked.pdf", pdf.ToArray());
+        Assert.NotNull(verdict);
+        Assert.True(verdict!.IsMalicious);
+        Assert.Contains(verdict.Findings, f => f.Contains("JavaScript"));
         Assert.Contains(verdict.Findings, f => f.Contains("automatic action"));
     }
 
@@ -177,7 +173,7 @@ public class PdfRtfDocumentTests
         var fileId = new byte[] { 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 1, 2, 3, 4, 5, 6 };
         var o = new byte[32];
         for (var i = 0; i < o.Length; i++) o[i] = (byte)(0x20 + i);
-        const uint permissions = 0xFFFFF0C0;
+        const uint permissions = 0xFFFFFFC0;
         var fileKey = DocumentAnalyzer.PdfStandardSecurity.ComputeKeyForTests(fileId, o, permissions, 16, 4);
         var userKey = DocumentAnalyzer.PdfStandardSecurity.ComputeUserKeyForTests(fileKey, fileId, 4);
         var objectKey = DocumentAnalyzer.PdfStandardSecurity.ComputeObjectKeyForTests(fileKey, 4, 0, aes: true);

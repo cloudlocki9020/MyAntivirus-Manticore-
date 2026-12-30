@@ -355,9 +355,6 @@ public static class DocumentAnalyzer
         var o = ParseHexString(dict, "/O");
         var u = ParseHexString(dict, "/U");
         var p = ParseInt(dict, "/P") ?? 0;
-        var pText = System.Text.RegularExpressions.Regex.Match(dict, @"/P\s+(-?\d+)").Groups[1].Value;
-        var oText = System.Text.RegularExpressions.Regex.Match(dict, @"/O\s*<([0-9A-Fa-f]*)>").Groups[1].Value;
-        var uText = System.Text.RegularExpressions.Regex.Match(dict, @"/U\s*<([0-9A-Fa-f]*)>").Groups[1].Value;
         var idArray = ParsePdfString(text, "/ID");
         var firstId = idArray is { Count: >= 2 } ? idArray[0] : Array.Empty<byte>();
         if (o is null || u is null) return null;
@@ -366,24 +363,8 @@ public static class DocumentAnalyzer
 
         var keyLength = Math.Clamp((v >= 4 ? cfLength : lengthBits) / 8, 5, 16);
         var key = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
-        var keyAlt = ComputePdfEncryptionKey(firstId, o, unchecked((uint)(long)p), keyLength, r.Value, encryptMeta);
         if (key is null) return null;
-        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value))
-        {
-            if (keyAlt is null || !VerifyEmptyPasswordUserKey(keyAlt, u, firstId, r.Value))
-            {
-                var probe = VerifyProbe(key, u, firstId, r.Value);
-                // خودتأییدی: کلیدی که همین کد در تست ساخته باید probe را پاس کند.
-                var selfKey = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
-                var selfProbe = selfKey is null ? "null" : VerifyProbe(selfKey, u, firstId, r.Value);
-                var alt5 = ComputePdfEncryptionKey(firstId, o, (uint)p, 5, r.Value, encryptMeta);
-                var alt5Text = alt5 is null ? "null" : Convert.ToHexString(alt5) + "|" + VerifyProbe(alt5, u, firstId, r.Value);
-                var r0 = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta, 0);
-                var r0Text = r0 is null ? "null" : Convert.ToHexString(r0) + "|" + VerifyProbe(r0, u, firstId, r.Value);
-                throw new InvalidOperationException($"MANTICORE-PDF-TRACE v={v} r={r} keylen={keyLength} p={p} pText={pText} oText={oText} uText={uText} self={selfProbe} {probe} alt5={alt5Text} r0={r0Text}");
-            }
-            key = keyAlt;
-        }
+        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value)) return null;
         var objectCrypt = cfm == "AESV2";
 
         return DecryptStreamsWithObjectKey(pdf, text, key, useAesObjectKey: objectCrypt, keyLength);
@@ -396,12 +377,7 @@ public static class DocumentAnalyzer
     /// </summary>
     private static byte[] DecryptStreamsWithObjectKey(byte[] pdf, string text, byte[] fileKey,
         bool useAesObjectKey, int keyLength)
-        => DecryptStreamsWithObjectKey(pdf, text, fileKey, useAesObjectKey, keyLength, out _);
-
-    internal static byte[] DecryptStreamsWithObjectKey(byte[] pdf, string text, byte[] fileKey,
-        bool useAesObjectKey, int keyLength, out string trace)
     {
-        trace = string.Empty;
         var result = new byte[pdf.Length];
         Array.Copy(pdf, result, pdf.Length);
         var pos = 0;
@@ -413,7 +389,7 @@ public static class DocumentAnalyzer
             var objHeaderStart = Math.Max(0, s - 4096);
             var header = text.Substring(objHeaderStart, s - objHeaderStart);
             var objMatch = System.Text.RegularExpressions.Regex.Match(header, @"(\d+)\s+(\d+)\s+obj\b");
-            if (!objMatch.Success) { trace += "noobj;"; pos = s + 6; continue; }
+            if (!objMatch.Success) { pos = s + 6; continue; }
             var objNumValue = int.Parse(objMatch.Groups[1].Value);
             var genNum = int.Parse(objMatch.Groups[2].Value);
             var dictStart = header.LastIndexOf("<<", StringComparison.Ordinal);
@@ -441,7 +417,6 @@ public static class DocumentAnalyzer
                 pos = s + 6;
                 continue;
             }
-            trace += $"obj={objNumValue}/{genNum} keylen={objKey.Length} len={length} dec={decrypted.Length};";
             if (decrypted.Length == length)
             {
                 // طول یکی است (RC4) → جای داده را عوض کن.
@@ -644,10 +619,6 @@ public static class DocumentAnalyzer
 
     private static byte[]? ComputePdfEncryptionKey(byte[] fileId, byte[] o, uint permissions, int keyLength,
         int revision, bool encryptMetadata)
-        => ComputePdfEncryptionKey(fileId, o, permissions, keyLength, revision, encryptMetadata, 50);
-
-    private static byte[]? ComputePdfEncryptionKey(byte[] fileId, byte[] o, uint permissions, int keyLength,
-        int revision, bool encryptMetadata, int rounds)
     {
         // الگوریتم ۲ (R2-R4): MD5(pwd(32 bytes) + O + P(4 LE) + ID[0] [+ FFFFFFFF برای R>=4])
         using var md5 = MD5.Create();
@@ -665,7 +636,7 @@ public static class DocumentAnalyzer
         // پایان برش به keyLength. (R2 فقط یک MD5 و برش به ۵ بایت.)
         if (revision >= 3)
         {
-            for (var i = 0; i < rounds; i++)
+            for (var i = 0; i < 50; i++)
                 hash = md5.ComputeHash(hash, 0, keyLength);
             return hash[..keyLength];
         }
@@ -1280,101 +1251,6 @@ public static class DocumentAnalyzer
     /// تأیید با /U، و رمزگشایی RC4/AES-CBC. فقط برای اسکن محتوا؛ سند را تغییر
     /// نمی‌دهد و هیچ کلید یا رمزی را ذخیره نمی‌کند.
     /// </summary>
-    /// <summary>برای عیب‌یابی تست‌ها: ردپای رمزگشایی streamها (نام شیء/طول/نتیجه).</summary>
-    internal static string DebugDecryptTrace(byte[] pdf)
-    {
-        try
-        {
-            var text = Encoding.Latin1.GetString(pdf);
-            var encryptIndex = text.LastIndexOf("/Encrypt", StringComparison.Ordinal);
-            if (encryptIndex < 0) return "no-encrypt";
-            var tail = text.Substring(encryptIndex, Math.Min(64, text.Length - encryptIndex));
-            var m = System.Text.RegularExpressions.Regex.Match(tail, @"/Encrypt\s+(\d+)\s+\d+\s+R");
-            if (!m.Success) return "no-ref";
-            var objNum = m.Groups[1].Value;
-            var objHeader = System.Text.RegularExpressions.Regex.Match(text, @"(?<![0-9])" + objNum + @"\s+\d+\s+obj\b");
-            if (!objHeader.Success) return "no-obj " + objNum;
-            var dictOpen = text.IndexOf("<<", objHeader.Index, StringComparison.Ordinal);
-            var dictEnd = FindPdfDictEnd(text, dictOpen);
-            if (dictOpen < 0 || dictEnd < 0) return "no-dict";
-            var dict = text.Substring(dictOpen, dictEnd - dictOpen);
-            var v = ParseInt(dict, "/V");
-            var r = ParseInt(dict, "/R");
-            var lengthBits = ParseInt(dict, "/Length") ?? 40;
-            var cfmMatch = System.Text.RegularExpressions.Regex.Match(dict, @"/CFM\s*/(\w+)");
-            var cfm = cfmMatch.Success ? cfmMatch.Groups[1].Value : "V2";
-            var cfLength = 16;
-            var cfLenMatch = System.Text.RegularExpressions.Regex.Match(dict, @"/Length\s+(\d+)");
-            if (cfLenMatch.Success) int.TryParse(cfLenMatch.Groups[1].Value, out cfLength);
-            var encryptMeta = ParseBool(dict, "/EncryptMetadata");
-            var o = ParseHexString(dict, "/O");
-            var u = ParseHexString(dict, "/U");
-            var p = ParseInt(dict, "/P") ?? 0;
-            var idArray = ParsePdfString(text, "/ID");
-            var firstId = idArray is { Count: >= 2 } ? idArray[0] : Array.Empty<byte>();
-            if (o is null || u is null || v is null || r is null) return $"missing o={o is not null} u={u is not null} v={v} r={r}";
-            var keyLength = Math.Clamp((v >= 4 ? cfLength : lengthBits) / 8, 5, 16);
-            var key = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
-            if (key is null) return "no-key";
-            var verified = VerifyEmptyPasswordUserKey(key, u, firstId, r.Value);
-            if (!verified)
-            {
-                var probe = VerifyProbe(key, u, firstId, r.Value);
-                return $"userkey-mismatch v={v} r={r} cfm={cfm} keylen={key.Length} uLen={u.Length} idLen={firstId.Length} oLen={o.Length} probe={probe} dict=[{dict}]";
-            }
-            var trace = DecryptStreamsWithObjectKey(pdf, text, key, cfm == "AESV2", keyLength, out var t);
-            return $"verified cfm={cfm} keylen={key.Length} streams={t}";
-        }
-        catch (Exception ex) // INTENTIONAL-CATCH: این متد فقط برای تشخیص تست است
-        {
-            return "trace-error " + ex.GetType().Name + ": " + ex.Message;
-        }
-    }
-
-    /// <summary>برای عیب‌یابی: کوتاه‌ترین شکل تأیید /U را برمی‌گرداند (۱۶ یا ۳۲ بایت).</summary>
-    private static string VerifyProbe(byte[] key, byte[] u, byte[] fileId, int revision)
-    {
-        if (revision < 3)
-        {
-            var pad = new byte[]
-            {
-                0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
-                0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
-            };
-            var c = Rc4(pad, key);
-            var first16 = c.AsSpan(0, 16).SequenceEqual(u.AsSpan(0, 16));
-            var all32 = c.AsSpan(0, 32).SequenceEqual(u.AsSpan(0, 32));
-            return $"R2 first16={first16} all32={all32} comp={Convert.ToHexString(c)[..32]} u={Convert.ToHexString(u)[..32]}";
-        }
-        using var md5 = MD5.Create();
-        var input = new List<byte>(32 + fileId.Length);
-        input.AddRange(new byte[]
-        {
-            0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
-            0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
-        });
-        input.AddRange(fileId);
-        var hash = md5.ComputeHash(input.ToArray());
-        for (var i = 0; i < 20; i++)
-        {
-            var keyXor = new byte[key.Length];
-            for (var k = 0; k < key.Length; k++) keyXor[k] = (byte)(key[k] ^ i);
-            hash = Rc4(md5.ComputeHash(hash), keyXor);
-        }
-        var padding = new byte[]
-        {
-            0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
-            0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
-        };
-        var lastKey = new byte[key.Length];
-        for (var k = 0; k < key.Length; k++) lastKey[k] = (byte)(key[k] ^ 19);
-        var final = new byte[16 + 32];
-        Array.Copy(hash, 0, final, 0, 16);
-        Array.Copy(padding, 0, final, 16, 32);
-        var computed = Rc4(final, lastKey);
-        return $"R3 comp={Convert.ToHexString(computed)[..32]} u={Convert.ToHexString(u)[..32]} match={computed.AsSpan(0, 32).SequenceEqual(u.AsSpan(0, 32))} key={Convert.ToHexString(key)} id={Convert.ToHexString(fileId)}";
-    }
-
     internal static class PdfStandardSecurity
     {
         /// <summary>
