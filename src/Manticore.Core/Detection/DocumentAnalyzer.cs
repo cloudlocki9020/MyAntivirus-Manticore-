@@ -1297,7 +1297,7 @@ public static class DocumentAnalyzer
             if (!verified)
             {
                 var probe = VerifyProbe(key, u, firstId, r.Value);
-                return $"userkey-mismatch v={v} r={r} cfm={cfm} keylen={key.Length} uLen={u.Length} idLen={firstId.Length} oLen={o.Length} probe={probe}";
+                return $"userkey-mismatch v={v} r={r} cfm={cfm} keylen={key.Length} uLen={u.Length} idLen={firstId.Length} oLen={o.Length} probe={probe} dict=[{dict}]";
             }
             var trace = DecryptStreamsWithObjectKey(pdf, text, key, cfm == "AESV2", keyLength, out var t);
             return $"verified cfm={cfm} keylen={key.Length} streams={t}";
