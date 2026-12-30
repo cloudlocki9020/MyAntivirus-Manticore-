@@ -373,13 +373,16 @@ public static class DocumentAnalyzer
         var keyLength = Math.Clamp((v >= 4 ? cfLength : lengthBits) / 8, 5, 16);
         var key = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
         if (key is null) return null;
+        // DEBUG-MARK: ورودی‌های محاسبهٔ کلید و بازمحاسبه با همان ورودی‌ها
+        var __dbgSelf = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
+        var __dbgSelfHex = __dbgSelf is null ? "-" : Convert.ToHexString(__dbgSelf);
         if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value))
         {
             // INTENTIONAL-CATCH: تشخیص موقت برای پیدا کردن دلیل عدم تطابق /U
             throw new InvalidOperationException(
                 $"MANTICORE-PDF-DBG5 r={r} v={v} key={Convert.ToHexString(key)} expectU={Convert.ToHexString(BuildUserKey(key, firstId, r.Value))} " +
                 $"actualU={Convert.ToHexString(u)} id={Convert.ToHexString(firstId)} o={Convert.ToHexString(o)} p={p} em={encryptMeta} cfm={cfm} " +
-                $"len={__dbgLen} lengths={__dbgLengths} cfLen={cfLength} keyLen={keyLength}");
+                $"len={__dbgLen} lengths={__dbgLengths} cfLen={cfLength} keyLen={keyLength} self={__dbgSelfHex} rev={r.Value} em={encryptMeta}");
         }
         var objectCrypt = cfm == "AESV2";
 
