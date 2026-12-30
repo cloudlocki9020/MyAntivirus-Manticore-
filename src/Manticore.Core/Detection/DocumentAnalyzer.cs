@@ -948,8 +948,10 @@ public static class DocumentAnalyzer
             }
             previous = code;
             // PDF LZW: عرض کد از ۹ تا ۱۲ بیت و EarlyChange=1 (پیش‌فرض): عرض
-            // درست پس از این‌که ورودیِ codeLength به ۵۱۱/۱۰۲۳/۲۰۴۷/۴۰۹۵ رسید عوض
-            // می‌شود (یعنی وقتی table.Count به 1<<codeLength می‌رسد).
+            // کد درست وقتی عوض می‌شود که جدول به 1<<codeLength خانه رسید
+            // (۵۱۲/۱۰۲۴/۲۰۴۸ → ۵۱۱/۱۰۲۳/۲۰۴۷ ورودی، چون خانهٔ ۲۵۶/۲۵۷
+            // رزرو است). این همان جایی است که انکدرِ استاندارد PDF هم عرض را
+            // عوض می‌کند.
             if (table.Count >= (1 << codeLength) && codeLength < 12) codeLength++;
         }
         return output.ToArray();

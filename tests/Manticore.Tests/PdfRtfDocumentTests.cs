@@ -245,22 +245,20 @@ public class PdfRtfDocumentTests
         for (var i = 0; i < 256; i++) table[((char)i).ToString()] = i;
         var nextCode = 258;
         var width = 9;
-        var first = true;
         var current = string.Empty;
         foreach (var b in data)
         {
             var candidate = current + (char)b;
             if (table.ContainsKey(candidate)) { current = candidate; continue; }
             Emit(table[current], width);
-            // در PDF ورودی بعدیِ decoder (code بعدی) عرضش ۱۰ می‌شود وقتی جدول
-            // به ۵۱۱ می‌رسد: یعنی همان لحظه‌ای که nextCode به ۵۱۱ رسید و کدِ
-            // فعلی با عرض ۹ نوشته شد.
-            if (!first && nextCode < 4096)
+            // انکدر استاندارد PDF LZW (EarlyChange=1): هر بار که یک ورودی به
+            // جدول اضافه می‌شود، اگر nextCode به 1<<width رسید عرض بعدی ۱۰
+            // (و سپس ۱۱ و ۱۲) می‌شود.
+            if (nextCode < 4096)
             {
                 table[candidate] = nextCode++;
                 if (nextCode >= (1 << width) && width < 12) width++;
             }
-            first = false;
             current = ((char)b).ToString();
         }
         if (current.Length > 0) Emit(table[current], width);
