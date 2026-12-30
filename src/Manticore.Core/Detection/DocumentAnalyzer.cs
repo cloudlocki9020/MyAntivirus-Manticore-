@@ -363,8 +363,13 @@ public static class DocumentAnalyzer
 
         var keyLength = Math.Clamp((v >= 4 ? cfLength : lengthBits) / 8, 5, 16);
         var key = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
+        var keyAlt = ComputePdfEncryptionKey(firstId, o, unchecked((uint)(long)p), keyLength, r.Value, encryptMeta);
         if (key is null) return null;
-        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value)) return null;
+        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value))
+        {
+            if (keyAlt is null || !VerifyEmptyPasswordUserKey(keyAlt, u, firstId, r.Value)) return null;
+            key = keyAlt;
+        }
         var objectCrypt = cfm == "AESV2";
 
         return DecryptStreamsWithObjectKey(pdf, text, key, useAesObjectKey: objectCrypt, keyLength);
