@@ -367,10 +367,13 @@ public static class DocumentAnalyzer
         if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value))
         {
             // INTENTIONAL-CATCH: تشخیص موقت
-            var dbgU = VerifyEmptyPasswordUserKey(key, u, firstId, r.Value);
+            var selfKey = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
+            var selfU = selfKey is null ? "null" : Convert.ToHexString(ComputeUserKeyForTests(selfKey, firstId, r.Value));
+            var seedHex = Convert.ToHexString(Concat(PdfPasswordBytes(string.Empty), o, Concat(new byte[] {
+                (byte)((uint)p & 0xFF), (byte)(((uint)p >> 8) & 0xFF), (byte)(((uint)p >> 16) & 0xFF), (byte)(((uint)p >> 24) & 0xFF) }, firstId, Array.Empty<byte>())));
             throw new InvalidOperationException(
-                $"MANTICORE-PDF-DBG v={v} r={r} p={p} cfm={cfm} keyLen={keyLength} key={Convert.ToHexString(key)} " +
-                $"oLen={o.Length} uLen={u.Length} idLen={firstId.Length} dbg={dbgU} u={Convert.ToHexString(u)} id={Convert.ToHexString(firstId)} o={Convert.ToHexString(o)}");
+                $"MANTICORE-PDF-DBG2 v={v} r={r} p={p} cfm={cfm} keyLen={keyLength} key={Convert.ToHexString(key)} selfU={selfU} " +
+                $"u={Convert.ToHexString(u)} seed={seedHex} oLen={o.Length} idLen={firstId.Length}");
         }
         var objectCrypt = cfm == "AESV2";
 
