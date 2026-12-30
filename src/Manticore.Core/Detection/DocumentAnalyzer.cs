@@ -351,7 +351,10 @@ public static class DocumentAnalyzer
         var cfLength = 16;
         var cfLenMatch = System.Text.RegularExpressions.Regex.Match(dict, @"/Length\s+(\d+)");
         if (cfLenMatch.Success) int.TryParse(cfLenMatch.Groups[1].Value, out cfLength);
-        var encryptMeta = ParseBool(dict, "/EncryptMetadata");
+        // /EncryptMetadata اگر نباشد پیش‌فرض true است (طبق PDF 1.7، 7.6.1)؛ فقط
+        // false صریح ۴ بایت FFFFFFFF را به ورودی MD5 اضافه می‌کند.
+        var encryptMeta = !System.Text.RegularExpressions.Regex.IsMatch(dict,
+            System.Text.RegularExpressions.Regex.Escape("/EncryptMetadata") + @"\s+false\b");
         var o = ParseHexString(dict, "/O");
         var u = ParseHexString(dict, "/U");
         var p = ParseInt(dict, "/P") ?? 0;
@@ -364,17 +367,7 @@ public static class DocumentAnalyzer
         var keyLength = Math.Clamp((v >= 4 ? cfLength : lengthBits) / 8, 5, 16);
         var key = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
         if (key is null) return null;
-        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value))
-        {
-            // INTENTIONAL-CATCH: تشخیص موقت
-            var selfKey = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
-            var selfU = selfKey is null ? "null" : Convert.ToHexString(PdfStandardSecurity.ComputeUserKeyForTests(selfKey, firstId, r.Value));
-            var seedHex = Convert.ToHexString(Concat(PdfPasswordBytes(string.Empty), o, Concat(new byte[] {
-                (byte)((uint)p & 0xFF), (byte)(((uint)p >> 8) & 0xFF), (byte)(((uint)p >> 16) & 0xFF), (byte)(((uint)p >> 24) & 0xFF) }, firstId, Array.Empty<byte>())));
-            throw new InvalidOperationException(
-                $"MANTICORE-PDF-DBG2 v={v} r={r} p={p} cfm={cfm} keyLen={keyLength} key={Convert.ToHexString(key)} selfU={selfU} " +
-                $"u={Convert.ToHexString(u)} seed={seedHex} oLen={o.Length} idLen={firstId.Length}");
-        }
+        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value)) return null;
         var objectCrypt = cfm == "AESV2";
 
         return DecryptStreamsWithObjectKey(pdf, text, key, useAesObjectKey: objectCrypt, keyLength);
