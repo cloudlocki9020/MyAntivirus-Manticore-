@@ -1294,7 +1294,11 @@ public static class DocumentAnalyzer
             var key = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
             if (key is null) return "no-key";
             var verified = VerifyEmptyPasswordUserKey(key, u, firstId, r.Value);
-            if (!verified) return $"userkey-mismatch v={v} r={r} cfm={cfm} keylen={key.Length} uLen={u.Length} idLen={firstId.Length}";
+            if (!verified)
+            {
+                var probe = VerifyProbe(key, u, firstId, r.Value);
+                return $"userkey-mismatch v={v} r={r} cfm={cfm} keylen={key.Length} uLen={u.Length} idLen={firstId.Length} oLen={o.Length} probe={probe}";
+            }
             var trace = DecryptStreamsWithObjectKey(pdf, text, key, cfm == "AESV2", keyLength, out var t);
             return $"verified cfm={cfm} keylen={key.Length} streams={t}";
         }
@@ -1302,6 +1306,24 @@ public static class DocumentAnalyzer
         {
             return "trace-error " + ex.GetType().Name + ": " + ex.Message;
         }
+    }
+
+    /// <summary>برای عیب‌یابی: کوتاه‌ترین شکل تأیید /U را برمی‌گرداند (۱۶ یا ۳۲ بایت).</summary>
+    private static string VerifyProbe(byte[] key, byte[] u, byte[] fileId, int revision)
+    {
+        if (revision < 3)
+        {
+            var pad = new byte[]
+            {
+                0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
+                0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
+            };
+            var c = Rc4(pad, key);
+            var first16 = c.AsSpan(0, 16).SequenceEqual(u.AsSpan(0, 16));
+            var all32 = c.AsSpan(0, 32).SequenceEqual(u.AsSpan(0, 32));
+            return $"R2 first16={first16} all32={all32} comp={Convert.ToHexString(c)[..32]} u={Convert.ToHexString(u)[..32]}";
+        }
+        return "R3+";
     }
 
     internal static class PdfStandardSecurity
