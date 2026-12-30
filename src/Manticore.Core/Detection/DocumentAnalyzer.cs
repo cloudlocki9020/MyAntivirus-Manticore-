@@ -329,9 +329,12 @@ public static class DocumentAnalyzer
         var m = System.Text.RegularExpressions.Regex.Match(tail, @"/Encrypt\s+(\d+)\s+\d+\s+R");
         if (!m.Success) return null;
         var objNum = m.Groups[1].Value;
-        var objIdx = text.IndexOf("\n" + objNum + " 0 obj", StringComparison.Ordinal);
-        if (objIdx < 0) objIdx = text.IndexOf("\r" + objNum + " 0 obj", StringComparison.Ordinal);
-        if (objIdx < 0) return null;
+        // شمارهٔ نسل ممکن است ۰ نباشد و شیء می‌تواند در ابتدای فایل باشد؛ با regex
+        // مرزِ شیء را پیدا می‌کنیم (نه فقط "\n<num> 0 obj").
+        var objHeader = System.Text.RegularExpressions.Regex.Match(text,
+            @"(?<![0-9])" + objNum + @"\s+\d+\s+obj\b");
+        if (!objHeader.Success) return null;
+        var objIdx = objHeader.Index;
         var dictOpen = text.IndexOf("<<", objIdx, StringComparison.Ordinal);
         if (dictOpen < 0) return null;
         var dictEnd = FindPdfDictEnd(text, dictOpen);
@@ -374,7 +377,12 @@ public static class DocumentAnalyzer
     /// </summary>
     private static byte[] DecryptStreamsWithObjectKey(byte[] pdf, string text, byte[] fileKey,
         bool useAesObjectKey, int keyLength)
+        => DecryptStreamsWithObjectKey(pdf, text, fileKey, useAesObjectKey, keyLength, out _);
+
+    internal static byte[] DecryptStreamsWithObjectKey(byte[] pdf, string text, byte[] fileKey,
+        bool useAesObjectKey, int keyLength, out string trace)
     {
+        trace = string.Empty;
         var result = new byte[pdf.Length];
         Array.Copy(pdf, result, pdf.Length);
         var pos = 0;
@@ -386,7 +394,7 @@ public static class DocumentAnalyzer
             var objHeaderStart = Math.Max(0, s - 4096);
             var header = text.Substring(objHeaderStart, s - objHeaderStart);
             var objMatch = System.Text.RegularExpressions.Regex.Match(header, @"(\d+)\s+(\d+)\s+obj\b");
-            if (!objMatch.Success) { pos = s + 6; continue; }
+            if (!objMatch.Success) { trace += "noobj;"; pos = s + 6; continue; }
             var objNumValue = int.Parse(objMatch.Groups[1].Value);
             var genNum = int.Parse(objMatch.Groups[2].Value);
             var dictStart = header.LastIndexOf("<<", StringComparison.Ordinal);
@@ -414,6 +422,7 @@ public static class DocumentAnalyzer
                 pos = s + 6;
                 continue;
             }
+            trace += $"obj={objNumValue}/{genNum} keylen={objKey.Length} len={length} dec={decrypted.Length};";
             if (decrypted.Length == length)
             {
                 // طول یکی است (RC4) → جای داده را عوض کن.
@@ -1242,6 +1251,50 @@ public static class DocumentAnalyzer
     /// تأیید با /U، و رمزگشایی RC4/AES-CBC. فقط برای اسکن محتوا؛ سند را تغییر
     /// نمی‌دهد و هیچ کلید یا رمزی را ذخیره نمی‌کند.
     /// </summary>
+    /// <summary>برای عیب‌یابی تست‌ها: ردپای رمزگشایی streamها (نام شیء/طول/نتیجه).</summary>
+    internal static string DebugDecryptTrace(byte[] pdf)
+    {
+        try
+        {
+            var text = Encoding.Latin1.GetString(pdf);
+            var encryptIndex = text.LastIndexOf("/Encrypt", StringComparison.Ordinal);
+            if (encryptIndex < 0) return "no-encrypt";
+            var tail = text.Substring(encryptIndex, Math.Min(64, text.Length - encryptIndex));
+            var m = System.Text.RegularExpressions.Regex.Match(tail, @"/Encrypt\s+(\d+)\s+\d+\s+R");
+            if (!m.Success) return "no-ref";
+            var objNum = m.Groups[1].Value;
+            var objHeader = System.Text.RegularExpressions.Regex.Match(text, @"(?<![0-9])" + objNum + @"\s+\d+\s+obj\b");
+            if (!objHeader.Success) return "no-obj " + objNum;
+            var dictOpen = text.IndexOf("<<", objHeader.Index, StringComparison.Ordinal);
+            var dictEnd = FindPdfDictEnd(text, dictOpen);
+            if (dictOpen < 0 || dictEnd < 0) return "no-dict";
+            var dict = text.Substring(dictOpen, dictEnd - dictOpen);
+            var v = ParseInt(dict, "/V");
+            var r = ParseInt(dict, "/R");
+            var lengthBits = ParseInt(dict, "/Length") ?? 40;
+            var cfmMatch = System.Text.RegularExpressions.Regex.Match(dict, @"/CFM\s*/(\w+)");
+            var cfm = cfmMatch.Success ? cfmMatch.Groups[1].Value : "V2";
+            var cfLength = 16;
+            var cfLenMatch = System.Text.RegularExpressions.Regex.Match(dict, @"/Length\s+(\d+)");
+            if (cfLenMatch.Success) int.TryParse(cfLenMatch.Groups[1].Value, out cfLength);
+            var encryptMeta = ParseBool(dict, "/EncryptMetadata");
+            var o = ParseHexString(dict, "/O");
+            var u = ParseHexString(dict, "/U");
+            var p = ParseInt(dict, "/P") ?? 0;
+            var idArray = ParsePdfString(text, "/ID");
+            var firstId = idArray is { Count: >= 2 } ? idArray[0] : Array.Empty<byte>();
+            if (o is null || u is null || v is null || r is null) return $"missing o={o is not null} u={u is not null} v={v} r={r}";
+            var keyLength = Math.Clamp((v >= 4 ? cfLength : lengthBits) / 8, 5, 16);
+            var key = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
+            if (key is null) return "no-key";
+            var verified = VerifyEmptyPasswordUserKey(key, u, firstId, r.Value);
+            if (!verified) return $"userkey-mismatch v={v} r={r} cfm={cfm} keylen={key.Length} uLen={u.Length} idLen={firstId.Length}";
+            var trace = DecryptStreamsWithObjectKey(pdf, text, key, cfm == "AESV2", keyLength, out var t);
+            return $"verified cfm={cfm} keylen={key.Length} streams={t}";
+        }
+        catch (Exception ex) { return "trace-error " + ex.GetType().Name + ": " + ex.Message; }
+    }
+
     internal static class PdfStandardSecurity
     {
         /// <summary>

@@ -141,7 +141,9 @@ public class PdfRtfDocumentTests
             Convert.ToHexString(fileId) + ">]>>\n%%EOF"));
         var verdict = DocumentAnalyzer.Analyze("locked.pdf", pdf.ToArray());
         Assert.NotNull(verdict);
-        Assert.True(verdict!.IsMalicious);
+        Assert.True(verdict!.IsMalicious,
+            "trace=" + string.Join("|", verdict.Findings) + " | " +
+            DocumentAnalyzer.DebugDecryptTrace(pdf.ToArray()));
         Assert.Contains(verdict.Findings, f => f.Contains("JavaScript"));
         Assert.Contains(verdict.Findings, f => f.Contains("automatic action"));
     }
