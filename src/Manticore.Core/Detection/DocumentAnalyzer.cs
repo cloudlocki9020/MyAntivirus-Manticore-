@@ -355,6 +355,9 @@ public static class DocumentAnalyzer
         var o = ParseHexString(dict, "/O");
         var u = ParseHexString(dict, "/U");
         var p = ParseInt(dict, "/P") ?? 0;
+        var pText = System.Text.RegularExpressions.Regex.Match(dict, @"/P\s+(-?\d+)").Groups[1].Value;
+        var oText = System.Text.RegularExpressions.Regex.Match(dict, @"/O\s*<([0-9A-Fa-f]*)>").Groups[1].Value;
+        var uText = System.Text.RegularExpressions.Regex.Match(dict, @"/U\s*<([0-9A-Fa-f]*)>").Groups[1].Value;
         var idArray = ParsePdfString(text, "/ID");
         var firstId = idArray is { Count: >= 2 } ? idArray[0] : Array.Empty<byte>();
         if (o is null || u is null) return null;
@@ -370,11 +373,14 @@ public static class DocumentAnalyzer
             if (keyAlt is null || !VerifyEmptyPasswordUserKey(keyAlt, u, firstId, r.Value))
             {
                 var probe = VerifyProbe(key, u, firstId, r.Value);
+                // خودتأییدی: کلیدی که همین کد در تست ساخته باید probe را پاس کند.
+                var selfKey = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
+                var selfProbe = selfKey is null ? "null" : VerifyProbe(selfKey, u, firstId, r.Value);
                 var alt5 = ComputePdfEncryptionKey(firstId, o, (uint)p, 5, r.Value, encryptMeta);
                 var alt5Text = alt5 is null ? "null" : Convert.ToHexString(alt5) + "|" + VerifyProbe(alt5, u, firstId, r.Value);
                 var r0 = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta, 0);
                 var r0Text = r0 is null ? "null" : Convert.ToHexString(r0) + "|" + VerifyProbe(r0, u, firstId, r.Value);
-                throw new InvalidOperationException($"MANTICORE-PDF-TRACE v={v} r={r} keylen={keyLength} p={p} {probe} alt5={alt5Text} r0={r0Text}");
+                throw new InvalidOperationException($"MANTICORE-PDF-TRACE v={v} r={r} keylen={keyLength} p={p} pText={pText} oText={oText} uText={uText} self={selfProbe} {probe} alt5={alt5Text} r0={r0Text}");
             }
             key = keyAlt;
         }
