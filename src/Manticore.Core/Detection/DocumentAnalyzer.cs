@@ -689,9 +689,10 @@ public static class DocumentAnalyzer
         };
         var lastKey = new byte[key.Length];
         for (var k = 0; k < key.Length; k++) lastKey[k] = (byte)(key[k] ^ 19);
-        var final = new byte[16 + 32];
+        // /U کامل ۳۲ بایتی است: ۱۶ بایت هش + ۱۶ بایت padding، همه با RC4(key^19).
+        var final = new byte[32];
         Array.Copy(hash, 0, final, 0, 16);
-        Array.Copy(padding, 0, final, 16, 32);
+        Array.Copy(padding, 0, final, 16, 16);
         var computedFinal = Rc4(final, lastKey);
         return u.Length >= 32 && computedFinal.AsSpan(0, 32).SequenceEqual(u.AsSpan(0, 32));
     }
@@ -1302,9 +1303,10 @@ public static class DocumentAnalyzer
             };
             var lastKey = new byte[key.Length];
             for (var k = 0; k < key.Length; k++) lastKey[k] = (byte)(key[k] ^ 19);
-            var final = new byte[16 + 32];
+            // /U کامل ۳۲ بایتی: ۱۶ بایت هش + ۱۶ بایت padding، همه با RC4(key^19).
+            var final = new byte[32];
             Array.Copy(hash, 0, final, 0, 16);
-            Array.Copy(padding, 0, final, 16, 32);
+            Array.Copy(padding, 0, final, 16, 16);
             return Rc4(final, lastKey);
         }
     }
