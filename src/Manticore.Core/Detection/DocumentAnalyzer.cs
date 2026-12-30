@@ -638,9 +638,15 @@ public static class DocumentAnalyzer
         input.AddRange(fileId);
         if (revision >= 4 && !encryptMetadata) input.AddRange(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF });
         var hash = md5.ComputeHash(input.ToArray());
+        // الگوریتم ۳ (R3+): ۵۰ دور MD5 روی keyLength بایت اول خروجی قبلی؛ در
+        // پایان برش به keyLength. (R2 فقط یک MD5 و برش به ۵ بایت.)
         if (revision >= 3)
-            for (var i = 0; i < 50; i++) hash = md5.ComputeHash(hash, 0, keyLength);
-        return hash[..keyLength];
+        {
+            for (var i = 0; i < 50; i++)
+                hash = md5.ComputeHash(hash, 0, keyLength);
+            return hash[..keyLength];
+        }
+        return hash[..Math.Min(5, hash.Length)];
     }
 
     private static byte[] PdfPasswordBytes(string password)
