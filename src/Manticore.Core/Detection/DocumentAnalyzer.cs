@@ -656,14 +656,14 @@ public static class DocumentAnalyzer
     {
         if (revision < 3)
         {
-            // R2: U = RC4(key, padding string) و باید با ۳۲ بایت pad شروع شود.
+            // R2: U = RC4(key, padding string) و باید با ۳۲ بایت pad شروع شود (کل ۳۲ بایت).
             var pad = new byte[]
             {
                 0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
                 0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
             };
             var computed = Rc4(pad, key);
-            return u.Length >= 32 && computed.AsSpan(0, 16).SequenceEqual(u.AsSpan(0, 16));
+            return u.Length >= 32 && computed.AsSpan(0, 32).SequenceEqual(u.AsSpan(0, 32));
         }
         using var md5 = MD5.Create();
         var input = new List<byte>(32 + fileId.Length + 16);
@@ -1292,7 +1292,10 @@ public static class DocumentAnalyzer
             var trace = DecryptStreamsWithObjectKey(pdf, text, key, cfm == "AESV2", keyLength, out var t);
             return $"verified cfm={cfm} keylen={key.Length} streams={t}";
         }
-        catch (Exception ex) { return "trace-error " + ex.GetType().Name + ": " + ex.Message; }
+        catch (Exception ex) // INTENTIONAL-CATCH: این متد فقط برای تشخیص تست است
+        {
+            return "trace-error " + ex.GetType().Name + ": " + ex.Message;
+        }
     }
 
     internal static class PdfStandardSecurity
