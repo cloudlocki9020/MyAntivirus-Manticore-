@@ -372,7 +372,9 @@ public static class DocumentAnalyzer
                 var probe = VerifyProbe(key, u, firstId, r.Value);
                 var alt5 = ComputePdfEncryptionKey(firstId, o, (uint)p, 5, r.Value, encryptMeta);
                 var alt5Text = alt5 is null ? "null" : Convert.ToHexString(alt5) + "|" + VerifyProbe(alt5, u, firstId, r.Value);
-                throw new InvalidOperationException($"MANTICORE-PDF-TRACE v={v} r={r} keylen={keyLength} p={p} {probe} alt5={alt5Text}");
+                var r0 = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta, 0);
+                var r0Text = r0 is null ? "null" : Convert.ToHexString(r0) + "|" + VerifyProbe(r0, u, firstId, r.Value);
+                throw new InvalidOperationException($"MANTICORE-PDF-TRACE v={v} r={r} keylen={keyLength} p={p} {probe} alt5={alt5Text} r0={r0Text}");
             }
             key = keyAlt;
         }
@@ -636,6 +638,10 @@ public static class DocumentAnalyzer
 
     private static byte[]? ComputePdfEncryptionKey(byte[] fileId, byte[] o, uint permissions, int keyLength,
         int revision, bool encryptMetadata)
+        => ComputePdfEncryptionKey(fileId, o, permissions, keyLength, revision, encryptMetadata, 50);
+
+    private static byte[]? ComputePdfEncryptionKey(byte[] fileId, byte[] o, uint permissions, int keyLength,
+        int revision, bool encryptMetadata, int rounds)
     {
         // الگوریتم ۲ (R2-R4): MD5(pwd(32 bytes) + O + P(4 LE) + ID[0] [+ FFFFFFFF برای R>=4])
         using var md5 = MD5.Create();
@@ -653,7 +659,7 @@ public static class DocumentAnalyzer
         // پایان برش به keyLength. (R2 فقط یک MD5 و برش به ۵ بایت.)
         if (revision >= 3)
         {
-            for (var i = 0; i < 50; i++)
+            for (var i = 0; i < rounds; i++)
                 hash = md5.ComputeHash(hash, 0, keyLength);
             return hash[..keyLength];
         }
