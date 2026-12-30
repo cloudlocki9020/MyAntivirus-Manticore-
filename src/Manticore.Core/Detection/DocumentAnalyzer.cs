@@ -1349,7 +1349,7 @@ public static class DocumentAnalyzer
         Array.Copy(hash, 0, final, 0, 16);
         Array.Copy(padding, 0, final, 16, 32);
         var computed = Rc4(final, lastKey);
-        return $"R3 comp={Convert.ToHexString(computed)[..32]} u={Convert.ToHexString(u)[..32]} match={computed.AsSpan(0, 32).SequenceEqual(u.AsSpan(0, 32))} key={Convert.ToHexString(key)}";
+        return $"R3 comp={Convert.ToHexString(computed)[..32]} u={Convert.ToHexString(u)[..32]} match={computed.AsSpan(0, 32).SequenceEqual(u.AsSpan(0, 32))} key={Convert.ToHexString(key)} id={Convert.ToHexString(fileId)}";
     }
 
     internal static class PdfStandardSecurity
