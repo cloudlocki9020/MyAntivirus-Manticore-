@@ -367,15 +367,7 @@ public static class DocumentAnalyzer
         var keyLength = Math.Clamp((v >= 4 ? cfLength : lengthBits) / 8, 5, 16);
         var key = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
         if (key is null) return null;
-        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value))
-        {
-            // INTENTIONAL-CATCH: تشخیص موقت برای پیدا کردن کلید /U
-            var alt = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, !encryptMeta);
-            var altU = alt is null ? "-" : Convert.ToHexString(PdfStandardSecurity.ComputeUserKeyForTests(alt, firstId, r.Value));
-            throw new InvalidOperationException(
-                $"MANTICORE-PDF-DBG3 r={r} v={v} key={Convert.ToHexString(key)} uLen={u.Length} u={Convert.ToHexString(u)} " +
-                $"altU={altU} id={Convert.ToHexString(firstId)} o={Convert.ToHexString(o)} p={p} cfm={cfm} klen={keyLength} em={encryptMeta}");
-        }
+        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value)) return null;
         var objectCrypt = cfm == "AESV2";
 
         return DecryptStreamsWithObjectKey(pdf, text, key, useAesObjectKey: objectCrypt, keyLength);
@@ -628,12 +620,20 @@ public static class DocumentAnalyzer
         return result;
     }
 
+    private const int PdfKeySaltLength = 32;
+
+    private static readonly byte[] PdfPasswordPadding =
+    {
+        0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
+        0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
+    };
+
     private static byte[]? ComputePdfEncryptionKey(byte[] fileId, byte[] o, uint permissions, int keyLength,
         int revision, bool encryptMetadata)
     {
         // الگوریتم ۲ (R2-R4): MD5(pwd(32 bytes) + O + P(4 LE) + ID[0] [+ FFFFFFFF برای R>=4])
         using var md5 = MD5.Create();
-        var input = new List<byte>(64 + o.Length + fileId.Length);
+        var input = new List<byte>(PdfKeySaltLength + o.Length + 4 + fileId.Length + 4);
         input.AddRange(PdfPasswordBytes(string.Empty));
         input.AddRange(o);
         input.Add((byte)(permissions & 0xFF));
@@ -656,69 +656,48 @@ public static class DocumentAnalyzer
 
     private static byte[] PdfPasswordBytes(string password)
     {
-        // الگوریتم ۲: رمز تا ۳۲ بایت با padding استاندارد PDF پر می‌شود؛ رمز
-        // خالی (طول ۰) هیچ بایتی به ورودی MD5 اضافه نمی‌کند. (پیش‌تر ۳۲ بایت
-        // صفر اضافه می‌شد و کلید با کلید استاندارد PDF فرق داشت.)
-        if (password.Length == 0) return Array.Empty<byte>();
+        // الگوریتم ۲: رمز (حتی خالی) به ۳۲ بایت با رشتهٔ padding استاندارد PDF پر می‌شود.
+        // رمز خالی = خودِ ۳۲ بایت padding. (پیش‌تر ۳۲ بایت صفر بود و کلید با
+        // کلید استاندارد PDF فرق داشت.)
         var bytes = Encoding.Latin1.GetBytes(password);
-        var buf = new byte[32];
-        var n = Math.Min(32, bytes.Length);
+        var buf = new byte[PdfKeySaltLength];
+        var n = Math.Min(PdfKeySaltLength, bytes.Length);
         Array.Copy(bytes, buf, n);
-        if (n < 32)
-        {
-            var pad = new byte[]
-            {
-                0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
-                0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
-            };
-            Array.Copy(pad, 0, buf, n, 32 - n);
-        }
+        if (n < PdfKeySaltLength) Array.Copy(PdfPasswordPadding, 0, buf, n, PdfKeySaltLength - n);
         return buf;
     }
 
-    private static bool VerifyEmptyPasswordUserKey(byte[] key, byte[] u, byte[] fileId, int revision)
+    /// <summary>
+    /// /U استاندارد (الگوریتم ۵ برای R3+، RC4(padding) برای R2). همان کدی که
+    /// VerifyEmptyPasswordUserKey برای تأیید استفاده می‌کند تا تست و رمزگشا
+    /// هرگز از هم جدا نشوند.
+    /// </summary>
+    private static byte[] BuildUserKey(byte[] key, byte[] fileId, int revision)
     {
-        if (revision < 3)
-        {
-            // R2: U = RC4(key, padding string) و باید با ۳۲ بایت pad شروع شود (کل ۳۲ بایت).
-            var pad = new byte[]
-            {
-                0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
-                0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
-            };
-            var computed = Rc4(pad, key);
-            return u.Length >= 32 && computed.AsSpan(0, 32).SequenceEqual(u.AsSpan(0, 32));
-        }
+        if (revision < 3) return Rc4(PdfPasswordPadding, key);
         using var md5 = MD5.Create();
-        var input = new List<byte>(32 + fileId.Length + 16);
-        input.AddRange(new byte[]
-        {
-            0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
-            0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
-        });
+        var input = new List<byte>(PdfKeySaltLength + fileId.Length);
+        input.AddRange(PdfPasswordPadding);
         input.AddRange(fileId);
         var hash = md5.ComputeHash(input.ToArray());
-        // الگوریتم ۵ (R3+): ۲۰ دور hash = RC4(key^i, MD5(hash)) و سپس ۳۲ بایت
-        // padding با RC4(key^19) در انتها.
         for (var i = 0; i < 20; i++)
         {
             var keyXor = new byte[key.Length];
             for (var k = 0; k < key.Length; k++) keyXor[k] = (byte)(key[k] ^ i);
             hash = Rc4(md5.ComputeHash(hash), keyXor);
         }
-        var padding = new byte[]
-        {
-            0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
-            0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
-        };
         var lastKey = new byte[key.Length];
         for (var k = 0; k < key.Length; k++) lastKey[k] = (byte)(key[k] ^ 19);
-        // /U کامل ۳۲ بایتی است: ۱۶ بایت هش + ۱۶ بایت padding، همه با RC4(key^19).
         var final = new byte[32];
         Array.Copy(hash, 0, final, 0, 16);
-        Array.Copy(padding, 0, final, 16, 16);
-        var computedFinal = Rc4(final, lastKey);
-        return u.Length >= 32 && computedFinal.AsSpan(0, 32).SequenceEqual(u.AsSpan(0, 32));
+        Array.Copy(PdfPasswordPadding, 0, final, 16, 16);
+        return Rc4(final, lastKey);
+    }
+
+    private static bool VerifyEmptyPasswordUserKey(byte[] key, byte[] u, byte[] fileId, int revision)
+    {
+        var expected = BuildUserKey(key, fileId, revision);
+        return u.Length >= expected.Length && expected.AsSpan().SequenceEqual(u.AsSpan(0, expected.Length));
     }
 
     /// <summary>
@@ -1293,46 +1272,8 @@ public static class DocumentAnalyzer
             => ComputeObjectKey(fileKey, objNum, genNum, aes);
 
         public static byte[] ComputeUserKeyForTests(byte[] key, byte[] fileId, int revision)
-        {
-            if (revision < 3)
-            {
-                var pad = new byte[]
-                {
-                    0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
-                    0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
-                };
-                return Rc4(pad, key);
-            }
-            using var md5 = MD5.Create();
-            var input = new List<byte>(32 + fileId.Length);
-            input.AddRange(new byte[]
-            {
-                0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
-                0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
-            });
-            input.AddRange(fileId);
-            var hash = md5.ComputeHash(input.ToArray());
-            // الگوریتم ۵ (R3+): ۲۰ دور hash = RC4(key^i, MD5(hash)) و سپس ۳۲ بایت
-            // padding با RC4(key^19) در انتها (کل ۳۲ بایت /U).
-            for (var i = 0; i < 20; i++)
-            {
-                var keyXor = new byte[key.Length];
-                for (var k = 0; k < key.Length; k++) keyXor[k] = (byte)(key[k] ^ i);
-                hash = Rc4(md5.ComputeHash(hash), keyXor);
-            }
-            var padding = new byte[]
-            {
-                0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
-                0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
-            };
-            var lastKey = new byte[key.Length];
-            for (var k = 0; k < key.Length; k++) lastKey[k] = (byte)(key[k] ^ 19);
-            // /U کامل ۳۲ بایتی: ۱۶ بایت هش + ۱۶ بایت padding، همه با RC4(key^19).
-            var final = new byte[32];
-            Array.Copy(hash, 0, final, 0, 16);
-            Array.Copy(padding, 0, final, 16, 16);
-            return Rc4(final, lastKey);
-        }
+            => BuildUserKey(key, fileId, revision);
+
     }
 
     private static byte[] ReadLimited(ZipArchiveEntry entry, int max)

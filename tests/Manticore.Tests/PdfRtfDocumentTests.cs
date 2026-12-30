@@ -139,11 +139,9 @@ public class PdfRtfDocumentTests
         pdf.AddRange(Encoding.Latin1.GetBytes("\nendstream\nendobj\n"));
         pdf.AddRange(Encoding.Latin1.GetBytes("trailer <</Encrypt 1 0 R /ID [<" + Convert.ToHexString(fileId) + "> <" +
             Convert.ToHexString(fileId) + ">]>>\n%%EOF"));
-        string dbg = string.Empty;
-        DocumentVerdict? verdict = null;
-        try { verdict = DocumentAnalyzer.Analyze("locked.pdf", pdf.ToArray()); }
-        catch (Exception ex) { dbg = ex.Message; }
-        Assert.True(verdict is { IsMalicious: true }, dbg);
+        var verdict = DocumentAnalyzer.Analyze("locked.pdf", pdf.ToArray());
+        Assert.NotNull(verdict);
+        Assert.True(verdict!.IsMalicious);
         Assert.Contains(verdict.Findings, f => f.Contains("JavaScript"));
         Assert.Contains(verdict.Findings, f => f.Contains("automatic action"));
     }
@@ -202,12 +200,10 @@ public class PdfRtfDocumentTests
         pdf.AddRange(Encoding.Latin1.GetBytes("\nendstream\nendobj\n"));
         pdf.AddRange(Encoding.Latin1.GetBytes("trailer <</Encrypt 1 0 R /ID [<" + Convert.ToHexString(fileId) + "> <" +
             Convert.ToHexString(fileId) + ">]>>\n%%EOF"));
-        string dbg2 = string.Empty;
-        DocumentVerdict? verdict2 = null;
-        try { verdict2 = DocumentAnalyzer.Analyze("locked-aes.pdf", pdf.ToArray()); }
-        catch (Exception ex) { dbg2 = ex.Message; }
-        Assert.True(verdict2 is { IsMalicious: true }, dbg2);
-        Assert.Contains(verdict2!.Findings, f => f.Contains("JavaScript"));
+        var verdict = DocumentAnalyzer.Analyze("locked-aes.pdf", pdf.ToArray());
+        Assert.NotNull(verdict);
+        Assert.True(verdict!.IsMalicious);
+        Assert.Contains(verdict.Findings, f => f.Contains("JavaScript"));
     }
 
     [Fact]
