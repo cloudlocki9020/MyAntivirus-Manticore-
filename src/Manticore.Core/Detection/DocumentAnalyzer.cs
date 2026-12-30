@@ -1323,7 +1323,33 @@ public static class DocumentAnalyzer
             var all32 = c.AsSpan(0, 32).SequenceEqual(u.AsSpan(0, 32));
             return $"R2 first16={first16} all32={all32} comp={Convert.ToHexString(c)[..32]} u={Convert.ToHexString(u)[..32]}";
         }
-        return "R3+";
+        using var md5 = MD5.Create();
+        var input = new List<byte>(32 + fileId.Length);
+        input.AddRange(new byte[]
+        {
+            0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
+            0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
+        });
+        input.AddRange(fileId);
+        var hash = md5.ComputeHash(input.ToArray());
+        for (var i = 0; i < 20; i++)
+        {
+            var keyXor = new byte[key.Length];
+            for (var k = 0; k < key.Length; k++) keyXor[k] = (byte)(key[k] ^ i);
+            hash = Rc4(md5.ComputeHash(hash), keyXor);
+        }
+        var padding = new byte[]
+        {
+            0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
+            0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
+        };
+        var lastKey = new byte[key.Length];
+        for (var k = 0; k < key.Length; k++) lastKey[k] = (byte)(key[k] ^ 19);
+        var final = new byte[16 + 32];
+        Array.Copy(hash, 0, final, 0, 16);
+        Array.Copy(padding, 0, final, 16, 32);
+        var computed = Rc4(final, lastKey);
+        return $"R3 comp={Convert.ToHexString(computed)[..32]} u={Convert.ToHexString(u)[..32]} match={computed.AsSpan(0, 32).SequenceEqual(u.AsSpan(0, 32))} key={Convert.ToHexString(key)}";
     }
 
     internal static class PdfStandardSecurity
