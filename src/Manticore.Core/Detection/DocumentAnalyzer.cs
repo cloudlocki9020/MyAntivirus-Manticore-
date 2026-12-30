@@ -371,8 +371,11 @@ public static class DocumentAnalyzer
         {
             // INTENTIONAL-CATCH: تشخیص موقت — چاپ مقادیر /U و /O پارس‌شده در زمان اجرا
             throw new InvalidOperationException(
-                $"MANTICORE-PDF-DBG7 u={Convert.ToHexString(u)} o={Convert.ToHexString(o)} id={Convert.ToHexString(firstId)} " +
-                $"p={p} rev={r.Value} expectU={Convert.ToHexString(BuildUserKey(key, firstId, r.Value))} key={Convert.ToHexString(key)}");
+                $"MANTICORE-PDF-DBG8 u={Convert.ToHexString(u)} o={Convert.ToHexString(o)} id={Convert.ToHexString(firstId)} " +
+                $"p={p} rev={r.Value} expectU={Convert.ToHexString(BuildUserKey(key, firstId, r.Value))} key={Convert.ToHexString(key)} " +
+                $"rawSeed={Convert.ToHexString(PdfPasswordBytes(string.Empty))}|{Convert.ToHexString(o)}|" +
+                $"{Convert.ToHexString(new byte[]{(byte)((uint)p & 0xFF),(byte)(((uint)p>>8)&0xFF),(byte)(((uint)p>>16)&0xFF),(byte)(((uint)p>>24)&0xFF)})}|" +
+                $"{Convert.ToHexString(firstId)} md5seed={Convert.ToHexString(MD5.HashData(PdfPasswordBytes(string.Empty).Concat(o).Concat(new byte[]{(byte)((uint)p & 0xFF),(byte)(((uint)p>>8)&0xFF),(byte)(((uint)p>>16)&0xFF),(byte)(((uint)p>>24)&0xFF)}).Concat(firstId).ToArray()))}");
         }
         var objectCrypt = cfm == "AESV2";
 
