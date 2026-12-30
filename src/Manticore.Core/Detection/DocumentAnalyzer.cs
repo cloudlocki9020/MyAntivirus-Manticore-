@@ -344,6 +344,12 @@ public static class DocumentAnalyzer
         var v = ParseInt(dict, "/V");
         var r = ParseInt(dict, "/R");
         var lengthBits = ParseInt(dict, "/Length") ?? 40;
+        // DEBUG-MARK
+        var __dbgLen = ParseInt(dict, "/Length");
+        var __dbgCFLen = System.Text.RegularExpressions.Regex.Match(dict, @"/Length\s+(\d+)").Value;
+        var __dbgLengths = string.Empty;
+        foreach (System.Text.RegularExpressions.Match mm in System.Text.RegularExpressions.Regex.Matches(dict, @"/Length\s+(\d+)"))
+            __dbgLengths += mm.Groups[1].Value + "|";
         // CF: /CF << /StdCF << /CFM /V2 ... /Length 16 >> >>  (V4) یا /V 5 (AES-256).
         // CFM داخل دیکشنری رمز است؛ /V2 = RC4، /AESV2 = AES-128، /AESV3 = AES-256.
         var cfmMatch = System.Text.RegularExpressions.Regex.Match(dict, @"/CFM\s*/(\w+)");
@@ -371,8 +377,9 @@ public static class DocumentAnalyzer
         {
             // INTENTIONAL-CATCH: تشخیص موقت برای پیدا کردن دلیل عدم تطابق /U
             throw new InvalidOperationException(
-                $"MANTICORE-PDF-DBG4 r={r} v={v} key={Convert.ToHexString(key)} expectU={Convert.ToHexString(BuildUserKey(key, firstId, r.Value))} " +
-                $"actualU={Convert.ToHexString(u)} id={Convert.ToHexString(firstId)} o={Convert.ToHexString(o)} p={p} em={encryptMeta} cfm={cfm}");
+                $"MANTICORE-PDF-DBG5 r={r} v={v} key={Convert.ToHexString(key)} expectU={Convert.ToHexString(BuildUserKey(key, firstId, r.Value))} " +
+                $"actualU={Convert.ToHexString(u)} id={Convert.ToHexString(firstId)} o={Convert.ToHexString(o)} p={p} em={encryptMeta} cfm={cfm} " +
+                $"len={__dbgLen} lengths={__dbgLengths} cfLen={cfLength} keyLen={keyLength}");
         }
         var objectCrypt = cfm == "AESV2";
 
