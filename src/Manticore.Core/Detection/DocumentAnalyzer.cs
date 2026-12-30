@@ -648,10 +648,23 @@ public static class DocumentAnalyzer
 
     private static byte[] PdfPasswordBytes(string password)
     {
-        // الگوریتم ۲: رمز به ۳۲ بایت zero-padded.
-        var buf = new byte[32];
+        // الگوریتم ۲: رمز تا ۳۲ بایت با padding استاندارد PDF پر می‌شود؛ رمز
+        // خالی (طول ۰) هیچ بایتی به ورودی MD5 اضافه نمی‌کند. (پیش‌تر ۳۲ بایت
+        // صفر اضافه می‌شد و کلید با کلید استاندارد PDF فرق داشت.)
+        if (password.Length == 0) return Array.Empty<byte>();
         var bytes = Encoding.Latin1.GetBytes(password);
-        Array.Copy(bytes, buf, Math.Min(32, bytes.Length));
+        var buf = new byte[32];
+        var n = Math.Min(32, bytes.Length);
+        Array.Copy(bytes, buf, n);
+        if (n < 32)
+        {
+            var pad = new byte[]
+            {
+                0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
+                0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
+            };
+            Array.Copy(pad, 0, buf, n, 32 - n);
+        }
         return buf;
     }
 
