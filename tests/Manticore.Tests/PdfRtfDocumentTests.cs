@@ -207,7 +207,7 @@ public class PdfRtfDocumentTests
         try { verdict2 = DocumentAnalyzer.Analyze("locked-aes.pdf", pdf.ToArray()); }
         catch (Exception ex) { dbg2 = ex.Message; }
         Assert.True(verdict2 is { IsMalicious: true }, dbg2);
-        Assert.Contains(verdict.Findings, f => f.Contains("JavaScript"));
+        Assert.Contains(verdict2!.Findings, f => f.Contains("JavaScript"));
     }
 
     [Fact]
