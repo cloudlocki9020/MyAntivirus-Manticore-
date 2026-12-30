@@ -344,12 +344,6 @@ public static class DocumentAnalyzer
         var v = ParseInt(dict, "/V");
         var r = ParseInt(dict, "/R");
         var lengthBits = ParseInt(dict, "/Length") ?? 40;
-        // DEBUG-MARK
-        var __dbgLen = ParseInt(dict, "/Length");
-        var __dbgCFLen = System.Text.RegularExpressions.Regex.Match(dict, @"/Length\s+(\d+)").Value;
-        var __dbgLengths = string.Empty;
-        foreach (System.Text.RegularExpressions.Match mm in System.Text.RegularExpressions.Regex.Matches(dict, @"/Length\s+(\d+)"))
-            __dbgLengths += mm.Groups[1].Value + "|";
         // CF: /CF << /StdCF << /CFM /V2 ... /Length 16 >> >>  (V4) یا /V 5 (AES-256).
         // CFM داخل دیکشنری رمز است؛ /V2 = RC4، /AESV2 = AES-128، /AESV3 = AES-256.
         var cfmMatch = System.Text.RegularExpressions.Regex.Match(dict, @"/CFM\s*/(\w+)");
@@ -373,17 +367,7 @@ public static class DocumentAnalyzer
         var keyLength = Math.Clamp((v >= 4 ? cfLength : lengthBits) / 8, 5, 16);
         var key = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
         if (key is null) return null;
-        // DEBUG-MARK: ورودی‌های محاسبهٔ کلید و بازمحاسبه با همان ورودی‌ها
-        var __dbgSelf = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
-        var __dbgSelfHex = __dbgSelf is null ? "-" : Convert.ToHexString(__dbgSelf);
-        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value))
-        {
-            // INTENTIONAL-CATCH: تشخیص موقت برای پیدا کردن دلیل عدم تطابق /U
-            throw new InvalidOperationException(
-                $"MANTICORE-PDF-DBG5 r={r} v={v} key={Convert.ToHexString(key)} expectU={Convert.ToHexString(BuildUserKey(key, firstId, r.Value))} " +
-                $"actualU={Convert.ToHexString(u)} id={Convert.ToHexString(firstId)} o={Convert.ToHexString(o)} p={p} em={encryptMeta} cfm={cfm} " +
-                $"len={__dbgLen} lengths={__dbgLengths} cfLen={cfLength} keyLen={keyLength} self={__dbgSelfHex} rev={r.Value} em={encryptMeta}");
-        }
+        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value)) return null;
         var objectCrypt = cfm == "AESV2";
 
         return DecryptStreamsWithObjectKey(pdf, text, key, useAesObjectKey: objectCrypt, keyLength);
@@ -1283,21 +1267,6 @@ public static class DocumentAnalyzer
 
         public static byte[] ComputeKeyForTests(byte[] fileId, byte[] o, uint permissions, int keyLength, int revision)
             => ComputePdfEncryptionKey(fileId, o, permissions, keyLength, revision, true) ?? Array.Empty<byte>();
-
-        public static string SeedKeyHexForTests(byte[] fileId, byte[] o, uint permissions, int revision, bool encryptMetadata)
-        {
-            using var md5 = MD5.Create();
-            var input = new List<byte>();
-            input.AddRange(PdfPasswordBytes(string.Empty));
-            input.AddRange(o);
-            input.Add((byte)(permissions & 0xFF));
-            input.Add((byte)((permissions >> 8) & 0xFF));
-            input.Add((byte)((permissions >> 16) & 0xFF));
-            input.Add((byte)((permissions >> 24) & 0xFF));
-            input.AddRange(fileId);
-            if (revision >= 4 && !encryptMetadata) input.AddRange(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF });
-            return Convert.ToHexString(md5.ComputeHash(input.ToArray()));
-        }
 
         public static byte[] ComputeObjectKeyForTests(byte[] fileKey, int objNum, int genNum, bool aes)
             => ComputeObjectKey(fileKey, objNum, genNum, aes);
