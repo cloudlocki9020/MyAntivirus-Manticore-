@@ -143,6 +143,7 @@ public class PdfRtfDocumentTests
         DocumentVerdict? verdict = null;
         try { verdict = DocumentAnalyzer.Analyze("locked.pdf", pdf.ToArray()); }
         catch (Exception ex) { dbg = ex.Message; }
+        dbg += " | SEED=" + DocumentAnalyzer.PdfStandardSecurity.SeedKeyHexForTests(fileId, o, permissions, 3, true);
         Assert.True(verdict is { IsMalicious: true }, dbg);
         Assert.Contains(verdict!.Findings, f => f.Contains("JavaScript"));
         Assert.Contains(verdict.Findings, f => f.Contains("automatic action"));
@@ -206,6 +207,7 @@ public class PdfRtfDocumentTests
         DocumentVerdict? verdict2 = null;
         try { verdict2 = DocumentAnalyzer.Analyze("locked-aes.pdf", pdf.ToArray()); }
         catch (Exception ex) { dbg2 = ex.Message; }
+        dbg2 += " | SEED=" + DocumentAnalyzer.PdfStandardSecurity.SeedKeyHexForTests(fileId, o, permissions, 4, true);
         Assert.True(verdict2 is { IsMalicious: true }, dbg2);
         Assert.Contains(verdict2!.Findings, f => f.Contains("JavaScript"));
     }

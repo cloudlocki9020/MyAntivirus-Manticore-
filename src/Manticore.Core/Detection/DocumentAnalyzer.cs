@@ -1284,6 +1284,21 @@ public static class DocumentAnalyzer
         public static byte[] ComputeKeyForTests(byte[] fileId, byte[] o, uint permissions, int keyLength, int revision)
             => ComputePdfEncryptionKey(fileId, o, permissions, keyLength, revision, true) ?? Array.Empty<byte>();
 
+        public static string SeedKeyHexForTests(byte[] fileId, byte[] o, uint permissions, int revision, bool encryptMetadata)
+        {
+            using var md5 = MD5.Create();
+            var input = new List<byte>();
+            input.AddRange(PdfPasswordBytes(string.Empty));
+            input.AddRange(o);
+            input.Add((byte)(permissions & 0xFF));
+            input.Add((byte)((permissions >> 8) & 0xFF));
+            input.Add((byte)((permissions >> 16) & 0xFF));
+            input.Add((byte)((permissions >> 24) & 0xFF));
+            input.AddRange(fileId);
+            if (revision >= 4 && !encryptMetadata) input.AddRange(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF });
+            return Convert.ToHexString(md5.ComputeHash(input.ToArray()));
+        }
+
         public static byte[] ComputeObjectKeyForTests(byte[] fileKey, int objNum, int genNum, bool aes)
             => ComputeObjectKey(fileKey, objNum, genNum, aes);
 
