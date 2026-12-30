@@ -562,7 +562,7 @@ public static class DocumentAnalyzer
         var m = System.Text.RegularExpressions.Regex.Match(dict,
             System.Text.RegularExpressions.Regex.Escape(key) + @"\s*<([0-9A-Fa-f\s]*)>");
         if (!m.Success) return null;
-        var hex = System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, "\s+", "");
+        var hex = System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, @"\s+", "");
         if (hex.Length % 2 != 0) hex += "0";
         var bytes = new byte[hex.Length / 2];
         for (var i = 0; i < bytes.Length; i++)
@@ -588,7 +588,7 @@ public static class DocumentAnalyzer
             {
                 var end = body.IndexOf('>', i);
                 if (end < 0) break;
-                var hex = System.Text.RegularExpressions.Regex.Replace(body.Substring(i + 1, end - i - 1), "\s+", "");
+                var hex = System.Text.RegularExpressions.Regex.Replace(body.Substring(i + 1, end - i - 1), @"\s+", "");
                 if (hex.Length % 2 != 0) hex += "0";
                 var bytes = new byte[hex.Length / 2];
                 for (var k = 0; k < bytes.Length; k++)
