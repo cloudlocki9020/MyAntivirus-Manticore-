@@ -367,7 +367,13 @@ public static class DocumentAnalyzer
         if (key is null) return null;
         if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value))
         {
-            if (keyAlt is null || !VerifyEmptyPasswordUserKey(keyAlt, u, firstId, r.Value)) return null;
+            if (keyAlt is null || !VerifyEmptyPasswordUserKey(keyAlt, u, firstId, r.Value))
+            {
+                var probe = VerifyProbe(key, u, firstId, r.Value);
+                var alt5 = ComputePdfEncryptionKey(firstId, o, (uint)p, 5, r.Value, encryptMeta);
+                var alt5Text = alt5 is null ? "null" : Convert.ToHexString(alt5) + "|" + VerifyProbe(alt5, u, firstId, r.Value);
+                throw new InvalidOperationException($"MANTICORE-PDF-TRACE v={v} r={r} keylen={keyLength} p={p} {probe} alt5={alt5Text}");
+            }
             key = keyAlt;
         }
         var objectCrypt = cfm == "AESV2";

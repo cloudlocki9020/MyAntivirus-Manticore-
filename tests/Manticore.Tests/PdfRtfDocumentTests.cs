@@ -139,10 +139,12 @@ public class PdfRtfDocumentTests
         pdf.AddRange(Encoding.Latin1.GetBytes("\nendstream\nendobj\n"));
         pdf.AddRange(Encoding.Latin1.GetBytes("trailer <</Encrypt 1 0 R /ID [<" + Convert.ToHexString(fileId) + "> <" +
             Convert.ToHexString(fileId) + ">]>>\n%%EOF"));
-        var verdict = DocumentAnalyzer.Analyze("locked.pdf", pdf.ToArray());
-        Assert.NotNull(verdict);
-        Assert.True(verdict!.IsMalicious,
-            "trace=" + string.Join("|", verdict.Findings) + " | " +
+        string thrown = string.Empty;
+        DocumentVerdict? verdict = null;
+        try { verdict = DocumentAnalyzer.Analyze("locked.pdf", pdf.ToArray()); }
+        catch (Exception ex) { thrown = ex.Message; }
+        Assert.True(verdict is { IsMalicious: true },
+            "trace=" + thrown + " | " + (verdict is null ? "null" : string.Join("|", verdict.Findings)) + " | " +
             DocumentAnalyzer.DebugDecryptTrace(pdf.ToArray()));
         Assert.Contains(verdict.Findings, f => f.Contains("JavaScript"));
         Assert.Contains(verdict.Findings, f => f.Contains("automatic action"));
