@@ -60,14 +60,14 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 
 ## Known limits
 
-- Real-time protection runs in user mode (`FileSystemWatcher`) plus AMSI/ETW/WFP/WinDivert/TLS components where the Windows host provides them; the kernel minifilter is source-only and must be built and signed with the WDK before deployment.
-- The Windows-only runtime layers (AMSI, ETW, WFP, WinDivert, TLS inspection, minifilter driver) are covered by unit tests on Linux but not live-tested against a running Windows host here.
-- No Authenticode signing of the produced EXE/MSI and no self-update of the application binary.
+- Real-time protection runs in user mode (`FileSystemWatcher`) plus AMSI/ETW/WFP/WinDivert/TLS components where the Windows host provides them; the kernel minifilter is source-only and must be built and signed with the WDK before deployment. A WDK project file (`native/minifilter/ManticoreMinifilter.vcxproj`) and the `driver.yml` workflow build the `.sys` on a Windows runner, but signing it needs an EV certificate and Microsoft Attestation Signing (docs/code-signing.md); the unsigned driver is not installed by any package.
+- The Windows-only runtime layers (AMSI, ETW, WFP, WinDivert, TLS inspection, minifilter driver) are covered by unit tests on Linux and are live-tested on a real Windows host by the `windows-layers` job: it runs `manticore probe --json` and fails the build if `amsi`, `tls` or `firewall` does not report `ok`. Layers that need an elevated console or the signed driver (`etw`, `wfp`, `minifilter`, `rawsocket`, `windivert`) are recorded in the `probe-evidence` artifact; on a non-elevated runner they fail with error 5/50 and are not build gates.
+- Authenticode signing of the produced EXE/DLL/MSI is wired into `release.yml` (signing happens before the zip/MSI/setup package is built, and the MSI is signed too); it only runs when the `SIGNING_CERT_PFX` / `SIGNING_CERT_PASSWORD` secrets are configured, and the repository does not ship a certificate. Binary self-update is implemented end to end: `release.json` is ECDSA-signed, `ProductUpdateInstaller` verifies the package hash and requires a valid Authenticode signature on every EXE/DLL/SYS, pins the publisher when `MANTICORE_SIGNER_SUBJECT` (or `ExpectedSignerSubject`) is set, keeps a backup for rollback, and the app restarts itself after a successful install. Until a signing certificate exists the self-update path rejects the unsigned payloads it downloads (by design).
 - The shipped signature database has 10,536 entries (v2.21.13, signed manifest kept valid — re-sign `manifest.json` with the release key when the database changes); detection coverage grows by importing the 43 configured public/vendor feeds, whose entries are merged into an unsigned `+feeds` database while signed base updates remain manifest-verified.
 - The ML classifier (`src/Manticore.Core/Detection/MlModel.cs`) is a logistic-regression model over 12 static PE features trained by `tools/train-ml-model.py` (600 samples, accuracy 0.9917, TPR 0.990, FPR 0.0067) and shipped as `data/ml-model.json`; its SHA-256 is pinned in `manifest.json` as `ml_model_sha256`. It is a small corpus model, not a live sandbox: memory analysis remains heuristic.
 - Five feeds are keyed (abuse.ch MalwareBazaar export, ThreatFox, Feodo Tracker, SSLBL, OTX pulses) and stay skipped, with a note in the run log, until `MANTICORE_ABUSECH_AUTH_KEY` / `MANTICORE_OTX_API_KEY` are set as repository secrets; the 38 public feeds run on every nightly refresh.
 - Some proprietary vendors (Kaspersky, QuickHeal, BullGuard) publish no public signature/IOC feed; vendor feeds with explicit public repositories (ESET, SophosLabs, Bitdefender, Gen Digital, WithSecure, NortonLifeLock, Unit 42, Mandiant, Intezer) are configured.
-- Document inspection decodes FlateDecode PDF streams; encrypted PDFs and other stream filters are not decrypted.
+- Document inspection decodes PDF stream filters FlateDecode, ASCIIHexDecode, ASCII85Decode and LZWDecode (including filter chains such as `[/ASCII85Decode /FlateDecode]`). Encrypted PDFs: a document that opens with an empty password (Standard security handler, RC4, AES-128 `/AESV2` and AES-256 `/AESV3` V5/R6) is decrypted for scanning; a document with a real password is reported as `Info.PDF.Encrypted` (not clean) and its stream contents stay unread. Other stream filters (RunLengthDecode, CCITTFax, DCT/JPEG, JBIG2, JPX) are not decoded because they carry image data, not text.
 
 Documentation: `docs/SECURITY.md` (threat model, guarantees and vulnerability
 disclosure policy), `CHANGELOG.md` (release history),
@@ -130,6 +130,38 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 ```
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
+
+## 2.35.0 — رفع محدودیت‌های شناخته‌شده
+
+* **امضای Authenticode در CI**: مرحلهٔ «Sign binaries» در `release.yml` به قبل از
+  ساخت MSI/zip منتقل شد و حالا `Manticore*.exe|dll` در `dist/Manticore-win64` و
+  خودِ `.msi` را با `signtool` امضا می‌کند (مشروط به `SIGNING_CERT_PFX` /
+  `SIGNING_CERT_PASSWORD`؛ بدون secret بیلد سبز می‌ماند). پیش‌تر امضا بعد از
+  بسته‌بندی بود و بسته‌ها باینری امضانشده داشتند.
+* **پین‌کردن ناشر به‌روزرسانی**: `ProductUpdateInstaller.ExpectedSignerSubject`
+  (یا متغیر محیطی `MANTICORE_SIGNER_SUBJECT`) امضای Authenticode بسته را فقط
+  «معتبر» نمی‌بیند، بلکه ناشر را هم با `SignatureVerification.GetSignerSubject`
+  می‌سنجد؛ ناشر غیرمنتظره = رد بسته. دو تست در `ProductUpdateInstallerTests`.
+* **راه‌اندازی مجدد خودکار پس از به‌روزرسانی برنامه**: پس از جایگزینی فایل‌ها،
+  `MainWindow.Updates.cs` یک `cmd.exe` مخفی با `timeout /t 2` اجرا می‌کند و
+  برنامه را دوباره باز می‌کند (با `ProcessStartInfo.ArgumentList` تا نقل‌قول مسیر
+  تزریق‌پذیر نباشد).
+* **دروازهٔ CI برای لایه‌های ویندوزی**: جاب `windows-layers` در `ci.yml` حالا
+  واقعاً نتیجهٔ `manticore probe --json` را می‌خواند و اگر `amsi`، `tls` یا
+  `firewall` «ok» نباشند بیلد شکست می‌خورد؛ لایه‌های نیازمند Administrator/درایور
+  فقط در آرتیفکت `probe-evidence` گزارش می‌شوند.
+* **درایور مینی‌فیلتر قابل‌ساخت**: `native/minifilter/ManticoreMinifilter.vcxproj`
+  (WDK 10 / `WindowsKernelModeDriver10.0`) و `.github/workflows/driver.yml` که با
+  MSBuild روی ویندوز `.sys`/`.inf` می‌سازد و آرتیفکت می‌دهد؛ امضای درایور همچنان
+  بیرون از CI است (نیازمند گواهی EV/attestation).
+* **PDF: زنجیرهٔ فیلترها و رمزنگاری**: `DocumentAnalyzer` حالا `/Filter`های
+  زنجیره‌ای را به ترتیب اعمال می‌کند (`FlateDecode`، `ASCIIHexDecode`،
+  `ASCII85Decode`، `LZWDecode` با EarlyChange) و سند رمزدار با رمز خالی را با
+  Standard security handler باز می‌کند (RC4، AES-128 `/AESV2`، AES-256 `/AESV3`
+  با R5/R6)؛ سندی که رمز واقعی می‌خواهد به‌جای «پاک» با یافتهٔ
+  `Info.PDF.Encrypted` گزارش می‌شود. هفت تست جدید در `PdfRtfDocumentTests`.
+* **نسخهٔ محصول به ۲٫۳۵٫۰** در `Directory.Build.props`، `installer/Manticore.wxs` و
+  `tools/check-setup-package.ps1`.
 
 ## 2.34.0 — سخت‌سازی امنیتی
 

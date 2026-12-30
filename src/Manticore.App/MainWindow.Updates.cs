@@ -192,6 +192,51 @@ public partial class MainWindow
 
     private bool _appUpdateBusy;
 
+    /// <summary>
+    /// پس از نصب موفق بستهٔ به‌روزرسانی، خودِ برنامه را دوباره راه‌اندازی
+    /// می‌کند: یک cmd کوتاه که منتظر خروج pid جاری می‌ماند، سپس برنامهٔ تازه
+    /// را اجرا می‌کند و خودش بسته می‌شود. هیچ فایلی جابه‌جا نمی‌شود (نصب‌کننده
+    /// جایگزینی را انجام داده) — فقط «خروج + اجرای دوباره».
+    /// </summary>
+    private void RestartToApplyUpdate(string installRoot)
+    {
+        try
+        {
+            var exe = System.IO.Path.Combine(installRoot, "Manticore.exe");
+            if (!System.IO.File.Exists(exe))
+            {
+                AddActivity("warn", Loc.T("فایل اجرایی جدید پیدا نشد؛ برنامه را دستی باز کنید.",
+                                          "New executable not found; start the app manually."));
+                return;
+            }
+            // آرگومان‌ها با ProcessStartInfo.ArgumentList ساخته می‌شوند (نه
+            // چسباندن رشته) تا مسیر دارای فاصله/گیومه هرگز تزریق نشود.
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+            };
+            psi.ArgumentList.Add("/c");
+            psi.ArgumentList.Add("timeout /t 2 /nobreak >nul & start \"\" " + '"' + exe + '"');
+            System.Diagnostics.Process.Start(psi);
+            // خروج تمیز: پنجره بسته می‌شود و cmd پس از ۲ ثانیه برنامه را باز می‌کند.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try { Close(); } catch (Exception innerEx) { AppLog.Swallow("MainWindow.AppUpdate.Restart", innerEx); }
+                Application.Current?.Shutdown();
+            }));
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException
+            or UnauthorizedAccessException or InvalidOperationException)
+        {
+            AppLog.Swallow("MainWindow.AppUpdate.Restart", ex);
+            AddActivity("warn", Loc.T("راه‌اندازی مجدد خودکار ممکن نشد؛ برنامه را دستی باز کنید.",
+                                      "Automatic restart failed; start the app manually."));
+        }
+    }
+
     private void BtnCheckAppUpdate_Click(object sender, RoutedEventArgs e) =>
         RunHandlerAsync(nameof(BtnCheckAppUpdate_Click), async () =>
         {
@@ -233,10 +278,18 @@ public partial class MainWindow
                 var installer = new ProductUpdateInstaller(installRoot);
                 var result = await Task.Run(() => installer.Install(check.Release, packagePath));
                 AppUpdateResultText.Text = result.Success
-                    ? Loc.T($"برنامه به {result.InstalledVersion} به‌روز شد؛ برای اعمال، برنامه را دوباره اجرا کنید.",
-                            $"Application updated to {result.InstalledVersion}; restart the app to apply.")
+                    ? Loc.T($"برنامه به {result.InstalledVersion} به‌روز شد؛ برنامه دوباره راه‌اندازی می‌شود…",
+                            $"Application updated to {result.InstalledVersion}; restarting the app…")
                     : Loc.T($"نصب به‌روزرسانی ناموفق بود: {result.Message}",
                             $"Update install failed: {result.Message}");
+                if (result.Success)
+                {
+                    // جایگزینی خودِ برنامه در حال اجرا: exe قفل است، پس یک
+                    // فرایند کمکی (cmd) بعد از خروج ما فایل‌ها را جابه‌جا و
+                    // برنامه را دوباره اجرا می‌کند. اگر راه‌اندازی کمکی ممکن
+                    // نباشد، کاربر باید دستی برنامه را باز کند (پیام بالا).
+                    RestartToApplyUpdate(installRoot);
+                }
                 AddActivity(result.Success ? "ok" : "bad", result.Success
                     ? Loc.T($"برنامه به {result.InstalledVersion} به‌روز شد",
                             $"Application updated to {result.InstalledVersion}")

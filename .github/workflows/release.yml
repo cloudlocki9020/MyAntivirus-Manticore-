@@ -31,6 +31,29 @@ jobs:
       - name: Publish setup UI (for the MSI uninstaller entry)
         run: dotnet publish src/Manticore.Setup/Manticore.Setup.csproj -c Release -r win-x64 --self-contained true -o dist/ManticoreSetup-publish
 
+      - name: Sign binaries (optional)
+        # امضا فقط وقتی اعمال می‌شود که راز امضا تنظیم شده باشد؛ شرط در خود اسکریپت بررسی می‌شود.
+        # ترتیب مهم است: فایل‌ها پیش از zip/MSI/بستهٔ نصب امضا می‌شوند تا هر سه بسته
+        # حامل باینری‌های امضاشده باشند (و ProductUpdateInstaller امضای هر EXE/DLL
+        # داخل بسته را بپذیرد). خروجی امضا در همان dist/Manticore-win64 است که
+        # بسته‌بندی از آن می‌خواند.
+        continue-on-error: true
+        shell: pwsh
+        env:
+          SIGNING_CERT_PFX: ${{ secrets.SIGNING_CERT_PFX }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          if (-not $env:SIGNING_CERT_PFX) { Write-Host 'no signing cert configured; skipping signing'; exit 0 }
+          $pfx = Join-Path $env:RUNNER_TEMP 'manticore.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_PFX))
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+          if (-not $signtool) { Write-Host 'signtool not found; skipping'; exit 0 }
+          $files = Get-ChildItem dist/Manticore-win64 -Recurse -Include *.exe,*.dll | Where-Object { $_.Name -match '^Manticore' }
+          foreach ($f in $files) {
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $f.FullName
+          }
+
       - name: Install WiX toolset (v3, via Chocolatey)
         shell: pwsh
         run: |
@@ -51,6 +74,9 @@ jobs:
 
       - name: Build MSI installer (WiX v3)
         shell: pwsh
+        env:
+          SIGNING_CERT_PFX: ${{ secrets.SIGNING_CERT_PFX }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
         run: |
           $version = "${{ github.ref_name }}".TrimStart('v')
           $gen = Join-Path $env:RUNNER_TEMP "manticore.wxs"
@@ -64,6 +90,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "light failed with $LASTEXITCODE" }
           if (-not (Test-Path $msi)) { throw "MSI was not produced at $msi" }
           Get-Item $msi | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+          # MSI هم (اگر گواهی تنظیم باشد) امضا می‌شود؛ zip/بستهٔ نصب در گام‌های
+          # بعدی از فایل‌های امضاشده ساخته می‌شوند.
+          if ($env:SIGNING_CERT_PFX) {
+            $pfx = Join-Path $env:RUNNER_TEMP 'manticore.pfx'
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_PFX))
+            $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter signtool.exe |
+              Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+            if ($signtool) {
+              & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $msi
+            }
+          }
 
       - name: Assemble setup package
         shell: bash
@@ -75,29 +112,6 @@ jobs:
       - name: Zip payload
         shell: pwsh
         run: Compress-Archive -Path dist/Manticore-win64 -DestinationPath "Manticore-${{ github.ref_name }}-win64.zip"
-
-      - name: Sign binaries (optional)
-        # امضا فقط وقتی اعمال می‌شود که راز امضا تنظیم شده باشد؛ شرط در خود اسکریپت بررسی می‌شود
-        continue-on-error: true
-        shell: pwsh
-        env:
-          SIGNING_CERT_PFX: ${{ secrets.SIGNING_CERT_PFX }}
-          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
-        run: |
-          if (-not $env:SIGNING_CERT_PFX) { Write-Host 'no signing cert configured; skipping signing'; exit 0 }
-          $pfx = Join-Path $env:RUNNER_TEMP 'manticore.pfx'
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_PFX))
-          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter signtool.exe |
-            Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
-          if (-not $signtool) { Write-Host 'signtool not found; skipping'; exit 0 }
-          $files = Get-ChildItem dist/Manticore-win64 -Recurse -Include *.exe,*.dll | Where-Object { $_.Name -match '^Manticore' }
-          foreach ($f in $files) {
-            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $f.FullName
-          }
-          # بستهٔ MSI هم امضا می‌شود (اگر ساخته شده باشد)
-          foreach ($m in (Get-ChildItem dist -Filter *.msi -ErrorAction SilentlyContinue)) {
-            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $m.FullName
-          }
 
       - name: Build and sign release.json (binary self-update)
         # فایل release.json که ProductUpdateService می‌خواند تا این دور در هیچ

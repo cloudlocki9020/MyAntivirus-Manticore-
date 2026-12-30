@@ -178,6 +178,32 @@ public class ProductUpdateInstallerTests : IDisposable
     }
 
     [Fact]
+    public void Install_RejectsExecutableSignedByUnexpectedPublisher()
+    {
+        var install = Path.Combine(_root, "install-signer");
+        var zip = MakeZip("pkg-signer.zip", ("Manticore.exe", "new"));
+        var installer = new ProductUpdateInstaller(install, _ => true,
+            _ => "CN=Someone Else Ltd, O=Elsewhere");
+        installer.ExpectedSignerSubject = "CN=Manticore Security";
+        var result = installer.Install(ReleaseFor(zip), zip);
+        Assert.False(result.Success);
+        Assert.Contains("unexpected publisher", result.Message);
+        Assert.False(File.Exists(Path.Combine(install, "Manticore.exe")));
+    }
+
+    [Fact]
+    public void Install_AcceptsExecutableSignedByExpectedPublisher()
+    {
+        var install = Path.Combine(_root, "install-signer2");
+        var zip = MakeZip("pkg-signer2.zip", ("Manticore.exe", "new"));
+        var installer = new ProductUpdateInstaller(install, _ => true,
+            _ => "CN=Manticore Security, O=Manticore");
+        installer.ExpectedSignerSubject = "CN=Manticore Security";
+        var result = installer.Install(ReleaseFor(zip), zip);
+        Assert.True(result.Success, result.Message);
+    }
+
+    [Fact]
     public void ReadInstalledVersion_ReadsReleaseJson()
     {
         var install = Path.Combine(_root, "install5");
