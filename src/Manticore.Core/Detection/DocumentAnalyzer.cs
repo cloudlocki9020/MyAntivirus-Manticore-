@@ -370,7 +370,10 @@ public static class DocumentAnalyzer
         if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value)) return null;
         var objectCrypt = cfm == "AESV2";
 
-        return DecryptStreamsWithObjectKey(pdf, text, key, useAesObjectKey: objectCrypt, keyLength);
+        var decryptedPdf = DecryptStreamsWithObjectKey(pdf, text, key, useAesObjectKey: objectCrypt, keyLength);
+        // اگر رمزگشایی چیزی عوض نکرد، سند با رمز خالی باز نمی‌شود و باید
+        // «رمزنگاری‌شده» گزارش شود (نه نسخهٔ دست‌نخورده که انگار باز شده).
+        return decryptedPdf.AsSpan().SequenceEqual(pdf) ? null : decryptedPdf;
     }
 
     /// <summary>
@@ -391,12 +394,18 @@ public static class DocumentAnalyzer
             if (s >= 3 && string.CompareOrdinal(text, s - 3, "end", 0, 3) == 0) { pos = s + 6; continue; }
             var objHeaderStart = Math.Max(0, s - 4096);
             var header = text.Substring(objHeaderStart, s - objHeaderStart);
-            var objMatch = System.Text.RegularExpressions.Regex.Match(header, @"(\d+)\s+(\d+)\s+obj\b");
+            // آخرین شیء (نه اولین شیء ۴۰۹۶ بایت قبل): دیکشنری و /Length متعلق به
+            // همان شیئی است که stream در آن قرار دارد.
+            var objMatch = System.Text.RegularExpressions.Regex.Match(header, @"(\d+)\s+(\d+)\s+obj\b",
+                System.Text.RegularExpressions.RegexOptions.RightToLeft);
             if (!objMatch.Success) { pos = s + 6; continue; }
             var objNumValue = int.Parse(objMatch.Groups[1].Value);
             var genNum = int.Parse(objMatch.Groups[2].Value);
             var dictStart = header.LastIndexOf("<<", StringComparison.Ordinal);
             var streamDict = dictStart >= 0 ? header.Substring(dictStart) : string.Empty;
+            // /Length فقط داخل همان دیکشنری stream معنا دارد.
+            var streamDictEnd = streamDict.IndexOf(">>", StringComparison.Ordinal);
+            if (streamDictEnd >= 0) streamDict = streamDict.Substring(0, streamDictEnd);
             // AES/RC4 از فیلتر رمز سند می‌آید (V4 /CFM) نه از نام فیلتر stream.
             var dataStart = s + 6;
             if (dataStart < pdf.Length && pdf[dataStart] == '\r') dataStart++;
@@ -648,19 +657,7 @@ public static class DocumentAnalyzer
         if (revision >= 3)
         {
             for (var i = 0; i < 50; i++)
-            {
                 hash = md5.ComputeHash(hash, 0, keyLength);
-                if (i == 0 && keyLength == 16 && hash.Length != 16)
-                {
-                    // INTENTIONAL-CATCH: تشخیص موقت
-                    throw new InvalidOperationException("MANTICORE-PDF-DBG10 hashlen=" + hash.Length + " keylen=" + keyLength);
-                }
-            }
-            if (keyLength == 16 && hash.Length != 16)
-            {
-                // INTENTIONAL-CATCH: تشخیص موقت
-                throw new InvalidOperationException("MANTICORE-PDF-DBG10b hashlen=" + hash.Length);
-            }
             return hash[..keyLength];
         }
         return hash[..Math.Min(5, hash.Length)];
