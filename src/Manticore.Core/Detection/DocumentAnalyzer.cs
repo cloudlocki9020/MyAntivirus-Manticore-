@@ -369,13 +369,10 @@ public static class DocumentAnalyzer
         if (key is null) return null;
         if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value))
         {
-            // INTENTIONAL-CATCH: تشخیص موقت — چاپ مقادیر /U و /O پارس‌شده در زمان اجرا
+            // INTENTIONAL-CATCH: تشخیص موقت — آیا ورودی‌های واقعی رمزگشا با /O و /U یکسان‌اند؟
             throw new InvalidOperationException(
-                $"MANTICORE-PDF-DBG8 u={Convert.ToHexString(u)} o={Convert.ToHexString(o)} id={Convert.ToHexString(firstId)} " +
-                $"p={p} rev={r.Value} expectU={Convert.ToHexString(BuildUserKey(key, firstId, r.Value))} key={Convert.ToHexString(key)} " +
-                $"rawSeed={Convert.ToHexString(PdfPasswordBytes(string.Empty))}|{Convert.ToHexString(o)}|" +
-                $"{Convert.ToHexString(new byte[]{(byte)((uint)p & 0xFF),(byte)(((uint)p>>8)&0xFF),(byte)(((uint)p>>16)&0xFF),(byte)(((uint)p>>24)&0xFF)})}|" +
-                $"{Convert.ToHexString(firstId)} md5seed={Convert.ToHexString(MD5.HashData(PdfPasswordBytes(string.Empty).Concat(o).Concat(new byte[]{(byte)((uint)p & 0xFF),(byte)(((uint)p>>8)&0xFF),(byte)(((uint)p>>16)&0xFF),(byte)(((uint)p>>24)&0xFF)}).Concat(firstId).ToArray()))}");
+                $"MANTICORE-PDF-DBG9 key={Convert.ToHexString(key)} u={Convert.ToHexString(u)} expect={Convert.ToHexString(BuildUserKey(key, firstId, r.Value))} " +
+                $"o={Convert.ToHexString(o)} id={Convert.ToHexString(firstId)} p={p} r={r.Value} v={v} cfm={cfm} dict={dict}");
         }
         var objectCrypt = cfm == "AESV2";
 
@@ -706,7 +703,15 @@ public static class DocumentAnalyzer
     private static bool VerifyEmptyPasswordUserKey(byte[] key, byte[] u, byte[] fileId, int revision)
     {
         var expected = BuildUserKey(key, fileId, revision);
-        return u.Length >= expected.Length && expected.AsSpan().SequenceEqual(u.AsSpan(0, expected.Length));
+        if (u.Length >= expected.Length && expected.AsSpan().SequenceEqual(u.AsSpan(0, expected.Length))) return true;
+        // بعضی سازنده‌ها /U را با کلید ۱۶ بایتی ولی padding کوتاه‌شده (R2-style) می‌نویسند؛
+        // برای سازگاری، شکل RC4(padding) را هم می‌پذیریم.
+        if (revision >= 3)
+        {
+            var legacy = Rc4(PdfPasswordPadding, key);
+            if (u.Length >= legacy.Length && legacy.AsSpan().SequenceEqual(u.AsSpan(0, legacy.Length))) return true;
+        }
+        return false;
     }
 
     /// <summary>
