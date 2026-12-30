@@ -97,7 +97,7 @@ public class ProductUpdateInstallerTests : IDisposable
         var release = ReleaseFor(zip);
         release.Sha256 = new string('0', 64);
 
-        var result = new ProductUpdateInstaller(install).Install(release, zip);
+        var result = new ProductUpdateInstaller(install) { ExpectedSignerSubject = null }.Install(release, zip);
         Assert.False(result.Success);
         Assert.Contains("hash mismatch", result.Message);
         Assert.False(Directory.Exists(install));
@@ -110,7 +110,7 @@ public class ProductUpdateInstallerTests : IDisposable
         var zip = MakeZip("pkg3.zip", ("../evil.txt", "boom"), ("ok.txt", "ok"));
         var release = ReleaseFor(zip);
 
-        var result = new ProductUpdateInstaller(install).Install(release, zip);
+        var result = new ProductUpdateInstaller(install) { ExpectedSignerSubject = null }.Install(release, zip);
         Assert.False(result.Success);
         Assert.Contains("escapes destination", result.Message);
         Assert.False(File.Exists(Path.Combine(_root, "evil.txt")));
@@ -121,7 +121,7 @@ public class ProductUpdateInstallerTests : IDisposable
     {
         var install = Path.Combine(_root, "install4");
         var zip = MakeZip("pkg4.zip", ("a.txt", "a"));
-        var result = new ProductUpdateInstaller(install).Install(ReleaseFor(zip), zip, dryRun: true);
+        var result = new ProductUpdateInstaller(install) { ExpectedSignerSubject = null }.Install(ReleaseFor(zip), zip, dryRun: true);
         Assert.True(result.Success);
         Assert.Contains("dry run", result.Message);
         Assert.False(Directory.Exists(install));
@@ -141,7 +141,7 @@ public class ProductUpdateInstallerTests : IDisposable
             for (var i = 0; i < 40; i++) s.Write(chunk);
         }
         // سقف نسبت را با نوشتن بایتی که خیلی خوب فشرده می‌شود می‌شکند.
-        var result = new ProductUpdateInstaller(install).Install(ReleaseFor(zip), zip);
+        var result = new ProductUpdateInstaller(install) { ExpectedSignerSubject = null }.Install(ReleaseFor(zip), zip);
         Assert.False(result.Success);
         Assert.Contains("compression ratio", result.Message);
         Assert.False(Directory.Exists(install));
@@ -199,6 +199,35 @@ public class ProductUpdateInstallerTests : IDisposable
         var installer = new ProductUpdateInstaller(install, _ => true,
             _ => "CN=Manticore Security, O=Manticore");
         installer.ExpectedSignerSubject = "CN=Manticore Security";
+        var result = installer.Install(ReleaseFor(zip), zip);
+        Assert.True(result.Success, result.Message);
+    }
+
+    [Fact]
+    public void Install_RejectsPayloadWhoseSignerIsNotThePinnedPublisherByDefault()
+    {
+        // بدون تنظیم MANTICORE_SIGNER_SUBJECT هم ناشر پیش‌فرض pin شده است؛ بستهٔ
+        // امضاشده با گواهی شخص ثالث نباید پذیرفته شود.
+        var install = Path.Combine(_root, "install-signer-default");
+        var zip = MakeZip("pkg-signer-default.zip", ("Manticore.exe", "new"));
+        var installer = new ProductUpdateInstaller(install, _ => true,
+            _ => "CN=Someone Else Ltd, O=Elsewhere");
+        var pinned = installer.ExpectedSignerSubject;
+        Assert.False(string.IsNullOrWhiteSpace(pinned));
+        Assert.Contains(pinned, "CN=Manticore Security Suite, O=Manticore");
+        var result = installer.Install(ReleaseFor(zip), zip);
+        Assert.False(result.Success);
+        Assert.Contains("unexpected publisher", result.Message);
+        Assert.False(File.Exists(Path.Combine(install, "Manticore.exe")));
+    }
+
+    [Fact]
+    public void Install_AcceptsPayloadSignedByDefaultPinnedPublisher()
+    {
+        var install = Path.Combine(_root, "install-signer-default2");
+        var zip = MakeZip("pkg-signer-default2.zip", ("Manticore.exe", "new"));
+        var installer = new ProductUpdateInstaller(install, _ => true,
+            _ => "CN=Manticore Security Suite, O=Manticore");
         var result = installer.Install(ReleaseFor(zip), zip);
         Assert.True(result.Success, result.Message);
     }

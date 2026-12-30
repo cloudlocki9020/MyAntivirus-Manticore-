@@ -39,7 +39,16 @@ public sealed class ProductUpdateInstaller
     public string? ExpectedSignerSubject { get; set; } =
         Environment.GetEnvironmentVariable("MANTICORE_SIGNER_SUBJECT") is { Length: > 0 } fromEnv
             ? fromEnv
-            : null;
+            : DefaultSignerSubject;
+
+    /// <summary>
+    /// ناشر پیش‌فرضِ pin شده برای بسته‌های به‌روزرسانی (CN گواهی Authenticode
+    /// شرکت). با این مقدار، حتی بدون تنظیم MANTICORE_SIGNER_SUBJECT هم بستهٔ
+    /// امضاشده با گواهی شخص ثالث پذیرفته نمی‌شود. اگر گواهی امضای دیگری
+    /// (مثلاً گواهی EV یا نام تجاری تازه) به کار می‌رود، با متغیر محیطی
+    /// MANTICORE_SIGNER_SUBJECT یا ست‌کردن ExpectedSignerSubject عوض می‌شود.
+    /// </summary>
+    public const string DefaultSignerSubject = "Manticore";
 
     /// <param name="verifyFileSignature">
     /// تأییدکنندهٔ امضای Authenticode هر فایل اجرایی/DLL پیش از جایگزینی
