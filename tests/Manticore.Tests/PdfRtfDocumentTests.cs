@@ -146,7 +146,7 @@ public class PdfRtfDocumentTests
         Assert.True(verdict is { IsMalicious: true },
             "trace=" + thrown + " | " + (verdict is null ? "null" : string.Join("|", verdict.Findings)) + " | " +
             DocumentAnalyzer.DebugDecryptTrace(pdf.ToArray()));
-        Assert.Contains(verdict.Findings, f => f.Contains("JavaScript"));
+        Assert.Contains(verdict!.Findings, f => f.Contains("JavaScript"));
         Assert.Contains(verdict.Findings, f => f.Contains("automatic action"));
     }
 
