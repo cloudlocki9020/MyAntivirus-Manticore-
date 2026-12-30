@@ -367,13 +367,7 @@ public static class DocumentAnalyzer
         var keyLength = Math.Clamp((v >= 4 ? cfLength : lengthBits) / 8, 5, 16);
         var key = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
         if (key is null) return null;
-        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value))
-        {
-            // INTENTIONAL-CATCH: تشخیص موقت — آیا ورودی‌های واقعی رمزگشا با /O و /U یکسان‌اند؟
-            throw new InvalidOperationException(
-                $"MANTICORE-PDF-DBG9 key={Convert.ToHexString(key)} u={Convert.ToHexString(u)} expect={Convert.ToHexString(BuildUserKey(key, firstId, r.Value))} " +
-                $"o={Convert.ToHexString(o)} id={Convert.ToHexString(firstId)} p={p} r={r.Value} v={v} cfm={cfm} dict={dict}");
-        }
+        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value)) return null;
         var objectCrypt = cfm == "AESV2";
 
         return DecryptStreamsWithObjectKey(pdf, text, key, useAesObjectKey: objectCrypt, keyLength);
@@ -654,7 +648,19 @@ public static class DocumentAnalyzer
         if (revision >= 3)
         {
             for (var i = 0; i < 50; i++)
+            {
                 hash = md5.ComputeHash(hash, 0, keyLength);
+                if (i == 0 && keyLength == 16 && hash.Length != 16)
+                {
+                    // INTENTIONAL-CATCH: تشخیص موقت
+                    throw new InvalidOperationException("MANTICORE-PDF-DBG10 hashlen=" + hash.Length + " keylen=" + keyLength);
+                }
+            }
+            if (keyLength == 16 && hash.Length != 16)
+            {
+                // INTENTIONAL-CATCH: تشخیص موقت
+                throw new InvalidOperationException("MANTICORE-PDF-DBG10b hashlen=" + hash.Length);
+            }
             return hash[..keyLength];
         }
         return hash[..Math.Min(5, hash.Length)];

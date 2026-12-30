@@ -143,8 +143,7 @@ public class PdfRtfDocumentTests
         DocumentVerdict? verdict = null;
         try { verdict = DocumentAnalyzer.Analyze("locked.pdf", pdf.ToArray()); }
         catch (Exception ex) { dbg = ex.Message; }
-        dbg += " | FILEU=" + Convert.ToHexString(userKey) + " FILEKEY=" + Convert.ToHexString(fileKey) +
-            " FILEO=" + Convert.ToHexString(o) + " FILEID=" + Convert.ToHexString(fileId);
+        dbg += " | K=" + Convert.ToHexString(fileKey) + " U=" + Convert.ToHexString(userKey) + " OK=" + Convert.ToHexString(objectKey);
         Assert.True(verdict is { IsMalicious: true }, dbg);
         Assert.Contains(verdict!.Findings, f => f.Contains("JavaScript"));
         Assert.Contains(verdict.Findings, f => f.Contains("automatic action"));
@@ -208,9 +207,6 @@ public class PdfRtfDocumentTests
         DocumentVerdict? verdict2 = null;
         try { verdict2 = DocumentAnalyzer.Analyze("locked-aes.pdf", pdf.ToArray()); }
         catch (Exception ex) { dbg2 = ex.Message; }
-        dbg2 += " | FILEU=" + Convert.ToHexString(userKey) + " FILEKEY=" + Convert.ToHexString(fileKey) +
-            " FILEO=" + Convert.ToHexString(o) + " FILEID=" + Convert.ToHexString(fileId) +
-            " PDF=" + Encoding.Latin1.GetString(pdf.ToArray());
         Assert.True(verdict2 is { IsMalicious: true }, dbg2);
         Assert.Contains(verdict2!.Findings, f => f.Contains("JavaScript"));
     }
