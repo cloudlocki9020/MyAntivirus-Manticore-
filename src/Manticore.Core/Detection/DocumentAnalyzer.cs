@@ -364,7 +364,14 @@ public static class DocumentAnalyzer
         var keyLength = Math.Clamp((v >= 4 ? cfLength : lengthBits) / 8, 5, 16);
         var key = ComputePdfEncryptionKey(firstId, o, (uint)p, keyLength, r.Value, encryptMeta);
         if (key is null) return null;
-        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value)) return null;
+        if (!VerifyEmptyPasswordUserKey(key, u, firstId, r.Value))
+        {
+            // INTENTIONAL-CATCH: تشخیص موقت
+            var dbgU = VerifyEmptyPasswordUserKey(key, u, firstId, r.Value);
+            throw new InvalidOperationException(
+                $"MANTICORE-PDF-DBG v={v} r={r} p={p} cfm={cfm} keyLen={keyLength} key={Convert.ToHexString(key)} " +
+                $"oLen={o.Length} uLen={u.Length} idLen={firstId.Length} dbg={dbgU} u={Convert.ToHexString(u)} id={Convert.ToHexString(firstId)} o={Convert.ToHexString(o)}");
+        }
         var objectCrypt = cfm == "AESV2";
 
         return DecryptStreamsWithObjectKey(pdf, text, key, useAesObjectKey: objectCrypt, keyLength);
