@@ -123,7 +123,14 @@ jobs:
               Write-Host "copied $ver dll to 18.0 name for this runner"
             }
           }
-          & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=$wdkVer @extra /m /v:minimal
+          # گزینهٔ -FileLogger تا خط فرمان واقعی لینک (link.exe ... /DEFAULTLIB:FltMgr.lib)
+          # در لاگ بماند و اگر باز هم نماد حل نشد، علتش قابل دیدن باشد.
+          $logFile = Join-Path $env:RUNNER_TEMP 'driver-build.log'
+          & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=$wdkVer @extra /m /v:normal "-fl" "-flp:LogFile=$logFile;Verbosity=diagnostic"
+          if (Test-Path $logFile) {
+            $hits = Select-String -Path $logFile -Pattern 'FltMgr|AdditionalDependencies|link\.exe|/DEFAULTLIB' -SimpleMatch:$false -ErrorAction SilentlyContinue
+            $hits | Select-Object -First 20 | ForEach-Object { Write-Host $_.Line }
+          }
           if ($LASTEXITCODE -ne 0) { throw "driver build failed with $LASTEXITCODE" }
           $sys = "native\minifilter\x64\Release\ManticoreMinifilter.sys"
           if (-not (Test-Path $sys)) { throw "driver not produced at $sys" }
