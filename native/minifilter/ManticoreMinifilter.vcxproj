@@ -20,6 +20,11 @@
     </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
+    <!-- امضا در CI انجام نمی‌شود (نیازمند گواهی EV/Attestation است)؛ بدون این
+         خصیصه، SIGNTASK با خطای «No file digest algorithm specified» شکست
+         می‌خورد و بیلد درایور هرگز کامل نمی‌شود. -->
+    <EnableSigntask>false</EnableSigntask>
+    <SignMode>Off</SignMode>
     <ProjectGuid>{7E2E5F5A-9C0B-4A5D-9E1F-3F0B2C9D4A61}</ProjectGuid>
     <RootNamespace>ManticoreMinifilter</RootNamespace>
     <ConfigurationType>Driver</ConfigurationType>
