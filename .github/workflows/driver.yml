@@ -34,9 +34,41 @@ jobs:
       - name: Build driver (x64 Release)
         shell: pwsh
         run: |
-          $msbuild = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022' -Recurse -Filter msbuild.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match 'amd64' } | Select-Object -First 1
-          if (-not $msbuild) { throw 'msbuild not found' }
+          # msbuild روی رانر windows-latest در چند مسیر ممکن است: Visual Studio
+          # 2022 (BuildTools/Enterprise) یا VS 2026 Insiders. اول از vswhere،
+          # بعد جست‌وجوی مسیرهای شناخته‌شده، و در آخر از خود PATH.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $msbuild = $null
+          if (Test-Path $vswhere) {
+            $install = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
+            if ($install) {
+              $candidate = Join-Path $install 'MSBuild\Current\Bin\amd64\msbuild.exe'
+              if (Test-Path $candidate) { $msbuild = Get-Item $candidate }
+            }
+          }
+          if (-not $msbuild) {
+            $roots = @('C:\Program Files\Microsoft Visual Studio\2022',
+                       'C:\Program Files (x86)\Microsoft Visual Studio\2022',
+                       'C:\Program Files\Microsoft Visual Studio\18',
+                       'C:\Program Files\Microsoft Visual Studio\17.0')
+            foreach ($r in $roots) {
+              if (-not (Test-Path $r)) { continue }
+              $msbuild = Get-ChildItem $r -Recurse -Filter msbuild.exe -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match 'amd64' } | Select-Object -First 1
+              if ($msbuild) { break }
+            }
+          }
+          if (-not $msbuild) {
+            $cmd = Get-Command msbuild.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $msbuild = Get-Item $cmd.Source }
+          }
+          if (-not $msbuild) {
+            Write-Host "Visual Studio installs:"
+            Get-ChildItem 'C:\Program Files\Microsoft Visual Studio' -Depth 1 -ErrorAction SilentlyContinue |
+              Select-Object -ExpandProperty FullName | Write-Host
+            throw 'msbuild not found'
+          }
+          Write-Host "msbuild: $($msbuild.FullName)"
           & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /m /v:minimal
           if ($LASTEXITCODE -ne 0) { throw "driver build failed with $LASTEXITCODE" }
           $sys = "native\minifilter\x64\Release\ManticoreMinifilter.sys"
