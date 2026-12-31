@@ -125,6 +125,21 @@ jobs:
           }
           # گزینهٔ -FileLogger تا خط فرمان واقعی لینک (link.exe ... /DEFAULTLIB:FltMgr.lib)
           # در لاگ بماند و اگر باز هم نماد حل نشد، علتش قابل دیدن باشد.
+          # در targets درایور فیلتر، آیتم Link (AdditionalDependencies) اعمال
+          # نمی‌شود؛ به‌جایش آیتم LinkLibraryDependencies/پروپرتی Link اضافه را
+          # از طریق یک .props موقت تزریق می‌کنیم که پیش از targets خوانده شود.
+          $propsPath = Join-Path $env:RUNNER_TEMP 'fltmgr.props'
+          $fltLib = Join-Path $kitsLib 'km\x64\FltMgr.lib'
+          @"
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemDefinitionGroup>
+    <Link>
+      <AdditionalDependencies>$fltLib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>
+"@ | Set-Content -Path $propsPath -Encoding UTF8
+          Write-Host "injected props: $propsPath ($fltLib)"
           $logFile = Join-Path $env:RUNNER_TEMP 'driver-build.log'
           # AdditionalDependencies را روی خط فرمان هم می‌دهیم: در targets درایور
           # مقدار ItemDefinitionGroup.Link نادیده گرفته شد و لینک FltMgr.lib را
@@ -138,7 +153,7 @@ jobs:
               ForEach-Object { Write-Host "lib: $($_.Name)" }
             throw "FltMgr.lib not found under $kitsLib\km\x64"
           }
-          & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=$wdkVer @extra /p:WindowsKitsLibDir="$kitsLib" /p:AdditionalDependencies="$kitsLib\km\x64\FltMgr.lib" /m /v:normal "-fl" "-flp:LogFile=$logFile;Verbosity=diagnostic"
+          & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=$wdkVer @extra /p:ForceImportBeforeCppTargets="$propsPath" /p:WindowsKitsLibDir="$kitsLib" /p:AdditionalDependencies="$kitsLib\km\x64\FltMgr.lib" /m /v:normal "-fl" "-flp:LogFile=$logFile;Verbosity=diagnostic"
           if (Test-Path $logFile) {
             $hits = Select-String -Path $logFile -Pattern 'FltMgr|AdditionalDependencies|link\.exe|/DEFAULTLIB' -SimpleMatch:$false -ErrorAction SilentlyContinue
             $hits | Select-Object -First 20 | ForEach-Object { Write-Host $_.Line }
