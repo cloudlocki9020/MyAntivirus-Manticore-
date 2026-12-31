@@ -30,6 +30,21 @@ jobs:
             Where-Object { $_.Name -match '^10\.' } | Sort-Object Name -Descending | Select-Object -First 1
           if (-not $wdk) { throw 'WDK headers not found after install' }
           Write-Host "WDK: $($wdk.FullName)"
+          # fltKernel.h (فیلتر مینی‌فیلتر) فقط در WDK هست و با نصب WDK باید در
+          # Include\<ver>\km بیاید؛ اگر نبود، بیلد معنی ندارد و همین‌جا شفاف
+          # شکست می‌دهیم (نه با C1083 گیج‌کننده در گام بعد).
+          $flt = Join-Path $wdk.FullName 'km\fltKernel.h'
+          if (-not (Test-Path $flt)) {
+            $found = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Include' -Recurse -Filter fltKernel.h -ErrorAction SilentlyContinue |
+              Select-Object -First 1
+            if (-not $found) {
+              Write-Host "Include dirs:"
+              Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Include' -Directory -ErrorAction SilentlyContinue |
+                Select-Object -ExpandProperty FullName | Write-Host
+              throw 'fltKernel.h not found: WDK did not install the filter manager headers'
+            }
+            Write-Host "fltKernel.h: $($found.FullName)"
+          } else { Write-Host "fltKernel.h: $flt" }
 
       - name: Build driver (x64 Release)
         shell: pwsh
