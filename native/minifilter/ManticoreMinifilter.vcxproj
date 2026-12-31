@@ -38,12 +38,13 @@
   <ItemGroup>
     <ClCompile Include="ManticoreMinifilter.c" />
   </ItemGroup>
-  <ItemGroup>
+  <ItemDefinitionGroup>
     <!-- کتابخانهٔ Filter Manager: بدون آن، FltRegisterFilter/FltSendMessage/...
          در لینک حل نمی‌شوند (LNK2019). -->
-    <LinkLibraryDependencies>true</LinkLibraryDependencies>
-    <AdditionalDependencies>FltMgr.lib;%(AdditionalDependencies)</AdditionalDependencies>
-  </ItemGroup>
+    <Link>
+      <AdditionalDependencies>FltMgr.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <FilesToPackage Include="ManticoreMinifilter.inf" />
   </ItemGroup>
