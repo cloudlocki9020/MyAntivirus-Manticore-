@@ -126,7 +126,10 @@ jobs:
           # گزینهٔ -FileLogger تا خط فرمان واقعی لینک (link.exe ... /DEFAULTLIB:FltMgr.lib)
           # در لاگ بماند و اگر باز هم نماد حل نشد، علتش قابل دیدن باشد.
           $logFile = Join-Path $env:RUNNER_TEMP 'driver-build.log'
-          & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=$wdkVer @extra /m /v:normal "-fl" "-flp:LogFile=$logFile;Verbosity=diagnostic"
+          # AdditionalDependencies را روی خط فرمان هم می‌دهیم: در targets درایور
+          # مقدار ItemDefinitionGroup.Link نادیده گرفته شد و لینک FltMgr.lib را
+          # نداشت (/NODEFAULTLIB در خروجی link.exe دیده شد).
+          & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=$wdkVer @extra /p:AdditionalDependencies=FltMgr.lib /m /v:normal "-fl" "-flp:LogFile=$logFile;Verbosity=diagnostic"
           if (Test-Path $logFile) {
             $hits = Select-String -Path $logFile -Pattern 'FltMgr|AdditionalDependencies|link\.exe|/DEFAULTLIB' -SimpleMatch:$false -ErrorAction SilentlyContinue
             $hits | Select-Object -First 20 | ForEach-Object { Write-Host $_.Line }
