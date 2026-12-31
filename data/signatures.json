@@ -1,6 +1,6 @@
 {
-  "Version": "2.21.14",
-  "UpdatedAt": "2026-12-31T10:51:11Z",
+  "Version": "2.21.13",
+  "UpdatedAt": "2026-12-28T05:52:13Z",
   "Entries": [
     {
       "Name": "Script.PowerShell.EncodedDownload",
@@ -106300,106 +106300,6 @@
       "Rule": "\nrule ek_submissions_2\t\t\t\t\n{\nmeta:\n\tauthor = \"@abhinavbom\"\n\tmaltype = \"NA\"\n\tversion = \"0.1\"\n\tdescription = \"Detects pcaps uploaded to VT and matches IDS detections for Exploit kits\"\n\tdate = \"23/06/2015\"\nstrings:\n\t$magic = {D4 C3 B2 A1}\ncondition:\n all of them\n}\n",
       "Family": "ek",
       "Vendor": "yara-rules-community",
-      "Confidence": 80,
-      "FuzzyThreshold": 0.85
-    },
-    {
-      "Name": "elastic-protections.Windows_Trojan_BabaDeda_8063edab",
-      "Severity": "High",
-      "Description": "YARA rule Windows_Trojan_BabaDeda_8063edab (Windows_Trojan_BabaDeda.yar)",
-      "Rule": "rule Windows_Trojan_BabaDeda_8063edab {\n    meta:\n        author = \"Elastic Security\"\n        id = \"8063edab-b285-4b64-8415-90e4c87e4204\"\n        fingerprint = \"5bd80e0453a287b47cf3d01e9b2276598d1e333a7f3592629d54fc14a674b7d5\"\n        creation_date = \"2026-12-18\"\n        last_modified = \"2026-12-28\"\n        threat_name = \"Windows.Trojan.BabaDeda\"\n        severity = 100\n        arch_context = \"x86\"\n        scan_context = \"file, memory\"\n        license = \"Elastic License v2\"\n        os = \"windows\"\n    strings:\n        $a1 = { B9 DA DE BA BA 48 39 48 ?? 74 ?? 48 8B 44 24 ?? B9 DA DE BA BA 48 89 48 ?? }\n        $a2 = { 48 6B 44 24 ?? 07 48 6B 4C 24 ?? 03 48 03 C1 48 89 44 24 ?? 48 8B 04 24 48 8B 4C 24 ?? 48 39 48 08 }\n        $a3 = { 48 6B 00 0B 48 8B 4C 24 30 48 6B 49 20 05 48 03 C1 }\n        $a4 = { 48 8B 44 24 30 C7 40 14 07 00 00 00 48 8B 44 24 30 C6 40 10 01 48 8B 44 24 30 8A 40 11 }\n    condition:\n all of them\n}\n",
-      "Family": "Windows",
-      "Vendor": "elastic-protections",
-      "Confidence": 80,
-      "FuzzyThreshold": 0.85
-    },
-    {
-      "Name": "elastic-protections.Windows_Trojan_MasonRAT_355fc865",
-      "Severity": "High",
-      "Description": "YARA rule Windows_Trojan_MasonRAT_355fc865 (Windows_Trojan_MasonRAT.yar)",
-      "Rule": "rule Windows_Trojan_MasonRAT_355fc865 {\n    meta:\n        author = \"Elastic Security\"\n        id = \"355fc865-a038-4682-8c47-3389b12078c8\"\n        fingerprint = \"1b66ce8cfdc929219c883eda95c94b9d168c4f89a4361997cb5a27e8d07405f4\"\n        creation_date = \"2026-12-16\"\n        last_modified = \"2026-12-28\"\n        threat_name = \"Windows.Trojan.MasonRAT\"\n        reference_sample = \"12efa74feb6371e19878b3e3b003d84caa78e4c6a9eb998c9afee6982afec5d4\"\n        severity = 100\n        arch_context = \"x86\"\n        scan_context = \"file, memory\"\n        license = \"Elastic License v2\"\n        os = \"windows\"\n    strings:\n        $identity_name = \"MasonRAT\" ascii wide fullword\n        $identity_group = \"MasonGroup\" wide fullword\n        $plugin_camera = \"GETWCamPlu\" wide fullword\n        $plugin_sound = \"GETWsoundPlu\" wide fullword\n        $legacy_files = \"FileManagerSplitFileManagerSplit\" wide fullword\n        $legacy_install = \"InstallngC\" wide fullword\n        $encoded_name = \"TWFzb25SQVQ=\" wide\n        $encoded_group = \"TWFzb25Hcm91cA==\" wide\n        $encoded_camera = \"R0VUV0NhbVBsdQ==\" wide\n        $encoded_sound = \"R0VUV3NvdW5kUGx1\" wide\n    condition:\n all of them\n}\n",
-      "Family": "Windows",
-      "Vendor": "elastic-protections",
-      "Confidence": 80,
-      "FuzzyThreshold": 0.85
-    },
-    {
-      "Name": "elastic-protections.Windows_Trojan_Winos_464b8a2e",
-      "Severity": "High",
-      "Description": "YARA rule Windows_Trojan_Winos_464b8a2e (Windows_Trojan_Winos.yar)",
-      "Rule": "rule Windows_Trojan_Winos_464b8a2e {\n    meta:\n        author = \"Elastic Security\"\n        id = \"464b8a2e-851c-45eb-89fe-ea265b01514a\"\n        fingerprint = \"ba62f818338b287546259ed7a224cc2bdc90dbac7c21851d122c9bdf04d0e36c\"\n        creation_date = \"2025-05-08\"\n        last_modified = \"2026-12-28\"\n        threat_name = \"Windows.Trojan.Winos\"\n        reference_sample = \"ea57f741eeb76fb77cd84fbb1ff7b33d00772b751d20cbc0ce8dc3278db141af\"\n        severity = 100\n        arch_context = \"x86, arm64\"\n        scan_context = \"file, memory\"\n        license = \"Elastic License v2\"\n        os = \"windows\"\n    strings:\n        $a1 = \"CLSID\\\\{%.8X-%.4X-%.4X-%.2X%.2X-%.2X%.2X%.2X%.2X%.2X%.2X}\" wide fullword\n        $a2 = \"d33f351a4aeea5e608853d1a56661059\\x00\" ascii wide\n        $a3 = \"%s-%04d%02d%02d-%02d%02d%02d.dmp\" ascii wide fullword\n        $a4 = \"tracerpt.exe\" ascii wide fullword\n        $a5 = \"Software\\\\Tencent\\\\Plugin\\\\VAS\" wide fullword\n        $a6 = \"onlyloadinmyself\" wide fullword\n        $a7 = \"IpDatespecial\" wide fullword\n        $a8 = \"IpDates_info\\x00\" ascii wide\n        $a9 = \"Console\\\\0\" wide fullword\n        $a10 = \"Console\\\\1\" wide fullword\n    condition:\n all of them\n}\n",
-      "Family": "Windows",
-      "Vendor": "elastic-protections",
-      "Confidence": 80,
-      "FuzzyThreshold": 0.85
-    },
-    {
-      "Name": "elastic-protections.Windows_Trojan_Winos_09712296",
-      "Severity": "High",
-      "Description": "YARA rule Windows_Trojan_Winos_09712296 (Windows_Trojan_Winos.yar)",
-      "Rule": "\nrule Windows_Trojan_Winos_09712296 {\n    meta:\n        author = \"Elastic Security\"\n        id = \"09712296-a5f4-496a-bdfa-41c69f80ee37\"\n        fingerprint = \"74083db8d9e8b14f20747c247d97cae9dc100ee108622e409bf1c3c1091150e4\"\n        creation_date = \"2026-12-15\"\n        last_modified = \"2026-12-28\"\n        threat_name = \"Windows.Trojan.Winos\"\n        reference_sample = \"552979404ae8a580371c2994ca352718dfe33353c33f1b82a6b2a3433535d670\"\n        severity = 100\n        arch_context = \"x86\"\n        scan_context = \"file, memory\"\n        license = \"Elastic License v2\"\n        os = \"windows\"\n    strings:\n        $socket_tcp = \".?AVCTcpSocket@@\\x00\"\n        $socket_base = \".?AVISocketBase@@\\x00\"\n        $manager_kernel = \".?AVCKernelManager@@\\x00\"\n        $plugin_marker = \"plugmark\\x00\"\n        $plugin_manager = \".?AVCManager@@\\x00\"\n        $manager_login = \".?AVCLoginManager@@\\x00\"\n    condition:\n all of them\n}\n",
-      "Family": "Windows",
-      "Vendor": "elastic-protections",
-      "Confidence": 80,
-      "FuzzyThreshold": 0.85
-    },
-    {
-      "Name": "elastic-protections.Windows_Trojan_Winos_cdb430a2",
-      "Severity": "High",
-      "Description": "YARA rule Windows_Trojan_Winos_cdb430a2 (Windows_Trojan_Winos.yar)",
-      "Rule": "\nrule Windows_Trojan_Winos_cdb430a2 {\n    meta:\n        author = \"Elastic Security\"\n        id = \"cdb430a2-b8a6-41ac-b7ce-8aa950fb9ea8\"\n        fingerprint = \"19b3a1fb316f0f1a21bd023a4f259fac849c239a82eec26d5e7c1e4a8c40c68b\"\n        creation_date = \"2026-12-15\"\n        last_modified = \"2026-12-28\"\n        threat_name = \"Windows.Trojan.Winos\"\n        reference_sample = \"0cd0ff669e4935405658f314f1754e2730a6706333ab5d3fca4b0654b68c2b7c\"\n        severity = 100\n        arch_context = \"x86\"\n        scan_context = \"file, memory\"\n        license = \"Elastic License v2\"\n        os = \"windows\"\n    strings:\n        $endpoint_1f = \"p1:\\x00o1:\" wide fullword\n        $endpoint_1r = \"o1:\\x00p1:\" wide fullword\n        $endpoint_2f = \"p2:\\x00o2:\" wide fullword\n        $endpoint_2r = \"o2:\\x00p2:\" wide fullword\n        $endpoint_3f = \"p3:\\x00o3:\" wide fullword\n        $endpoint_3r = \"o3:\\x00p3:\" wide fullword\n        $schema_f = \"bb:\\x00bz:\" wide fullword\n        $schema_r = \"bz:\\x00bb:\" wide fullword\n    condition:\n all of them\n}\n",
-      "Family": "Windows",
-      "Vendor": "elastic-protections",
-      "Confidence": 80,
-      "FuzzyThreshold": 0.85
-    },
-    {
-      "Name": "elastic-protections.Windows_Trojan_Winos_127b6467",
-      "Severity": "High",
-      "Description": "YARA rule Windows_Trojan_Winos_127b6467 (Windows_Trojan_Winos.yar)",
-      "Rule": "\nrule Windows_Trojan_Winos_127b6467 {\n    meta:\n        author = \"Elastic Security\"\n        id = \"127b6467-fa3e-4973-8b6f-7e5fc48542c4\"\n        fingerprint = \"d0f80a8a8581ccd3f27a140df326dc59a52f9b8575a16939c8681e9bc1a4671b\"\n        creation_date = \"2026-12-15\"\n        last_modified = \"2026-12-28\"\n        threat_name = \"Windows.Trojan.Winos\"\n        reference_sample = \"8509942897b037d3476c3d08be13911790e190e8ec10ee219618ef6939b227ee\"\n        severity = 100\n        arch_context = \"x86\"\n        scan_context = \"file, memory\"\n        license = \"Elastic License v2\"\n        os = \"windows\"\n    strings:\n        $schema_version = \"|bb:\" wide\n        $schema_keylogger = \"|jp:\" wide\n        $loader_inbound = \"RemoteController_Inbound_Rule\" wide fullword\n        $loader_outbound = \"RemoteController_Outbound_Rule\" wide fullword\n        $loader_write = \"Failed to write shellcode to file.\" wide fullword\n        $loader_watchdog = \"ServiceController\" wide fullword\n    condition:\n all of them\n}\n",
-      "Family": "Windows",
-      "Vendor": "elastic-protections",
-      "Confidence": 80,
-      "FuzzyThreshold": 0.85
-    },
-    {
-      "Name": "elastic-protections.Windows_Trojan_Winos_ef62263b",
-      "Severity": "High",
-      "Description": "YARA rule Windows_Trojan_Winos_ef62263b (Windows_Trojan_Winos.yar)",
-      "Rule": "\nrule Windows_Trojan_Winos_ef62263b {\n    meta:\n        author = \"Elastic Security\"\n        id = \"ef62263b-1c27-4d7f-9e8b-f5a43b91fc87\"\n        fingerprint = \"b1f09d0e186ead00c5f36d555d456c3647a518e8da4ac8df1a092d2a71b9c5dc\"\n        creation_date = \"2026-12-16\"\n        last_modified = \"2026-12-28\"\n        threat_name = \"Windows.Trojan.Winos\"\n        reference_sample = \"c70da37a86b1ee1fc8f152b0075e70cd1f18fb4c8818c77c96620b642a016a43\"\n        severity = 100\n        arch_context = \"x86\"\n        scan_context = \"file, memory\"\n        license = \"Elastic License v2\"\n        os = \"windows\"\n    strings:\n        $a1 = { C7 85 ?? ?? ?? ?? 7B 76 55 5F C7 85 ?? ?? ?? ?? 21 6A 57 57 C7 85 ?? ?? ?? ?? 2E 00 64 00 C7 85 ?? ?? ?? ?? 6C 00 6C 00 C7 85 ?? ?? ?? ?? 5F 00 62 00 C7 85 ?? ?? ?? ?? 69 00 6E 00 }\n    condition:\n all of them\n}\n",
-      "Family": "Windows",
-      "Vendor": "elastic-protections",
-      "Confidence": 80,
-      "FuzzyThreshold": 0.85
-    },
-    {
-      "Name": "elastic-protections.Windows_Trojan_XWorm_0af26e5a",
-      "Severity": "High",
-      "Description": "YARA rule Windows_Trojan_XWorm_0af26e5a (Windows_Trojan_XWorm.yar)",
-      "Rule": "\nrule Windows_Trojan_XWorm_0af26e5a {\n    meta:\n        author = \"Elastic Security\"\n        id = \"0af26e5a-ca7f-44b6-97a3-d148ed23c590\"\n        fingerprint = \"192903e5f953040bc6ccf691868e0c43c0e57e841ee22dc42c0956864e386be9\"\n        creation_date = \"2026-12-16\"\n        last_modified = \"2026-12-28\"\n        threat_name = \"Windows.Trojan.XWorm\"\n        reference_sample = \"033ce1aeffbcb404c1f92886640573cd12440e5d03b96e3e1511eadbf857988d\"\n        severity = 100\n        arch_context = \"x86\"\n        scan_context = \"file, memory\"\n        license = \"Elastic License v2\"\n        os = \"windows\"\n    strings:\n        $anchor_error = \"Err HWID\" wide fullword\n        $anchor_plugin = \"savePlugin\" wide fullword\n        $protocol_chat = \"Xchat\" wide fullword\n        $protocol_offline = \"OfflineGet\" wide fullword\n        $protocol_url = \"Urlhide\" wide fullword\n        $protocol_uac = \"UACFunc\" ascii wide fullword\n    condition:\n all of them\n}\n",
-      "Family": "Windows",
-      "Vendor": "elastic-protections",
-      "Confidence": 80,
-      "FuzzyThreshold": 0.85
-    },
-    {
-      "Name": "elastic-protections.Windows_Trojan_XWorm_2eea70dd",
-      "Severity": "High",
-      "Description": "YARA rule Windows_Trojan_XWorm_2eea70dd (Windows_Trojan_XWorm.yar)",
-      "Rule": "\nrule Windows_Trojan_XWorm_2eea70dd {\n    meta:\n        author = \"Elastic Security\"\n        id = \"2eea70dd-3110-45d3-b53f-6b6dcb79aada\"\n        fingerprint = \"2739b1245f243512301e54df07596a7d3ef9e82969351ff3cf844f63a4dcc75c\"\n        creation_date = \"2026-12-16\"\n        last_modified = \"2026-12-28\"\n        threat_name = \"Windows.Trojan.XWorm\"\n        reference_sample = \"033ce1aeffbcb404c1f92886640573cd12440e5d03b96e3e1511eadbf857988d\"\n        severity = 100\n        arch_context = \"x86\"\n        scan_context = \"file, memory\"\n        license = \"Elastic License v2\"\n        os = \"windows\"\n    strings:\n        $chat = \"Xchat\" wide fullword\n        $offline_get = \"OfflineGet\" wide fullword\n        $offline_keylogger = \"OfflineKeylogger\" wide fullword\n        $url = \"Urlhide\" wide fullword\n        $uac = \"UACFunc\" ascii wide fullword\n    condition:\n all of them\n}\n",
-      "Family": "Windows",
-      "Vendor": "elastic-protections",
-      "Confidence": 80,
-      "FuzzyThreshold": 0.85
-    },
-    {
-      "Name": "elastic-protections.Windows_Trojan_XWorm_041f28c2",
-      "Severity": "High",
-      "Description": "YARA rule Windows_Trojan_XWorm_041f28c2 (Windows_Trojan_XWorm.yar)",
-      "Rule": "\nrule Windows_Trojan_XWorm_041f28c2 {\n    meta:\n        author = \"Elastic Security\"\n        id = \"041f28c2-5683-412a-983c-1ceb9a8e1353\"\n        fingerprint = \"05f7ae84eb29a57e55f95ff2814c98254a7f107e55428b063f3b11ec51b60678\"\n        creation_date = \"2026-12-16\"\n        last_modified = \"2026-12-28\"\n        threat_name = \"Windows.Trojan.XWorm\"\n        reference_sample = \"033ce1aeffbcb404c1f92886640573cd12440e5d03b96e3e1511eadbf857988d\"\n        severity = 100\n        arch_context = \"x86\"\n        scan_context = \"file, memory\"\n        license = \"Elastic License v2\"\n        os = \"windows\"\n    strings:\n        $offline = \"OfflineKeylogger Not Enabled\" wide fullword\n        $plugins = \"Plugins Removed!\" wide fullword\n        $plugin_error = \"Plugin Error!\" wide fullword\n        $hwid_error = \"Err HWID\" wide fullword\n    condition:\n all of them\n}\n",
-      "Family": "Windows",
-      "Vendor": "elastic-protections",
       "Confidence": 80,
       "FuzzyThreshold": 0.85
     }
