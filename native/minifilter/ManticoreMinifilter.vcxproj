@@ -53,6 +53,10 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <FilesToPackage Include="ManticoreMinifilter.inf" />
+    <!-- کتابخانهٔ Filter Manager را در گروه‌های کتابخانهٔ targets درایور
+         می‌گذاریم؛ آیتم Link/AdditionalDependencies در این targets اعمال نمی‌شد. -->
+    <Library Include="$(WindowsKitsLibDir)\km\x64\FltMgr.lib" />
+    <LinkLibraryDependencies Include="$(WindowsKitsLibDir)\km\x64\FltMgr.lib" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
