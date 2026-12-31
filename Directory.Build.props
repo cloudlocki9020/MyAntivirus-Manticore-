@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>2.36.0</Version>
+    <Version>2.37.0</Version>
     <LangVersion>12</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -10,9 +10,9 @@
     <TreatWarningsAsErrors Condition="'$(CI)' != 'true'">false</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
-    <VersionPrefix>2.36.0</VersionPrefix>
-    <AssemblyVersion>2.36.0.0</AssemblyVersion>
-    <FileVersion>2.36.0.0</FileVersion>
+    <VersionPrefix>2.37.0</VersionPrefix>
+    <AssemblyVersion>2.37.0.0</AssemblyVersion>
+    <FileVersion>2.37.0.0</FileVersion>
     <Product>Manticore Security Suite</Product>
     <Company>Manticore</Company>
     <Authors>Manticore</Authors>
