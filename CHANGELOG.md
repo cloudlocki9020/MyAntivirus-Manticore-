@@ -3,9 +3,36 @@
 این فایل تاریخچهٔ نسخه‌ها را یک‌جا نگه می‌دارد. قالب: [Keep a Changelog](https://keepachangelog.com/fa/1.1.0/)
 و شماره‌گذاری معنایی (Major.Minor.Patch).
 
-نسخهٔ جاری: **۲٫۳۷٫۰**
+نسخهٔ جاری: **۲٫۳۷٫۱**
 
 ---
+
+## [2.37.1] — ساخت واقعی درایور مینی‌فیلتر در CI
+
+### درایور مینی‌فیلتر (`.sys`)
+
+جاب `Driver (WDK build)` روی `v2.36.0` و `v2.37.0` قرمز بود و هیچ `.sys` تولید
+نمی‌شد. زنجیرهٔ خطاها بسته شد:
+
+- **پیدا کردن msbuild**: رانر `windows-latest` دیگر VS 2022 ندارد (VS 18)؛
+  کشف با `vswhere` و مسیرهای شناخته‌شدهٔ VS 2022/2026/17.0.
+- **نسخهٔ WDK**: `WindowsTargetPlatformVersion` دقیق (`10.0.26100.0`) پاس داده
+  می‌شود و وجود `km\fltKernel.h` پس از نصب WDK بررسی می‌شود.
+- **تسک DriverKit**: WDK نسخهٔ ۱۷٫۰ تسک دارد و targets نسخهٔ ۱۸٫۰ می‌خواست
+  (`MSB4062`)؛ `DriverKitTaskVersion=17.0` و نگاشت موقت dll به نام ۱۸٫۰.
+- **کد درایور**: `PMANTICORE_MESSAGE` تعریف شد، امضای `ManticoreUnload` به
+  `NTSTATUS(FLT_FILTER_UNLOAD_FLAGS)` اصلاح شد و پارامتر timeout نامعتبر از
+  `ZwReadFile` حذف شد (با `/WX` خطا می‌شدند).
+- **لینک `FltMgr.lib`**: `AdditionalDependencies`/`AdditionalLibraryDirectories`
+  در targets درایور اعمال نمی‌شدند (`LNK2019` × ۱۳)؛ کتابخانه از گروه‌های
+  `Library`/`LinkLibraryDependencies` با مسیر کامل `Lib\10.0.26100.0\km\x64`
+  لینک می‌شود.
+- **امضا**: `EnableSigntask=false`/`SignMode=Off` چون امضای EV/Attestation در
+  CI نیست (`SIGNTASK: No file digest algorithm specified`).
+
+جاب `Driver (WDK build)` اکنون سبز است و `.sys`/`.inf` را به‌عنوان آرتیفکت
+`minifilter-driver` نگه می‌دارد. امضای EV و Attestation همچنان محیطی است
+(`docs/code-signing.md`) و درایور امضانشده در هیچ بسته‌ای نصب نمی‌شود.
 
 ## [2.37.0] — پوشش کامل‌تر رمزگشایی PDF و مستندات تازه
 
