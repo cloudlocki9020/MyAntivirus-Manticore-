@@ -71,8 +71,8 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 
 Documentation: `docs/SECURITY.md` (threat model, guarantees and vulnerability
 disclosure policy), `CHANGELOG.md` (release history),
-`docs/Manticore-Technical-Assessment-2.37.0-FA.pdf` (Persian, current) and
-`...-2.37.0-EN.pdf` (English, current), their sources `...-FA.md` / `...-EN.md`,
+`docs/Manticore-Technical-Assessment-2.37.0-FA.pdf` (Persian, 2.37.0 release) and
+`...-2.37.0-EN.pdf` (English, 2.37.0 release), their sources `...-FA.md` / `...-EN.md`,
 `docs/RELEASE-NOTES-2.37.0-FA.md`, `docs/SLA-FA.md` (service levels),
 `docs/COMMERCIAL-ROADMAP-FA.md` (roadmap and open items),
 `landing/status.html` + `status.json` (live status of the feed sources) and
@@ -130,6 +130,15 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 ```
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
+
+## 2.37.2 — هم‌ترازی نسخه‌ها
+
+* **نسخهٔ بسته‌ها**: `Directory.Build.props`، `installer/Manticore.wxs` و
+  `tools/check-setup-package.ps1` از ۲٫۳۷٫۰ به ۲٫۳۷٫۲ به‌روز شد تا نسخهٔ داخلی
+  بسته‌ها با نام بسته و تگ یکی باشد.
+* **مستندات**: ارجاع‌های نسخه در README به‌صورت «سند ۲٫۳۷٫۰» صریح شد و
+  چک‌لیست انتشار به ۲٫۳۷٫۲ به‌روز شد؛ یادداشت شد که `manifest.json` همراه
+  مخزن فیلد `ml_model_sha256` را ندارد و بازامضای آن کلید خصوصی انتشار می‌خواهد.
 
 ## 2.37.1 — ساخت واقعی درایور مینی‌فیلتر در CI
 
