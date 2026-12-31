@@ -62,9 +62,18 @@ public static class PenetrationSelfTest
         {
             File.WriteAllText(path, Eicar);
             var result = engine.ScanFile(path);
-            var passed = result.IsThreat && result.Threat?.ThreatName == "EICAR-Test-File";
+            // هر نام تشخیصی که به EICAR اشاره کند قبول است، نه فقط «EICAR-Test-File»:
+            // پایگاه امضا چند قاعدهٔ YARA هم دارد که روی همان رشته تطبیق می‌کنند
+            // (yara-rules-community.eicar، Neo23x0.SUSP_Just_EICAR،
+            // elastic-protections.Multi_EICAR…) و چون قواعد بر اساس Severity نزولی
+            // مرتب می‌شوند، ممکن است یکی از آن‌ها (Severity=High) زودتر از امضای
+            // اصلی (Severity=Low) تطبیق بخورد. آن‌وقت تست با اینکه EICAR واقعاً
+            // شناسایی شده بود، FAIL می‌داد.
+            var name = result.Threat?.ThreatName;
+            var passed = result.IsThreat && !string.IsNullOrEmpty(name)
+                && name.Contains("EICAR", StringComparison.OrdinalIgnoreCase);
             return new SelfTestCheck("eicar-detection", passed,
-                passed ? $"detected {result.Threat!.ThreatName} via {result.Threat.DetectionType}"
+                passed ? $"detected {name} via {result.Threat!.DetectionType}"
                        : "EICAR was NOT detected");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -109,15 +109,23 @@ jobs:
           # قواعد جدید فقط اگر معتبر باشند وارد شده‌اند؛ خلاصه در خروجی JSON بالاست.
 
       - name: Sign the merged database
+        id: sign
         env:
           SIGNING_KEY_PEM: ${{ secrets.SIGNING_KEY_PEM }}
           SIGNING_KEY_ID: ${{ vars.SIGNING_KEY_ID }}
         shell: pwsh
         run: |
           if (-not $env:SIGNING_KEY_PEM) {
-            Write-Host "SIGNING_KEY_PEM is not configured; keeping the existing signed manifest."
+            # بدون کلید امضا، manifest قدیمی می‌ماند و با پایگاه تازه ناسازگار است.
+            # پیش‌تر همین‌جا بی‌صدا exit 0 می‌زد و گام «Verify the shipped
+            # database» بعدی با FAIL database hash/entry count/version می‌شکست
+            # (اجرای شبانه هر شب قرمز می‌شد). اکنون صریح اعلام می‌کنیم که امضا
+            # نشده تا گام verify و commit همان را در نظر بگیرند.
+            Write-Host "SIGNING_KEY_PEM is not configured; the merged database will NOT be signed."
+            "signed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             exit 0
           }
+          "signed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           $keyId = if ($env:SIGNING_KEY_ID) { $env:SIGNING_KEY_ID } else { "manticore-release-local" }
           $keyPath = Join-Path $env:RUNNER_TEMP "signing.pem"
           # کلید خصوصی فقط در فایل موقت می‌نشیند و در پایان (حتی در خطا) حذف
@@ -145,14 +153,23 @@ jobs:
         shell: pwsh
         run: |
           $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
-          & dotnet $cli check-manifest data
-          if ($LASTEXITCODE -ne 0) { throw "manifest/database are not consistent" }
+          $signed = "${{ steps.sign.outputs.signed }}"
           # پوشهٔ داده صریح پاس داده می‌شود: روی رانر تازه، FindDataDir پوشهٔ
           # %LOCALAPPDATA%\Manticore\data را ندارد و به پوشهٔ کنار باینری
           # (بدون پایگاه) می‌افتاد؛ آن‌وقت selftest پایگاه خالی را می‌آزمود و
           # EICAR را «شناسایی‌نشده» گزارش می‌کرد.
           & dotnet $cli selftest data
           if ($LASTEXITCODE -ne 0) { throw "selftest failed" }
+          if ($signed -eq "true") {
+            & dotnet $cli check-manifest data
+            if ($LASTEXITCODE -ne 0) { throw "manifest/database are not consistent" }
+          }
+          else {
+            # بدون کلید امضا (signed=false) هیچ manifest تازه‌ای ساخته نشده و
+            # check-manifest حتماً FAIL می‌دهد؛ پس به‌جای شکستن اجرا فقط هشدار
+            # می‌دهیم. selftest بالا همچنان واقعاً اجرا شد.
+            Write-Host "::warning title=manifest::SIGNING_KEY_PEM is not configured; manifest check skipped (database is unsigned)"
+          }
 
       - name: Commit refreshed data
         shell: pwsh
@@ -163,7 +180,12 @@ jobs:
           git add data/signatures.json data/manifest.json data/keys
           $changed = git status --porcelain
           if (-not $changed) { Write-Host "nothing changed"; exit 0 }
-          git commit -m "chore(data): nightly feed refresh + signed manifest"
+          $msg = if ("${{ steps.sign.outputs.signed }}" -eq "true") {
+            "chore(data): nightly feed refresh + signed manifest"
+          } else {
+            "chore(data): nightly feed refresh (manifest not re-signed)"
+          }
+          git commit -m $msg
           git push
 
       - name: Upload data snapshot
