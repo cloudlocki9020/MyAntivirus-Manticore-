@@ -31,7 +31,7 @@ typedef struct _MANTICORE_MESSAGE {
     UINT16 PathLength;
     UINT32 ProcessId;
     WCHAR Path[1];
-} MANTICORE_MESSAGE;
+} MANTICORE_MESSAGE, *PMANTICORE_MESSAGE;
 
 static PFLT_FILTER g_Filter = NULL;
 static PFLT_PORT g_ServerPort = NULL;
