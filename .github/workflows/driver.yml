@@ -84,7 +84,14 @@ jobs:
             throw 'msbuild not found'
           }
           Write-Host "msbuild: $($msbuild.FullName)"
-          & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /m /v:minimal
+          # پوشهٔ Include نسخهٔ WDK (بالاترین 10.x) را صریح پاس می‌دهیم: پروژهٔ
+          # WDK برای یافتن km\fltKernel.h به WindowsTargetPlatformVersion دقیق
+          # (10.0.26100.0) نیاز دارد، نه صرفاً «10.0».
+          $wdkVer = (Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Include' -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^10\.' } | Sort-Object Name -Descending | Select-Object -First 1).Name
+          if (-not $wdkVer) { throw 'no Windows Kits 10 include version found' }
+          Write-Host "WindowsTargetPlatformVersion: $wdkVer"
+          & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=$wdkVer /m /v:minimal
           if ($LASTEXITCODE -ne 0) { throw "driver build failed with $LASTEXITCODE" }
           $sys = "native\minifilter\x64\Release\ManticoreMinifilter.sys"
           if (-not (Test-Path $sys)) { throw "driver not produced at $sys" }
