@@ -63,7 +63,6 @@ static NTSTATUS ManticoreReadConnectCookie(VOID)
     UNICODE_STRING path;
     IO_STATUS_BLOCK iosb;
     HANDLE h = NULL;
-    LARGE_INTEGER timeout;
     UCHAR buffer[MANTICORE_CONNECT_COOKIE_BYTES];
     NTSTATUS status;
 
@@ -72,8 +71,7 @@ static NTSTATUS ManticoreReadConnectCookie(VOID)
     status = ZwOpenFile(&h, GENERIC_READ, &oa, &iosb, FILE_SHARE_READ, FILE_SYNCHRONOUS_IO_NONALERT);
     if (!NT_SUCCESS(status)) return status;
 
-    timeout.QuadPart = -10000LL; /* ۱ ثانیه */
-    status = ZwReadFile(h, NULL, NULL, NULL, &iosb, buffer, sizeof(buffer), NULL, (PLARGE_INTEGER)&timeout);
+    status = ZwReadFile(h, NULL, NULL, NULL, &iosb, buffer, sizeof(buffer), NULL, NULL);
     ZwClose(h);
     if (!NT_SUCCESS(status) || iosb.Information != sizeof(buffer)) return STATUS_INVALID_PARAMETER;
 
