@@ -129,7 +129,16 @@ jobs:
           # AdditionalDependencies را روی خط فرمان هم می‌دهیم: در targets درایور
           # مقدار ItemDefinitionGroup.Link نادیده گرفته شد و لینک FltMgr.lib را
           # نداشت (/NODEFAULTLIB در خروجی link.exe دیده شد).
-          & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=$wdkVer @extra /p:AdditionalDependencies=FltMgr.lib /m /v:normal "-fl" "-flp:LogFile=$logFile;Verbosity=diagnostic"
+          # مسیر کامل FltMgr.lib را از طریق WindowsKitsLibDir (و همچنین
+          # AdditionalDependencies) می‌دهیم: targets درایور فیلتر روی SDK معمولی
+          # اعمال نمی‌شود و پیوند کتابخانه را نادیده می‌گیرد.
+          $kitsLib = "C:\Program Files (x86)\Windows Kits\10\Lib\$wdkVer"
+          if (-not (Test-Path (Join-Path $kitsLib 'km\x64\FltMgr.lib'))) {
+            Get-ChildItem (Join-Path $kitsLib 'km\x64') -Filter 'Flt*.lib' -ErrorAction SilentlyContinue |
+              ForEach-Object { Write-Host "lib: $($_.Name)" }
+            throw "FltMgr.lib not found under $kitsLib\km\x64"
+          }
+          & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=$wdkVer @extra /p:WindowsKitsLibDir="$kitsLib" /p:AdditionalDependencies="$kitsLib\km\x64\FltMgr.lib" /m /v:normal "-fl" "-flp:LogFile=$logFile;Verbosity=diagnostic"
           if (Test-Path $logFile) {
             $hits = Select-String -Path $logFile -Pattern 'FltMgr|AdditionalDependencies|link\.exe|/DEFAULTLIB' -SimpleMatch:$false -ErrorAction SilentlyContinue
             $hits | Select-Object -First 20 | ForEach-Object { Write-Host $_.Line }
