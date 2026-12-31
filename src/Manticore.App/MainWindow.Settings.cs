@@ -173,6 +173,7 @@ public partial class MainWindow
             SetChecked(SwitchUsbScan, _settings.UsbScanEnabled);
             SetChecked(SwitchSandbox, _settings.SandboxAnalysisEnabled);
             SetChecked(SwitchMemoryAnalysis, _settings.MemoryAnalysisEnabled);
+            SetChecked(SwitchTlsInspection, _settings.TlsInspectionEnabled);
             // سازندهٔ پنجره پیش از LoadEngine() این متد را صدا می‌زند (ApplyLanguageStatic
             // → RefreshSettingsUi)، پس کنترل‌های XAML هنوز مقدار ندارند و _engine هم null است.
             // قبلاً همین‌جا NullReferenceException می‌داد و برنامه هنگام بالا آمدن کرش می‌کرد.
@@ -428,6 +429,27 @@ public partial class MainWindow
         if (_settingsLoading) return;
         _settings.MemoryAnalysisEnabled = SwitchMemoryAnalysis.IsChecked == true;
         SaveSettings();
+        RefreshLayersUi();
+    }
+
+    /// <summary>
+    /// کلید روشن/خاموش بازرسی TLS. تا پیش از این هیچ کنترلی در رابط کاربری برای
+    /// این پرچم نبود و فقط از راه ویرایش دستی settings.json یا سیاست مرکزی قابل
+    /// روشن‌کردن بود؛ یعنی قابلیت عملاً برای کاربر عادی دست‌نیافتنی بود.
+    /// </summary>
+    private void SwitchTlsInspection_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsLoading) return;
+        _settings.TlsInspectionEnabled = SwitchTlsInspection.IsChecked == true;
+        SaveSettings();
+        // پرچم فقط در Start خوانده می‌شود؛ بدون راه‌اندازی دوبارهٔ لایه‌ها،
+        // روشن‌کردن کلید تا اجرای بعدی برنامه اثری نداشت. اگر لایه‌ها الان
+        // فعال‌اند، خاموش و دوباره (با تنظیمات تازه) راه‌اندازی می‌شوند.
+        if (_advancedProtection is not null)
+        {
+            StopAdvancedProtection();
+            StartAdvancedProtection();
+        }
         RefreshLayersUi();
     }
 
