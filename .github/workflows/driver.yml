@@ -101,9 +101,16 @@ jobs:
           if ($taskDlls.Count -gt 0) {
             $ver = ($taskDlls | Select-Object -First 1).Name -replace '^Microsoft\.DriverKit\.Build\.Tasks\.', '' -replace '\.dll$', ''
             Write-Host "DriverKit task version: $ver"
-            # WindowsDriver.common.targets نسخهٔ تسک را از WDKTaskVersion (پیش‌فرض 18.0)
-            # می‌خواند؛ اینجا به نسخهٔ نصب‌شده (17.0) اصلاح می‌کنیم.
-            $extra += "/p:WDKTaskVersion=$ver"
+            # WindowsDriver.common.targets نسخهٔ تسک را از خصیصهٔ DriverKitTaskVersion
+            # می‌خواند (پیش‌فرض 18.0)؛ به نسخهٔ نصب‌شده (17.0) اصلاح می‌کنیم.
+            $extra += "/p:DriverKitTaskVersion=$ver"
+            # اگر targets همچنان 18.0 بخواهد، نام 18.0 را هم به همان dll موجود
+            # نگاشت می‌کنیم (کپی کوچک، فقط در همین رانر).
+            $target = Join-Path $tasksDir "Microsoft.DriverKit.Build.Tasks.18.0.dll"
+            if (-not (Test-Path $target)) {
+              Copy-Item ($taskDlls | Select-Object -First 1).FullName $target -Force
+              Write-Host "copied $ver dll to 18.0 name for this runner"
+            }
           }
           & $msbuild.FullName native\minifilter\ManticoreMinifilter.vcxproj /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=$wdkVer @extra /m /v:minimal
           if ($LASTEXITCODE -ne 0) { throw "driver build failed with $LASTEXITCODE" }
