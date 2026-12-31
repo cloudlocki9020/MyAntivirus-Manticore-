@@ -39,6 +39,12 @@
     <ClCompile Include="ManticoreMinifilter.c" />
   </ItemGroup>
   <ItemGroup>
+    <!-- کتابخانهٔ Filter Manager: بدون آن، FltRegisterFilter/FltSendMessage/...
+         در لینک حل نمی‌شوند (LNK2019). -->
+    <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    <AdditionalDependencies>FltMgr.lib;%(AdditionalDependencies)</AdditionalDependencies>
+  </ItemGroup>
+  <ItemGroup>
     <FilesToPackage Include="ManticoreMinifilter.inf" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
