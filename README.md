@@ -71,8 +71,9 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 
 Documentation: `docs/SECURITY.md` (threat model, guarantees and vulnerability
 disclosure policy), `CHANGELOG.md` (release history),
-`docs/Manticore-Technical-Assessment-2.37.0-FA.pdf` (Persian, 2.37.0 release) and
-`...-2.37.0-EN.pdf` (English, 2.37.0 release), their sources `...-FA.md` / `...-EN.md`,
+`docs/Manticore-Technical-Assessment-2.37.2-FA.pdf` (Persian, current) and
+`...-2.37.2-EN.pdf` (English, current), their sources `...-FA.md` / `...-EN.md`
+(the 2.37.0 documents are kept in the same folder),
 `docs/RELEASE-NOTES-2.37.0-FA.md`, `docs/SLA-FA.md` (service levels),
 `docs/COMMERCIAL-ROADMAP-FA.md` (roadmap and open items),
 `landing/status.html` + `status.json` (live status of the feed sources) and
