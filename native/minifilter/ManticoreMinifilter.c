@@ -31,7 +31,7 @@ typedef struct _MANTICORE_MESSAGE {
     UINT16 PathLength;
     UINT32 ProcessId;
     WCHAR Path[1];
-} MANTICORE_MESSAGE;
+} MANTICORE_MESSAGE, *PMANTICORE_MESSAGE;
 
 static PFLT_FILTER g_Filter = NULL;
 static PFLT_PORT g_ServerPort = NULL;
@@ -63,7 +63,6 @@ static NTSTATUS ManticoreReadConnectCookie(VOID)
     UNICODE_STRING path;
     IO_STATUS_BLOCK iosb;
     HANDLE h = NULL;
-    LARGE_INTEGER timeout;
     UCHAR buffer[MANTICORE_CONNECT_COOKIE_BYTES];
     NTSTATUS status;
 
@@ -72,8 +71,7 @@ static NTSTATUS ManticoreReadConnectCookie(VOID)
     status = ZwOpenFile(&h, GENERIC_READ, &oa, &iosb, FILE_SHARE_READ, FILE_SYNCHRONOUS_IO_NONALERT);
     if (!NT_SUCCESS(status)) return status;
 
-    timeout.QuadPart = -10000LL; /* ۱ ثانیه */
-    status = ZwReadFile(h, NULL, NULL, NULL, &iosb, buffer, sizeof(buffer), NULL, &timeout);
+    status = ZwReadFile(h, NULL, NULL, NULL, &iosb, buffer, sizeof(buffer), NULL, NULL);
     ZwClose(h);
     if (!NT_SUCCESS(status) || iosb.Information != sizeof(buffer)) return STATUS_INVALID_PARAMETER;
 
@@ -122,12 +120,13 @@ static NTSTATUS ManticorePortConnect(
     return status;
 }
 
-static VOID ManticoreUnload(PDRIVER_OBJECT DriverObject)
+static NTSTATUS ManticoreUnload(FLT_FILTER_UNLOAD_FLAGS Flags)
 {
-    UNREFERENCED_PARAMETER(DriverObject);
+    UNREFERENCED_PARAMETER(Flags);
     if (g_ClientPort) { FltCloseClientPort(g_Filter, &g_ClientPort); g_ClientPort = NULL; }
     if (g_ServerPort) { FltCloseCommunicationPort(g_ServerPort); g_ServerPort = NULL; }
     if (g_Filter) { FltUnregisterFilter(g_Filter); g_Filter = NULL; }
+    return STATUS_SUCCESS;
 }
 
 static BOOLEAN ManticoreSendEvent(

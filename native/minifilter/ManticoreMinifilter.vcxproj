@@ -20,6 +20,11 @@
     </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
+    <!-- امضا در CI انجام نمی‌شود (نیازمند گواهی EV/Attestation است)؛ بدون این
+         خصیصه، SIGNTASK با خطای «No file digest algorithm specified» شکست
+         می‌خورد و بیلد درایور هرگز کامل نمی‌شود. -->
+    <EnableSigntask>false</EnableSigntask>
+    <SignMode>Off</SignMode>
     <ProjectGuid>{7E2E5F5A-9C0B-4A5D-9E1F-3F0B2C9D4A61}</ProjectGuid>
     <RootNamespace>ManticoreMinifilter</RootNamespace>
     <ConfigurationType>Driver</ConfigurationType>
@@ -38,8 +43,25 @@
   <ItemGroup>
     <ClCompile Include="ManticoreMinifilter.c" />
   </ItemGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <!-- کتابخانهٔ Filter Manager: بدون آن، FltRegisterFilter/FltSendMessage/...
+         در لینک حل نمی‌شوند (LNK2019). مسیر کامل چون targets درایور
+         AdditionalLibraryDirectories را هم نادیده گرفت. -->
+    <Link>
+      <AdditionalDependencies>$(WindowsKitsLibDir)\km\x64\FltMgr.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Link>
+      <AdditionalDependencies>$(WindowsKitsLibDir)\km\x64\FltMgr.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <FilesToPackage Include="ManticoreMinifilter.inf" />
+    <!-- کتابخانهٔ Filter Manager را در گروه‌های کتابخانهٔ targets درایور
+         می‌گذاریم؛ آیتم Link/AdditionalDependencies در این targets اعمال نمی‌شد. -->
+    <Library Include="$(WindowsKitsLibDir)\km\x64\FltMgr.lib" />
+    <LinkLibraryDependencies Include="$(WindowsKitsLibDir)\km\x64\FltMgr.lib" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
