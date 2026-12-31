@@ -228,12 +228,13 @@ public static class DocumentAnalyzer
         ["/ASCIIHexDecode"] = "/ASCIIHexDecode", ["/AHx"] = "/ASCIIHexDecode",
         ["/ASCII85Decode"] = "/ASCII85Decode", ["/A85"] = "/ASCII85Decode",
         ["/LZWDecode"] = "/LZWDecode", ["/LZW"] = "/LZWDecode",
+        ["/RunLengthDecode"] = "/RunLengthDecode", ["/RL"] = "/RunLengthDecode",
     };
 
     private static readonly string[] PdfFilterStopTokens =
     {
         "/FlateDecode", "/Fl", "/ASCIIHexDecode", "/AHx", "/ASCII85Decode", "/A85",
-        "/LZWDecode", "/LZW", "/RunLengthDecode", "/RL", "/CCITTFaxDecode", "/CCF",
+        "/LZWDecode", "/LZW", "/CCITTFaxDecode", "/CCF",
         "/DCTDecode", "/DCT", "/JBIG2Decode", "/JPXDecode", "/Crypt",
         "/Filter", "/DecodeParms", "/DP", "/Length", "/Encrypt",
     };
@@ -286,6 +287,7 @@ public static class DocumentAnalyzer
                     "/ASCIIHexDecode" => TryDecodeAsciiHex(current, budget),
                     "/ASCII85Decode" => TryDecodeAscii85(current, budget),
                     "/LZWDecode" => TryDecodeLzw(current, budget),
+                    "/RunLengthDecode" => TryDecodeRunLength(current, budget),
                     _ => null,
                 };
                 if (current is null || current.Length == 0) break;
@@ -908,6 +910,40 @@ public static class DocumentAnalyzer
             {
                 if (output.Count >= limit) return null;
                 output.Add((byte)((value >> (8 * (3 - k))) & 0xFF));
+            }
+        }
+        return output.ToArray();
+    }
+
+    /// <summary>
+    /// RunLengthDecode (PDF RunLength): یک بایت n می‌آید؛ n==128 پایان، n&lt;128
+    /// (n+1) بایت خام بعدی، n&gt;128 یک بایت که (257-n) بار تکرار می‌شود. سقف
+    /// خروجی همان limit است تا بستهٔ باد‌کننده نتواند حافظه را پر کند.
+    /// </summary>
+    private static byte[]? TryDecodeRunLength(byte[] data, int limit)
+    {
+        if (data.Length == 0 || limit <= 0) return null;
+        var output = new List<byte>(Math.Min(data.Length * 2, limit));
+        var i = 0;
+        while (i < data.Length)
+        {
+            var n = data[i++];
+            if (n == 128) break;
+            if (n < 128)
+            {
+                var count = n + 1;
+                if (i + count > data.Length) count = data.Length - i;
+                if (output.Count + count > limit) return null;
+                for (var k = 0; k < count; k++) output.Add(data[i + k]);
+                i += count;
+            }
+            else
+            {
+                if (i >= data.Length) break;
+                var count = 257 - n;
+                if (output.Count + count > limit) return null;
+                var value = data[i++];
+                for (var k = 0; k < count; k++) output.Add(value);
             }
         }
         return output.ToArray();

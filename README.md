@@ -67,13 +67,13 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 - The ML classifier (`src/Manticore.Core/Detection/MlModel.cs`) is a logistic-regression model over 12 static PE features trained by `tools/train-ml-model.py` (600 samples, accuracy 0.9917, TPR 0.990, FPR 0.0067) and shipped as `data/ml-model.json`; its SHA-256 is pinned in `manifest.json` as `ml_model_sha256`. It is a small corpus model, not a live sandbox: memory analysis remains heuristic.
 - Five feeds are keyed (abuse.ch MalwareBazaar export, ThreatFox, Feodo Tracker, SSLBL, OTX pulses) and stay skipped, with a note in the run log, until `MANTICORE_ABUSECH_AUTH_KEY` / `MANTICORE_OTX_API_KEY` are set as repository secrets; the 38 public feeds run on every nightly refresh.
 - Some proprietary vendors (Kaspersky, QuickHeal, BullGuard) publish no public signature/IOC feed; vendor feeds with explicit public repositories (ESET, SophosLabs, Bitdefender, Gen Digital, WithSecure, NortonLifeLock, Unit 42, Mandiant, Intezer) are configured.
-- Document inspection decodes PDF stream filters FlateDecode, ASCIIHexDecode, ASCII85Decode and LZWDecode (including filter chains such as `[/ASCII85Decode /FlateDecode]`). Encrypted PDFs: a document that opens with an empty password (Standard security handler, RC4, AES-128 `/AESV2` and AES-256 `/AESV3` V5/R6) is decrypted for scanning; a document with a real password is reported as `Info.PDF.Encrypted` (not clean) and its stream contents stay unread. Other stream filters (RunLengthDecode, CCITTFax, DCT/JPEG, JBIG2, JPX) are not decoded because they carry image data, not text.
+- Document inspection decodes PDF stream filters FlateDecode, ASCIIHexDecode, ASCII85Decode, LZWDecode and RunLengthDecode (including filter chains such as `[/ASCII85Decode /FlateDecode]`). Encrypted PDFs: a document that opens with an empty password (Standard security handler, RC4, AES-128 `/AESV2` and AES-256 `/AESV3` V5/R6) is decrypted for scanning; a document with a real password is reported as `Info.PDF.Encrypted` (not clean) and its stream contents stay unread. Other stream filters (CCITTFax, DCT/JPEG, JBIG2, JPX) are not decoded because they carry image data, not text.
 
 Documentation: `docs/SECURITY.md` (threat model, guarantees and vulnerability
 disclosure policy), `CHANGELOG.md` (release history),
-`docs/Manticore-Technical-Assessment-2.34.0-FA.pdf` (Persian, current) and
-`...-2.34.0-EN.pdf` (English, current), their sources `...-FA.md` / `...-EN.md`,
-`docs/RELEASE-NOTES-2.34.0-FA.md`, `docs/SLA-FA.md` (service levels),
+`docs/Manticore-Technical-Assessment-2.37.0-FA.pdf` (Persian, current) and
+`...-2.37.0-EN.pdf` (English, current), their sources `...-FA.md` / `...-EN.md`,
+`docs/RELEASE-NOTES-2.37.0-FA.md`, `docs/SLA-FA.md` (service levels),
 `docs/COMMERCIAL-ROADMAP-FA.md` (roadmap and open items),
 `landing/status.html` + `status.json` (live status of the feed sources) and
 `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
@@ -130,6 +130,14 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
 ```
 
 `sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
+
+## 2.37.0 — RunLengthDecode و مستندات تازه
+
+* **RunLengthDecode**: فیلتر `/RunLengthDecode` (و `/RL`) حالا در
+  `PdfSearchableText` رمزگشایی می‌شود؛ پیش‌تر streamهای RunLength فقط به‌عنوان
+  بایت خام دیده می‌شدند و یافته‌های داخلشان (مثل `/JavaScript`) از دست می‌رفت.
+* **مستندات**: سند Technical Assessment ۲٫۳۷٫۰ (FA/EN)، یادداشت انتشار و
+  به‌روزرسانی ارجاع‌های نسخه در README.
 
 ## 2.36.0 — ناشر پیش‌فرضِ pin‌شدهٔ به‌روزرسانی
 
@@ -190,7 +198,7 @@ dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter Roo
   SLA (`tools/status-monitor.py`، `.github/workflows/status-page.yml` هر ۳۰ دقیقه،
   `landing/status.html`، `docs/SLA-FA.md`)، و فیدهای کلیددار
   (`manticore feed-ids --keyed|--keyed-ready` + گام «Run authenticated feeds» در
-  `nightly-feed`). جزئیات در `docs/RELEASE-NOTES-2.34.0-FA.md` و
+  `nightly-feed`). جزئیات در `docs/RELEASE-NOTES-2.37.0-FA.md` و
   `docs/COMMERCIAL-ROADMAP-FA.md`.
 * **فیدها و پایش**: ۴۳ منبع پیکربندی‌شده (۳۸ عمومی + ۵ کلیددار)؛ `spamhaus-edrop`
   حذف شد چون Spamhaus آن را در DROP ادغام کرده و فایلش دیگر CIDR ندارد.

@@ -222,6 +222,57 @@ public class PdfRtfDocumentTests
         Assert.Contains(verdict.Findings, f => f.Contains("JavaScript"));
     }
 
+    [Fact]
+    public void Pdf_RunLengthEncodedStreamWithJavaScript_IsDecoded()
+    {
+        var inner = Encoding.Latin1.GetBytes(
+            "2 0 obj <</Type /Catalog /OpenAction 3 0 R>> endobj 3 0 obj <</S /JavaScript /JS (app.alert\(1\);)>> endobj");
+        var encoded = RunLengthEncode(inner);
+        var pdf = new List<byte>();
+        pdf.AddRange(Encoding.Latin1.GetBytes("%PDF-1.5\n1 0 obj <</Filter /RunLengthDecode /Length " + encoded.Length + ">>\nstream\n"));
+        pdf.AddRange(encoded);
+        pdf.AddRange(Encoding.Latin1.GetBytes("\nendstream\nendobj\n%%EOF"));
+        var verdict = DocumentAnalyzer.Analyze("rl.pdf", pdf.ToArray());
+        Assert.NotNull(verdict);
+        Assert.True(verdict!.IsMalicious);
+        Assert.Contains(verdict.Findings, f => f.Contains("JavaScript"));
+    }
+
+    /// <summary>RunLength encoder (PDF): runs of equal bytes become (257-n, byte), literals (n-1, bytes), 128 = EOD.</summary>
+    private static byte[] RunLengthEncode(byte[] data)
+    {
+        var output = new List<byte>(data.Length + 8);
+        var i = 0;
+        while (i < data.Length)
+        {
+            var run = 1;
+            while (i + run < data.Length && data[i + run] == data[i] && run < 127) run++;
+            if (run >= 3)
+            {
+                output.Add((byte)(257 - run));
+                output.Add(data[i]);
+                i += run;
+            }
+            else
+            {
+                var start = i;
+                var len = 0;
+                while (i < data.Length && len < 128)
+                {
+                    var nextRun = 1;
+                    while (i + nextRun < data.Length && data[i + nextRun] == data[i] && nextRun < 127) nextRun++;
+                    if (nextRun >= 3) break;
+                    i++; len++;
+                }
+                if (len == 0) { i = start + 1; len = 1; }
+                output.Add((byte)(len - 1));
+                for (var k = 0; k < len; k++) output.Add(data[start + k]);
+            }
+        }
+        output.Add(128);
+        return output.ToArray();
+    }
+
     /// <summary>LZW encoder (PDF variant) for the test above: 9..12-bit codes, clear=256, EOD=257.</summary>
     private static byte[] LzwEncode(byte[] data)
     {
