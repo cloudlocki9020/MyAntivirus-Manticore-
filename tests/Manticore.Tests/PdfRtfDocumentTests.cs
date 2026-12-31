@@ -226,7 +226,7 @@ public class PdfRtfDocumentTests
     public void Pdf_RunLengthEncodedStreamWithJavaScript_IsDecoded()
     {
         var inner = Encoding.Latin1.GetBytes(
-            "2 0 obj <</Type /Catalog /OpenAction 3 0 R>> endobj 3 0 obj <</S /JavaScript /JS (app.alert\(1\);)>> endobj");
+            "2 0 obj <</Type /Catalog /OpenAction 3 0 R>> endobj 3 0 obj <</S /JavaScript /JS (app.alert(1);)>> endobj");
         var encoded = RunLengthEncode(inner);
         var pdf = new List<byte>();
         pdf.AddRange(Encoding.Latin1.GetBytes("%PDF-1.5\n1 0 obj <</Filter /RunLengthDecode /Length " + encoded.Length + ">>\nstream\n"));
