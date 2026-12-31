@@ -104,6 +104,17 @@ jobs:
             # WindowsDriver.common.targets نسخهٔ تسک را از خصیصهٔ DriverKitTaskVersion
             # می‌خواند (پیش‌فرض 18.0)؛ به نسخهٔ نصب‌شده (17.0) اصلاح می‌کنیم.
             $extra += "/p:DriverKitTaskVersion=$ver"
+            # مسیر کتابخانه‌های هستهٔ WDK (FltMgr.lib) را هم صریح پاس می‌دهیم؛
+            # در غیر این صورت لینک FltMgr.lib را پیدا نمی‌کند و LNK2019 می‌دهد.
+            $libRoot = "C:\Program Files (x86)\Windows Kits\10\Lib\$wdkVer"
+            $kmLib = Join-Path $libRoot 'km\x64'
+            if (Test-Path $kmLib) {
+              Write-Host "km lib: $kmLib"
+              $extra += "/p:DDK_LIB_PATH_x64=$kmLib"
+              $extra += "/p:AdditionalLibPaths=$kmLib"
+            } else {
+              Get-ChildItem $libRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "lib dir: $($_.FullName)" }
+            }
             # اگر targets همچنان 18.0 بخواهد، نام 18.0 را هم به همان dll موجود
             # نگاشت می‌کنیم (کپی کوچک، فقط در همین رانر).
             $target = Join-Path $tasksDir "Microsoft.DriverKit.Build.Tasks.18.0.dll"
