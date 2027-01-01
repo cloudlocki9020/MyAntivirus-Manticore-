@@ -1,8 +1,8 @@
 {
-  "generated_at": "2027-01-01T01:59:35Z",
+  "generated_at": "2027-01-01T09:29:58Z",
   "summary": {
-    "up": 10,
-    "degraded": 0,
+    "up": 8,
+    "degraded": 2,
     "down": 0,
     "total": 10
   },
@@ -10,25 +10,25 @@
     {
       "id": "github-release-api",
       "url": "https://api.github.com/repos/cloudlocki9020/MyAntivirus-Manticore-/releases/latest",
-      "status": "up",
-      "http": 200,
-      "ms": 240,
-      "error": ""
+      "status": "degraded",
+      "http": 403,
+      "ms": 79,
+      "error": "HTTP 403"
     },
     {
       "id": "github-advisories",
       "url": "https://api.github.com/advisories?per_page=1",
-      "status": "up",
-      "http": 200,
-      "ms": 361,
-      "error": ""
+      "status": "degraded",
+      "http": 403,
+      "ms": 48,
+      "error": "HTTP 403"
     },
     {
       "id": "cisa-kev",
       "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
       "status": "up",
       "http": 200,
-      "ms": 291,
+      "ms": 129,
       "error": ""
     },
     {
@@ -36,7 +36,7 @@
       "url": "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/2.txt",
       "status": "up",
       "http": 200,
-      "ms": 69,
+      "ms": 26,
       "error": ""
     },
     {
@@ -44,7 +44,7 @@
       "url": "https://codeload.github.com/Yara-Rules/rules/tar.gz/refs/heads/master",
       "status": "up",
       "http": 200,
-      "ms": 173,
+      "ms": 188,
       "error": ""
     },
     {
@@ -52,7 +52,7 @@
       "url": "https://codeload.github.com/elastic/protections-artifacts/tar.gz/refs/heads/main",
       "status": "up",
       "http": 200,
-      "ms": 145,
+      "ms": 155,
       "error": ""
     },
     {
@@ -60,7 +60,7 @@
       "url": "https://codeload.github.com/eset/malware-ioc/tar.gz/refs/heads/master",
       "status": "up",
       "http": 200,
-      "ms": 147,
+      "ms": 170,
       "error": ""
     },
     {
@@ -68,7 +68,7 @@
       "url": "https://codeload.github.com/Cisco-Talos/IOCs/tar.gz/refs/heads/main",
       "status": "up",
       "http": 200,
-      "ms": 157,
+      "ms": 171,
       "error": ""
     },
     {
@@ -76,7 +76,7 @@
       "url": "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
       "status": "up",
       "http": 200,
-      "ms": 216,
+      "ms": 54,
       "error": ""
     },
     {
@@ -84,7 +84,7 @@
       "url": "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt",
       "status": "up",
       "http": 200,
-      "ms": 108,
+      "ms": 55,
       "error": ""
     }
   ]
