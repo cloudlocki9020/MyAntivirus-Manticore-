@@ -170,6 +170,22 @@ public sealed class TrayService : IDisposable
         _notify.ShowBalloonTip(5000);
     }
 
+    /// <summary>
+    /// هشدار خطای یک لایهٔ حفاظتی (مثلاً WinDivert یا بازرسی TLS بالا نیامد).
+    /// بالن خطا نمایش داده می‌شود تا کاربر بدون باز کردن پنجره بفهمد بخشی از
+    /// محافظت غیرفعال است. متن طولانی کوتاه می‌شود چون بالن جای کمی دارد.
+    /// </summary>
+    public void ShowLayerWarning(string message)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(message)) return;
+        var text = message.Trim();
+        if (text.Length > 200) text = text.Substring(0, 197) + "…";
+        _notify.BalloonTipTitle = Loc.T("یک لایهٔ حفاظتی غیرفعال است", "A protection layer is not active");
+        _notify.BalloonTipText = text;
+        _notify.BalloonTipIcon = ToolTipIcon.Warning;
+        _notify.ShowBalloonTip(6000);
+    }
+
     /// <summary>Shown the first time the window is closed, so it does not look like an exit.</summary>
     public void AnnounceMinimisedToTray()
     {

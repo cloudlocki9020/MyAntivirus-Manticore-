@@ -199,6 +199,7 @@ public partial class App : Application
         _window.ProtectionChanged += on => _tray?.SetProtection(on);
         _window.HiddenToTray += () => _tray?.AnnounceMinimisedToTray();
         _window.LanguageChanged += () => _tray?.ApplyLanguage();
+        _window.LayerWarningRaised += message => _tray?.ShowLayerWarning(message);
 
         _tray.SetProtection(_window.ProtectionOn);
         _tray.Announce();

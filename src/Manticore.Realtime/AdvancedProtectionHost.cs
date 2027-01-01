@@ -51,6 +51,8 @@ public sealed class AdvancedProtectionHost : IDisposable
     private string[] _intelDomains = Array.Empty<string>();
     private readonly object _intelLock = new();
     private readonly List<Action<IReadOnlyCollection<string>>> _domainSinks = new();
+    private readonly object _warnedLock = new();
+    private readonly HashSet<string> _warned = new(StringComparer.Ordinal);
 
     public AdvancedProtectionHost(
         ProtectionLevelGate gate,
@@ -91,6 +93,13 @@ public sealed class AdvancedProtectionHost : IDisposable
     public event Action<TlsInspectionRecord>? TlsRequestInspected;
     public event Action<TlsBlockedRecord>? TlsConnectionBlocked;
 
+    /// <summary>
+    /// هشدار سطح لایه: وقتی WinDivert یا پراکسی TLS بالا نیامد یا هنگام کار
+    /// خطا داد. جدا از <see cref="_log"/> است تا UI بتواند آن را به هشدار
+    /// فعالیت‌ها و بالن نوار اعلان برساند (نه فقط یک یادداشت در تنظیمات).
+    /// </summary>
+    public event Action<string>? LayerWarning;
+
     /// <summary>گواهی ریشهٔ محلی بازرسی TLS (پس از راه‌اندازی پراکسی).</summary>
     public System.Security.Cryptography.X509Certificates.X509Certificate2? RootCertificate => _tlsProxy?.RootCertificate;
 
@@ -105,6 +114,7 @@ public sealed class AdvancedProtectionHost : IDisposable
         {
             if (_disposed || _running) return BuildStatus();
             _notes.Clear();
+            lock (_warnedLock) _warned.Clear();
 
             if (_settings.AmsiScanningEnabled && _gate.AmsiScanning)
             {
@@ -178,7 +188,11 @@ public sealed class AdvancedProtectionHost : IDisposable
                         WinDivertFilterBuilder.BuildTlsInspectFilter(),
                         packetFilter);
                     RegisterDomainSink(domains => packetFilter.Policy.AddBlockedDomains(domains));
-                    sensor.Error += Note;
+                    sensor.Error += message =>
+                    {
+                        Note(message);
+                        WarnLayer("WinDivert: " + message);
+                    };
                     if (sensor.Start(out var divertError))
                     {
                         _winDivert = sensor;
@@ -188,11 +202,13 @@ public sealed class AdvancedProtectionHost : IDisposable
                     {
                         sensor.Dispose();
                         Note("WinDivert: " + divertError);
+                        WarnLayer("WinDivert: " + divertError);
                     }
                 }
                 catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
                 {
                     Note("WinDivert: " + ex.Message);
+                    WarnLayer("WinDivert: " + ex.Message);
                 }
             }
 
@@ -234,13 +250,18 @@ public sealed class AdvancedProtectionHost : IDisposable
                     else
                     {
                         Note("TLS system proxy not set: " + proxyError);
+                        WarnLayer("TLS system proxy not set: " + proxyError);
                     }
                     if (!proxy.TryTrustRootCertificate(out var trustError))
+                    {
                         Note("TLS root certificate not trusted: " + trustError);
+                        WarnLayer("TLS root certificate not trusted: " + trustError);
+                    }
                 }
                 catch (Exception ex) when (ex is System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException)
                 {
                     Note("TLS proxy: " + ex.Message);
+                    WarnLayer("TLS proxy: " + ex.Message);
                 }
             }
 
@@ -352,6 +373,19 @@ public sealed class AdvancedProtectionHost : IDisposable
             TlsProxyActive: _tlsProxy?.IsRunning == true,
             TlsProxyPort: _tlsProxy?.LocalPort ?? 0,
             Notes: _notes.ToList());
+    }
+
+    /// <summary>
+    /// یادداشت + هشدار UI برای خطاهای لایه (WinDivert/TLS). فقط یک‌بار برای هر
+    /// متن در یک راه‌اندازی فرستاده می‌شود تا بالن نوار اعلان تکرار نشود.
+    /// </summary>
+    private void WarnLayer(string message)
+    {
+        lock (_warnedLock)
+        {
+            if (!_warned.Add(message)) return;
+        }
+        try { LayerWarning?.Invoke(message); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
     }
 
     private void Note(string message)

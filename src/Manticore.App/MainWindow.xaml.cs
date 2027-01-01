@@ -288,6 +288,9 @@ public partial class MainWindow : Window
     public event Action? HiddenToTray;
     public event Action? LanguageChanged;
 
+    /// <summary>هشدار خطای لایهٔ حفاظتی (WinDivert/TLS) برای بالن نوار اعلان.</summary>
+    public event Action<string>? LayerWarningRaised;
+
     public void SetProtection(bool on)
     {
         bool changed = false;
@@ -458,6 +461,9 @@ public partial class MainWindow : Window
             // نمی‌فهمید بازرسی TLS چه چیزی دیده یا چه چیزی را بسته است.
             host.TlsRequestInspected += OnTlsRequestInspected;
             host.TlsConnectionBlocked += OnTlsConnectionBlocked;
+            // خطاهای WinDivert/TLS پیش از این فقط در Notes صفحهٔ تنظیمات
+            // می‌ماندند؛ حالا به فعالیت‌ها و بالن نوار اعلان هم می‌رسند.
+            host.LayerWarning += OnAdvancedLayerWarning;
             host.Start();
             _advancedProtection = host;
         }
@@ -785,6 +791,20 @@ public partial class MainWindow : Window
                 }
             });
         }
+    }
+
+    /// <summary>
+    /// خطای یک لایهٔ پیشرفته (WinDivert/TLS) را هم در فهرست فعالیت‌ها و هم به
+    /// صورت بالن در نوار اعلان نشان می‌دهد تا کاربر بدون باز کردن تنظیمات
+    /// بفهمد لایه‌ای بالا نیامده یا وسط کار خطا داده.
+    /// </summary>
+    private void OnAdvancedLayerWarning(string message)
+    {
+        OnUi(() =>
+        {
+            AddActivity("warn", Loc.T($"لایهٔ حفاظتی: {message}", $"Protection layer: {message}"));
+            LayerWarningRaised?.Invoke(message);
+        });
     }
 
     private long _lastTlsInspectedLog;
