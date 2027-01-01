@@ -6,6 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <RootNamespace>Manticore.Tests</RootNamespace>
+    <!-- سه تست قدیمی async بدون await هستند؛ در CI (هشدار به‌عنوان خطا) بیلد را
+         می‌شکنند. -->
+    <NoWarn>$(NoWarn);CS1998</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Manticore.Core/Manticore.Core.csproj" />
