@@ -629,9 +629,41 @@ internal static class Program
         if (sub == "posture")
         {
             Console.WriteLine($"[i] posture score {report.Score:0}/100 grade {report.Grade} controls {report.PassedControls}/{report.EvaluatedControls}");
+            // «--json» خروجی ماشین‌خوان برای اسکریپت‌ها/داشبورد؛ پیش‌تر این سوییچ
+            // نادیده گرفته می‌شد و همیشه متن انسانی چاپ می‌شد.
+            if (args.Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase)))
+            {
+                var payload = new
+                {
+                    score = report.Score,
+                    grade = report.Grade,
+                    evaluated = report.EvaluatedControls,
+                    passed = report.PassedControls,
+                    summary = report.Summary,
+                    findings = report.Findings.Select(f => new
+                    {
+                        id = f.Id,
+                        title = f.Title,
+                        severity = f.Severity.ToString(),
+                        category = f.Category,
+                        evidence = f.Evidence,
+                        remediation = f.Remediation,
+                        control = f.ControlReference,
+                        autoRemediable = f.AutoRemediable,
+                    }).ToList(),
+                };
+                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(payload,
+                    new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+                return 0;
+            }
             if (!string.IsNullOrEmpty(snapshot.CollectionError)) Console.WriteLine($"[i] {snapshot.CollectionError}");
+            // «Title» یک ادعای مثبت است («TLS 1.0 is disabled»، «UEFI Secure Boot
+            // is enabled»)، ولی در فهرست یافته‌ها همان کنترلی است که رد شده. چاپ
+            // عنوان بدون قید «FAILED» به کاربر پیام اشتباه می‌داد (مثلاً روی
+            // سیستمی که Secure Boot خاموش است «Secure Boot is enabled» دیده
+            // می‌شد). پیشوند و قید «شکست خورد» اضافه می‌شود تا گزارش گمراه‌کننده نباشد.
             foreach (var f in report.CriticalOrHigh)
-                Console.WriteLine($"  [{f.Severity}] {f.Title} — {f.Evidence}");
+                Console.WriteLine($"  [{f.Severity}] FAILED: {f.Title} — {f.Evidence}");
             return 0;
         }
         if (sub == "harden")
