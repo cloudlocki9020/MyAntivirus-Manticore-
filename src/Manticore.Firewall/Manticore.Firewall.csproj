@@ -15,6 +15,9 @@
     <None Include="../../third_party/windivert/README.md" Link="WinDivert-README.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Manticore.Tests" />
   </ItemGroup>
 </Project>
