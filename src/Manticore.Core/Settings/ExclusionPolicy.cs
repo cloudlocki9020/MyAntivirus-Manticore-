@@ -114,6 +114,15 @@ public static class ExclusionPolicy
             reason = "system folders and the user profile cannot be excluded";
             return null;
         }
+        // یک لینک/جانکشن (مسیر متنی) می‌تواند به پوشهٔ محافظت‌شده اشاره کند؛
+        // استثنا کردن خودِ لینک یعنی استثنا کردن مقصدش، پس مقصدِ نهایی هم باید
+        // سنجیده شود.
+        var linkTarget = ResolveLink(full);
+        if (linkTarget.Length > 0 && IsProtectedLocation(linkTarget))
+        {
+            reason = "link points at a protected folder and cannot be excluded";
+            return null;
+        }
         return full;
     }
 
