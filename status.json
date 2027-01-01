@@ -1,8 +1,8 @@
 {
-  "generated_at": "2027-01-01T09:29:58Z",
+  "generated_at": "2027-01-01T17:39:33Z",
   "summary": {
-    "up": 8,
-    "degraded": 2,
+    "up": 10,
+    "degraded": 0,
     "down": 0,
     "total": 10
   },
@@ -10,25 +10,25 @@
     {
       "id": "github-release-api",
       "url": "https://api.github.com/repos/cloudlocki9020/MyAntivirus-Manticore-/releases/latest",
-      "status": "degraded",
-      "http": 403,
-      "ms": 79,
-      "error": "HTTP 403"
+      "status": "up",
+      "http": 200,
+      "ms": 294,
+      "error": ""
     },
     {
       "id": "github-advisories",
       "url": "https://api.github.com/advisories?per_page=1",
-      "status": "degraded",
-      "http": 403,
-      "ms": 48,
-      "error": "HTTP 403"
+      "status": "up",
+      "http": 200,
+      "ms": 392,
+      "error": ""
     },
     {
       "id": "cisa-kev",
       "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
       "status": "up",
       "http": 200,
-      "ms": 129,
+      "ms": 94,
       "error": ""
     },
     {
@@ -44,7 +44,7 @@
       "url": "https://codeload.github.com/Yara-Rules/rules/tar.gz/refs/heads/master",
       "status": "up",
       "http": 200,
-      "ms": 188,
+      "ms": 147,
       "error": ""
     },
     {
@@ -52,7 +52,7 @@
       "url": "https://codeload.github.com/elastic/protections-artifacts/tar.gz/refs/heads/main",
       "status": "up",
       "http": 200,
-      "ms": 155,
+      "ms": 142,
       "error": ""
     },
     {
@@ -60,7 +60,7 @@
       "url": "https://codeload.github.com/eset/malware-ioc/tar.gz/refs/heads/master",
       "status": "up",
       "http": 200,
-      "ms": 170,
+      "ms": 137,
       "error": ""
     },
     {
@@ -68,7 +68,7 @@
       "url": "https://codeload.github.com/Cisco-Talos/IOCs/tar.gz/refs/heads/main",
       "status": "up",
       "http": 200,
-      "ms": 171,
+      "ms": 105,
       "error": ""
     },
     {
@@ -76,7 +76,7 @@
       "url": "https://feodotracker.abuse.ch/downloads/ipblocklist.txt",
       "status": "up",
       "http": 200,
-      "ms": 54,
+      "ms": 167,
       "error": ""
     },
     {
@@ -84,7 +84,7 @@
       "url": "https://sslbl.abuse.ch/blacklist/sslipblacklist.txt",
       "status": "up",
       "http": 200,
-      "ms": 55,
+      "ms": 73,
       "error": ""
     }
   ]
