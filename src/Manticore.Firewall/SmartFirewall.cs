@@ -16,7 +16,7 @@ public sealed record FirewallStatus(bool Supported, IReadOnlyList<FirewallProfil
 
 public sealed class SmartFirewall
 {
-    private static bool IsWindows => ForceWindowsForTests ?? RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+    internal static bool IsWindows => ForceWindowsForTests ?? RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 
     /// <summary>
     /// مرز اجرای اسکریپت‌های PowerShell (سیاست‌های فایروال، قواعد مسدودسازی).
@@ -27,9 +27,28 @@ public sealed class SmartFirewall
     /// <summary>تست‌ها می‌توانند «ویندوز بودن» را شبیه‌سازی کنند.</summary>
     internal static bool? ForceWindowsForTests { get; set; }
 
+    /// <summary>
+    /// تست‌ها می‌توانند COM را خاموش کنند تا مسیر PowerShell بررسی شود. به‌صورت
+    /// پیش‌فرض COM (<c>INetFwPolicy2</c>) اول امتحان می‌شود و اگر در دسترس نبود
+    /// یا خطا داد، همان مسیر PowerShell قبلی اجرا می‌شود.
+    /// </summary>
+    internal static bool? ComEnabledForTests { get; set; }
+
+    private static bool ComEnabled => ComEnabledForTests ?? true;
+
     public FirewallStatus GetStatus()
     {
         if (!IsWindows) return new FirewallStatus(false, Array.Empty<FirewallProfileStatus>(), Array.Empty<string>());
+        // مسیر اول: COM (بدون فرایند فرزند). مسیر دوم: PowerShell (پشتیبان).
+        if (ComEnabled)
+        {
+            var comProfiles = WindowsFirewallCom.ReadProfiles();
+            if (comProfiles is { Count: > 0 })
+            {
+                var comRules = WindowsFirewallCom.ListRules() ?? new List<string>();
+                return new FirewallStatus(true, comProfiles, comRules);
+            }
+        }
         const string script = """
             $ErrorActionPreference = 'Stop'
             $profiles = @(Get-NetFirewallProfile | ForEach-Object {
@@ -98,6 +117,14 @@ public sealed class SmartFirewall
     public bool SetEnabled(bool enabled)
     {
         if (!IsWindows) return false;
+        if (ComEnabled && WindowsFirewallCom.SetEnabled(enabled) == true)
+        {
+            // مثل مسیر PowerShell: نتیجه را واقعاً می‌خوانیم تا UI دروغ نگوید.
+            var comStatus = GetStatus();
+            if (comStatus.Supported && comStatus.Profiles.Count > 0)
+                return comStatus.Profiles.All(p => p.Enabled == enabled);
+            return false;
+        }
         var state = enabled ? "$true" : "$false";
         var script = $"$ErrorActionPreference = 'Stop'\nSet-NetFirewallProfile -Profile Domain,Private,Public -Enabled {state}";
         // PowerShell می‌تواند «موفق» برگردد بدون اینکه چیزی عوض شده باشد (مثلاً policy
@@ -147,7 +174,28 @@ public sealed class SmartFirewall
     {
         if (!IsWindows) return false;
         if (!ValidateAddressList(addressOrCidr)) return false;
+        var trimmed = addressOrCidr.Trim();
+        var name = $"Manticore - Block {trimmed}";
+        if (ComEnabled && ApplyAddressBlockCom(name, trimmed)) return true;
         return RunPowerShell(BuildAddressBlockScript(addressOrCidr), requireElevation: true) is { ExitCode: 0 };
+    }
+
+    /// <summary>
+    /// قاعدهٔ مسدودسازی آدرس را با COM اعمال می‌کند: هر دو جهت (Inbound و Outbound)،
+    /// مثل مسیر PowerShell که دو قاعده می‌سازد.
+    /// </summary>
+    private static bool ApplyAddressBlockCom(string name, string addresses)
+    {
+        if (WindowsFirewallCom.RemoveRulesByName(name) is null) return false;
+        if (WindowsFirewallCom.RemoveRulesByName(name + " (Out)") is null) return false;
+        var inbound = WindowsFirewallCom.AddRule(name, WindowsFirewallCom.DirectionIn,
+            WindowsFirewallCom.ActionBlock, program: null, localPorts: null, remotePorts: null,
+            WindowsFirewallCom.ProtocolAny, remoteAddresses: addresses);
+        if (inbound is not true) return false;
+        var outbound = WindowsFirewallCom.AddRule(name + " (Out)", WindowsFirewallCom.DirectionOut,
+            WindowsFirewallCom.ActionBlock, program: null, localPorts: null, remotePorts: null,
+            WindowsFirewallCom.ProtocolAny, remoteAddresses: addresses);
+        return outbound is true;
     }
 
     public static bool ValidateAddressList(string? value)
@@ -218,7 +266,22 @@ public sealed class SmartFirewall
         var full = ResolveExe(exePath);
         if (full is null || !File.Exists(full)) return false;
         var name = $"Manticore - Block {Path.GetFileName(full)}";
+        if (ComEnabled && BlockApplicationCom(name, full)) return true;
         return RunPowerShell(BuildBlockScript(name, full), requireElevation: true) is { ExitCode: 0 };
+    }
+
+    private static bool BlockApplicationCom(string name, string fullPath)
+    {
+        if (WindowsFirewallCom.RemoveRulesByName(name) is null) return false;
+        if (WindowsFirewallCom.RemoveRulesByName(name + " (Out)") is null) return false;
+        var inbound = WindowsFirewallCom.AddRule(name, WindowsFirewallCom.DirectionIn,
+            WindowsFirewallCom.ActionBlock, program: fullPath, localPorts: null, remotePorts: null,
+            WindowsFirewallCom.ProtocolAny, remoteAddresses: null);
+        if (inbound is not true) return false;
+        var outbound = WindowsFirewallCom.AddRule(name + " (Out)", WindowsFirewallCom.DirectionOut,
+            WindowsFirewallCom.ActionBlock, program: fullPath, localPorts: null, remotePorts: null,
+            WindowsFirewallCom.ProtocolAny, remoteAddresses: null);
+        return outbound is true;
     }
 
     public bool UnblockApplication(string exePath)
@@ -227,6 +290,8 @@ public sealed class SmartFirewall
         var full = ResolveExe(exePath);
         if (full is null) return false;
         var name = $"Manticore - Block {Path.GetFileName(full)}";
+        if (ComEnabled && WindowsFirewallCom.RemoveRulesByName(name) is true
+            && WindowsFirewallCom.RemoveRulesByName(name + " (Out)") is true) return true;
         return RunPowerShell(BuildUnblockScript(name), requireElevation: true) is { ExitCode: 0 };
     }
 
@@ -295,6 +360,40 @@ public sealed class SmartFirewall
         if (normalizedProto is not null && normalizedProto.ToLowerInvariant() is not ("tcp" or "udp" or "icmpv4" or "icmpv6" or "any")) return false;
         var direction = dir == "in" ? "Inbound" : "Outbound";
         var ruleAction = action == "allow" ? "Allow" : "Block";
+
+        // مسیر اول: COM. اگر COM در دسترس باشد کار تمام است؛ وگرنه اسکریپت PowerShell.
+        string? fullProgram = null;
+        if (program is not null)
+        {
+            try { fullProgram = Path.GetFullPath(program); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
+            { return false; }
+            if (!File.Exists(fullProgram)) return false;
+        }
+        if (ComEnabled)
+        {
+            var comProtocol = normalizedProto?.ToLowerInvariant() switch
+            {
+                "tcp" => WindowsFirewallCom.ProtocolTcp,
+                "udp" => WindowsFirewallCom.ProtocolUdp,
+                "icmpv4" or "icmpv6" => WindowsFirewallCom.ProtocolAny,
+                _ => WindowsFirewallCom.ProtocolAny
+            };
+            var portsSpecified = !string.IsNullOrWhiteSpace(ports);
+            if (portsSpecified && comProtocol == WindowsFirewallCom.ProtocolAny)
+                comProtocol = WindowsFirewallCom.ProtocolTcp; // مثل مسیر PowerShell
+            var comAdded = WindowsFirewallCom.RemoveRulesByName(name) is not null
+                           && WindowsFirewallCom.AddRule(
+                               name,
+                               dir == "in" ? WindowsFirewallCom.DirectionIn : WindowsFirewallCom.DirectionOut,
+                               action == "allow" ? WindowsFirewallCom.ActionAllow : WindowsFirewallCom.ActionBlock,
+                               fullProgram,
+                               direction == "Inbound" ? ports : null,
+                               direction == "Outbound" ? ports : null,
+                               comProtocol,
+                               remoteAddress) is true;
+            if (comAdded) return true;
+        }
         var sb = new StringBuilder();
         sb.AppendLine("$ErrorActionPreference = 'Stop'");
         sb.AppendLine($"$name = '{EscapePs(name)}'");
@@ -306,15 +405,8 @@ public sealed class SmartFirewall
         sb.AppendLine($"    Action = '{ruleAction}'");
         sb.AppendLine("    Profile = 'Any'");
         sb.AppendLine("    Enabled = 'True'");
-        if (program is not null)
-        {
-            string full;
-            try { full = Path.GetFullPath(program); }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
-            { return false; }
-            if (!File.Exists(full)) return false;
-            sb.AppendLine($"    Program = '{EscapePs(full)}'");
-        }
+        if (fullProgram is not null)
+            sb.AppendLine($"    Program = '{EscapePs(fullProgram)}'");
         if (!string.IsNullOrWhiteSpace(ports))
         {
             if (direction == "Inbound")
@@ -336,6 +428,7 @@ public sealed class SmartFirewall
     {
         if (!IsWindows) return false;
         if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || name.Any(char.IsControl)) return false;
+        if (ComEnabled && WindowsFirewallCom.RemoveRulesByName(name) is true) return true;
         var script = $"$ErrorActionPreference = 'Stop'\n$pattern = [System.Management.Automation.WildcardPattern]::Escape('{EscapePs(name)}')\nGet-NetFirewallRule -DisplayName $pattern -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue";
         return RunPowerShell(script, requireElevation: true) is { ExitCode: 0 };
     }
@@ -343,6 +436,15 @@ public sealed class SmartFirewall
     public IEnumerable<string> ListRules()
     {
         if (!IsWindows) yield break;
+        if (ComEnabled)
+        {
+            var comRules = WindowsFirewallCom.ListRules();
+            if (comRules is not null)
+            {
+                foreach (var rule in comRules) yield return rule;
+                yield break;
+            }
+        }
         const string script = "$ErrorActionPreference = 'SilentlyContinue'\nGet-NetFirewallRule | ForEach-Object { [string]$_.DisplayName }";
         var result = RunPowerShell(script, requireElevation: false, fallbackElevation: true);
         if (result is not { ExitCode: 0 }) yield break;
@@ -425,30 +527,39 @@ public sealed class SmartFirewall
     private static PowerShellResult RunDirect(string script)
     {
         var wrapped = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n" + script;
-        var psi = new ProcessStartInfo("powershell.exe")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        psi.ArgumentList.Add("-NoProfile");
-        psi.ArgumentList.Add("-NonInteractive");
         // سیاست اجرای میزبان رعایت می‌شود؛ دور زدن آن با Bypass هم شبیه
         // رفتار بدافزار است و هم کنترل سازمانی را نقض می‌کند.
-        psi.ArgumentList.Add("-EncodedCommand");
-        psi.ArgumentList.Add(Convert.ToBase64String(Encoding.Unicode.GetBytes(wrapped)));
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start PowerShell.");
-        var stdoutTask = process.StandardOutput.ReadToEndAsync();
-        var stderrTask = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(30_000))
+        //
+        // اسکریپت به‌جای `-EncodedCommand` در یک فایل موقت با ACL محدود نوشته و با
+        // `-File` اجرا می‌شود: `powershell -EncodedCommand <base64>` خودش یکی از
+        // نشانه‌های «اجرای مخفی پاورشل» است که همین محصول در ScriptDeobfuscator و
+        // StaticDeepAnalyzer می‌گیرد، و ابزارهای EDR/AV سازمانی هم روی آن هشدار
+        // می‌دهند؛ برای یک محصول امنیتی نباید الگوی بدافزار باشد.
+        var dir = Path.Combine(Path.GetTempPath(), "manticore-fw-" + Guid.NewGuid().ToString("N"));
+        var scriptPath = Path.Combine(dir, "run.ps1");
+        try
         {
-            try { process.Kill(entireProcessTree: true); } catch (Exception innerEx) { AppLog.Swallow("SmartFirewall", innerEx); }
-            return new PowerShellResult(-1, "", "PowerShell timed out.");
+            Directory.CreateDirectory(dir);
+            TryRestrictDirectory(dir);
+            File.WriteAllText(scriptPath, wrapped, new UTF8Encoding(true));
+            // اجرا و مهلت/خواندن لوله‌ها در ChildProcess: خواندن هم‌زمان stdout و
+            // stderr (بدون deadlock) و کشتن درخت فرایند در مهلت.
+            var result = ChildProcess.Run(
+                "powershell.exe",
+                new[] { "-NoProfile", "-NonInteractive", "-File", scriptPath },
+                TimeSpan.FromSeconds(30));
+            if (result.TimedOut) return new PowerShellResult(-1, "", "PowerShell timed out.");
+            return new PowerShellResult(result.ExitCode, result.StdOut, result.StdErr);
         }
-        return new PowerShellResult(process.ExitCode, stdoutTask.GetAwaiter().GetResult(), stderrTask.GetAwaiter().GetResult());
+        finally
+        {
+            try
+            {
+                if (File.Exists(scriptPath)) File.Delete(scriptPath);
+                if (Directory.Exists(dir)) Directory.Delete(dir);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     private static PowerShellResult? RunElevated(string script)
@@ -491,8 +602,13 @@ public sealed class SmartFirewall
                 Verb = "runas",
                 WindowStyle = ProcessWindowStyle.Hidden,
                 CreateNoWindow = true,
-                Arguments = $"-NoProfile -NonInteractive -File \"{scriptPath}\""
             };
+            // رشتهٔ Arguments با کوتیشن کامل ساخته می‌شود: با UseShellExecute=true
+            // (که برای runas لازم است) ArgumentList روی .NET پشتیبانی نمی‌شود و
+            // ArgumentException می‌دهد. مسیر اسکریپت خودمان در %TEMP% ساخته
+            // می‌شود (manticore-fw-<guid>\run.ps1) و هیچ کاراکتر تزریقی ندارد؛
+            // با این حال کوتیشن‌گذاری کامل انجام می‌شود.
+            psi.Arguments = $"-NoProfile -NonInteractive -File \"{scriptPath}\"";
             using var process = Process.Start(psi);
             if (process is null) return null;
             if (!process.WaitForExit(60_000))

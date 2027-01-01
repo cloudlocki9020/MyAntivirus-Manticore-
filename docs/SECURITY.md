@@ -1,7 +1,7 @@
 # Security policy — Manticore Security Suite
 
 Applies to the Manticore Security Suite desktop app (WPF), the `manticore` CLI, the
-setup package and the shipped signature database. Current version: **2.33.0**.
+setup package and the shipped signature database. Current version: **2.37.3**.
 
 ---
 
@@ -9,7 +9,7 @@ setup package and the shipped signature database. Current version: **2.33.0**.
 
 Report privately, never in a public issue:
 
-- **e-mail:** security@[your-domain] (replace with the project's real contact)
+- **e-mail:** security@manticore.security (see the root `SECURITY.md`; replace with the project's real contact before the first public release)
 - **subject:** `Manticore security report — <short title>`
 - **include:** affected version (`manticore --version`), component (engine, CLI,
   installer, updater, firewall, minifilter), reproduction steps, and impact.
@@ -36,8 +36,8 @@ we will also notify that feed's maintainer.
 
 | Version | Supported |
 |---|---|
-| 2.33.x | ✅ security fixes |
-| ≤ 2.32.x | ⛔ upgrade to the current release |
+| 2.37.x | ✅ security fixes |
+| ≤ 2.36.x | ⛔ upgrade to the current release |
 
 ---
 
@@ -58,13 +58,13 @@ the process, or patch the binary (no user-mode security product defends against 
 fully privileged attacker on the same machine); hardware/firmware attacks; and
 vulnerabilities in the upstream public feeds themselves.
 
-### Mitigations in place (2.33.0)
+### Mitigations in place (2.37.3)
 
 | Risk | Mitigation |
 |---|---|
 | Forged signature database | `manifest.json` is signed with ECDSA P-256 and verified against keys pinned in the binary (`SignatureUpdateService.PinnedKeys`); there is no environment-variable or data-folder fallback (`MANTICORE_SIGNING_PUBKEY` was removed). The database on disk is hashed and checked before it is accepted (`VerifyDatabaseOnDisk`). |
 | Decompression bomb in a feed / database | `BoundedGunZip` caps real decompressed bytes (512 MB database, 256 MB index/KEV, 128 MB YARA archive, 50 000 entries). |
-| Tampered `settings.json` (protection switched off, dangerous exclusions added) | `SettingsIntegrity` writes an HMAC-SHA256 envelope `settings.json.sig`; a mismatch falls back to safe defaults. |
+| Tampered `settings.json` (protection switched off, dangerous exclusions added) | `SettingsIntegrity` writes an HMAC-SHA256 envelope `settings.json.sig` (`manticore-settings-sig-v2:`) keyed by a random 32-byte secret in `settings.key` next to it, wrapped with DPAPI (`CryptProtectData`, current user) on Windows; a mismatch, or an envelope whose key file is gone, falls back to safe defaults. Legacy v1 envelopes (key derived from the file path) are still accepted and upgraded on the next save. |
 | Dangerous exclusions | `ExclusionPolicy` rejects relative paths, drive roots, system/profile folders, `%VAR%`, 8.3 short names and symlinks into protected folders; rejected entries are reported in the UI. |
 | Malicious licence file | `LicenseService` verifies the ECDSA signature, expiry and (optionally) the device fingerprint; a licence is only written to the default path after it verifies. |
 | ReDoS from a feed rule | `RegexBudget` (1500 ms default per scan) bounds regex evaluation; catch-all regexes are rejected when a rule is parsed. |
@@ -131,9 +131,102 @@ secret (`SIGNING_KEY_PEM`) and the code-signing certificate is `SIGNING_CERT_PFX
 
 ---
 
-## 8) Contact
+## 8) Key rotation
 
-- Security reports: security@[your-domain]
-- General support: support@[your-domain] (Pro/Enterprise customers: the channel in
+Two independent key families are pinned in the binary. Rotating either one is a
+code change plus a release, because there is no runtime fallback (by design).
+
+### 8.1 Signature-manifest keys (`SignatureUpdateService.PinnedKeys`)
+
+| Key id | Public key file | Used for |
+|---|---|---|
+| `manticore-release-2027q1` | `data/keys/manticore-release-2027q1.pub` | the shipped `manifest.json` (2.21.14, `manifest_version` 3, signed 2027-01-01) |
+| `manticore-license-2027q1` | `data/keys/manticore-license-2027q1.pub` | vendor **licence** key (§8.2) — pinned here too so one allowlist covers every trusted key |
+| `manticore-release-local` | `data/keys/manticore-release-local.pub` | previous signer; kept for old clients, **no longer used for the shipped manifest** |
+| (3 further keys) | `data/keys/*.pub` | future/rotated manifest signers |
+
+> **Note (2027-01-01):** `manticore-release-2027q1` is a **bootstrap key**: its
+> private half is held outside the repository by the vendor and must be moved to
+> a vault/HSM before the first commercial release (see §8.2 and
+> `docs/RELEASE-CHECKLIST-FA.md`). The shipped `manifest.json` was re-signed
+> because the previous one no longer matched `data/signatures.json`
+> (stale `database_sha256`/`entry_count`/`version`, and a signature that did not
+> verify against any published key).
+
+`PinnedKeys` is a **set**: several keys may be trusted at once, which is what
+makes a rotation possible without breaking old clients.
+
+**What the manifest signature covers.** `manifest_version` 3 signs
+`version`, lower-case `database_sha256`, `published_at` (UTC round-trip `O`),
+`entry_count` **and** the lower-case `ml_model_sha256`, joined by newlines
+(`SignatureUpdateService.CanonicalPayload`). Adding the model hash to the signed
+payload is why the shipped manifest was re-signed at version 3: before that the
+model hash was only written next to the manifest, so a client could be served a
+swapped `ml-model.json` together with an old signed manifest whose recorded hash
+still matched nothing but the file's name. Version 2 manifests (four fields) and
+legacy hash-only manifests are still accepted, so clients that predate the
+rotation keep updating; `manticore check-manifest` prints an extra
+`ml model hash` line for version 3.
+
+Rotation procedure:
+
+1. Generate the new key pair **offline** (HSM or an air-gapped machine):
+   `openssl ecparam -genkey -name prime256v1 -noout -out new.key`.
+2. Commit only the public half as `data/keys/<new-key-id>.pub`.
+3. Add `<new-key-id>` to `SignatureUpdateService.PinnedKeys` (keep the old entry
+   for at least one release cycle).
+4. Sign a new `manifest.json` with the new key id (`manticore sign-manifest`).
+5. Release; clients that still only know the old key keep working until the next
+   update, then accept both.
+6. Remove the old entry in the following release.
+
+> **Never** commit a private key. `data/keys/` contains public keys only; the
+> private keys for `manticore-release-2027q1` and `manticore-release-local` are
+> not in this repository. In CI the private half is the `SIGNING_KEY_PEM` secret.
+
+### 8.2 Vendor licence key (`LicenseService.VendorPublicKeyBase64`)
+
+`VendorKeyId` is now `manticore-license-2027q1` (rotated on 2027-01-01). The
+pinned public key is published as `data/keys/manticore-license-2027q1.pub` and is
+also listed in `SignatureUpdateService.PinnedKeys` so one allowlist covers every
+key the product trusts.
+
+| Key id | Status | Where |
+|---|---|---|
+| `manticore-license-2027q1` | **current** vendor licence key | `License.cs`, `data/keys/manticore-license-2027q1.pub` |
+| `manticore-release-local` | **retired** (`LicenseService.RetiredVendorKeyIds`) | rejected with a "re-issue the license" message |
+
+The private half is **not** in the repository (it lives in the vendor's vault /
+HSM); it is never a CI secret because licences are issued offline. Before the
+first commercial release, move it into a vault/HSM and follow the rotation steps
+below.
+
+Rotation procedure:
+
+1. Generate the vendor licence key pair offline (HSM preferred) with
+   `manticore license-keygen vendor.pem`.
+2. Replace `VendorPublicKeyBase64` and `VendorKeyId` in
+   `src/Manticore.Update/License.cs`, add the old id to `RetiredVendorKeyIds`,
+   and publish the public half as `data/keys/<new-key-id>.pub`.
+3. Re-issue every outstanding licence with the new key id — licences signed with
+   a retired key fail verification with an explicit message
+   (`LicenseService.Verify`).
+4. Keep the private key out of the repository and out of CI; issue licences from
+   an offline tool.
+
+### 8.3 Authenticode
+
+The signing certificate (`SIGNING_CERT_PFX` / `SIGNING_CERT_PASSWORD`) is a
+repository secret. Since 2.37.2 the release workflow **fails** when it is missing
+unless the repository variable `SIGNING_REQUIRED=false` is set. Renew the
+certificate before it expires; an expired certificate makes `signtool` fail and
+the workflow stops at the signing step.
+
+---
+
+## 9) Contact
+
+- Security reports: security@manticore.security (placeholder until the real mailbox exists)
+- General support: support@manticore.security (Pro/Enterprise customers: the channel in
   their contract, 24 h SLA)
 - This document is reviewed with every minor release.

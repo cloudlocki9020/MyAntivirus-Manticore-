@@ -22,6 +22,15 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Test before publishing
+        # تا این گام هیچ گردش‌کاری تست‌ها را پیش از انتشار اجرا نمی‌کرد: تگ
+        # می‌توانست روی کدی برود که CI آن را قرمز دیده بود. اینجا هر دو مجموعهٔ
+        # قابل‌اجرا روی ویندوز اجرا می‌شوند.
+        run: |
+          dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release -v minimal
+          dotnet test tests/Manticore.App.Tests/Manticore.App.Tests.csproj -c Release -v minimal
+          dotnet test tests/Manticore.Setup.Tests/Manticore.Setup.Tests.csproj -c Release -v minimal
+
       - name: Publish app (win-x64, self-contained)
         run: dotnet publish src/Manticore.App/Manticore.App.csproj -c Release -r win-x64 --self-contained true -o dist/Manticore-win64
 
@@ -31,27 +40,71 @@ jobs:
       - name: Publish setup UI (for the MSI uninstaller entry)
         run: dotnet publish src/Manticore.Setup/Manticore.Setup.csproj -c Release -r win-x64 --self-contained true -o dist/ManticoreSetup-publish
 
-      - name: Sign binaries (optional)
-        # امضا فقط وقتی اعمال می‌شود که راز امضا تنظیم شده باشد؛ شرط در خود اسکریپت بررسی می‌شود.
+      - name: Stage data tree and SHA256SUMS.txt into the payload
+        # تا این گام، پوشهٔ داده (signatures.json، manifest.json، keys/) هیچ‌گاه در
+        # بستهٔ منتشرشده قرار نمی‌گرفت: publish فقط برنامه و CLI را می‌ساخت و
+        # gen-wxs.py/make-setup-package.py همان درخت ناقص را بسته‌بندی می‌کردند.
+        # SHA256SUMS.txt هم ساخته نمی‌شد و بررسی یکپارچگی نصب‌کننده بی‌صدا رد می‌شد.
+        run: python installer/stage-payload.py dist/Manticore-win64 data
+
+      - name: Verify the payload has its data tree
+        # گیت صریح: بسته‌ای که پایگاه امضا یا کلیدهای pin‌شده ندارد نباید منتشر شود.
+        # (stage-payload.py خودش خطا می‌دهد، این گام تضمین می‌کند که کسی ترتیب
+        # گام‌ها را عوض نکند و بی‌صدا بستهٔ ناقص منتشر نشود.)
+        shell: pwsh
+        run: |
+          $need = @(
+            'dist/Manticore-win64/data/signatures.json',
+            'dist/Manticore-win64/data/manifest.json',
+            'dist/Manticore-win64/data/keys',
+            'dist/Manticore-win64/cli/data/signatures.json',
+            'dist/Manticore-win64/SHA256SUMS.txt'
+          )
+          foreach ($p in $need) {
+            if (-not (Test-Path $p)) { throw "release payload is missing $p" }
+          }
+          $sums = (Get-Content 'dist/Manticore-win64/SHA256SUMS.txt' | Where-Object { $_.Trim() }).Count
+          if ($sums -lt 10) { throw "SHA256SUMS.txt looks empty ($sums entries)" }
+          Write-Host "[ok] payload data present; SHA256SUMS.txt has $sums entries"
+
+      - name: Sign binaries
+        # امضا دیگر «اختیاری و بی‌صدا» نیست: تا وقتی راز SIGNING_CERT_PFX تنظیم
+        # نشده، هر انتشار یک باینری بدون امضا تولید می‌کند که SmartScreen آن را
+        # می‌بندد و ProductUpdateInstaller امضای آن را رد می‌کند. تا زمان خرید
+        # گواهی، با متغیر مخزن SIGNING_REQUIRED=false (یا خالی) می‌توان موقتاً
+        # اجازهٔ انتشار بدون امضا داد؛ پیش‌فرض «اجباری» است.
         # ترتیب مهم است: فایل‌ها پیش از zip/MSI/بستهٔ نصب امضا می‌شوند تا هر سه بسته
         # حامل باینری‌های امضاشده باشند (و ProductUpdateInstaller امضای هر EXE/DLL
         # داخل بسته را بپذیرد). خروجی امضا در همان dist/Manticore-win64 است که
         # بسته‌بندی از آن می‌خواند.
-        continue-on-error: true
         shell: pwsh
         env:
           SIGNING_CERT_PFX: ${{ secrets.SIGNING_CERT_PFX }}
           SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+          SIGNING_REQUIRED: ${{ vars.SIGNING_REQUIRED }}
         run: |
-          if (-not $env:SIGNING_CERT_PFX) { Write-Host 'no signing cert configured; skipping signing'; exit 0 }
+          $required = -not ($env:SIGNING_REQUIRED -match '^(false|0|no)$')
+          if (-not $env:SIGNING_CERT_PFX) {
+            if ($required) { throw 'SIGNING_CERT_PFX is not configured and signing is required (set repository variable SIGNING_REQUIRED=false to allow an unsigned release)' }
+            Write-Host 'no signing cert configured; skipping signing (SIGNING_REQUIRED=false)'
+            exit 0
+          }
           $pfx = Join-Path $env:RUNNER_TEMP 'manticore.pfx'
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_PFX))
           $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter signtool.exe |
             Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
-          if (-not $signtool) { Write-Host 'signtool not found; skipping'; exit 0 }
+          if (-not $signtool) { throw 'signtool not found; cannot sign the release binaries' }
           $files = Get-ChildItem dist/Manticore-win64 -Recurse -Include *.exe,*.dll | Where-Object { $_.Name -match '^Manticore' }
           foreach ($f in $files) {
             & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $f.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed for $($f.FullName)" }
+          }
+          # پس از امضا، وجود امضای معتبر روی باینری اصلی را دوباره بررسی کن.
+          $app = 'dist/Manticore-win64/Manticore.exe'
+          if (Test-Path $app) {
+            $sig = Get-AuthenticodeSignature -FilePath $app
+            if ($sig.Status -ne 'Valid') { throw "Manticore.exe signature is not valid after signing: $($sig.Status)" }
+            Write-Host ("[ok] signed Manticore.exe - " + $sig.SignerCertificate.Subject)
           }
 
       - name: Install WiX toolset (v3, via Chocolatey)
@@ -82,6 +135,15 @@ jobs:
           $gen = Join-Path $env:RUNNER_TEMP "manticore.wxs"
           $obj = Join-Path $env:RUNNER_TEMP "manticore.wixobj"
           $msi = Join-Path (Get-Location) "dist\Manticore-$version-win64.msi"
+          # نصاب WPF باید پیش از gen-wxs.py ساخته شده باشد: MSI به
+          # ManticoreSetup.exe ارجاع می‌دهد و اگر پیدا نشود gen-wxs.py فقط
+          # WARNING می‌دهد و بستهٔ نصب با ارجاع به فایل ناموجود ساخته می‌شود.
+          # تا پیش از این گام «Publish setup UI» بعد از ساخت MSI بود، یعنی
+          # MANTICORE_SETUP_PUBLISH در هیچ گردش‌کاری هرگز مسیر واقعی نداشت.
+          $env:MANTICORE_SETUP_PUBLISH = (Join-Path (Get-Location) "dist\ManticoreSetup-publish")
+          if (-not (Test-Path (Join-Path $env:MANTICORE_SETUP_PUBLISH "ManticoreSetup.exe"))) {
+            throw "ManticoreSetup.exe not found under $env:MANTICORE_SETUP_PUBLISH; publish the setup UI before building the MSI"
+          }
           python installer/gen-wxs.py dist/Manticore-win64 $gen $version
           if ($LASTEXITCODE -ne 0) { throw "gen-wxs.py failed with $LASTEXITCODE" }
           candle.exe -arch x64 -out $obj $gen
@@ -99,7 +161,11 @@ jobs:
               Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
             if ($signtool) {
               & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:SIGNING_CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $msi
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed for $msi" }
+              $msiSig = Get-AuthenticodeSignature -FilePath $msi
+              if ($msiSig.Status -ne 'Valid') { throw "MSI signature is not valid after signing: $($msiSig.Status)" }
             }
+            else { throw 'signtool not found; cannot sign the MSI' }
           }
 
       - name: Assemble setup package
@@ -112,6 +178,15 @@ jobs:
       - name: Zip payload
         shell: pwsh
         run: Compress-Archive -Path dist/Manticore-win64 -DestinationPath "Manticore-${{ github.ref_name }}-win64.zip"
+
+      - name: Verify the setup package before release
+        # بسته‌ای که بدون پایگاه امضا یا SHA256SUMS منتشر شود، نصب‌کننده‌اش
+        # بررسی یکپارچگی را بی‌صدا رد می‌کند. این گام همان بررسی چک‌لیست انتشار را
+        # روی بستهٔ ساخته‌شده اجرا می‌کند.
+        shell: pwsh
+        run: |
+          & tools/check-setup-package.ps1 -Package "dist\Manticore-Setup-${{ github.ref_name }}-win64"
+          if ($LASTEXITCODE -ne 0) { throw "check-setup-package.ps1 failed with $LASTEXITCODE" }
 
       - name: Build and sign release.json (binary self-update)
         # فایل release.json که ProductUpdateService می‌خواند تا این دور در هیچ
@@ -128,7 +203,7 @@ jobs:
             Write-Host "SIGNING_KEY_PEM is not configured; skipping release.json (self-update stays disabled)."
             exit 0
           }
-          $keyId = if ($env:SIGNING_KEY_ID) { $env:SIGNING_KEY_ID } else { "manticore-release-local" }
+          $keyId = if ($env:SIGNING_KEY_ID) { $env:SIGNING_KEY_ID } else { "manticore-release-2027q1" }
           $keyPath = Join-Path $env:RUNNER_TEMP "signing.pem"
           [IO.File]::WriteAllText($keyPath, $env:SIGNING_KEY_PEM)
           try {

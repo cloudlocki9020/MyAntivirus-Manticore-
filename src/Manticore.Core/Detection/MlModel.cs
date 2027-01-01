@@ -101,4 +101,42 @@ public sealed class MlModel
         var candidate = Path.Combine(dataDir, "ml-model.json");
         return File.Exists(candidate) ? candidate : null;
     }
+
+    /// <summary>
+    /// مثل <see cref="ResolveModelFile"/> ولی هش فایل را با <c>ml_model_sha256</c>
+    /// در <c>manifest.json</c> همان پوشه هم می‌سنجد. اگر مانیفست این فیلد را داشته
+    /// باشد و نخواند، <c>null</c> برمی‌گردد تا مدل دست‌کاری‌شده بارگذاری نشود.
+    /// (اگر مانیفست فیلد را نداشته باشد، فایل پذیرفته می‌شود: مانیفست‌های قدیمی
+    /// پیش از افزوده‌شدن این فیلد امضا شده‌اند.)
+    /// </summary>
+    public static string? ResolveVerifiedModelFile(string dataDir)
+    {
+        var candidate = ResolveModelFile(dataDir);
+        if (candidate is null) return null;
+        var manifestPath = Path.Combine(dataDir, "manifest.json");
+        if (!File.Exists(manifestPath)) return candidate;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(manifestPath));
+            if (!doc.RootElement.TryGetProperty("ml_model_sha256", out var el)) return candidate;
+            var expected = el.GetString();
+            if (string.IsNullOrWhiteSpace(expected)) return candidate;
+            if (expected.Length != 64) return null;
+            string actual;
+            using (var stream = new FileStream(candidate, FileMode.Open, FileAccess.Read, FileShare.Read,
+                       bufferSize: 81920, FileOptions.SequentialScan))
+            {
+                actual = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).ToLowerInvariant();
+            }
+            return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase) ? candidate : null;
+        }
+        // INTENTIONAL-CATCH: مانیفست خراب/خوانده‌نشدنی نباید اسکن را بشکند؛ مدل بدون
+        // ادعای هش پذیرفته می‌شود (همان رفتار پیش از این بررسی).
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                       or System.Text.Json.JsonException or NotSupportedException
+                                       or ArgumentException)
+        {
+            return candidate;
+        }
+    }
 }

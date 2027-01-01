@@ -160,4 +160,82 @@ public class SeatLeaseTests : IDisposable
         Assert.False(r.Allowed);
         Assert.Equal(0, r.Seats);
     }
+
+    [Fact]
+    public void ReadVerified_RetiredKeyId_GetsReissueMessage_NotSilentNull()
+    {
+        // نشستی که با کلید بازنشسته امضا شده نباید بی‌صدا null بدهد؛ باید مثل
+        // LicenseService.Verify پیام «کلید بازنشسته، با کلید تازه دوباره امضا کنید»
+        // بدهد تا مشتری بفهمد فایل خراب نیست، کلید عوض شده است.
+        var retired = LicenseService.RetiredVendorKeyIds[0];
+        var file = new SeatLeaseFile
+        {
+            Payload = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("{\"license\":\"MAN-1\"}")),
+            Signature = Convert.ToBase64String(new byte[64]),
+            KeyId = retired,
+        };
+        var lease = SeatLeaseService.ReadVerified(file, vendorKeyBase64: null);
+        Assert.Null(lease);
+        Assert.NotNull(SeatLeaseService.LastReadError);
+        Assert.Contains("retired", SeatLeaseService.LastReadError!, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(LicenseService.VendorKeyId, SeatLeaseService.LastReadError!);
+    }
+
+    [Fact]
+    public void ReadVerified_UnknownKeyId_GetsUnknownMessage()
+    {
+        var file = new SeatLeaseFile
+        {
+            Payload = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("{}")),
+            Signature = Convert.ToBase64String(new byte[64]),
+            KeyId = "manticore-license-does-not-exist",
+        };
+        Assert.Null(SeatLeaseService.ReadVerified(file, vendorKeyBase64: null));
+        Assert.Contains("unknown", SeatLeaseService.LastReadError!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("retired", SeatLeaseService.LastReadError!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ReadVerified_EmptyKeyId_GetsMissingKeyMessage()
+    {
+        var file = new SeatLeaseFile
+        {
+            Payload = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("{}")),
+            Signature = Convert.ToBase64String(new byte[64]),
+            KeyId = "",
+        };
+        Assert.Null(SeatLeaseService.ReadVerified(file, vendorKeyBase64: null));
+        Assert.Contains("key_id", SeatLeaseService.LastReadError!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ReadVerified_BadSignature_ReportsInvalidSignature_AndClearsOnSuccess()
+    {
+        // مسیر موفق باید LastReadError را پاک کند، وگرنه خطای قبلی به نتیجهٔ بعدی می‌چسبد.
+        var (status, pem) = MultiSeatLicense(seats: 3);
+        var device = DeviceIdentity.ForTests("mcd1-aaa", "alice");
+        var lease = new SeatLease
+        {
+            LicenseId = "MAN-SEAT-1",
+            MachineId = device.MachineId,
+            Fingerprint = device.Fingerprint,
+            Holder = "Seat Holder",
+            ClaimedAt = DateTime.UtcNow,
+            LastSeen = DateTime.UtcNow,
+        };
+        var signed = SeatLeaseService.Sign(lease, pem);
+        var ok = SeatLeaseService.ReadVerified(signed, SeatLeaseService.VendorKeyForTests);
+        Assert.NotNull(ok);
+        Assert.Null(SeatLeaseService.LastReadError);
+
+        // امضای دست‌کاری‌شده
+        var tampered = new SeatLeaseFile
+        {
+            Payload = signed.Payload,
+            Signature = Convert.ToBase64String(new byte[64]),
+            KeyId = signed.KeyId,
+        };
+        Assert.Null(SeatLeaseService.ReadVerified(tampered, SeatLeaseService.VendorKeyForTests));
+        Assert.Contains("signature", SeatLeaseService.LastReadError!, StringComparison.OrdinalIgnoreCase);
+    }
 }

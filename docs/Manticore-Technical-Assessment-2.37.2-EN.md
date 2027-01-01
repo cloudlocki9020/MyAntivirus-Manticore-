@@ -61,6 +61,9 @@ artifact; no package installs the unsigned driver.
   `manticore sign-manifest` writes it, but the current manifest was signed before
   that field existed and re-signing it needs the release private key. This is
   recorded in `CHANGELOG.md`.
+  **Updated 2027-01-01:** the manifest was re-signed at `manifest_version` 3 with
+  `manticore-release-2027q1`, so `ml_model_sha256` is now present *and* covered by
+  the signature (`CanonicalPayload` gained it as a fifth field).
 
 ---
 
@@ -71,7 +74,7 @@ artifact; no package installs the unsigned driver.
 | Kernel minifilter | built in CI; signing needs an EV certificate + Attestation — environment-dependent |
 | Windows-only layers | gated by `windows-layers` for AMSI/TLS/Firewall; ETW/WFP/minifilter need elevation or a signed driver |
 | Authenticode signing | wired into `release.yml`; requires `SIGNING_CERT_PFX` / `SIGNING_CERT_PASSWORD` secrets |
-| Signature database | 10,536 entries (v2.21.13), manifest signed; feeds merge into an unsigned `+feeds` database |
+| Signature database | 10,536 entries (v2.21.13), manifest signed; feeds merge into an unsigned `+feeds` database — **updated 2027-01-01: 10,546 entries (v2.21.14), re-signed with `manticore-release-2027q1`** |
 | ML classifier | logistic regression over 12 PE features, 600 samples, accuracy 0.9917; small corpus model |
 | Keyed feeds | 5 feeds skipped until `MANTICORE_ABUSECH_AUTH_KEY` / `MANTICORE_OTX_API_KEY` are set |
 | PDF stream filters | FlateDecode, ASCIIHexDecode, ASCII85Decode, LZWDecode, RunLengthDecode decoded; CCITTFax/DCT/JBIG2/JPX are image data |

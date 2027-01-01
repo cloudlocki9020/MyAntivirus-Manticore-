@@ -622,6 +622,8 @@ internal static class Program
         KevCatalog? kev = null;
         // INTENTIONAL-CATCH: نبود/خرابی فید KEV نباید ارزیابی وضعیت را متوقف کند؛
         // در آن حالت گزارش مثل قبل بدون برچسب KEV ساخته می‌شود.
+        // INTENTIONAL-CATCH: KEV فقط دادهٔ کمکیِ نمایش است؛ نبود/خرابی آن نباید
+        // فرمان CLI را بشکند.
         try { kev = KevCatalog.Load(FindDataDir()); } catch (Exception) { }
         var report = analyzer.Analyze(snapshot, kev);
         if (sub == "posture")
@@ -767,7 +769,9 @@ internal static class Program
                 PublishedAt = db.UpdatedAt.ToUniversalTime(),
                 DatabaseSha256 = hash,
                 SigningKeyId = keyId,
-                ManifestVersion = 2,
+                // v3: هش مدل ML هم زیر امضا می‌رود (پیش‌تر فقط کنار مانیفست نوشته
+                // می‌شد و مانیفست امضاشدهٔ قدیمی می‌توانست مدل دیگری را معتبر جلوه دهد).
+                ManifestVersion = 3,
                 EntryCount = db.Entries.Count,
                 MlModelSha256 = mlHash
             };
@@ -990,6 +994,16 @@ internal static class Program
             Check(manifest.EntryCount == db.Entries.Count, $"entry count ({db.Entries.Count} vs {manifest.EntryCount})");
             Check(string.Equals(manifest.Version, db.Version, StringComparison.OrdinalIgnoreCase),
                 $"version ({db.Version} vs {manifest.Version})");
+            // v3: هش مدل ML هم زیر امضا رفته، پس باید با فایل مدل کنارش بخواند.
+            if (manifest.ManifestVersion >= 3)
+            {
+                var mlPath = Path.Combine(dataDir, "ml-model.json");
+                var mlOk = File.Exists(mlPath)
+                    && !string.IsNullOrWhiteSpace(manifest.MlModelSha256)
+                    && string.Equals(HashFileHex(mlPath), manifest.MlModelSha256, StringComparison.OrdinalIgnoreCase);
+                Check(mlOk, $"ml model hash ({(File.Exists(mlPath) ? "file present" : "no ml-model.json")}, " +
+                            $"manifest {(string.IsNullOrWhiteSpace(manifest.MlModelSha256) ? "none" : manifest.MlModelSha256[..12] + "…")})");
+            }
             if (!SignatureUpdateService.PinnedKeys.TryGetValue(manifest.SigningKeyId, out var pub))
             {
                 Console.WriteLine($"  FAIL signing key '{manifest.SigningKeyId}' is not pinned");

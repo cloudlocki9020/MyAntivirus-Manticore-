@@ -7,8 +7,16 @@ namespace Manticore.Tests;
 /// «دکتر وب»: تشخیص DNS/پروکسی/Kill Switch/hosts و اجرای گام‌های ترمیم.
 /// اجراکنندهٔ فرمان تزریق می‌شود تا تست‌ها بدون ویندوز و بدون تغییر واقعی شبکه اجرا شوند.
 /// </summary>
-public class NetworkDoctorTests
+[Collection("NetworkDoctor")]
+public class NetworkDoctorTests : IDisposable
 {
+    /// <summary>
+    /// قلاب خواندن hosts یک فیلد استاتیک است؛ تست‌های این مجموعه یکی‌یکی اجرا
+    /// می‌شوند و بعد از هر تست قلاب به حالت اولیه برمی‌گردد تا مقدار یک تست به
+    /// تست دیگر نشت نکند.
+    /// </summary>
+    public void Dispose() => NetworkDoctorService.HostsReadOverride = null;
+
     private const string DnsHealthy =
         "Configuration for interface \"Ethernet\"\r\n" +
         "    DNS servers configured through DHCP:  192.168.1.1\r\n" +
@@ -71,11 +79,16 @@ public class NetworkDoctorTests
     private const string HostsClean = "127.0.0.1       localhost\r\n::1             localhost\r\n";
     private const string HostsHijacked = "127.0.0.1       localhost\r\n127.0.0.1       www.microsoft.com\r\n0.0.0.0         update.google.com\r\n";
 
-    /// <summary>یک ویندوز سالم را شبیه‌سازی می‌کند.</summary>
+    /// <summary>
+    /// یک ویندوز سالم را شبیه‌سازی می‌کند. فایل hosts دیگر با `cmd /c type`
+    /// خوانده نمی‌شود، پس محتوای آن از قلاب HostsReadOverride می‌آید؛ اگر تستی
+    /// قلاب خودش را ست کرده باشد همان می‌ماند و بعد از تست بازگردانده می‌شود.
+    /// </summary>
     private static Func<string, string[], (int, string, string)> Healthy(string dns = DnsHealthy,
         string firewall = FirewallAllow, string route = RouteDefault, string proxy = ProxyOff,
         string hosts = HostsClean, bool internet = true)
     {
+        NetworkDoctorService.HostsReadOverride = () => (0, hosts, "");
         return (file, args) =>
         {
             var cmd = file + " " + string.Join(" ", args);
@@ -83,7 +96,6 @@ public class NetworkDoctorTests
             if (cmd.StartsWith("netsh advfirewall show allprofiles state")) return (0, firewall, "");
             if (cmd.StartsWith("netsh interface ipv4 show route")) return (0, route, "");
             if (cmd.StartsWith("reg query")) return (0, proxy, "");
-            if (cmd.StartsWith("cmd /c type")) return (0, hosts, "");
             if (cmd.StartsWith("ping")) return internet ? (0, "Reply from 1.1.1.1: bytes=32 time=55ms TTL=55", "") : (1, "Request timed out.", "");
             return (0, "", "");
         };
@@ -171,6 +183,30 @@ public class NetworkDoctorTests
         Assert.Contains("update.google.com", h.Detail);
     }
 
+    /// <summary>
+    /// hosts مستقیم از فایل خوانده می‌شود، نه با `cmd /c type`: نه فرایند فرزند
+    /// لازم است و نه الگوی «پوستهٔ فرمان» که ابزارهای امنیتی روی آن حساس‌اند.
+    /// </summary>
+    [Fact]
+    public void Diagnose_NeverShellsOutForHosts()
+    {
+        var issued = new List<string>();
+        var previous = NetworkDoctorService.HostsReadOverride;
+        NetworkDoctorService.HostsReadOverride = () => (0, HostsHijacked, "");
+        try
+        {
+            var findings = NetworkDoctorService.DiagnoseCore((file, args) =>
+            {
+                issued.Add(file + " " + string.Join(" ", args));
+                return (0, "", "");
+            });
+            Assert.Contains(findings, f => f.Id == "hosts.hijack");
+            Assert.DoesNotContain(issued, c => c.StartsWith("cmd", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(issued, c => c.Contains(" type ", StringComparison.OrdinalIgnoreCase));
+        }
+        finally { NetworkDoctorService.HostsReadOverride = previous; }
+    }
+
     [Fact]
     public void Diagnose_NoInternet_IsReported()
     {
@@ -226,6 +262,10 @@ public class NetworkDoctorTests
     public void RepairAll_RunsEveryStepAndReportsEach()
     {
         var issued = new List<string>();
+        var previous = NetworkDoctorService.HostsResetOverride;
+        NetworkDoctorService.HostsResetOverride = () => (0, "", "");
+        try
+        {
         var results = NetworkDoctorService.RepairCore((file, args) =>
         {
             var cmd = file + " " + string.Join(" ", args);
@@ -247,39 +287,80 @@ public class NetworkDoctorTests
         Assert.Contains(issued, c => c.Contains("winsock reset"));
         Assert.Contains(issued, c => c.Contains("int ip reset"));
         Assert.Contains(issued, c => c.Contains("flushdns"));
+        }
+        finally { NetworkDoctorService.HostsResetOverride = previous; }
+    }
+
+    /// <summary>
+    /// «بازگرداندن hosts» دیگر PowerShell اجرا نمی‌کند و فایل را مستقیم می‌نویسد؛
+    /// این تست با قلاب HostsResetOverride جلوی نوشتن روی فایل hosts واقعی را می‌گیرد.
+    /// </summary>
+    [Fact]
+    public void RepairAll_ResetsHostsWithoutSpawningPowerShell()
+    {
+        var issued = new List<string>();
+        var previous = NetworkDoctorService.HostsResetOverride;
+        NetworkDoctorService.HostsResetOverride = () => (0, "", "");
+        try
+        {
+            var results = NetworkDoctorService.RepairCore((file, args) =>
+            {
+                var cmd = file + " " + string.Join(" ", args);
+                issued.Add(cmd);
+                if (cmd.StartsWith("netsh interface ipv4 show dnsservers")) return (0, DnsHealthy, "");
+                if (cmd.StartsWith("netsh interface ipv4 show route")) return (0, RouteDefault, "");
+                return (0, "", "");
+            });
+
+            Assert.Contains(results, r => r.Id == "hosts.reset" && r.Success);
+            Assert.DoesNotContain(issued, c => c.Contains("powershell", StringComparison.OrdinalIgnoreCase));
+        }
+        finally { NetworkDoctorService.HostsResetOverride = previous; }
     }
 
     [Fact]
     public void RepairAll_MissingDefaultRoute_TriggersDhcpRenew()
     {
         var issued = new List<string>();
-        var results = NetworkDoctorService.RepairCore((file, args) =>
+        var previous = NetworkDoctorService.HostsResetOverride;
+        NetworkDoctorService.HostsResetOverride = () => (0, "", "");
+        try
         {
-            var cmd = file + " " + string.Join(" ", args);
-            issued.Add(cmd);
-            if (cmd.StartsWith("netsh interface ipv4 show dnsservers")) return (0, DnsHealthy, "");
-            if (cmd.StartsWith("netsh interface ipv4 show route")) return (0, RouteNoDefault, "");
-            return (0, "", "");
-        });
+            var results = NetworkDoctorService.RepairCore((file, args) =>
+            {
+                var cmd = file + " " + string.Join(" ", args);
+                issued.Add(cmd);
+                if (cmd.StartsWith("netsh interface ipv4 show dnsservers")) return (0, DnsHealthy, "");
+                if (cmd.StartsWith("netsh interface ipv4 show route")) return (0, RouteNoDefault, "");
+                return (0, "", "");
+            });
 
-        Assert.Contains(issued, c => c.Contains("ipconfig /renew"));
-        Assert.Contains(results, r => r.Id == "route.default" && r.Success);
+            Assert.Contains(issued, c => c.Contains("ipconfig /renew"));
+            Assert.Contains(results, r => r.Id == "route.default" && r.Success);
+        }
+        finally { NetworkDoctorService.HostsResetOverride = previous; }
     }
 
     [Fact]
     public void RepairAll_OneFailingStep_DoesNotStopOthers()
     {
         var n = 0;
-        var results = NetworkDoctorService.RepairCore((file, args) =>
+        var previous = NetworkDoctorService.HostsResetOverride;
+        NetworkDoctorService.HostsResetOverride = () => (0, "", "");
+        try
         {
-            var cmd = file + " " + string.Join(" ", args);
-            if (cmd.StartsWith("netsh interface ipv4 show dnsservers")) return (0, DnsHealthy, "");
-            if (cmd.StartsWith("netsh interface ipv4 show route")) return (0, RouteDefault, "");
-            n++;
-            return n == 2 ? (-1, "", "denied") : (0, "", "");
-        });
+            var results = NetworkDoctorService.RepairCore((file, args) =>
+            {
+                var cmd = file + " " + string.Join(" ", args);
+                if (cmd.StartsWith("netsh interface ipv4 show dnsservers")) return (0, DnsHealthy, "");
+                if (cmd.StartsWith("netsh interface ipv4 show route")) return (0, RouteDefault, "");
+                n++;
+                return n == 2 ? (-1, "", "denied") : (0, "", "");
+            });
 
-        Assert.Contains(results, r => !r.Success);
-        Assert.Contains(results, r => r.Id == "dns.flush" && r.Success);
+            Assert.Contains(results, r => !r.Success);
+            Assert.Contains(results, r => r.Id == "dns.flush" && r.Success);
+        }
+        finally { NetworkDoctorService.HostsResetOverride = previous; }
     }
 }

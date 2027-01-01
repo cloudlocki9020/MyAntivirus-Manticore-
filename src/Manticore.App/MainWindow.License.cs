@@ -99,6 +99,9 @@ public partial class MainWindow
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.WriteAllText(target, LicenseService.Serialize(file));
             Manticore.Core.Settings.DataFolderAcl.ApplyToFile(target);
+            // مهاجرت نرم: نسخهٔ قدیمی مجوز در پروفایل کاربر ممکن است باقی مانده
+            // باشد؛ چون Load مسیر ماشین‌محور را اول می‌خواند، همان برنده است.
+            // فایل قدیمی پاک نمی‌شود (حذف دادهٔ کاربر بدون اجازه ممنوع است).
             RefreshLicenseStatus();
             ApplyLicenseLimits();
             AddActivity("ok", Loc.T($"مجوز {status.Tier} نصب شد ({status.Payload?.Holder}).",

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 
 namespace Manticore.Core.Settings;
 
@@ -74,6 +73,47 @@ public static class ScheduledScanTask
     public static string BuildDeleteCommand() => $"schtasks /Delete /TN \"{TaskName}\" /F";
 
     /// <summary>
+    /// رشتهٔ آرگومان‌های ساخته‌شده با کوتیشن را به آرگومان‌های جدا برمی‌گرداند تا
+    /// از <see cref="System.Diagnostics.ProcessStartInfo.ArgumentList"/> استفاده
+    /// شود (نه رشتهٔ خط فرمان). هر چیزی داخل «...» یک آرگومان است؛ کوتیشنِ داخل
+    /// با بک‌اسلش (\") جزو همان آرگومان می‌ماند.
+    /// </summary>
+    internal static IReadOnlyList<string> SplitCommandLine(string arguments)
+    {
+        var result = new List<string>();
+        if (string.IsNullOrWhiteSpace(arguments)) return result;
+        var current = new System.Text.StringBuilder();
+        var inQuotes = false;
+        var hasToken = false;
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            var ch = arguments[i];
+            if (inQuotes && ch == '\\' && i + 1 < arguments.Length && arguments[i + 1] == '"')
+            {
+                current.Append('"');
+                i++;
+                hasToken = true;
+                continue;
+            }
+            if (ch == '"')
+            {
+                inQuotes = !inQuotes;
+                hasToken = true;
+                continue;
+            }
+            if (!inQuotes && char.IsWhiteSpace(ch))
+            {
+                if (hasToken) { result.Add(current.ToString()); current.Clear(); hasToken = false; }
+                continue;
+            }
+            current.Append(ch);
+            hasToken = true;
+        }
+        if (hasToken) result.Add(current.ToString());
+        return result;
+    }
+
+    /// <summary>
     /// کاراکترهایی که در رشتهٔ /TR معنی دارند و باید در مسیر رد شوند:
     /// درصد (بسط %VAR%)، کاراکترهای کنترلی/خط جدید، و جداکنندهٔ دستور.
     /// </summary>
@@ -104,32 +144,24 @@ public static class ScheduledScanTask
             message = "Executable path is empty.";
             return false;
         }
-        try
+        // ChildProcess: مهلت واقعی (پیش‌تر WaitForExit(15000) بعد از ReadToEnd
+        // اجرا می‌شد و اگر schtasks خروجی خطای بزرگ می‌داد یا گیر می‌کرد، مهلت
+        // بی‌اثر بود) و خواندن هم‌زمان stdout/stderr.
+        // از توکن‌های خودِ دستور استفاده می‌کنیم (BuildCreateCommand/BuildDeleteCommand
+        // که تست‌ها هم رویشان قفل‌اند) و همان‌ها را به‌صورت آرگومان جدا می‌دهیم.
+        var args = SplitCommandLine(command.Substring("schtasks ".Length));
+        if (args.Count == 0) { message = "schtasks command is empty."; return false; }
+        var result = Manticore.Core.Diagnostics.ChildProcess.Run(
+            "schtasks.exe", args, TimeSpan.FromSeconds(15));
+        if (result.TimedOut) { message = "schtasks timed out."; return false; }
+        if (result.ExitCode != 0)
         {
-            var psi = new ProcessStartInfo("schtasks.exe", command.Substring("schtasks ".Length))
-            {
-                UseShellExecute = false,
-                RedirectStandardError = true,
-                RedirectStandardOutput = true,
-                CreateNoWindow = true,
-            };
-            using var proc = Process.Start(psi);
-            if (proc is null) { message = "schtasks could not be started."; return false; }
-            var stderr = proc.StandardError.ReadToEnd();
-            proc.WaitForExit(15000);
-            if (proc.ExitCode != 0)
-            {
-                message = string.IsNullOrWhiteSpace(stderr) ? $"schtasks exited with {proc.ExitCode}" : stderr.Trim();
-                return false;
-            }
-            message = enabled ? "Scheduled scan task registered." : "Scheduled scan task removed.";
-            return true;
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
-            or UnauthorizedAccessException)
-        {
-            message = ex.Message;
+            message = string.IsNullOrWhiteSpace(result.StdErr)
+                ? $"schtasks exited with {result.ExitCode}"
+                : result.StdErr;
             return false;
         }
+        message = enabled ? "Scheduled scan task registered." : "Scheduled scan task removed.";
+        return true;
     }
 }

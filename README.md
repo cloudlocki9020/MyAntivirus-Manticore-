@@ -1,5 +1,8 @@
 # Manticore Security Suite
 
+> **کاربر/مشتری:** صفحهٔ محصول در [`README-PRODUCT.md`](README-PRODUCT.md) است
+> (چه می‌کند، سطح‌ها، نصب، پشتیبانی، EULA/Privacy). این فایل مستند مهندسی است.
+
 Manticore is a Windows security suite (WPF app + CLI) with a signature and behavior engine, real-time file protection, a stateful firewall with packet inspection, threat management, and signed threat-feed updates. The solution targets .NET 8 and builds on Linux for cross-compilation and tests, and runs on Windows x64.
 
 ## Layout
@@ -63,7 +66,7 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 - Real-time protection runs in user mode (`FileSystemWatcher`) plus AMSI/ETW/WFP/WinDivert/TLS components where the Windows host provides them; the kernel minifilter is built in CI: the `Driver (WDK build)` workflow (`driver.yml`) compiles `native/minifilter/ManticoreMinifilter.vcxproj` with the WDK on a Windows runner and uploads the `.sys`/`.inf` as the `minifilter-driver` artifact. Signing it needs an EV certificate and Microsoft Attestation Signing (docs/code-signing.md); the unsigned driver is not installed by any package.
 - The Windows-only runtime layers (AMSI, ETW, WFP, WinDivert, TLS inspection, minifilter driver) are covered by unit tests on Linux and are live-tested on a real Windows host by the `windows-layers` job: it runs `manticore probe --json` and fails the build if `amsi`, `tls` or `firewall` does not report `ok`. Layers that need an elevated console or the signed driver (`etw`, `wfp`, `minifilter`, `rawsocket`, `windivert`) are recorded in the `probe-evidence` artifact; on a non-elevated runner they fail with error 5/50 and are not build gates.
 - Authenticode signing of the produced EXE/DLL/MSI is wired into `release.yml` (signing happens before the zip/MSI/setup package is built, and the MSI is signed too); it only runs when the `SIGNING_CERT_PFX` / `SIGNING_CERT_PASSWORD` secrets are configured, and the repository does not ship a certificate. Binary self-update is implemented end to end: `release.json` is ECDSA-signed, `ProductUpdateInstaller` verifies the package hash and requires a valid Authenticode signature on every EXE/DLL/SYS, pins the publisher by default (`ExpectedSignerSubject` defaults to `DefaultSignerSubject`, overridable with `MANTICORE_SIGNER_SUBJECT`), keeps a backup for rollback, and the app restarts itself after a successful install. Until a signing certificate exists the self-update path rejects the unsigned payloads it downloads (by design).
-- The shipped signature database has 10,536 entries (v2.21.13, signed manifest kept valid — re-sign `manifest.json` with the release key when the database changes); detection coverage grows by importing the 43 configured public/vendor feeds, whose entries are merged into an unsigned `+feeds` database while signed base updates remain manifest-verified.
+- The shipped signature database has 10,546 entries (v2.21.14, signed manifest kept valid — re-sign `manifest.json` with the release key when the database changes); detection coverage grows by importing the 43 configured public/vendor feeds, whose entries are merged into an unsigned `+feeds` database while signed base updates remain manifest-verified.
 - The ML classifier (`src/Manticore.Core/Detection/MlModel.cs`) is a logistic-regression model over 12 static PE features trained by `tools/train-ml-model.py` (600 samples, accuracy 0.9917, TPR 0.990, FPR 0.0067) and shipped as `data/ml-model.json`; its SHA-256 is pinned in `manifest.json` as `ml_model_sha256`. It is a small corpus model, not a live sandbox: memory analysis remains heuristic.
 - Five feeds are keyed (abuse.ch MalwareBazaar export, ThreatFox, Feodo Tracker, SSLBL, OTX pulses) and stay skipped, with a note in the run log, until `MANTICORE_ABUSECH_AUTH_KEY` / `MANTICORE_OTX_API_KEY` are set as repository secrets; the 38 public feeds run on every nightly refresh.
 - Some proprietary vendors (Kaspersky, QuickHeal, BullGuard) publish no public signature/IOC feed; vendor feeds with explicit public repositories (ESET, SophosLabs, Bitdefender, Gen Digital, WithSecure, NortonLifeLock, Unit 42, Mandiant, Intezer) are configured.
@@ -71,10 +74,11 @@ Scan limits: 128 MiB per file, 3 nested archive levels, 32 MiB per archive entry
 
 Documentation: `docs/SECURITY.md` (threat model, guarantees and vulnerability
 disclosure policy), `CHANGELOG.md` (release history),
-`docs/Manticore-Technical-Assessment-2.37.2-FA.pdf` (Persian, current) and
-`...-2.37.2-EN.pdf` (English, current), their sources `...-FA.md` / `...-EN.md`
-(the 2.37.0 documents are kept in the same folder),
-`docs/RELEASE-NOTES-2.37.0-FA.md`, `docs/SLA-FA.md` (service levels),
+`docs/Manticore-Technical-Assessment-2.37.3-FA.md` (Persian, current) and
+`...-2.37.3-EN.md` (English, current), their PDFs `...-2.37.2-FA.pdf` /
+`...-2.37.2-EN.pdf` (the last rendered PDFs; the 2.37.3 PDFs are rendered from
+the same sources on the release machine),
+`docs/RELEASE-NOTES-2.37.3-FA.md`, `docs/SLA-FA.md` (service levels),
 `docs/COMMERCIAL-ROADMAP-FA.md` (roadmap and open items),
 `landing/status.html` + `status.json` (live status of the feed sources) and
 `docs/Manticore-Vendor-Signature-Sources-FA.pdf`.
@@ -115,7 +119,7 @@ The probe lives in `src/Manticore.Cli/ProbeCommand.cs`; the fail-soft behaviour 
 
 ## Re-signing `manifest.json` (own signing key)
 
-The shipped database is signed with the release key (`manticore-master-2026q4v2`); its private key is not in the repository, so any change to `data/signatures.json` (new entries, bumped `Version`/`UpdatedAt`) invalidates the shipped manifest and `ShippedManifest_MatchesDatabaseAndVerifiesSignature` will fail. Use your own key instead:
+The shipped database is signed with the release key (`manticore-release-2027q1`, pinned in `SignatureUpdateService.PinnedKeys`); its private key is not in the repository, so any change to `data/signatures.json` (new entries, bumped `Version`/`UpdatedAt`) invalidates the shipped manifest and `ShippedManifest_MatchesDatabaseAndVerifiesSignature` will fail. Use your own key instead:
 
 ```bash
 # 1) one-off: generate an ECDSA P-256 key pair (keep the .pem private, never commit it)
@@ -130,7 +134,24 @@ manticore sign-manifest mykey.pem my-key-id data
 dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release --filter RootkitSignatureTests
 ```
 
-`sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format and `entry_count`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `manifest_version` must stay `2`; a manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
+`sign-manifest` takes the private key as a PEM file (`PKCS#8` or SEC1), the key id that will appear in `signing_key_id`, and an optional data folder (default: the same folder the CLI resolves). It never prints or copies the private key; only the public key is written into `data/keys/`. The signature is ECDSA P-256 over `SignatureUpdateService.CanonicalPayload(manifest)` — `version`, lower-case `database_sha256`, `published_at` in round-trip UTC (`O`) format, `entry_count` and (from `manifest_version` 3) the lower-case `ml_model_sha256`, joined by newlines — the same payload `UpdateAsync` verifies before accepting an update. `sign-manifest` writes `manifest_version: 3`, so the ML model weights are covered by the signature; manifests at version `2` (four fields, no model hash) and legacy unsigned-hash manifests are still accepted so existing clients keep working. A manifest signed with a key whose `.pub` is not in `data/keys/` is rejected by the updater with `Unknown signing key`.
+
+## 2.37.3 — سخت‌سازی امنیتی: COM فایروال، پاکت تنظیمات با کلید واقعی، یک اجراکنندهٔ فرایند
+
+* **فایروال از COM (نه PowerShell اول)**: `WindowsFirewallCom` با late-bound
+  `INetFwPolicy2`/`INetFwRule` (بدون interop و بدون `dynamic`) مسیر اصلی
+  خواندن/نوشتن قواعد، وضعیت پروفایل‌ها، مسدودسازی برنامه و آدرس شد؛ PowerShell
+  فقط پشتیبان است و `-EncodedCommand` هم حذف شد (اسکریپت با فایل موقت و `-File`).
+* **پاکت یکپارچگی تنظیمات با کلید واقعی**: HMAC-SHA256 با راز تصادفی ۳۲ بایتی در
+  `settings.key` کنار `settings.json` (روی ویندوز با DPAPI کاربر جاری)، پیشوند
+  `manticore-settings-sig-v2:`. پاکت v1 (مشتق از مسیر) هنوز پذیرفته و در اولین
+  ذخیره ارتقا می‌یابد؛ حذف کلید = دست‌کاری.
+* **`ChildProcess` مشترک**: خواندن هم‌زمان stdout/stderr، مهلت واقعی، کشتن درخت
+  فرایند و آرگومان‌ها با `ArgumentList`؛ Hardening، Vulnerability، NetworkDoctor،
+  ScheduledScanTask و SmartFirewall به آن منتقل شدند.
+* **دکتر وب**: فایل `hosts` مستقیم خوانده می‌شود (نه `cmd /c type`).
+* **`SeatLease.ReadVerified`** برای کلید بازنشسته/ناشناخته پیام مشخص می‌دهد
+  (`LastReadError`) به‌جای `null` بی‌صدا.
 
 ## 2.37.2 — هم‌ترازی نسخه‌ها
 
@@ -390,8 +411,14 @@ is included unchanged.
 
 - **Pinned signing keys.** `SignatureUpdateService` now carries a built-in allowlist
   (`PinnedKeys`: `manticore-master-2026q4`, `manticore-master-2026q4v2`, `manticore-master-2026q4v3`,
-  `manticore-release-2026q4`). A public key dropped into the data folder can no longer be used to
+  `manticore-release-2026q4`, `manticore-release-local`, `manticore-release-2027q1`,
+  `manticore-license-2027q1`). A public key
+  dropped into the data folder can no longer be used to
   sign an update: when a key id is pinned, the pinned key wins and the injected `.pub` is ignored.
+- **Vendor licence key rotation.** The licence key id is now `manticore-license-2027q1`
+  (public half in `data/keys/manticore-license-2027q1.pub`); the previous id
+  `manticore-release-local` is retired and rejected with a "re-issue the license" message
+  (`LicenseService.RetiredVendorKeyIds`). Licences issued with the old key must be re-issued.
 - **Feed provenance.** Every entry imported from a threat feed is tagged with `Source`
   (feed id), `ImportedAt` (UTC) and `Untrusted = true`, so the UI and the CLI can show where a
   signature came from and policies can treat feed-only matches differently from shipped ones.
@@ -399,6 +426,18 @@ is included unchanged.
   `NetworkDoctorService` and `VulnerabilityPostureAnalyzer` no longer pass
   `-ExecutionPolicy Bypass`; the host's own policy is honoured and a blocked script returns a
   clear error instead of silently bypassing an administrative control.
+- **Firewall control goes through COM first.** `WindowsFirewallCom` talks to
+  `HNetCfg.FwPolicy2` (`INetFwPolicy2`) directly — read profiles, enable/disable all profiles,
+  list rules, add a rule, remove rules by name — with no child process and no UAC prompt, and it
+  works from the SYSTEM service too. `SmartFirewall` tries COM and falls back to the PowerShell
+  path only when COM is unavailable. `FirewallComTests` pins the `NET_FW_*` constants to the
+  `netfw.h` values so a wrong direction or action can never silently no-op.
+- **No encoded PowerShell either.** `SmartFirewall.RunDirect` writes the script to a temporary
+  `run.ps1` in a folder whose ACL is restricted to the current user + SYSTEM and runs it with
+  `-File`; `-EncodedCommand` is gone. A base64 command line is the same marker this product's
+  own `ScriptDeobfuscator`/`StaticDeepAnalyzer` flag as hidden PowerShell, and enterprise EDR
+  alerts on it. `SmartFirewallValidationTests.SmartFirewallSource_NeverUsesEncodedCommand`
+  keeps it out of the code.
 - **Data-folder ACL.** New `DataFolderAcl.Apply` (called at app start) sets a protected ACL on
   `%LOCALAPPDATA%\Manticore`: only SYSTEM, Administrators and the current user keep access.
 - **Structured operational log.** New `Manticore.Core.Diagnostics.AppLog` with a sink wired to

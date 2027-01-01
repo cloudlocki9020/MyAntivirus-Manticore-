@@ -9,6 +9,7 @@ namespace Manticore.Tests;
 /// بهینه‌سازی‌های NetworkDoctorService: الگوهای Regex کامپایل‌شده، پارس hosts
 /// بدون Split، و پیمایش‌های بدون LINQ.
 /// </summary>
+[Collection("NetworkDoctor")]
 public class NetworkDoctorPerformanceTests
 {
     private readonly ITestOutputHelper _output;
@@ -42,25 +43,30 @@ public class NetworkDoctorPerformanceTests
     public void DiagnoseCore_HostsHijack_IsReported()
     {
         var hosts = "# comment\r\n127.0.0.1 localhost\r\n203.0.113.9 www.bank.example # injected\r\n";
-        var findings = NetworkDoctorService.DiagnoseCore((file, args) =>
+        // hosts مستقیم از فایل خوانده می‌شود (نه با cmd)، پس محتوا از قلاب می‌آید.
+        var previous = NetworkDoctorService.HostsReadOverride;
+        NetworkDoctorService.HostsReadOverride = () => (0, hosts, "");
+        try
         {
-            if (file == "netsh" && args.Contains("dnsservers"))
-                return (0, "Configuration for interface \"Ethernet\"\n    DNS servers configured through DHCP:  192.168.1.1\n", "");
-            if (file == "netsh" && args.Contains("allprofiles"))
-                return (0, "Firewall Policy   AllowInbound,AllowOutbound\n", "");
-            if (file == "netsh" && args.Contains("route"))
-                return (0, "None\n    0.0.0.0/0   0.0.0.0   192.168.1.1   25\n", "");
-            if (file == "reg")
-                return (0, "    ProxyEnable    REG_DWORD    0x0\n", "");
-            if (file == "cmd")
-                return (0, hosts, "");
-            if (file == "ping")
-                return (0, "Reply from 1.1.1.1: bytes=32 time=9ms TTL=57", "");
-            return (0, "", "");
-        });
-        var finding = Assert.Single(findings, f => f.Id == "hosts.hijack");
-        Assert.Contains("www.bank.example → 203.0.113.9", finding.Detail);
-        Assert.DoesNotContain("localhost", finding.Detail);
+            var findings = NetworkDoctorService.DiagnoseCore((file, args) =>
+            {
+                if (file == "netsh" && args.Contains("dnsservers"))
+                    return (0, "Configuration for interface \"Ethernet\"\n    DNS servers configured through DHCP:  192.168.1.1\n", "");
+                if (file == "netsh" && args.Contains("allprofiles"))
+                    return (0, "Firewall Policy   AllowInbound,AllowOutbound\n", "");
+                if (file == "netsh" && args.Contains("route"))
+                    return (0, "None\n    0.0.0.0/0   0.0.0.0   192.168.1.1   25\n", "");
+                if (file == "reg")
+                    return (0, "    ProxyEnable    REG_DWORD    0x0\n", "");
+                if (file == "ping")
+                    return (0, "Reply from 1.1.1.1: bytes=32 time=9ms TTL=57", "");
+                return (0, "", "");
+            });
+            var finding = Assert.Single(findings, f => f.Id == "hosts.hijack");
+            Assert.Contains("www.bank.example → 203.0.113.9", finding.Detail);
+            Assert.DoesNotContain("localhost", finding.Detail);
+        }
+        finally { NetworkDoctorService.HostsReadOverride = previous; }
     }
 
     [Fact]

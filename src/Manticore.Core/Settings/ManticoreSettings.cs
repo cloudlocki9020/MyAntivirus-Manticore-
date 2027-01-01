@@ -218,8 +218,9 @@ public static class SettingsStore
             var json = JsonSerializer.Serialize(settings, JsonOptions);
             File.WriteAllText(temp, json);
             File.Move(temp, path, overwrite: true);
-            // پاکت امضا برای تشخیص دست‌کاری فایل تنظیمات (کلید داخل باینری است،
-            // پس جلوی حذف فایل را نمی‌گیرد ولی تغییر آن را آشکار می‌کند).
+            // پاکت امضا برای تشخیص دست‌کاری فایل تنظیمات. کلید یک راز تصادفی در
+            // settings.key کنار همین فایل است (روی ویندوز با DPAPI محافظت‌شده)،
+            // پس دست‌کاری فایل بدون کلید آشکار می‌شود.
             SettingsIntegrity.WriteEnvelope(path, json);
             return true;
         }

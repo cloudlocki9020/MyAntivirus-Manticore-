@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Linq;
 using Manticore.Firewall;
 using Xunit;
 using Xunit.Abstractions;
@@ -22,12 +23,14 @@ public class SmartFirewallValidationTests : IDisposable
         _previous = SmartFirewall.PowerShellRunner;
         _prevWindows = SmartFirewall.ForceWindowsForTests;
         SmartFirewall.ForceWindowsForTests = true;
+        SmartFirewall.ComEnabledForTests = false;
     }
 
     public void Dispose()
     {
         SmartFirewall.PowerShellRunner = _previous;
         SmartFirewall.ForceWindowsForTests = _prevWindows;
+        SmartFirewall.ComEnabledForTests = null;
     }
 
     [Theory]
@@ -97,6 +100,25 @@ public class SmartFirewallValidationTests : IDisposable
         Assert.False(fw.RemoveRule("a\nb"));
         Assert.False(fw.RemoveRule(new string('x', 201)));
         Assert.True(fw.RemoveRule("Manticore - Block cmd.exe"));
+    }
+
+    /// <summary>
+    /// SmartFirewall نباید PowerShell را با <c>-EncodedCommand</c> اجرا کند: همان
+    /// الگویی است که ScriptDeobfuscator/StaticDeepAnalyzer به‌عنوان «اجرای مخفی
+    /// پاورشل» علامت می‌زنند و EDR سازمانی روی آن هشدار می‌دهد. اسکریپت باید از
+    /// فایل موقت با <c>-File</c> اجرا شود.
+    /// </summary>
+    [Fact]
+    public void SmartFirewallSource_NeverUsesEncodedCommand()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Manticore.sln"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var source = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Manticore.Firewall", "SmartFirewall.cs"));
+        // فقط خطوط کد (کامنت‌ها می‌توانند الگو را توضیح دهند).
+        var code = string.Join('\n', source.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
+        Assert.DoesNotContain("-EncodedCommand", code, StringComparison.Ordinal);
+        Assert.Contains("-File", code, StringComparison.Ordinal);
     }
 
     [Fact]

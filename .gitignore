@@ -13,6 +13,8 @@ dist/Manticore-win64/
 
 # Local artifacts that are never part of a release
 OPTIMIZATION-NOTES.md
+__pycache__/
+*.pyc
 data/signatures.json.bak
 data/threat-intel.json
 --report

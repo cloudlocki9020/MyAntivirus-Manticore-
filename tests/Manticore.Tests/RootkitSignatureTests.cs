@@ -140,4 +140,100 @@ public class RootkitSignatureTests
                 System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence);
         Assert.True(valid, "shipped manifest signature must verify against its published key");
     }
+
+    /// <summary>
+    /// مانیفست مخزن باید با کلید <b>pin‌شده در خود برنامه</b> تأیید شود، نه فقط با
+    /// فایل <c>.pub</c> کنارش. فایل <c>data/keys/*.pub</c> قابل‌نوشتن است؛ اگر
+    /// کسی مانیفست و فایل کلید را با هم عوض کند، تست بالا سبز می‌شود ولی
+    /// به‌روزرسان واقعی (که فقط <c>PinnedKeys</c> را می‌شناسد) آن را رد می‌کند.
+    /// این تست همان مسیر واقعی را قفل می‌کند: شناسهٔ کلید باید در
+    /// <c>SignatureUpdateService.PinnedKeys</c> باشد و امضا با همان کلید ثابت
+    /// تأیید شود.
+    /// </summary>
+    [Fact]
+    public void ShippedManifest_VerifiesAgainstPinnedKey()
+    {
+        var manifest = System.Text.Json.JsonSerializer.Deserialize<Manticore.Update.SignatureManifest>(
+            File.ReadAllText(DataFile("manifest.json")))!;
+
+        Assert.False(string.IsNullOrWhiteSpace(manifest.SigningKeyId));
+        Assert.True(
+            Manticore.Update.SignatureUpdateService.PinnedKeys.TryGetValue(manifest.SigningKeyId, out var pinned),
+            $"shipped manifest is signed with '{manifest.SigningKeyId}', which is not pinned in " +
+            "SignatureUpdateService.PinnedKeys (the updater would reject it as an unknown signing key)");
+
+        using var ecdsa = System.Security.Cryptography.ECDsa.Create();
+        ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(pinned!), out _);
+        var payload = Manticore.Update.SignatureUpdateService.CanonicalPayload(manifest);
+        var signature = Convert.FromBase64String(manifest.SignatureBase64);
+        var valid = ecdsa.VerifyData(payload, signature, System.Security.Cryptography.HashAlgorithmName.SHA256)
+            || ecdsa.VerifyData(payload, signature, System.Security.Cryptography.HashAlgorithmName.SHA256,
+                System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence);
+        Assert.True(valid,
+            $"shipped manifest signature does not verify against the pinned key '{manifest.SigningKeyId}'");
+    }
+
+    /// <summary>
+    /// مانیفست باید <c>manifest_version = 3</c> باشد (امضا روی نسخه+هش+تاریخ+تعداد
+    /// ورودی+<b>هش مدل ML</b>) و هش مدل با فایل واقعی <c>ml-model.json</c> یکی باشد.
+    /// از v3 هش مدل در payload امضاست، پس تغییر وزن‌های مدل امضا را می‌شکند.
+    /// </summary>
+    [Fact]
+    public void ShippedManifest_IsVersion3_AndPinsMlModelHash()
+    {
+        var manifest = System.Text.Json.JsonSerializer.Deserialize<Manticore.Update.SignatureManifest>(
+            File.ReadAllText(DataFile("manifest.json")))!;
+
+        Assert.Equal(3, manifest.ManifestVersion);
+
+        var mlPath = DataFile("ml-model.json");
+        if (!File.Exists(mlPath)) return;
+        var actual = Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(mlPath))).ToLowerInvariant();
+        Assert.False(string.IsNullOrWhiteSpace(manifest.MlModelSha256),
+            "shipped manifest must record ml_model_sha256 when data/ml-model.json is shipped");
+        Assert.Equal(actual, manifest.MlModelSha256!.ToLowerInvariant());
+    }
+
+    /// <summary>
+    /// payload امضای v3 باید <c>ml_model_sha256</c> را هم داشته باشد و تغییر آن
+    /// امضا را بشکند. این تست شکل payload را قفل می‌کند تا کسی در آینده فیلد پنجم
+    /// را بی‌صدا از <c>CanonicalPayload</c> حذف نکند (که هش مدل را دوباره از امضا
+    /// بیرون می‌برد).
+    /// </summary>
+    [Fact]
+    public void CanonicalPayload_V3_IncludesMlModelHash_AndTamperingBreaksSignature()
+    {
+        var manifest = System.Text.Json.JsonSerializer.Deserialize<Manticore.Update.SignatureManifest>(
+            File.ReadAllText(DataFile("manifest.json")))!;
+        Assert.True(manifest.ManifestVersion >= 3);
+
+        var payload = Manticore.Update.SignatureUpdateService.CanonicalPayload(manifest);
+        var text = System.Text.Encoding.UTF8.GetString(payload);
+        var lines = text.Split('\n');
+        Assert.Equal(5, lines.Length);
+        Assert.Equal(manifest.MlModelSha256!.ToLowerInvariant(), lines[4]);
+
+        // امضای واقعی با کلید pin‌شده معتبر است...
+        Assert.True(Manticore.Update.SignatureUpdateService.PinnedKeys.TryGetValue(
+            manifest.SigningKeyId, out var pinned));
+        using var ecdsa = System.Security.Cryptography.ECDsa.Create();
+        ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(pinned!), out _);
+        var signature = Convert.FromBase64String(manifest.SignatureBase64);
+        Assert.True(
+            ecdsa.VerifyData(payload, signature, System.Security.Cryptography.HashAlgorithmName.SHA256)
+            || ecdsa.VerifyData(payload, signature, System.Security.Cryptography.HashAlgorithmName.SHA256,
+                System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence));
+
+        // ...ولی اگر مهاجم هش مدل را عوض کند (تا مدل دست‌کاری‌شده را معتبر جلوه دهد)
+        // امضا دیگر نمی‌خواند.
+        var forged = System.Text.Json.JsonSerializer.Deserialize<Manticore.Update.SignatureManifest>(
+            File.ReadAllText(DataFile("manifest.json")))!;
+        forged.MlModelSha256 = new string('a', 64);
+        var forgedPayload = Manticore.Update.SignatureUpdateService.CanonicalPayload(forged);
+        Assert.False(
+            ecdsa.VerifyData(forgedPayload, signature, System.Security.Cryptography.HashAlgorithmName.SHA256)
+            || ecdsa.VerifyData(forgedPayload, signature, System.Security.Cryptography.HashAlgorithmName.SHA256,
+                System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence));
+    }
 }

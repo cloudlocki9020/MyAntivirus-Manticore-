@@ -123,7 +123,7 @@ Manticore یک آنتی‌ویروس واقعی برای ویندوز است: م
 `manticore features` قابل مشاهده‌اند.
 
 **مدل مجوز:** فایل JSON با payload Base64 + امضای ECDSA P-256، بررسی کاملاً آفلاین با
-کلید عمومی pin‌شده در برنامه (`LicenseService.VendorPublicKeyBase64`). صدور مجوز با
+کلید عمومی pin‌شده در برنامه (`LicenseService.VendorPublicKeyBase64`، شناسهٔ کلید فعلی: `manticore-license-2027q1` — منتشرشده در `data/keys/manticore-license-2027q1.pub`). صدور مجوز با
 `manticore license-issue <private-key.pem> "<holder>" --tier pro --days 365 --seats 5`.
 کلید خصوصی فروشنده هرگز در مخزن یا بسته قرار نمی‌گیرد.
 

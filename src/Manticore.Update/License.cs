@@ -80,17 +80,36 @@ public static class LicenseService
     /// <c>manticore license-keygen</c> ساخته و اینجا pin می‌شود.
     /// </summary>
     /// <remarks>
-    /// دور یازدهم: این کلید به‌روز شد تا با کلید خصوصیِ محلیِ فعلی
-    /// (<c>data/keys/manticore-release-local.pub</c>) یکی باشد. پیش‌تر کلید
-    /// عمومیِ کهنه اینجا pin بود و مجوزهای صادرشده با کلید فعلی «امضای نامعتبر»
-    /// می‌گرفتند؛ `manticore license-issue` همیشه کلید خصوصی داده‌شده را امضا
-    /// می‌کرد و بررسی در CLI با کلید pin‌شده انجام می‌شد. برای انتشار عمومی این
-    /// کلید باید با کلید واقعی فروشنده جایگزین شود.
+    /// <para>
+    /// کلید <c>manticore-license-2027q1</c> (چرخش PR-2): کلید عمومی فروشنده
+    /// جایگزین شد و کلید عمومی‌اش در <c>data/keys/manticore-license-2027q1.pub</c>
+    /// هم منتشر می‌شود. کلید خصوصی <b>در مخزن نیست</b> (فایل محلی
+    /// <c>vendor-license-key-2027q1.pem</c> بیرون مخزن) و پیش از انتشار تجاری
+    /// باید به گاوصندوق/HSM منتقل شود.
+    /// </para>
+    /// <para>
+    /// کلید قبلی (<c>manticore-release-local</c>) <b>بازنشسته</b> شد: مجوزهای
+    /// صادرشده با آن دیگر پذیرفته نمی‌شوند (کلید عمومی قدیمی هیچ‌وقت با کلید
+    /// خصوصیِ واقعی جفت نبود). برای مجوزهای در گردش، با کلید تازه دوباره صادر
+    /// کنید: <c>manticore license-issue &lt;private.pem&gt; &lt;holder&gt;</c>.
+    /// </para>
     /// </remarks>
     public const string VendorPublicKeyBase64 =
-        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECU3wlTcLS8IaYaIBX8/vp11in2dRApLD+TLucfOC3OM34soNWYkA0GMf3LdX6pY1cXgLAH3CTNQb6umxnIA7qg==";
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+xRtcnIgca/Mfd3iljYlrs8w/dZD3jmVX20GzIxmF+Ip9qxfwZQ3qNPjH6UHlRUb/+esCNPIry1H/mu0+Qm9Bw==";
 
-    public const string VendorKeyId = "manticore-release-local";
+    /// <summary>شناسهٔ کلید فروشنده که در فایل مجوز می‌نشیند (<c>key_id</c>).</summary>
+    public const string VendorKeyId = "manticore-license-2027q1";
+
+    /// <summary>
+    /// کلیدهای فروشندهٔ <b>بازنشسته</b> که دیگر برای صدور مجوز پذیرفته نمی‌شوند.
+    /// نگه‌داشتن این فهرست برای پیام خطای روشن است: مجوزی که با کلید قدیمی
+    /// امضا شده «کلید ناشناخته» نمی‌گیرد، بلکه پیام «این کلید بازنشسته شده،
+    /// مجوز را با کلید تازه دوباره صادر کنید» می‌گیرد.
+    /// </summary>
+    public static readonly IReadOnlyList<string> RetiredVendorKeyIds = new[]
+    {
+        "manticore-release-local",
+    };
 
     /// <summary>حداکثر نشست (seat) مجاز برای هر سطح.</summary>
     public static int MaxSeatsFor(LicenseTier tier) => tier switch
@@ -110,10 +129,38 @@ public static class LicenseService
         _ => new[] { "core-protection" },
     };
 
-    /// <summary>مسیر پیش‌فرض فایل مجوز: %LOCALAPPDATA%\Manticore\license.json</summary>
-    public static string DefaultLicensePath =>
+    /// <summary>
+    /// مسیر ماشین‌محور مجوز: <c>%PROGRAMDATA%\Manticore\license.json</c>.
+    /// <para>
+    /// پیش‌تر مسیر <c>%LOCALAPPDATA%</c> بود: مجوز در پروفایل کاربر می‌نشست و
+    /// یک نصب «برای همهٔ کاربران» با چند کاربر ویندوز، به تعداد کاربران مجوز
+    /// جدا لازم داشت و هر کاربر می‌توانست فایل مجوز دیگری را ببیند. مسیر
+    /// PROGRAMDATA برای همهٔ کاربران همان ماشین یکی است (نصب‌کننده هم همان‌جا
+    /// می‌نویسد).
+    /// </para>
+    /// </summary>
+    public static string MachineLicensePath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "Manticore", "license.json");
+
+    /// <summary>مسیر قدیمی (per-user) که برای مهاجرت نرم هنوز خوانده می‌شود.</summary>
+    public static string LegacyLicensePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Manticore", "license.json");
+
+    /// <summary>
+    /// مسیر پیش‌فرض فایل مجوز برای <b>نوشتن</b>: مسیر ماشین‌محور.
+    /// </summary>
+    public static string DefaultLicensePath => MachineLicensePath;
+
+    /// <summary>
+    /// مسیرهایی که <see cref="Load"/> به‌ترتیب اولویت می‌خواند: اول
+    /// <see cref="MachineLicensePath"/>، بعد <see cref="LegacyLicensePath"/>.
+    /// این‌طور نصب‌های قدیمی که مجوز در پروفایل کاربر دارند بی‌صدا Community
+    /// نمی‌شوند.
+    /// </summary>
+    public static IReadOnlyList<string> CandidateLicensePaths =>
+        new[] { MachineLicensePath, LegacyLicensePath };
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -124,7 +171,15 @@ public static class LicenseService
 
     public static LicenseStatus Load(string? path = null)
     {
-        path ??= DefaultLicensePath;
+        if (path is null)
+        {
+            // اول مسیر ماشین‌محور، بعد مسیر قدیمی per-user (مهاجرت نرم).
+            foreach (var candidate in CandidateLicensePaths)
+            {
+                if (File.Exists(candidate)) { path = candidate; break; }
+            }
+            path ??= DefaultLicensePath;
+        }
         if (!File.Exists(path))
             return LicenseStatus.Invalid("no license file — running as Community (free tier).");
         try
@@ -176,7 +231,16 @@ public static class LicenseService
         var keyB64 = vendorKeyBase64 ?? VendorPublicKeyBase64;
         if (string.IsNullOrWhiteSpace(file.KeyId) ||
             !string.Equals(file.KeyId, VendorKeyId, StringComparison.OrdinalIgnoreCase))
+        {
+            // کلید بازنشسته پیام جداگانه می‌گیرد تا مشتری بداند مجوز باید با کلید
+            // تازه دوباره صادر شود، نه اینکه فایل خراب است.
+            if (!string.IsNullOrWhiteSpace(file.KeyId) &&
+                RetiredVendorKeyIds.Any(k => string.Equals(k, file.KeyId, StringComparison.OrdinalIgnoreCase)))
+                return LicenseStatus.Invalid(
+                    $"license key '{file.KeyId}' is retired; re-issue the license with the current vendor key '{VendorKeyId}'.",
+                    file.KeyId);
             return LicenseStatus.Invalid($"unknown license key '{file.KeyId}'.", file.KeyId);
+        }
 
         byte[] payloadBytes;
         try { payloadBytes = Convert.FromBase64String(file.Payload); }

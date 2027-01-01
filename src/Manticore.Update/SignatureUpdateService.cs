@@ -17,13 +17,16 @@ public sealed class SignatureManifest
     [JsonPropertyName("database_sha256")] public string DatabaseSha256 { get; set; } = "";
     [JsonPropertyName("signature")] public string SignatureBase64 { get; set; } = "";
     [JsonPropertyName("signing_key_id")] public string SigningKeyId { get; set; } = "";
-    /// <summary>۲ یعنی امضا روی نسخه+هش+تاریخ است؛ غایب یعنی فقط هش (سازگاری قدیمی).</summary>
+    /// <summary>
+    /// ۲ یعنی امضا روی نسخه+هش+تاریخ؛ ۳ همان چهار فیلد به‌اضافهٔ <c>ml_model_sha256</c>
+    /// (وزن‌های مدل ML هم امضا می‌شوند)؛ غایب یعنی فقط هش (سازگاری قدیمی).
+    /// </summary>
     [JsonPropertyName("manifest_version")] public int ManifestVersion { get; set; }
     [JsonPropertyName("entry_count")] public int EntryCount { get; set; }
     /// <summary>
-    /// هش SHA-256 فایل مدل ML (<c>ml-model.json</c>) در صورت وجود؛ در امضا
-    /// وارد نمی‌شود (payload امضا فقط نسخه+هش پایگاه+تاریخ است) اما برای
-    /// تشخیص دست‌کاری وزن‌های مدل پس از انتشار ثبت می‌شود.
+    /// هش SHA-256 فایل مدل ML (<c>ml-model.json</c>) در صورت وجود. در
+    /// <c>manifest_version</c> ۳ به‌عنوان فیلد پنجم وارد payload امضا می‌شود؛ در
+    /// v2 فقط برای تشخیص دست‌کاری وزن‌های مدل پس از انتشار ثبت می‌شود.
     /// </summary>
     [JsonPropertyName("ml_model_sha256")] public string? MlModelSha256 { get; set; }
 }
@@ -208,7 +211,7 @@ public sealed class SignatureUpdateService : IDisposable
                 return new UpdateResult(false, "Update manifest has no version; rejected.");
             if (!IsHex(manifest.DatabaseSha256, 64))
                 return new UpdateResult(false, "Update manifest has a malformed database hash; rejected.");
-            if (manifest.ManifestVersion is not (0 or 2))
+            if (manifest.ManifestVersion is not (0 or 2 or 3))
                 return new UpdateResult(false, $"Unsupported manifest format v{manifest.ManifestVersion}; rejected.");
 
             var actualHash = Convert.ToHexString(SHA256.HashData(dbBytes)).ToLowerInvariant();
@@ -218,7 +221,7 @@ public sealed class SignatureUpdateService : IDisposable
             if (_verify(manifest.SigningKeyId, _dataDir) is not { Length: > 0 } key)
                 return new UpdateResult(false, $"Unknown signing key '{manifest.SigningKeyId}'; rejected.");
 
-            var signedPayload = manifest.ManifestVersion == 2
+            var signedPayload = manifest.ManifestVersion >= 2
                 ? CanonicalPayload(manifest)
                 : Encoding.UTF8.GetBytes(manifest.DatabaseSha256);
             if (!VerifySignature(key, signedPayload, manifest.SignatureBase64))
@@ -384,14 +387,28 @@ public sealed class SignatureUpdateService : IDisposable
         }
     }
 
+    /// <summary>
+    /// payload امضا برای <c>manifest_version</c> ۲ و ۳.
+    /// <para>
+    /// v3 همان چهار فیلد v2 را دارد به‌اضافهٔ <c>ml_model_sha256</c>؛ یعنی وزن‌های
+    /// مدل ML هم زیر امضا می‌روند. پیش از این هش مدل فقط کنار مانیفست نوشته
+    /// می‌شد و کسی که مانیفست امضاشدهٔ قدیمی را داشت می‌توانست <c>ml-model.json</c>
+    /// را با همان هش اعلام‌شده عوض کند بدون آنکه امضا بشکند. مانیفست‌های v2 و
+    /// v0 (قدیمی) دست‌نخورده پذیرفته می‌شوند تا مشتری‌های موجود نشکنند.
+    /// </para>
+    /// </summary>
     public static byte[] CanonicalPayload(SignatureManifest manifest)
     {
-        var text = string.Join('\n',
+        var fields = new List<string>(5)
+        {
             manifest.Version,
             manifest.DatabaseSha256.ToLowerInvariant(),
             manifest.PublishedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
-            manifest.EntryCount.ToString(CultureInfo.InvariantCulture));
-        return Encoding.UTF8.GetBytes(text);
+            manifest.EntryCount.ToString(CultureInfo.InvariantCulture)
+        };
+        if (manifest.ManifestVersion >= 3)
+            fields.Add((manifest.MlModelSha256 ?? string.Empty).ToLowerInvariant());
+        return Encoding.UTF8.GetBytes(string.Join('\n', fields));
     }
 
     /// <summary>
@@ -407,7 +424,9 @@ public sealed class SignatureUpdateService : IDisposable
             ["manticore-master-2026q4v2"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEssio6evNLGk8Tv5FBwfieQDI/1p26Od9fRSnn43wCTZUjaHMpQCPdSlQpQCDlWUQrAoIGaDxW006Td4+89rdFA==",
             ["manticore-master-2026q4v3"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEg4kiYk/6tvRaRhuqyD1rSCA+oJQMfU35iD8sIZezyalRlfViRiQt0L+P405l+7j1URg2jNH2Nt+owBOL1G0D+A==",
             ["manticore-release-2026q4"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7umhRKJq5xovrcYVH1Tfua9pkYgTtdpAVSsZZGHpygWtHpL8HCkEnS3XOUIlNin/cDqF57ukJM8IxgDleMlvLw==",
-            ["manticore-release-local"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEa3bozyVYKR0XsQgHs4/1YK1eoGwnJ6zIBVqGz+IfqeZNguzpXBocJMSAHkrB7V6A6Ocfxqe6ucSGBBtf+sPVtg=="
+            ["manticore-release-local"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEa3bozyVYKR0XsQgHs4/1YK1eoGwnJ6zIBVqGz+IfqeZNguzpXBocJMSAHkrB7V6A6Ocfxqe6ucSGBBtf+sPVtg==",
+            ["manticore-release-2027q1"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqb0pLzRi8BMdoNbDbp8rIH5PE1KRKwY8VvAnH9CcKTlEkukOvLIe4AZs1PkHVnfQzC4wiAXYsI58FwX5P8iYfw==",
+            ["manticore-license-2027q1"] = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+xRtcnIgca/Mfd3iljYlrs8w/dZD3jmVX20GzIxmF+Ip9qxfwZQ3qNPjH6UHlRUb/+esCNPIry1H/mu0+Qm9Bw=="
         };
 
     private static byte[]? DefaultVerifier(string keyId, string? dataDir)
@@ -427,6 +446,42 @@ public sealed class SignatureUpdateService : IDisposable
         return PinnedKeys.TryGetValue(keyId, out var pinned)
             ? Convert.FromBase64String(pinned)
             : null;
+    }
+
+    /// <summary>
+    /// بررسی هش فایل مدل ML در برابر <c>ml_model_sha256</c> مانیفست همان پوشه.
+    /// <para>
+    /// تا پیش از این هیچ کدی هش مدل را بررسی نمی‌کرد: فیلد <c>ml_model_sha256</c>
+    /// فقط در <c>sign-manifest</c> نوشته می‌شد و یک فایل <c>ml-model.json</c>
+    /// دست‌کاری‌شده بدون هیچ اعتراضی بارگذاری می‌شد. اگر مانیفست این فیلد را نداشته
+    /// باشد (مانیفست‌های قدیمی) مدل رد نمی‌شود، چون آن‌ها پیش از افزوده‌شدن این
+    /// بررسی امضا شده‌اند؛ ولی اگر فیلد هست و نمی‌خواند، <c>false</c>.
+    /// </para>
+    /// </summary>
+    public static bool VerifyMlModelOnDisk(string modelPath, string? manifestPath = null)
+    {
+        if (string.IsNullOrWhiteSpace(modelPath) || !File.Exists(modelPath)) return false;
+        manifestPath ??= Path.Combine(Path.GetDirectoryName(Path.GetFullPath(modelPath)) ?? ".", "manifest.json");
+        if (!File.Exists(manifestPath)) return true; // بدون مانیفست هیچ ادعایی دربارهٔ هش مدل نیست
+        try
+        {
+            var manifest = JsonSerializer.Deserialize<SignatureManifest>(
+                File.ReadAllBytes(manifestPath), ManifestJsonOptions);
+            if (manifest is null || string.IsNullOrWhiteSpace(manifest.MlModelSha256)) return true;
+            if (!IsHex(manifest.MlModelSha256, 64)) return false;
+            string actual;
+            using (var stream = new FileStream(modelPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                       bufferSize: 81920, FileOptions.SequentialScan))
+            {
+                actual = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+            }
+            return string.Equals(actual, manifest.MlModelSha256, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
+            or InvalidDataException or FormatException or NotSupportedException or ArgumentException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -459,14 +514,14 @@ public sealed class SignatureUpdateService : IDisposable
                 || string.IsNullOrWhiteSpace(manifest.SignatureBase64)
                 || !IsHex(manifest.DatabaseSha256, 64))
                 return false;
-            if (manifest.ManifestVersion is not (0 or 2)) return false;
+            if (manifest.ManifestVersion is not (0 or 2 or 3)) return false;
 
             var key = pinnedKeyOverride is { Length: > 0 }
                 ? pinnedKeyOverride
                 : DefaultVerifier(manifest.SigningKeyId, null);
             if (key is not { Length: > 0 }) return false;
 
-            var payload = manifest.ManifestVersion == 2
+            var payload = manifest.ManifestVersion >= 2
                 ? CanonicalPayload(manifest)
                 : Encoding.UTF8.GetBytes(manifest.DatabaseSha256);
             if (!VerifySignature(key, payload, manifest.SignatureBase64)) return false;

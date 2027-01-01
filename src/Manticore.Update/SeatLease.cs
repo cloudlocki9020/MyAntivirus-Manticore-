@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -231,14 +232,55 @@ public static class SeatLeaseService
     }
 
     /// <summary>
+    /// آخرین پیام خطای <see cref="ReadVerified(SeatLeaseFile, string?)"/> برای
+    /// رکوردی که رد شد (کلید بازنشسته، امضای نامعتبر، JSON خراب). برای
+    /// <c>LiveLeases</c> که فقط می‌شمارد لازم نیست؛ برای گزارش «چرا این نشست
+    /// شمرده نشد» به‌کار می‌آید.
+    /// </summary>
+    [ThreadStatic] private static string? _lastReadError;
+
+    /// <summary>
+    /// آخرین پیام خطای <see cref="ReadVerified(SeatLeaseFile, string?)"/> برای
+    /// رکوردی که رد شد. <c>[ThreadStatic]</c> است تا نخ‌های موازی تست/سرویس
+    /// پیام هم را بازنویسی نکنند.
+    /// </summary>
+    public static string? LastReadError => _lastReadError;
+
+    /// <summary>
     /// خواندن و بررسی امضای یک رکورد نشست با کلید pin‌شدهٔ فروشنده. رکورد بی‌امضا
     /// یا با امضای نامعتبر <c>null</c> برمی‌گرداند (نشست شمرده نمی‌شود).
+    /// <para>
+    /// کلید بازنشسته (همان <see cref="LicenseService.RetiredVendorKeyIds"/>) پیام
+    /// روشن می‌گیرد و در <see cref="LastReadError"/> ثبت می‌شود تا مشتری بداند
+    /// نشست باید با کلید تازه دوباره امضا شود، نه اینکه فایل خراب است.
+    /// </para>
     /// </summary>
     public static SeatLease? ReadVerified(SeatLeaseFile file, string? vendorKeyBase64 = null)
     {
-        if (string.IsNullOrWhiteSpace(file.KeyId) ||
-            !string.Equals(file.KeyId, LicenseService.VendorKeyId, StringComparison.OrdinalIgnoreCase))
+        _lastReadError = null;
+        if (string.IsNullOrWhiteSpace(file.KeyId))
+        {
+            _lastReadError = "seat lease has no key_id.";
             return null;
+        }
+        if (!string.Equals(file.KeyId, LicenseService.VendorKeyId, StringComparison.OrdinalIgnoreCase))
+        {
+            // همان تمایزی که LicenseService.Verify می‌گذارد: کلید بازنشسته ≠ کلید ناشناخته.
+            if (LicenseService.RetiredVendorKeyIds.Any(k =>
+                    string.Equals(k, file.KeyId, StringComparison.OrdinalIgnoreCase)))
+            {
+                _lastReadError =
+                    $"seat lease key '{file.KeyId}' is retired; re-sign the lease with the current vendor key '{LicenseService.VendorKeyId}'.";
+                // هشدار، نه خطا: رد کردن کلید بازنشسته رفتار مورد انتظار است و
+                // نباید شمارندهٔ خطای AppLog را بالا ببرد (تست‌ها به آن تکیه دارند).
+                AppLog.Warn("SeatLease.Verify", _lastReadError);
+            }
+            else
+            {
+                _lastReadError = $"unknown seat lease key '{file.KeyId}'.";
+            }
+            return null;
+        }
         try
         {
             var keyB64 = vendorKeyBase64 ?? LicenseService.VendorPublicKeyBase64;
@@ -249,15 +291,24 @@ public static class SeatLeaseService
             var ok = ecdsa.VerifyData(signed, sig, HashAlgorithmName.SHA256) ||
                      ecdsa.VerifyData(signed, sig, HashAlgorithmName.SHA256,
                          DSASignatureFormat.Rfc3279DerSequence);
-            if (!ok) return null;
+            if (!ok)
+            {
+                _lastReadError = "seat lease signature is not valid.";
+                return null;
+            }
             var lease = JsonSerializer.Deserialize<SeatLease>(
                 Convert.FromBase64String(file.Payload), JsonOptions);
-            if (lease is null || string.IsNullOrWhiteSpace(lease.LicenseId)) return null;
+            if (lease is null || string.IsNullOrWhiteSpace(lease.LicenseId))
+            {
+                _lastReadError = "seat lease payload has no license id.";
+                return null;
+            }
             return lease;
         }
         catch (Exception ex) when (ex is CryptographicException or FormatException or JsonException)
         {
             AppLog.Swallow("SeatLease.Verify", ex);
+            _lastReadError = "seat lease is malformed: " + ex.Message;
             return null;
         }
     }

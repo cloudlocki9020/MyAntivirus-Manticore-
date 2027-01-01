@@ -54,10 +54,26 @@ CHECKS = [
 ]
 
 
+def _api_headers(url: str) -> dict:
+    """برای api.github.com توکن را اضافه می‌کند (اگر در محیط باشد).
+
+    بدون توکن، GitHub درخواست‌های ناشناس را ۶۰ بار در ساعت می‌پذیرد و بعد
+    HTTP 403 برمی‌گرداند. صفحهٔ وضعیت همین را «degraded» ثبت می‌کرد و دو خطای
+    قرمز دائمی نشان می‌داد، در حالی که سرویس سالم بود. با GITHUB_TOKEN
+    (که در Actions همیشه هست) این دو بررسی دیگر به سقف ناشناس نمی‌خورند.
+    """
+    headers = {"User-Agent": "Manticore-StatusMonitor/1.0"}
+    token = os.environ.get("GITHUB_TOKEN")
+    if token and url.startswith("https://api.github.com/"):
+        headers["Authorization"] = "Bearer " + token
+        headers["X-GitHub-Api-Version"] = "2022-11-28"
+    return headers
+
+
 def probe(url: str, timeout: int) -> tuple[str, int | None, str]:
     """یک URL را می‌زند و (وضعیت، کد HTTP، خطا) برمی‌گرداند."""
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Manticore-StatusMonitor/1.0"})
+        req = urllib.request.Request(url, headers=_api_headers(url))
         with urllib.request.urlopen(req, timeout=timeout) as r:
             r.read(64)
             return ("up" if 200 <= r.status < 400 else "down"), r.status, ""

@@ -34,6 +34,32 @@ public partial class MainWindow
     {
         _settingsLoading = true;
         _settings = SettingsStore.Load(SettingsFile);
+        // سیاست مرکزی (Enterprise): اگر <data-dir>\policy.json امضاشده باشد،
+        // استثناها/منابع به‌روزرسانی/سطح محافظت را روی تنظیمات اعمال می‌کند. تا
+        // پیش از این فقط CLI فرمان `manticore central-policy` آن را می‌دید و
+        // برنامهٔ دسکتاپ هیچ‌وقت سیاست سازمانی را نمی‌خواند، یعنی مشتری
+        // Enterprise سیاستش را عملاً اعمال نمی‌شد.
+        if (_dataDir is not null)
+        {
+            try
+            {
+                var hasPolicy = Manticore.Core.Policy.CentralPolicy.ApplyFromDataDir(_dataDir, _settings, out var policy);
+                if (hasPolicy)
+                {
+                    _centralPolicy = policy;
+                    _settingsLoading = false;
+                    AddActivity("ok", Loc.T(
+                        $"سیاست مرکزی «{policy.Name}» اعمال شد.",
+                        $"Central policy "{policy.Name}" applied."));
+                    _settingsLoading = true;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or System.Text.Json.JsonException or NotSupportedException or ArgumentException)
+            {
+                AppLog.Swallow("MainWindow.CentralPolicy", ex);
+            }
+        }
         _settingsLoading = false;
         if (_settings.SettingsIntegrityFailed)
         {

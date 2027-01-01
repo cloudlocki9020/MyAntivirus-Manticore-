@@ -1,3 +1,4 @@
+using System.Linq;
 using Manticore.Firewall;
 using Xunit;
 
@@ -20,6 +21,9 @@ public class FirewallControlTests : IDisposable
         {
             _previous = SmartFirewall.PowerShellRunner;
             SmartFirewall.ForceWindowsForTests = true;
+            // COM روی CI در دسترس نیست و روی ویندوز هم نباید به فایروال واقعی دست
+            // بزند؛ این تست‌ها مسیر PowerShell را با جایگزین‌کننده بررسی می‌کنند.
+            SmartFirewall.ComEnabledForTests = false;
         }
     }
 
@@ -29,6 +33,7 @@ public class FirewallControlTests : IDisposable
         {
             SmartFirewall.PowerShellRunner = _previous;
             SmartFirewall.ForceWindowsForTests = null;
+            SmartFirewall.ComEnabledForTests = null;
         }
     }
 
@@ -139,6 +144,29 @@ public class FirewallControlTests : IDisposable
         Assert.Contains(scripts, s => s.Contains("203.0.113.7") && s.Contains("Block"));
         Assert.False(fw.AddAddressBlock("not-an-ip"));
         Assert.False(fw.AddAddressBlock("203.0.113.7; Remove-Item C:\\"));
+    }
+
+    /// <summary>
+    /// مسیر COM اول امتحان می‌شود: وقتی COM خاموش است (همان‌طور که در تست‌های
+    /// PowerShell بالا تنظیم شده) باید به جایگزین PowerShell برسد؛ این تست
+    /// وجود قلم «COM اول» را قفل می‌کند تا کسی مسیر COM را بی‌صدا حذف نکند.
+    /// </summary>
+    [Fact]
+    public void SmartFirewallSource_PrefersComBeforePowerShell()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Manticore.sln"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var source = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Manticore.Firewall", "SmartFirewall.cs"));
+        var code = string.Join('\n', source.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
+        Assert.Contains("WindowsFirewallCom.ReadProfiles", code, StringComparison.Ordinal);
+        Assert.Contains("WindowsFirewallCom.SetEnabled", code, StringComparison.Ordinal);
+        Assert.Contains("WindowsFirewallCom.AddRule", code, StringComparison.Ordinal);
+        Assert.Contains("WindowsFirewallCom.RemoveRulesByName", code, StringComparison.Ordinal);
+        Assert.Contains("ComEnabledForTests", code, StringComparison.Ordinal);
+        // و در فایل تازه هیچ PowerShell ای نباشد.
+        var com = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Manticore.Firewall", "WindowsFirewallCom.cs"));
+        Assert.DoesNotContain("powershell", com, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

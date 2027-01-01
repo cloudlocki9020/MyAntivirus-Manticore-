@@ -602,6 +602,8 @@ public sealed class RealTimeProtector : IDisposable
         catch (ObjectDisposedException) { }
         catch (Exception ex)
         {
+            // INTENTIONAL-CATCH: هر استثنای دیگرِ مسیر پایش؛ حلقهٔ کارگر نباید
+            // بمیرد، خطا به AppLog و مصرف‌کننده می‌رود.
             // خطای یک مسیر نباید حلقهٔ کارگر را بکشد؛ به مصرف‌کننده و لاگ می‌رود.
             Manticore.Core.Diagnostics.AppLog.Error("RealTimeProtector.Worker", ex);
             RaiseError(ex.Message);

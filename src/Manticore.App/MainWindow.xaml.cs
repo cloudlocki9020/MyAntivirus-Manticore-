@@ -31,6 +31,8 @@ public partial class MainWindow : Window
     private readonly QuarantineManager _quarantine;
     private readonly SmartFirewall _firewall = new();
     private string _dataDir;
+    /// <summary>سیاست مرکزی اعمال‌شده (Enterprise)؛ null اگر سیاستی نبود.</summary>
+    private Manticore.Core.Policy.CentralPolicy? _centralPolicy;
     private readonly string? _dbNote;
     private readonly Dictionary<string, int> _history = new();
         // ۲ ثانیه برای یک نمایشگر «مصرف» لازم نیست؛ ۵ ثانیه همان اطلاعات را با یک‌سوم
@@ -77,6 +79,7 @@ public partial class MainWindow : Window
         DbProgressTrack.SizeChanged += (_, _) => UpdateDbProgress();
 
         _engine = LoadEngine(out _dataDir, out _dbNote);
+        ApplyMlModel(_dataDir);
         _engine.Exclusions = LoadPersistedExclusions();
         // بدون LINQ: کپی کردن فهرست استثناها در یک لیست معمولی.
         var engineExclusions = _engine.Exclusions;
@@ -243,6 +246,31 @@ public partial class MainWindow : Window
         dataDir = IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Manticore", "data");
         note ??= "پایگاه امضاها پیدا نشد؛ برنامه بدون امضا اجرا می‌شود";
         return new ManticoreEngine(new SignatureDatabase());
+    }
+
+    /// <summary>
+    /// مدل ML را از پوشهٔ دادهٔ برنده بارگذاری می‌کند، ولی فقط اگر هش آن با
+    /// <c>ml_model_sha256</c> مانیفست همان پوشه بخواند. فایل مدل دست‌کاری‌شده
+    /// (که می‌تواند امتیاز تشخیص را پایین بیاورد) نادیده گرفته می‌شود.
+    /// </summary>
+    private void ApplyMlModel(string dataDir)
+    {
+        try
+        {
+            var modelFile = Manticore.Core.Detection.MlModel.ResolveVerifiedModelFile(dataDir);
+            if (modelFile is null)
+            {
+                _engine.ReplaceMlModel(Manticore.Core.Detection.MlModel.Empty);
+                _dbNote ??= "مدل ML هش معتبر ندارد و بارگذاری نشد";
+                return;
+            }
+            _engine.ReplaceMlModel(Manticore.Core.Detection.MlModel.LoadFromFile(modelFile));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or NotSupportedException or ArgumentException)
+        {
+            AppLog.Swallow("MainWindow.ApplyMlModel", ex);
+        }
     }
 
     /// <summary>
@@ -899,6 +927,8 @@ public partial class MainWindow : Window
         try { await handler(); }
         catch (Exception ex)
         {
+            // INTENTIONAL-CATCH: آخرین خط دفاعِ handlerهای async در UI؛ هر استثنا
+            // باید لاگ شود و پنجره نباید بیفتد. AppLog.Error خودش پیام را ثبت می‌کند.
             AppLog.Error($"ui.{name}", ex, "unhandled exception in an async UI handler");
         }
     }

@@ -154,7 +154,10 @@ public sealed class ManticoreEngine
         var engine = new ManticoreEngine(SignatureDatabase.LoadFromFile(dbPath));
         engine.ReplaceIntel(Detection.ThreatIntelIndex.Load(dataDir));
         engine.ReplaceKev(Detection.KevCatalog.Load(dataDir));
-        engine.ReplaceMlModel(Detection.MlModel.ResolveModelFile(dataDir) is { } modelFile
+        // ResolveVerifiedModelFile: اگر manifest.json فیلد ml_model_sha256 دارد و با
+        // فایل مدل نمی‌خواند، مدل بارگذاری نمی‌شود (فایل دست‌کاری‌شده امتیاز تشخیص
+        // را پایین می‌آورد). پیش‌تر هیچ کدی این هش را بررسی نمی‌کرد.
+        engine.ReplaceMlModel(Detection.MlModel.ResolveVerifiedModelFile(dataDir) is { } modelFile
             ? Detection.MlModel.LoadFromFile(modelFile)
             : Detection.MlModel.Empty);
         // پوشهٔ دادهٔ خودِ موتور (پایگاه امضا، امضای manifest، threat-intel و کلیدها)

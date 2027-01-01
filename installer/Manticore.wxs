@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" Name="Manticore Security Suite" Language="1033" Version="2.37.2" Manufacturer="Manticore" UpgradeCode="8F2A61C4-9C3D-4B77-9E15-3A5D2B7C4E90">
+  <Product Id="*" Name="Manticore Security Suite" Language="1033" Version="2.37.3" Manufacturer="Manticore" UpgradeCode="8F2A61C4-9C3D-4B77-9E15-3A5D2B7C4E90">
     <Package Id="*" Keywords="Installer" Description="Manticore Security Suite installer" Comments="Manticore antivirus for Windows" Manufacturer="Manticore" InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of Manticore is already installed." />
     <Media Id="1" Cabinet="Manticore.cab" EmbedCab="yes" />

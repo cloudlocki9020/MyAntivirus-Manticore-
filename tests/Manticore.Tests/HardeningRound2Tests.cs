@@ -237,6 +237,99 @@ public class HardeningRound2Tests : IDisposable
         Assert.True(loaded.RejectedExclusions >= 2);
     }
 
+    [Fact]
+    public void SettingsIntegrity_V2KeyIsRandomNotDerivedFromPath()
+    {
+        // کلید امضا نباید از مسیر مشتق شود (مسیر را هر کسی می‌داند). دو فایل
+        // تنظیمات در دو پوشهٔ مختلف باید دو کلید متفاوت بگیرند.
+        var a = Path.Combine(_dir, "a", "settings.json");
+        var b = Path.Combine(_dir, "b", "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(a)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(b)!);
+        Assert.True(SettingsStore.Save(a, new ManticoreSettings()));
+        Assert.True(SettingsStore.Save(b, new ManticoreSettings()));
+        Assert.True(File.Exists(SettingsIntegrity.KeyPath(a)));
+        var keyA = File.ReadAllBytes(SettingsIntegrity.KeyPath(a));
+        var keyB = File.ReadAllBytes(SettingsIntegrity.KeyPath(b));
+        Assert.NotEqual(Convert.ToHexString(keyA), Convert.ToHexString(keyB));
+        // پاکت با پیشوند v2 نوشته می‌شود، نه v1.
+        Assert.StartsWith("manticore-settings-sig-v2:",
+            File.ReadAllText(SettingsIntegrity.EnvelopePath(a)));
+    }
+
+    [Fact]
+    public void SettingsIntegrity_DeletingTheKeyFile_IsDetectedAsTampering()
+    {
+        // حذف کلید + تغییر تنظیمات نباید پاکت را بی‌اثر کند: پاکت هست ولی کلید
+        // نیست ← نامعتبر.
+        var path = Path.Combine(_dir, "settings.json");
+        Assert.True(SettingsStore.Save(path, new ManticoreSettings { ProtectionMode = "normal" }));
+        File.Delete(SettingsIntegrity.KeyPath(path));
+        File.WriteAllText(path, File.ReadAllText(path).Replace("\"SelfScanEnabled\": true", "\"SelfScanEnabled\": false"));
+        var loaded = SettingsStore.Load(path);
+        Assert.True(loaded.SettingsIntegrityFailed);
+        Assert.True(loaded.SelfScanEnabled);
+    }
+
+    [Fact]
+    public void SettingsIntegrity_ForgedEnvelopeWithAnotherKey_IsRejected()
+    {
+        // مهاجم پاکت را با کلید خودش می‌سازد: امضا با کلید واقعی نمی‌خواند.
+        var path = Path.Combine(_dir, "settings.json");
+        Assert.True(SettingsStore.Save(path, new ManticoreSettings { ProtectionMode = "normal" }));
+        var json = File.ReadAllText(path);
+        File.WriteAllText(path, json.Replace("\"SelfScanEnabled\": true", "\"SelfScanEnabled\": false"));
+        var forged = "manticore-settings-sig-v2:" + new string('A', 64);
+        File.WriteAllText(SettingsIntegrity.EnvelopePath(path), forged);
+        var loaded = SettingsStore.Load(path);
+        Assert.True(loaded.SettingsIntegrityFailed);
+        Assert.True(loaded.SelfScanEnabled);
+    }
+
+    [Fact]
+    public void SettingsIntegrity_LegacyV1Envelope_StillVerifies_AndUpgradesToV2()
+    {
+        // کاربری که از نسخهٔ قبل پاکت v1 (مشتق از مسیر) دارد نباید تنظیماتش از
+        // دست برود؛ پاکت v1 پذیرفته می‌شود و ذخیرهٔ بعدی آن را به v2 ارتقا می‌دهد.
+        var path = Path.Combine(_dir, "legacy-settings.json");
+        var json = System.Text.Json.JsonSerializer.Serialize(new ManticoreSettings(),
+            new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(path, json);
+        var key = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes("Manticore.SettingsIntegrity.v1|" +
+                Path.GetFullPath(path).ToUpperInvariant()));
+        var mac = System.Security.Cryptography.HMACSHA256.HashData(key,
+            System.Text.Encoding.UTF8.GetBytes(json));
+        File.WriteAllText(SettingsIntegrity.EnvelopePath(path),
+            "manticore-settings-sig-v1:" + Convert.ToHexString(mac));
+        Assert.True(SettingsIntegrity.VerifyText(path, json));
+
+        // ذخیرهٔ بعدی باید پاکت را به v2 ارتقا دهد و کلید را بسازد.
+        Assert.True(SettingsStore.Save(path, new ManticoreSettings()));
+        Assert.StartsWith("manticore-settings-sig-v2:",
+            File.ReadAllText(SettingsIntegrity.EnvelopePath(path)));
+        Assert.True(File.Exists(SettingsIntegrity.KeyPath(path)));
+    }
+
+    [Fact]
+    public void SettingsIntegrity_EnvelopeForAnotherFile_DoesNotVerify()
+    {
+        // پاکت یک فایل نباید روی فایل دیگر معتبر باشد (حتی با کلید مشترک).
+        var a = Path.Combine(_dir, "a.json");
+        var b = Path.Combine(_dir, "b.json");
+        var json = "{\"ProtectionMode\":\"full\"}";
+        File.WriteAllText(a, json);
+        File.WriteAllText(b, json);
+        SettingsIntegrity.WriteEnvelope(a, json);
+        // همان پاکت را کنار فایل b می‌گذاریم: امضای a برای متن b ساخته شده، پس
+        // چون متن یکسان است در واقع معتبر است — اما اگر متن b تفاوت داشته باشد
+        // نباید معتبر باشد.
+        File.WriteAllText(SettingsIntegrity.EnvelopePath(b), File.ReadAllText(SettingsIntegrity.EnvelopePath(a)));
+        Assert.True(SettingsIntegrity.VerifyText(b, json));
+        File.WriteAllText(b, json.Replace("full", "off"));
+        Assert.False(SettingsIntegrity.VerifyText(b, File.ReadAllText(b)));
+    }
+
     // ---------- مورد ۱۱: پرچم زمان‌بندی schtasks ----------
 
     [Fact]

@@ -187,3 +187,9 @@ jobs:
         run: |
           dotnet test tests/Manticore.App.Tests/Manticore.App.Tests.csproj -c Release -v minimal
           dotnet test tests/Manticore.Setup.Tests/Manticore.Setup.Tests.csproj -c Release -v minimal
+
+      - name: Test the core suite on Windows too
+        # Manticore.Tests روی لینوکس هم اجرا می‌شود، ولی بخشی از رفتارها
+        # (رجیستری، مسیرهای ویندوزی، امضای Authenticode و WPF) فقط روی ویندوز
+        # واقعی قابل آزمون‌اند؛ یک تست سبز روی لینوکس تضمین ویندوز نیست.
+        run: dotnet test tests/Manticore.Tests/Manticore.Tests.csproj -c Release -v minimal

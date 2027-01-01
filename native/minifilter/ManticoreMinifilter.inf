@@ -5,7 +5,7 @@ Class       = "ActivityMonitor"
 ClassGuid   = {6b565150-7b4a-4f0e-9b0f-5d2b6c4b9a11}
 Provider    = %ProviderName%
 CatalogFile = ManticoreMinifilter.cat
-DriverVer   = 12/18/2026,2.13.0.0
+DriverVer   = 01/01/2027,2.37.2.0
 
 [DestinationDirs]
 DefaultDestDir = 12

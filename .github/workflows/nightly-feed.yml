@@ -113,20 +113,25 @@ jobs:
         env:
           SIGNING_KEY_PEM: ${{ secrets.SIGNING_KEY_PEM }}
           SIGNING_KEY_ID: ${{ vars.SIGNING_KEY_ID }}
+          NIGHTLY_ALLOW_UNSIGNED: ${{ vars.NIGHTLY_ALLOW_UNSIGNED }}
         shell: pwsh
         run: |
           if (-not $env:SIGNING_KEY_PEM) {
-            # بدون کلید امضا، manifest قدیمی می‌ماند و با پایگاه تازه ناسازگار است.
-            # پیش‌تر همین‌جا بی‌صدا exit 0 می‌زد و گام «Verify the shipped
-            # database» بعدی با FAIL database hash/entry count/version می‌شکست
-            # (اجرای شبانه هر شب قرمز می‌شد). اکنون صریح اعلام می‌کنیم که امضا
-            # نشده تا گام verify و commit همان را در نظر بگیرند.
-            Write-Host "SIGNING_KEY_PEM is not configured; the merged database will NOT be signed."
-            "signed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-            exit 0
+            # بدون کلید امضا، پایگاه تازه با manifest قدیمی ناسازگار می‌شود و
+            # مشتری‌ای که به‌روزرسانی شبانه را می‌گیرد، پایگاهش را «امضا نامعتبر»
+            # می‌بیند و کنار می‌گذارد. اجرای شبانه‌ای که نمی‌تواند امضا کند نباید
+            # «سبز» باشد: صریح fail می‌کند تا راز تنظیم شود. (با
+            # NIGHTLY_ALLOW_UNSIGNED=true می‌توان موقتاً اجازهٔ اجرای بدون امضا
+            # داد — ولی آن اجرا هیچ manifest تازه‌ای commit نمی‌کند.)
+            if ($env:NIGHTLY_ALLOW_UNSIGNED -match '^(true|1|yes)$') {
+              Write-Host "::warning title=manifest::SIGNING_KEY_PEM is not configured; running unsigned because NIGHTLY_ALLOW_UNSIGNED is set"
+              "signed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+              exit 0
+            }
+            throw "SIGNING_KEY_PEM is not configured: the nightly feed cannot sign the merged database (set the repository secret, or NIGHTLY_ALLOW_UNSIGNED=true for a temporary unsigned run)"
           }
           "signed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          $keyId = if ($env:SIGNING_KEY_ID) { $env:SIGNING_KEY_ID } else { "manticore-release-local" }
+          $keyId = if ($env:SIGNING_KEY_ID) { $env:SIGNING_KEY_ID } else { "manticore-release-2027q1" }
           $keyPath = Join-Path $env:RUNNER_TEMP "signing.pem"
           # کلید خصوصی فقط در فایل موقت می‌نشیند و در پایان (حتی در خطا) حذف
           # می‌شود؛ ACL فایل هم به کاربر جاری محدود می‌شود تا روی runner

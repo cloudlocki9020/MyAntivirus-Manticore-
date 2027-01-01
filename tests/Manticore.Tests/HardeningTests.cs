@@ -96,6 +96,47 @@ public class HardeningTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// v3 و v2 باید هر دو در مسیر واقعی به‌روزرسانی پذیرفته شوند: v2 (چهار فیلد) برای
+    /// مشتری‌های قدیمی که فقط v2 را می‌شناسند و v3 (پنج فیلد با هش مدل) برای
+    /// مانیفست‌های تازه. هر دو با یک کلید pin‌شدهٔ تست امضا می‌شوند.
+    /// </summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Update_AcceptsBothManifestVersions(int manifestVersion)
+    {
+        var db = Encoding.UTF8.GetBytes(DatabaseJson("5.0.0"));
+        var hash = Convert.ToHexString(SHA256.HashData(db)).ToLowerInvariant();
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var pub = ecdsa.ExportSubjectPublicKeyInfo();
+        var manifest = new SignatureManifest
+        {
+            Version = "5.0.0",
+            PublishedAt = DateTime.UtcNow,
+            DatabaseSha256 = hash,
+            SigningKeyId = "test-dual-key",
+            ManifestVersion = manifestVersion,
+            EntryCount = 1,
+            MlModelSha256 = manifestVersion >= 3 ? new string('e', 64) : null,
+        };
+        manifest.SignatureBase64 = Convert.ToBase64String(
+            ecdsa.SignData(SignatureUpdateService.CanonicalPayload(manifest), HashAlgorithmName.SHA256));
+
+        var service = new SignatureUpdateService(_dir, new HttpClient(ManifestHandler(manifest, db)),
+            verifier: (_, _) => pub);
+        var engine = new ManticoreEngine(SignatureDatabase.Parse(DatabaseJson("1.0.0")));
+
+        var result = await service.UpdateAsync("https://updates.manticore.security", engine);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal("5.0.0", engine.Database.Version);
+        // manifest امضاشده کنار پایگاه نوشته می‌شود و نسخهٔ آن دست‌نخورده می‌ماند.
+        var written = JsonSerializer.Deserialize<SignatureManifest>(
+            File.ReadAllText(Path.Combine(_dir, "manifest.json")))!;
+        Assert.Equal(manifestVersion, written.ManifestVersion);
+    }
+
     [Fact]
     public async Task Update_RejectsKeyInjectedIntoDataFolder_WhenNotPinned()
     {
@@ -360,6 +401,48 @@ public class HardeningTests : IDisposable
             Assert.Contains(marker, text);
             File.WriteAllText(dbPath, text.Replace(marker, "EICAR-Test-Filf"));
             Assert.False(SignatureUpdateService.VerifyDatabaseOnDisk(dbPath, manifestPath: null, pinnedKeyOverride: pub));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void VerifyDatabaseOnDisk_V3Manifest_WithTamperedMlHash_IsRejected()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "manticore-v3-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var dbPath = Path.Combine(dir, "signatures.json");
+            File.WriteAllText(dbPath, DatabaseJson("4.2.0"));
+            var db = SignatureDatabase.LoadFromFile(dbPath);
+            var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(dbPath))).ToLowerInvariant();
+            using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var pub = ecdsa.ExportSubjectPublicKeyInfo();
+            var manifest = new SignatureManifest
+            {
+                Version = db.Version,
+                PublishedAt = DateTime.UtcNow,
+                DatabaseSha256 = hash,
+                SigningKeyId = "test-v3-key",
+                ManifestVersion = 3,
+                EntryCount = db.Entries.Count,
+                MlModelSha256 = new string('c', 64),
+            };
+            manifest.SignatureBase64 = Convert.ToBase64String(
+                ecdsa.SignData(SignatureUpdateService.CanonicalPayload(manifest), HashAlgorithmName.SHA256));
+            var manifestPath = Path.Combine(dir, "manifest.json");
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifest));
+
+            Assert.True(SignatureUpdateService.VerifyDatabaseOnDisk(dbPath, manifestPath, pub));
+
+            // هش مدل را عوض می‌کنیم (بدون امضای تازه) → باید رد شود.
+            var forged = JsonSerializer.Deserialize<SignatureManifest>(File.ReadAllText(manifestPath))!;
+            forged.MlModelSha256 = new string('d', 64);
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(forged));
+            Assert.False(SignatureUpdateService.VerifyDatabaseOnDisk(dbPath, manifestPath, pub));
         }
         finally
         {
@@ -932,5 +1015,137 @@ public class HardeningTests : IDisposable
         var unblock = SmartFirewall.BuildUnblockScript("Manticore - Block app.exe");
         Assert.Contains("Block app.exe (Out)", unblock.Replace("''", "'"));
         Assert.Equal(2, unblock.Split("Remove-NetFirewallRule").Length - 1);
+    }
+
+    // ---------------------------------------------------------------------
+    // هش مدل ML در برابر mانیفست (PR-9)
+    // ---------------------------------------------------------------------
+
+    [Fact]
+    public void VerifyMlModelOnDisk_NoManifestField_AcceptsTheFile()
+    {
+        var model = Path.Combine(_dir, "ml-model.json");
+        File.WriteAllText(model, "{\"weights\":[]}");
+        var manifest = Path.Combine(_dir, "manifest.json");
+        File.WriteAllText(manifest, "{\"version\":\"1\",\"database_sha256\":\"x\"}");
+        // مانیفست بدون ml_model_sha256 (مانیفست‌های قدیمی) نباید مدل را رد کند.
+        Assert.True(SignatureUpdateService.VerifyMlModelOnDisk(model, manifest));
+    }
+
+    [Fact]
+    public void VerifyMlModelOnDisk_MatchingHash_AcceptsTheFile()
+    {
+        var model = Path.Combine(_dir, "ml-model.json");
+        File.WriteAllText(model, "{\"weights\":[1,2,3]}");
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            File.ReadAllBytes(model))).ToLowerInvariant();
+        var manifest = Path.Combine(_dir, "manifest.json");
+        File.WriteAllText(manifest, "{\"ml_model_sha256\":\"" + hash + "\"}");
+        Assert.True(SignatureUpdateService.VerifyMlModelOnDisk(model, manifest));
+    }
+
+    [Fact]
+    public void VerifyMlModelOnDisk_TamperedFile_IsRejected()
+    {
+        var model = Path.Combine(_dir, "ml-model.json");
+        File.WriteAllText(model, "{\"weights\":[1,2,3]}");
+        var manifest = Path.Combine(_dir, "manifest.json");
+        File.WriteAllText(manifest, "{\"ml_model_sha256\":\"" + new string('a', 64) + "\"}");
+        Assert.False(SignatureUpdateService.VerifyMlModelOnDisk(model, manifest));
+    }
+
+    [Fact]
+    public void VerifyMlModelOnDisk_MissingModel_IsRejected()
+    {
+        var manifest = Path.Combine(_dir, "manifest.json");
+        File.WriteAllText(manifest, "{\"ml_model_sha256\":\"" + new string('a', 64) + "\"}");
+        Assert.False(SignatureUpdateService.VerifyMlModelOnDisk(Path.Combine(_dir, "nope.json"), manifest));
+    }
+
+    [Fact]
+    public void ResolveVerifiedModelFile_WithMatchingManifestHash_ReturnsPath()
+    {
+        var model = Path.Combine(_dir, "ml-model.json");
+        File.WriteAllText(model, "{\"weights\":[4,5,6]}");
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            File.ReadAllBytes(model))).ToLowerInvariant();
+        File.WriteAllText(Path.Combine(_dir, "manifest.json"),
+            "{\"ml_model_sha256\":\"" + hash + "\"}");
+        Assert.Equal(model, Manticore.Core.Detection.MlModel.ResolveVerifiedModelFile(_dir));
+    }
+
+    [Fact]
+    public void ResolveVerifiedModelFile_WithTamperedHash_ReturnsNull()
+    {
+        var model = Path.Combine(_dir, "ml-model.json");
+        File.WriteAllText(model, "{\"weights\":[4,5,6]}");
+        File.WriteAllText(Path.Combine(_dir, "manifest.json"),
+            "{\"ml_model_sha256\":\"" + new string('b', 64) + "\"}");
+        Assert.Null(Manticore.Core.Detection.MlModel.ResolveVerifiedModelFile(_dir));
+    }
+
+    // --- شاخه‌های منفیِ هش مدل ML -------------------------------------------
+
+    [Fact]
+    public void VerifyMlModelOnDisk_MalformedHash_IsRejected()
+    {
+        // مقدار شصت‌وچهارکاراکتریِ غیرهگز (یا کوتاه‌تر) نباید «هش نامعلوم» تلقی
+        // شود و مدل را بپذیرد: mانیفست خراب باید رد شود، نه نادیده گرفته شود.
+        var model = Path.Combine(_dir, "ml-model.json");
+        File.WriteAllText(model, "{\"weights\":[1]}");
+        var manifest = Path.Combine(_dir, "manifest.json");
+
+        File.WriteAllText(manifest, "{\"ml_model_sha256\":\"" + new string('z', 64) + "\"}");
+        Assert.False(SignatureUpdateService.VerifyMlModelOnDisk(model, manifest));
+
+        File.WriteAllText(manifest, "{\"ml_model_sha256\":\"abcd\"}");
+        Assert.False(SignatureUpdateService.VerifyMlModelOnDisk(model, manifest));
+    }
+
+    [Fact]
+    public void VerifyMlModelOnDisk_UppercaseHash_IsAccepted()
+    {
+        // مقایسه case-insensitive است؛ هش با حروف بزرگ هم باید بپذیرد.
+        var model = Path.Combine(_dir, "ml-model.json");
+        File.WriteAllText(model, "{\"weights\":[7]}");
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            File.ReadAllBytes(model))); // بدون ToLowerInvariant
+        var manifest = Path.Combine(_dir, "manifest.json");
+        File.WriteAllText(manifest, "{\"ml_model_sha256\":\"" + hash + "\"}");
+        Assert.True(SignatureUpdateService.VerifyMlModelOnDisk(model, manifest));
+    }
+
+    [Fact]
+    public void VerifyMlModelOnDisk_NoManifestFile_IsAccepted()
+    {
+        // بدون مانیفست هیچ ادعایی دربارهٔ هش مدل نیست → مدل رد نمی‌شود.
+        var model = Path.Combine(_dir, "ml-model.json");
+        File.WriteAllText(model, "{\"weights\":[8]}");
+        Assert.True(SignatureUpdateService.VerifyMlModelOnDisk(model));
+    }
+
+    [Fact]
+    public void VerifyMlModelOnDisk_CorruptManifestJson_IsRejected()
+    {
+        var model = Path.Combine(_dir, "ml-model.json");
+        File.WriteAllText(model, "{\"weights\":[9]}");
+        var manifest = Path.Combine(_dir, "manifest.json");
+        File.WriteAllText(manifest, "{not json");
+        Assert.False(SignatureUpdateService.VerifyMlModelOnDisk(model, manifest));
+    }
+
+    [Fact]
+    public void ShippedMlModel_VerifiesAgainstShippedManifest()
+    {
+        // خودِ بستهٔ مخزن: مدل ML باید با ml_model_sha256 مانیفست کنارش بخواند.
+        var dataDir = Path.Combine(AppContext.BaseDirectory, "data");
+        if (!Directory.Exists(Path.Combine(dataDir, "keys")))
+            dataDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "data"));
+        var model = Path.Combine(dataDir, "ml-model.json");
+        var manifest = Path.Combine(dataDir, "manifest.json");
+        Assert.True(File.Exists(model), "shipped ml-model.json not found: " + model);
+        Assert.True(File.Exists(manifest), "shipped manifest.json not found: " + manifest);
+        Assert.True(SignatureUpdateService.VerifyMlModelOnDisk(model, manifest),
+            "shipped ml-model.json does not match ml_model_sha256 in the shipped manifest");
     }
 }

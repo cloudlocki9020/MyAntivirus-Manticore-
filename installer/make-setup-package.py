@@ -74,7 +74,16 @@ def main():
             "To uninstall from a command line:\n\n"
             "    ManticoreSetup.exe --uninstall \"C:\\Program Files\\Manticore\"\n\n"
             "Everything that gets installed lives in the payload\\ folder next to\n"
-            "ManticoreSetup.exe; keep the two together.\n")
+            "ManticoreSetup.exe; keep the two together.\n\n"
+            "Third-party components\n"
+            "-----------------------\n"
+            "WinDivert (packet redirection) is bundled unmodified:\n"
+            "    payload\\WinDivert.dll, payload\\WinDivert64.sys\n"
+            "    payload\\WinDivert-LICENSE.txt   (LGPLv3 / GPLv2, see the file)\n"
+            "    payload\\WinDivert-VERSION.txt, payload\\WinDivert-README.md\n"
+            "WinDivert is (c) Basil Fierz and contributors; see its LICENSE file for\n"
+            "the full terms. Manticore links against it as a separate, unmodified\n"
+            "binary; the licence text ships with every installed copy.\n")
 
     print(f"setup files={n_setup} payload files={n_payload} -> {out}")
 

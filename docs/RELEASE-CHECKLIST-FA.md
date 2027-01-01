@@ -3,7 +3,7 @@
 هر بار که نسخه‌ای منتشر می‌شود، این چک‌لیست به‌ترتیب اجرا می‌شود. هدف: هیچ بسته‌ای
 بدون امضا، بدون تست و بدون شواهد منتشر نشود.
 
-نسخهٔ جاری: **2.37.2** · پلتفرم: Windows x64 · .NET 8
+نسخهٔ جاری: **2.37.3** · پلتفرم: Windows x64 · .NET 8
 
 ---
 
@@ -21,7 +21,7 @@
 
 ## 1) آماده‌سازی کد
 
-- [ ] نسخه در `Directory.Build.props` به‌روز است (`<Version>2.37.2</Version>`)
+- [ ] نسخه در `Directory.Build.props` به‌روز است (`<Version>2.37.3</Version>`)
 - [ ] `CHANGELOG.md` / یادداشت انتشار نوشته شده
 - [ ] همهٔ تغییرات commit شده و شاخه پاک است
 - [ ] هیچ کلید خصوصی/رمز/توکن در مخزن یا لاگ نیست (`grep -ri "PRIVATE KEY" .`)
@@ -36,7 +36,7 @@ dotnet test tests/Manticore.Setup.Tests/Manticore.Setup.Tests.csproj -c Release
 ```
 
 - [ ] بیلد با ۰ هشدار و ۰ خطا
-- [ ] همهٔ تست‌ها سبز (آخرین اجرا: ۷۱۲ + ۹ + ۱۳ = ۷۳۴ تست؛ ۱ تست وابسته به `startup.log` واقعی)
+- [ ] همهٔ تست‌ها سبز (`Manticore.Tests` + `Manticore.App.Tests` + `Manticore.Setup.Tests`؛ شمارش دقیق از خروجی `dotnet test` در CI)
 - [ ] `dotnet format --verify-no-changes` (اگر در CI فعال است)
 
 ## 3) ساخت بستهٔ پرتابل و بستهٔ نصب
@@ -47,8 +47,8 @@ dotnet test tests/Manticore.Setup.Tests/Manticore.Setup.Tests.csproj -c Release
 ```
 
 خروجی‌ها:
-- `dist/Manticore-2.34.0-win64/` — برنامهٔ WPF (`Manticore.exe`) + `cli/` + `data/`
-- `dist/Manticore-Setup-2.34.0-win64/` — بستهٔ نصب کامل (نصاب WPF + payload) و `.zip`
+- `dist/Manticore-2.37.3-win64/` — برنامهٔ WPF (`Manticore.exe`) + `cli/` + `data/`
+- `dist/Manticore-Setup-2.37.3-win64/` — بستهٔ نصب کامل (نصاب WPF + payload) و `.zip`
   - `ManticoreSetup.exe` — نصاب (self-contained؛ پوشهٔ نصب و گزینه‌ها را می‌پرسد)
   - `payload/` — همان درخت برنامه که در پوشهٔ نصب کپی می‌شود (`Manticore.exe`, `*.dll`, `cli/`, `data/`)
   - `README.txt` — راهنمای نصب/حذف
@@ -57,14 +57,14 @@ dotnet test tests/Manticore.Setup.Tests/Manticore.Setup.Tests.csproj -c Release
 
 ```bash
 dotnet publish src/Manticore.Setup/Manticore.Setup.csproj -c Release -r win-x64 --self-contained true -o "$TEMP/setuppub"
-python installer/make-setup-package.py dist/Manticore-win64 "$TEMP/setuppub" dist/Manticore-Setup-2.34.0-win64 2.34.0
+python installer/make-setup-package.py dist/Manticore-win64 "$TEMP/setuppub" dist/Manticore-Setup-2.37.3-win64 2.37.3
 ```
 
-- [ ] `dist/Manticore-2.34.0-win64/Manticore.exe` وجود دارد
-- [ ] `dist/Manticore-2.34.0-win64/cli/manticore.exe` وجود دارد
-- [ ] `dist/Manticore-2.34.0-win64/data/manifest.json` و `signatures.json` و `keys/` هستند
-- [ ] `dist/Manticore-2.34.0-win64/cli/data/` هم داده را دارد (تا CLI نصب‌شده بدون پوشهٔ `data` بالاتر کار کند)
-- [ ] `dist/Manticore-Setup-2.34.0-win64/ManticoreSetup.exe` و `payload/` و `README.txt` وجود دارند
+- [ ] `dist/Manticore-2.37.3-win64/Manticore.exe` وجود دارد
+- [ ] `dist/Manticore-2.37.3-win64/cli/manticore.exe` وجود دارد
+- [ ] `dist/Manticore-2.37.3-win64/data/manifest.json` و `signatures.json` و `keys/` هستند
+- [ ] `dist/Manticore-2.37.3-win64/cli/data/` هم داده را دارد (تا CLI نصب‌شده بدون پوشهٔ `data` بالاتر کار کند)
+- [ ] `dist/Manticore-Setup-2.37.3-win64/ManticoreSetup.exe` و `payload/` و `README.txt` وجود دارند
 - [ ] `data/threat-intel.json` (فید KEV/CISA) در `payload/data/` و `payload/cli/data/` هست
 - [ ] حجم بستهٔ نصب معقول است (اندازه‌گیری ۲.۳۳.۰: ۵۴۷ مگابایت / ۱۱۵۱ فایل؛ payload ۳۷۶ مگابایت / ۶۸۴ فایل)
 
@@ -99,26 +99,38 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/sign-release.ps1 `
 
 - [ ] خروجی: `SIGN OK` و `[ok] all N signature(s) verified.`
 - [ ] `signtool verify /pa /v dist\Manticore-win64\Manticore.exe` موفق است
-- [ ] `signtool verify /pa /v dist\Manticore-Setup-2.34.0-win64\ManticoreSetup.exe` موفق است
-- [ ] `signtool verify /pa /v dist\Manticore-Setup-2.34.0-win64\payload\Manticore.exe` موفق است
-- [ ] برای MSI: `signtool verify /pa /v dist\Manticore-2.34.0-win64.msi` موفق است
+- [ ] `signtool verify /pa /v dist\Manticore-Setup-2.37.3-win64\ManticoreSetup.exe` موفق است
+- [ ] `signtool verify /pa /v dist\Manticore-Setup-2.37.3-win64\payload\Manticore.exe` موفق است
+- [ ] برای MSI: `signtool verify /pa /v dist\Manticore-2.37.3-win64.msi` موفق است
 - [ ] درایور `.sys` (اگر ساخته شد) با گواهی EV + attestation مایکروسافت امضا شده است
 
 ## 6) امضای پایگاه امضا و مانیفست
 
 ```bash
-manticore sign-manifest <private-key.pem> manticore-release-local data
+manticore sign-manifest <private-key.pem> manticore-release-2027q1 data
 manticore check-manifest data
 ```
 
+> از ۲٫۳۷٫۲ مانیفست مخزن با کلید `manticore-release-2027q1` امضا شده است؛ کلید
+> `manticore-release-local` بازنشسته است ولی برای تأیید بسته‌های قدیمی در
+> `PinnedKeys` می‌ماند. کلید خصوصی باید در گاوصندوق/HSM باشد و در CI همان
+> `SIGNING_KEY_PEM` است.
+>
+> `sign-manifest` از این نسخه `manifest_version: 3` می‌نویسد: payload امضا علاوه بر
+> نسخه/هش پایگاه/تاریخ/تعداد ورودی، **هش مدل ML (`ml_model_sha256`) را هم** پوشش
+> می‌دهد. مانیفست‌های v2 قدیمی هنوز پذیرفته می‌شوند.
+
 - [ ] `check-manifest` هر چهار بررسی (هش، تعداد، نسخه، امضا) را `ok` می‌دهد
+      — از `manifest_version` 3 یک بررسی پنجم (`ml model hash`) هم چاپ می‌شود و باید `ok` باشد
 - [ ] `manifest.json` امضاشده در بسته و در مسیر به‌روزرسانی منتشر شده است
+- [ ] مجوزهای در گردش با کلید فروشندهٔ فعلی (`manticore-license-2027q1`) دوباره صادر شده‌اند
+      (کلید قدیمی `manticore-release-local` بازنشسته است)
 - [ ] کلید عمومی متناظر در `SignatureUpdateService.PinnedKeys` هست
 
 ## 7) بررسی بستهٔ نصب
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-setup-package.ps1 -Package dist\Manticore-Setup-2.34.0-win64
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-setup-package.ps1 -Package dist\Manticore-Setup-2.37.3-win64
 ```
 
 این اسکریپت وجود `ManticoreSetup.exe`، `payload/Manticore.exe`، `payload/data/signatures.json`،
@@ -139,9 +151,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-setup-package.ps
 ### نصب واقعی روی ماشین آزمایشی
 
 ```powershell
-.\dist\Manticore-Setup-2.34.0-win64\ManticoreSetup.exe
+.\dist\Manticore-Setup-2.37.3-win64\ManticoreSetup.exe
 # حذف از خط فرمان:
-.\dist\Manticore-Setup-2.34.0-win64\ManticoreSetup.exe --uninstall "C:\Program Files\Manticore"
+.\dist\Manticore-Setup-2.37.3-win64\ManticoreSetup.exe --uninstall "C:\Program Files\Manticore"
 ```
 
 - [ ] نصاب پوشهٔ نصب را می‌پرسد و نصب را کامل می‌کند
@@ -154,9 +166,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-setup-package.ps
 - [ ] فایل‌های امضاشده به‌عنوان release asset آپلود می‌شوند (نه داخل مخزن)
 - [ ] `release.json` برای به‌روزرسانی باینری ساخته و **امضا** شده است (در `release.yml` خودکار: `manticore sign-release <key.pem> <key-id> <version> <url> <zip> --out release.json`):
   ```json
-  { "version": "2.34.0", "published_at": "...", "url": "https://.../Manticore-2.34.0-win64.zip",
-    "sha256": "...", "notes": "...", "min_version": "2.34.0",
-    "signing_key_id": "manticore-release-local", "signature": "..." }
+  { "version": "2.37.3", "published_at": "...", "url": "https://.../Manticore-2.37.3-win64.zip",
+    "sha256": "...", "notes": "...", "min_version": "2.37.2",
+    "signing_key_id": "manticore-release-2027q1", "signature": "..." }
   ```
   (امضا روی `ProductUpdateService.CanonicalPayload`: نسخه، تاریخ ISO، url، sha256، notes، min_version با `\n`)
 - [ ] یادداشت انتشار با فهرست تغییرات و هش SHA-256 هر فایل نوشته شده
@@ -188,13 +200,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-setup-package.ps
 
 | مرحله | وضعیت |
 |---|---|
-| بیلد و تست (۷۳۴ تست) | ✅ بیلد بدون خطا؛ اجرای تست‌ها در CI |
-| بستهٔ پرتابل | ✅ `dist/Manticore-2.34.0-win64` + `.zip` (۵٫۲ MB) |
-| بستهٔ نصب Setup (نصاب WPF + payload) | ✅ `dist/Manticore-Setup-2.34.0-win64` |
+| بیلد و تست | ✅ بیلد بدون خطا؛ اجرای تست‌ها در CI |
+| بستهٔ پرتابل | ✅ `dist/Manticore-2.37.3-win64` + `.zip` (۵٫۲ MB) |
+| بستهٔ نصب Setup (نصاب WPF + payload) | ✅ `dist/Manticore-Setup-2.37.3-win64` |
 | اعتبارسنجی بستهٔ نصب | ✅ `PACKAGE OK` (بدون کپی کل payload) |
 | اعتبارسنجی زنده (selftest/check-manifest/EICAR) | ✅ |
 | `probe` با Administrator | ⚠️ نیازمند کنسول مدیر |
 | امضای Authenticode | ⛔ نیازمند گواهی (اسکریپت آماده: `tools/sign-release.ps1`) |
-| امضای مانیفست | ✅ `manticore-release-local` |
-| MSI با WiX | ✅ `dist/Manticore-2.34.0-win64.msi` (۴٫۸ MB) |
+| امضای مانیفست | ✅ `manticore-release-2027q1` (کلید بوت‌استرپ؛ پیش از GA به HSM منتقل شود) |
+| MSI با WiX | ✅ `dist/Manticore-2.37.3-win64.msi` (۴٫۸ MB) |
 | `release.json` امضاشده | ⛔ پس از امضا و آپلود |

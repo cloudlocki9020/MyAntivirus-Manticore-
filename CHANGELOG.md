@@ -3,9 +3,182 @@
 این فایل تاریخچهٔ نسخه‌ها را یک‌جا نگه می‌دارد. قالب: [Keep a Changelog](https://keepachangelog.com/fa/1.1.0/)
 و شماره‌گذاری معنایی (Major.Minor.Patch).
 
-نسخهٔ جاری: **۲٫۳۷٫۲**
+نسخهٔ جاری: **۲٫۳۷٫۳**
 
 ---
+
+## [2.37.3] — 2027-01-01
+
+نسخهٔ سخت‌سازی امنیتی: فایروال از COM، پاکت تنظیمات با کلید واقعی، یک
+اجراکنندهٔ مشترک فرایند فرزند و دکتر وب بدون پوستهٔ فرمان. همهٔ تغییرات این
+نسخه پیش از انتشار باید در CI ویندوزی تأیید شوند (بیلد و تست).
+
+### خلاصهٔ تغییرات نسبت به 2.37.2
+
+- **فایروال از COM اول**: `WindowsFirewallCom` (late-bound `INetFwPolicy2`/
+  `INetFwRule`، بدون interop و بدون `dynamic`) مسیر اصلی خواندن/نوشتن قواعد و
+  وضعیت پروفایل‌ها شد؛ PowerShell فقط پشتیبان است. `-EncodedCommand` حذف و
+  اسکریپت با فایل موقت + `-File` اجرا می‌شود.
+- **پاکت یکپارچگی تنظیمات با کلید واقعی**: HMAC-SHA256 با راز تصادفی ۳۲ بایتی
+  در `settings.key` (روی ویندوز با DPAPI کاربر جاری) و پیشوند
+  `manticore-settings-sig-v2:`؛ پاکت v1 هنوز پذیرفته و در اولین ذخیره ارتقا
+  می‌یابد؛ حذف کلید = دست‌کاری.
+- **`ChildProcess` مشترک**: خواندن هم‌زمان stdout/stderr، مهلت واقعی، کشتن درخت
+  فرایند، آرگومان‌ها با `ArgumentList`؛ پنج مصرف‌کننده به آن منتقل شدند
+  (Hardening، Vulnerability، NetworkDoctor، ScheduledScanTask، SmartFirewall).
+- **دکتر وب**: hosts مستقیم خوانده می‌شود (نه `cmd /c type`)؛ `` انتهای خط و
+  BOM هم تمیز می‌شوند.
+- **`SeatLease.ReadVerified`** برای کلید بازنشسته/ناشناخته پیام مشخص می‌دهد
+  (`LastReadError`، thread-static) به‌جای `null` بی‌صدا.
+- **تست‌ها**: `FirewallComTests`، `ChildProcessTests`، تست‌های تازه در
+  `SeatLeaseTests`، `HardeningRound2Tests` (پاکت v2/v1)، `NetworkDoctorTests` و
+  `AdminPathGuardTests`.
+- **اسناد**: `SECURITY.md`، `DPA-FA.md`، `ARCHITECTURE-SERVICE-FA.md`،
+  `README.md` و چک‌لیست انتشار با این تغییرات هم‌تراز شدند.
+
+### نکتهٔ سازگاری
+
+- کاربری که از 2.37.2 می‌آید: پاکت v1 تنظیماتش پذیرفته می‌شود و اولین ذخیره آن
+  را به v2 ارتقا می‌دهد. مانیفست v2/v3 هر دو پذیرفته می‌شوند.
+- کلید بازنشستهٔ مجوز (`manticore-release-local`) پذیرفته نمی‌شود؛ مجوزها باید با
+  `manticore-license-2027q1` صادر شوند.
+
+---
+
+## [Unreleased]
+
+### رفع اشکال (بازبینی 2.37.3)
+
+### کیفیت — دکتر وب فایل hosts را مستقیم می‌خواند (نه با `cmd /c type`)
+
+- `NetworkDoctorService.ReadHostsHijacks` دیگر برای خواندن hosts فرایند فرزند
+  نمی‌سازد: فایل مستقیماً با `File.ReadAllText` خوانده می‌شود (بدون پوستهٔ فرمان،
+  بدون فرایند اضافه، و بدون الگوی «پوستهٔ فرمان» که ابزارهای EDR روی آن حساس‌اند).
+  خطای خواندن/نبود فایل با `AppLog.Swallow` ثبت و «بدون یافته» برگردانده می‌شود.
+- قلاب تستی تازهٔ `HostsReadOverride` (داخلی) تا تست‌ها به فایل hosts واقعی
+  وابسته نباشند و روی CI لینوکس هم سبز باشند؛ `NetworkDoctorTests` و
+  `NetworkDoctorPerformanceTests` در مجموعهٔ `NetworkDoctor` یکی‌یکی اجرا
+  می‌شوند تا این قلاب استاتیک نشت نکند.
+- تست تازهٔ `Diagnose_NeverShellsOutForHosts` قفل می‌کند که هیچ فرمان `cmd`
+  یا `type` برای hosts اجرا نمی‌شود.
+
+### کیفیت — `SmartFirewall` هم به `ChildProcess` منتقل شد
+
+- `SmartFirewall.RunDirect` دیگر خودش `ProcessStartInfo` نمی‌سازد: اسکریپت مثل
+  قبل در فایل موقت با ACL محدود (`-File`، بدون `-EncodedCommand`) نوشته می‌شود
+  ولی اجرا/مهلت/خواندن لوله‌ها از `ChildProcess` می‌گذرد (خواندن هم‌زمان
+  stdout/stderr بدون deadlock، کشتن درخت فرایند در مهلت ۳۰ ثانیه).
+- `RunElevated` (runas) عمداً مسیر خودش را نگه می‌دارد چون `UseShellExecute=true`
+  برای runas لازم است و `ArgumentList` با آن روی .NET پشتیبانی نمی‌شود؛ رشتهٔ
+  `Arguments` با کوتیشن کامل ساخته می‌شود و مسیر اسکریپت خودمان در %TEMP%
+  (`manticore-fw-<guid>\run.ps1`) هیچ کاراکتر تزریقی ندارد.
+
+### امنیت — پاکت یکپارچگی تنظیمات با کلید واقعی (HMAC + DPAPI)
+
+- **`SettingsIntegrity`** دیگر کلید را از **مسیر فایل** مشتق نمی‌کند (مسیر را هر
+  کسی می‌داند، پس هر کسی می‌توانست پاکت معتبر بسازد). کلید اکنون یک راز
+  تصادفی ۳۲ بایتی در فایل `settings.key` کنار `settings.json` است؛ روی ویندوز با
+  DPAPI (`CryptProtectData`، محدودهٔ کاربر جاری) بسته‌بندی می‌شود و روی
+  سیستم‌های دیگر خام با مجوز فایل ذخیره می‌شود. پیشوند پاکت به
+  `manticore-settings-sig-v2:` رفت.
+- **پاکت v1 (مشتق از مسیر) هنوز پذیرفته می‌شود** تا ارتقا کاربر را از تنظیماتش
+  محروم نکند و در اولین ذخیره به v2 ارتقا می‌یابد.
+- **پاکت هست ولی کلید نیست ⇒ دست‌کاری**: حذف `settings.key` پاکت را بی‌اعتبار
+  می‌کند (قبلاً مسیر مشتق‌شده این کار را ممکن می‌کرد).
+- ساخت کلید با `FileMode.CreateNew` است تا دو نمونهٔ هم‌زمان کلید هم را بازنویسی
+  نکنند؛ در برخورد، کلید برنده خوانده می‌شود.
+- خواندن کلیدی که با DPAPI کاربر/ماشین دیگری بسته شده یا خراب است، استثنا پرت
+  نمی‌کند: با `AppLog.Swallow` ثبت و مثل «نبودِ کلید» رفتار می‌شود (پاکت نامعتبر
+  ⇒ پیش‌فرض امن، نه بارگذاری شکست‌خورده).
+- **تست‌ها**: پنج تست تازه در `HardeningRound2Tests` — کلید تصادفی و پیشوند v2،
+  حذف کلید ⇒ دست‌کاری، پاکت جعلی با کلید دیگر ⇒ رد، پذیرش و ارتقای پاکت v1،
+  و پاکت یک فایل روی فایل دیگر با متن متفاوت ⇒ رد.
+
+### کیفیت — یک اجراکنندهٔ مشترک فرایند فرزند (`ChildProcess`)
+
+- **`src/Manticore.Core/Diagnostics/ChildProcess.cs` (تازه)**: اجرای امن فرایند
+  فرزند در یک جا با سه قاعده: خواندن هم‌زمان `stdout`/`stderr` (رفع قفل‌شدن
+  deadlock با خروجی بزرگ‌تر از بافر ۶۴KB)، مهلت واقعی (خواندن‌ها پیش از
+  `WaitForExit` در پس‌زمینه)، و کشتن درخت فرایند در مهلت/لغو. بدون
+  `UseShellExecute`، آرگومان‌ها با `ArgumentList` (بدون تزریق آرگومان) و بدون
+  پرتاب استثنا.
+- **چهار جای تکرارشده به آن منتقل شد**:
+  `WindowsHardeningService` (۹۰ ثانیه، اسکریپت از stdin)،
+  `VulnerabilityPostureAnalyzer` (اسکریپت از stdin)،
+  `NetworkDoctorService` (۱۲۰ ثانیه)، و `ScheduledScanTask`
+  (که پیش‌تر `WaitForExit(15000)` را **بعد از** `ReadToEnd()` صدا می‌زد —
+  یعنی اگر `schtasks` گیر می‌کرد مهلت بی‌اثر بود؛ حالا `ChildProcess` و
+  آرگومان‌ها با `ScheduledScanTask.SplitCommandLine` جدا می‌شوند تا
+  `ArgumentList` استفاده شود و همان رشتهٔ دستور دست‌نخورده بماند).
+- `using System.Diagnostics;` بلااستفاده از سه فایل حذف شد.
+- **تست‌ها**: `tests/Manticore.Tests/ChildProcessTests.cs` (۶ تست: خروجی و کد ۰،
+  کد خروج غیرصفر + stderr، خروجی بزرگ روی هر دو لوله بدون deadlock، مهلت و کشتن
+  فرایند، stdin، و فرمان ناموجود بدون استثنا) و تست
+  `AdminPathGuardTests.ScheduledTask_CommandSplitsIntoArgumentListTokens`.
+
+### امنیت — نشست‌ها (seat lease) دیگر کلید بازنشسته را بی‌صدا رد نمی‌کنند
+
+- **`SeatLeaseService.ReadVerified`** حالا مثل `LicenseService.Verify` تفاوت
+  «کلید بازنشسته» و «کلید ناشناخته» را می‌داند: رکوردی که `key_id` آن در
+  `LicenseService.RetiredVendorKeyIds` باشد پیام
+  `seat lease key '…' is retired; re-sign the lease with the current vendor key '…'.`
+  می‌گیرد (با `AppLog.Warn`، نه خطا) و در `SeatLeaseService.LastReadError`
+  ثبت می‌شود. `LastReadError` همچنین برای امضای نامعتبر، JSON خراب، `key_id`
+  خالی و payload بدون `license` پیام می‌گذارد و با هر فراخوانی موفق پاک می‌شود.
+  `[ThreadStatic]` است تا نخ‌های موازی هم را بازنویسی نکنند.
+- **تست‌ها**: `SeatLeaseTests` چهار تست تازه گرفت (کلید بازنشسته → پیام
+  «retired» + نام کلید تازه؛ کلید ناشناخته → پیام «unknown»؛ `key_id` خالی؛
+  امضای نامعتبر و پاک شدن پیام پس از موفقیت).
+
+### امنیت — فایروال از PowerShell به COM (`INetFwPolicy2`) رفت
+
+- **`src/Manticore.Firewall/WindowsFirewallCom.cs` (تازه)**: دسترسی مستقیم به
+  Windows Firewall از طریق COM (`HNetCfg.FwPolicy2` / `HNetCfg.FWRule`) —
+  خواندن پروفایل‌ها (`ReadProfiles`)، روشن/خاموش کردن همهٔ پروفایل‌ها
+  (`SetEnabled`)، فهرست قواعد (`ListRules`)، حذف قاعده با نام
+  (`RemoveRulesByName`) و افزودن قاعده (`AddRule`). بدون فرایند فرزند، بدون
+  UAC، بدون خروجی متنی locale-محور، و از داخل سرویس SYSTEM هم کار می‌کند.
+- **`SmartFirewall` مسیر COM را اول امتحان می‌کند** (`GetStatus`، `SetEnabled`،
+  `BlockApplication`، `UnblockApplication`، `AddAddressBlock`، `AddRule`،
+  `RemoveRule`، `ListRules`) و اگر COM در دسترس نبود یا خطا داد، همان مسیر
+  PowerShell قبلی (با `-File` و بدون `-EncodedCommand`) به‌عنوان پشتیبان اجرا
+  می‌شود. `SetEnabled` مثل قبل بعد از اعمال، وضعیت واقعی را دوباره می‌خواند.
+- **`SmartFirewall.ComEnabledForTests`** قلاب تستی است تا تست‌های PowerShell
+  مسیر پشتیبان را با جایگزین‌کننده بررسی کنند و روی CI هیچ‌وقت COM صدا زده نشود.
+  `SmartFirewall.ForceWindowsForTests` حالا `internal` است و
+  `WindowsFirewallCom` هم از همان می‌خواند (یک قلاب واحد برای «ویندوز بودن»).
+- **تست‌ها**: `FirewallComTests` (ثابت‌های `NET_FW_*` مطابق `netfw.h`، برگشت
+  خاموش وقتی خارج از ویندوز است، و اینکه با COM خاموش مسیر PowerShell هنوز
+  `Supported=true` می‌دهد) و `FirewallControlTests.SmartFirewallSource_PrefersComBeforePowerShell`
+  (قفل‌کردن اینکه مسیر COM بی‌صدا حذف نشود و فایل تازه هیچ PowerShell ای ندارد).
+
+### امنیت — فایروال دیگر `powershell -EncodedCommand` اجرا نمی‌کند
+
+- **`SmartFirewall.RunDirect` اسکریپت را در فایل موقت با ACL محدود می‌نویسد و با
+  `-File` اجرا می‌کند** (نه `-EncodedCommand <base64>`). همان الگوی
+  «پاورشل کدگذاری‌شده» یکی از نشانه‌هایی است که خودِ محصول در
+  `ScriptDeobfuscator` و `StaticDeepAnalyzer` به‌عنوان اجرای مخفی پاورشل علامت
+  می‌زند، و EDR/AV سازمانی روی آن هشدار می‌دهد؛ برای یک محصول امنیتی نباید
+  امضای رفتار بدافزار باشد. پوشهٔ موقت پیش از نوشتن با `TryRestrictDirectory`
+  به کاربر جاری + SYSTEM محدود و پس از اجرا پاک می‌شود.
+- تست `SmartFirewallSource_NeverUsesEncodedCommand` (در
+  `SmartFirewallValidationTests`) روی خطوط کد (بدون کامنت) بررسی می‌کند که
+  `-EncodedCommand` برنگردد و `-File` حاضر باشد.
+
+### پاک‌سازی — دکتر وب دیگر `powershell -Command` اجرا نمی‌کند
+
+- «بازگرداندن فایل hosts» در `NetworkDoctorService.RepairCore` حالا فایل را
+  مستقیم می‌نویسد و نه با `powershell -Command <رشته>`؛ همان کار بدون فرایند
+  فرزند انجام می‌شود و آن الگو هم نزد EDR/AV سازمانی هشدار دارد.
+- قلاب تستی `NetworkDoctorService.HostsResetOverride` تا هیچ تستی فایل hosts
+  واقعی را عوض نکند؛ تست `RepairAll_ResetsHostsWithoutSpawningPowerShell` تأیید
+  می‌کند دیگر هیچ گامی `powershell` صدا نمی‌زند.
+
+### تست‌ها — پذیرش دوگانهٔ `manifest_version` 2 و 3
+
+- `HardeningTests.Update_AcceptsBothManifestVersions` (Theory با ۲ و ۳): مانیفست
+  v2 و v3 با کلید تست امضا و از مسیر واقعی `UpdateAsync` اعمال می‌شوند؛ هر دو
+  باید موفق باشند و `manifest.json` نوشته‌شده نسخهٔ خودش را نگه دارد.
 
 ## [2.37.2] — هم‌ترازی نسخه‌ها و رفع نواقص مستندات
 
@@ -24,6 +197,23 @@
 - **یادداشت**: `manifest.json` همراه مخزن فیلد `ml_model_sha256` ندارد؛ ابزار
   `manticore sign-manifest` آن را می‌نویسد ولی مانیفست فعلی پیش از این فیلد امضا
   شده و بازامضایش کلید خصوصی انتشار لازم دارد.
+
+### امنیت — هش مدل ML زیر امضا رفت (`manifest_version` 3)
+
+- **`CanonicalPayload` حالا `ml_model_sha256` را هم امضا می‌کند** (فیلد پنجم،
+  برای `manifest_version` ≥ 3). پیش از این هش مدل فقط کنار مانیفست نوشته می‌شد و
+  امضا نمی‌شد؛ یعنی کسی که یک مانیفست امضاشدهٔ قدیمی را نگه می‌داشت می‌توانست
+  `ml-model.json` را عوض کند و هش اعلام‌شده را با فایل تازه بخواند. حالا تغییر
+  وزن‌ها امضا را می‌شکند.
+- `sign-manifest` از این نسخه `manifest_version: 3` می‌نویسد؛ `UpdateAsync` و
+  `VerifyDatabaseOnDisk` هر دو v3 را می‌پذیرند و **v2 و v0 قدیمی هم دست‌نخورده
+  پذیرفته می‌شوند** (سازگاری با مشتری‌های موجود).
+- `manticore check-manifest` برای v3 یک بررسی پنجم `ml model hash` چاپ می‌کند.
+- `data/manifest.json` مخزن با کلید `manticore-release-2027q1` در v3 بازامضا شد
+  (نسخهٔ پایگاه 2.21.14، ۱۰٬۵۴۶ ورودی).
+- تست‌های تازه: `CanonicalPayload_V3_IncludesMlModelHash_AndTamperingBreaksSignature`،
+  `VerifyDatabaseOnDisk_V3Manifest_WithTamperedMlHash_IsRejected`، و
+  `ShippedManifest_IsVersion3_AndPinsMlModelHash` (به‌جای نسخهٔ ۲).
 
 ## [2.37.1] — ساخت واقعی درایور مینی‌فیلتر در CI
 

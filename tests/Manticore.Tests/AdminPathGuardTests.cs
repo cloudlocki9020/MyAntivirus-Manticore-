@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -148,5 +149,29 @@ public class AdminPathGuardTests : IDisposable
         Assert.Contains("/Delete", del);
         Assert.Contains("Manticore\\ManticoreScheduledScan", del);
         Assert.Contains("\"", del);
+    }
+
+    [Fact]
+    public void ScheduledTask_CommandSplitsIntoArgumentListTokens()
+    {
+        // schtasks دیگر با رشتهٔ خط فرمان اجرا نمی‌شود؛ آرگومان‌ها از همان دستور
+        // ساخته‌شده جدا می‌شوند تا ArgumentList استفاده شود. این تست قفل می‌کند
+        // که مسیر دارای فاصله یک توکن بماند و /TN کوتیشن‌هایش را از دست ندهد.
+        var cmd = ScheduledScanTask.BuildCreateCommand(
+            @"C:\Program Files\Manticore\cli\manticore.exe",
+            @"C:\Program Files (x86)\data", 24, "smart");
+        Assert.NotEqual(string.Empty, cmd);
+        var args = ScheduledScanTask.SplitCommandLine(cmd.Substring("schtasks ".Length));
+        Assert.Equal("/Create", args[0]);
+        Assert.Contains("/TN", args);
+        Assert.Contains("Manticore\\ManticoreScheduledScan", args);
+        Assert.Contains(args, a => a.Contains("Program Files\\Manticore\\cli\\manticore.exe", StringComparison.Ordinal));
+        Assert.Contains("/TR", args);
+        Assert.Contains("/F", args);
+
+        var del = ScheduledScanTask.SplitCommandLine(
+            ScheduledScanTask.BuildDeleteCommand().Substring("schtasks ".Length));
+        Assert.Equal("/Delete", del[0]);
+        Assert.Contains("Manticore\\ManticoreScheduledScan", del);
     }
 }

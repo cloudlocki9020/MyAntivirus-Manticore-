@@ -26,6 +26,10 @@ jobs:
           python-version: '3.12'
 
       - name: Run status monitor
+        # GITHUB_TOKEN پاس داده می‌شود تا دو بررسی api.github.com به سقف
+        # ۶۰ درخواست/ساعتِ ناشناس نخورند و «degraded» قرمز دائمی نسازند.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python tools/status-monitor.py --out status.json --page landing/status.html --timeout 20
 
       - name: Show summary

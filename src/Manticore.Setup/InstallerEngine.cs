@@ -540,6 +540,8 @@ public static class InstallerEngine
         }
         catch (Exception ex)
         {
+            // INTENTIONAL-CATCH: نصب نباید با استثنا بیفتد؛ خطا در لاگ و
+            // InstallOutcome برمی‌گردد تا نصاب پیام قابل‌فهم نشان دهد.
             Log("error: " + ex);
             return new InstallOutcome(false, L("Error.InstallFailed", ex.Message), false, WriteLog(log));
         }
@@ -639,6 +641,8 @@ public static class InstallerEngine
         }
         catch (Exception ex)
         {
+            // INTENTIONAL-CATCH: حذف نباید با استثنا بیفتد؛ خطا در لاگ و
+            // InstallOutcome برمی‌گردد.
             Log("error: " + ex);
             return new InstallOutcome(false, L("Error.UninstallFailed", ex.Message), false, WriteLog(log));
         }
@@ -831,8 +835,13 @@ public static class InstallerEngine
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         yield return Path.Combine(local, "Manticore");
         yield return Path.Combine(roaming, "Manticore");
+        // %PROGRAMDATA%\Manticore: مجوز ماشین‌محور (PR-11) و دادهٔ مشترک
+        // کاربران. بدون این خط، حذف برنامه مجوز و پایگاه دادهٔ ماشین را جا
+        // می‌گذاشت و نصب بعدی با مجوز/پایگاه قدیمی بالا می‌آمد.
+        if (!string.IsNullOrEmpty(common)) yield return Path.Combine(common, "Manticore");
     }
 
     private static readonly string[] ProcessNames = { "Manticore", "manticore" };

@@ -58,6 +58,9 @@
 * **یادداشت مانیفست**: `manifest.json` همراه مخزن فیلد `ml_model_sha256` ندارد؛
   ابزار `manticore sign-manifest` آن را می‌نویسد ولی مانیفست فعلی پیش از این فیلد
   امضا شده و بازامضایش کلید خصوصی انتشار لازم دارد. این نکته در `CHANGELOG` ثبت شد.
+  **به‌روزرسانی ۲۰۲۷-۰۱-۰۱:** مانیفست با کلید `manticore-release-2027q1` در
+  `manifest_version` ۳ بازامضا شد؛ `ml_model_sha256` اکنون هم هست و هم زیر امضاست
+  (`CanonicalPayload` آن را به‌عنوان فیلد پنجم گرفت).
 
 ---
 
@@ -68,7 +71,7 @@
 | مینی‌فیلتر هسته | در CI ساخته می‌شود؛ امضا گواهی EV + Attestation می‌خواهد — محیطی |
 | لایه‌های ویندوزی | دروازهٔ `windows-layers` برای AMSI/TLS/Firewall؛ ETW/WFP/minifilter نیازمند ارتقا یا درایور امضاشده |
 | امضای Authenticode | در `release.yml` سیم‌کشی شده؛ نیازمند رازهای `SIGNING_CERT_PFX` / `SIGNING_CERT_PASSWORD` |
-| پایگاه امضا | ۱۰٬۵۳۶ ورودی (v2.21.13)، مانیفست امضاشده؛ فیدها در پایگاه `+feeds` بدون امضا ادغام می‌شوند |
+| پایگاه امضا | ۱۰٬۵۳۶ ورودی (v2.21.13)، مانیفست امضاشده؛ فیدها در پایگاه `+feeds` بدون امضا ادغام می‌شوند — **به‌روزرسانی ۲۰۲۷-۰۱-۰۱: ۱۰٬۵۴۶ ورودی (v2.21.14) و بازامضا با `manticore-release-2027q1`** |
 | طبقه‌بند ML | رگرسیون لجستیک روی ۱۲ ویژگی PE، ۶۰۰ نمونه، دقت 0.9917؛ مدل کوچک |
 | فیدهای کلیددار | ۵ فید تا ست‌شدن `MANTICORE_ABUSECH_AUTH_KEY` / `MANTICORE_OTX_API_KEY` رد می‌شوند |
 | فیلترهای PDF | FlateDecode، ASCIIHexDecode، ASCII85Decode، LZWDecode، RunLengthDecode رمزگشایی می‌شوند؛ CCITTFax/DCT/JBIG2/JPX دادهٔ تصویری‌اند |

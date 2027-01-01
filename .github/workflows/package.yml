@@ -65,6 +65,14 @@ jobs:
       - name: Publish setup UI
         run: dotnet publish src/Manticore.Setup/Manticore.Setup.csproj -c Release -r win-x64 --self-contained true -o dist/ManticoreSetup-publish
 
+      - name: Stage data tree and SHA256SUMS.txt into the payload
+        # بستهٔ MSI و بستهٔ نصب هر دو از dist/Manticore-win64 خوانده می‌شوند؛ بدون
+        # این گام پایگاه امضا، مانیفست و کلیدها در بسته نبودند و نصب‌کننده هم
+        # نبودِ SHA256SUMS.txt را فقط هشدار می‌داد (بررسی یکپارچگی بی‌صدا رد).
+        # این گام باید بعد از «Publish setup UI» باشد تا مسیر نصاب هم در
+        # payload بسته‌بندی شود.
+        run: python installer/stage-payload.py dist/Manticore-win64 data
+
       - name: Install WiX toolset (v3)
         shell: pwsh
         run: |
@@ -83,6 +91,24 @@ jobs:
           Write-Host "WiX bin: $found"
           $found | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
+      - name: Verify the payload has its data tree
+        # گیت صریح: بسته‌ای که پایگاه امضا یا کلیدهای pin‌شده ندارد نباید منتشر شود.
+        shell: pwsh
+        run: |
+          $need = @(
+            'dist/Manticore-win64/data/signatures.json',
+            'dist/Manticore-win64/data/manifest.json',
+            'dist/Manticore-win64/data/keys',
+            'dist/Manticore-win64/cli/data/signatures.json',
+            'dist/Manticore-win64/SHA256SUMS.txt'
+          )
+          foreach ($p in $need) {
+            if (-not (Test-Path $p)) { throw "release payload is missing $p" }
+          }
+          $sums = (Get-Content 'dist/Manticore-win64/SHA256SUMS.txt' | Where-Object { $_.Trim() }).Count
+          if ($sums -lt 10) { throw "SHA256SUMS.txt looks empty ($sums entries)" }
+          Write-Host "[ok] payload data present; SHA256SUMS.txt has $sums entries"
+
       - name: Build MSI installer (WiX v3)
         shell: pwsh
         run: |
@@ -90,6 +116,15 @@ jobs:
           $gen = Join-Path $env:RUNNER_TEMP "manticore.wxs"
           $obj = Join-Path $env:RUNNER_TEMP "manticore.wixobj"
           $msi = Join-Path (Get-Location) "dist\Manticore-$version-win64.msi"
+          # نصاب WPF باید پیش از gen-wxs.py ساخته شده باشد: MSI به
+          # ManticoreSetup.exe ارجاع می‌دهد و اگر پیدا نشود gen-wxs.py فقط
+          # WARNING می‌دهد و بستهٔ نصب با ارجاع به فایل ناموجود ساخته می‌شود.
+          # تا پیش از این گام «Publish setup UI» بعد از ساخت MSI بود، یعنی
+          # MANTICORE_SETUP_PUBLISH در هیچ گردش‌کاری هرگز مسیر واقعی نداشت.
+          $env:MANTICORE_SETUP_PUBLISH = (Join-Path (Get-Location) "dist\ManticoreSetup-publish")
+          if (-not (Test-Path (Join-Path $env:MANTICORE_SETUP_PUBLISH "ManticoreSetup.exe"))) {
+            throw "ManticoreSetup.exe not found under $env:MANTICORE_SETUP_PUBLISH; publish the setup UI before building the MSI"
+          }
           python installer/gen-wxs.py dist/Manticore-win64 $gen $version
           if ($LASTEXITCODE -ne 0) { throw "gen-wxs.py failed with $LASTEXITCODE" }
           candle.exe -arch x64 -out $obj $gen
@@ -104,6 +139,48 @@ jobs:
         run: |
           python3 installer/make-setup-package.py dist/Manticore-win64 dist/ManticoreSetup-publish "dist/Manticore-Setup-${{ steps.v.outputs.version }}-win64" "${{ steps.v.outputs.version }}"
           powershell -NoProfile -Command "Compress-Archive -Path 'dist/Manticore-Setup-${{ steps.v.outputs.version }}-win64' -DestinationPath 'dist/Manticore-Setup-${{ steps.v.outputs.version }}-win64.zip' -Force"
+
+      - name: Verify the setup package before upload
+        # چک‌لیست انتشار این اسکریپت را الزامی می‌داند (payload/Manticore.exe،
+        # data/signatures.json، cli/manticore.exe، WinDivert و SHA256SUMS.txt)،
+        # ولی هیچ گردش‌کاری آن را صدا نمی‌زد؛ بستهٔ ناقص بی‌صدا منتشر می‌شد.
+        shell: pwsh
+        run: |
+          & tools/check-setup-package.ps1 -Package "dist\Manticore-Setup-${{ steps.v.outputs.version }}-win64"
+          if ($LASTEXITCODE -ne 0) { throw "check-setup-package.ps1 failed with $LASTEXITCODE" }
+
+      - name: Final release gate (manifest + signatures + payload)
+        # گیت نهایی: هیچ آرتیفکتی نباید آپلود شود مگر پایگاه امضا با مانیفستش
+        # بخواند و امضای Authenticode (اگر گواهی ست شده) معتبر باشد. این گام
+        # همان چیزی است که چک‌لیست انتشار به‌صورت دستی می‌خواهد.
+        shell: pwsh
+        env:
+          SIGNING_CERT_PFX: ${{ secrets.SIGNING_CERT_PFX }}
+          SIGNING_REQUIRED: ${{ vars.SIGNING_REQUIRED }}
+        run: |
+          $version = "${{ steps.v.outputs.version }}"
+          $cli = "src/Manticore.Cli/bin/Release/net8.0/manticore.dll"
+          & dotnet $cli check-manifest data
+          if ($LASTEXITCODE -ne 0) { throw "check-manifest failed: data/manifest.json does not match data/signatures.json" }
+          Write-Host "[ok] manifest matches the shipped database"
+
+          $required = -not ($env:SIGNING_REQUIRED -match '^(false|0|no)$')
+          if ($env:SIGNING_CERT_PFX -or $required) {
+            $targets = @(
+              "dist\Manticore-$version-win64.msi",
+              "dist\Manticore-Setup-$version-win64\ManticoreSetup.exe",
+              "dist\Manticore-win64\Manticore.exe"
+            )
+            foreach ($t in $targets) {
+              if (-not (Test-Path $t)) { throw "expected artifact missing: $t" }
+              $sig = Get-AuthenticodeSignature -FilePath $t
+              if ($sig.Status -ne 'Valid') { throw "$t is not validly signed ($($sig.Status))" }
+              Write-Host ("[ok] {0} signed by {1}" -f $t, $sig.SignerCertificate.Subject)
+            }
+          }
+          else {
+            Write-Host "::warning title=signing::no signing certificate and SIGNING_REQUIRED=false; shipping unsigned artifacts"
+          }
 
       - name: Upload MSI artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

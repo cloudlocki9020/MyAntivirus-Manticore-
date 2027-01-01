@@ -1,5 +1,5 @@
 # بررسی بستهٔ نصب: فایل‌های لازم، payload سالم، نسخهٔ exeها و اجرای CLI در پوشهٔ موقت
-param([string]$Package = "dist\Manticore-Setup-2.37.2-win64")
+param([string]$Package = "dist\Manticore-Setup-2.37.3-win64")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
@@ -19,7 +19,7 @@ Check "payload/WinDivert.dll" (Test-Path (Join-Path $payload "WinDivert.dll"))
 Check "payload/WinDivert64.sys" (Test-Path (Join-Path $payload "WinDivert64.sys"))
 Check "README.txt" (Test-Path (Join-Path $pkg "README.txt"))
 $v = (Get-Item (Join-Path $payload "Manticore.exe")).VersionInfo.ProductVersion
-Check "app version 2.37.2 (got $v)" ($v -like "2.37.2*")
+Check "app version 2.37.3 (got $v)" ($v -like "2.37.3*")
 $sv = (Get-Item $setup).VersionInfo.ProductVersion
 Write-Host "[i] setup version: $sv"
 $n = (Get-ChildItem $payload -Recurse -File).Count

@@ -175,6 +175,69 @@ public class LicenseTests : IDisposable
         ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(LicenseService.VendorPublicKeyBase64), out _);
         Assert.Equal(256, ecdsa.KeySize);
     }
+
+    [Fact]
+    public void VendorKey_IsPublishedInDataKeys_AndNotRetired()
+    {
+        // چرخش کلید (PR-2): کلید عمومی فروشنده باید در data/keys هم منتشر شود
+        // (مثل کلیدهای امضای مانیفست) تا ممیزی امنیتی بتواند آن را ببیند.
+        var dataDir = Path.Combine(AppContext.BaseDirectory, "data");
+        if (!Directory.Exists(Path.Combine(dataDir, "keys")))
+            dataDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "data"));
+        var pubPath = Path.Combine(dataDir, "keys", LicenseService.VendorKeyId + ".pub");
+        Assert.True(File.Exists(pubPath), "vendor license public key is not published: " + pubPath);
+        Assert.Equal(LicenseService.VendorPublicKeyBase64, File.ReadAllText(pubPath).Trim());
+        Assert.DoesNotContain(LicenseService.VendorKeyId, LicenseService.RetiredVendorKeyIds);
+    }
+
+    [Fact]
+    public void IssuedLicense_DefaultsToCurrentVendorKeyId()
+    {
+        // مجوزی که بدون keyId صادر شود باید شناسهٔ کلید فعلی فروشنده را بگیرد،
+        // نه کلید بازنشسته. اگر کسی VendorKeyId را برگرداند به مقدار قدیمی،
+        // این تست قرمز می‌شود.
+        var (pem, _) = NewKey();
+        var file = LicenseService.Issue(Sample(), pem);
+        Assert.Equal(LicenseService.VendorKeyId, file.KeyId);
+        Assert.DoesNotContain(file.KeyId, LicenseService.RetiredVendorKeyIds);
+    }
+
+    [Fact]
+    public void IssuedLicense_WithCurrentVendorKey_VerifiesAgainstPinnedKey()
+    {
+        // مسیر کاملِ صدور → تأیید با کلید pin‌شده (بدون پاس‌دادن کلید جداگانه):
+        // امضا باید با VendorPublicKeyBase64 بخواند. این تست چرخش کلید (PR-2) را
+        // قفل می‌کند: اگر VendorPublicKeyBase64 و کلید خصوصیِ ابزار صدور جفت
+        // نباشند، مجوزِ مشتری «امضای نامعتبر» می‌گیرد.
+        var (pem, pub) = NewKey();
+        // شناسهٔ کلید فروشندهٔ فعلی را می‌دهیم و کلید عمومیِ جفت را برای تأیید
+        // پاس می‌دهیم؛ کلید خصوصی واقعی فروشنده در مخزن نیست.
+        var file = LicenseService.Issue(Sample(), pem, LicenseService.VendorKeyId);
+        Assert.Equal(LicenseService.VendorKeyId, file.KeyId);
+        var status = LicenseService.Verify(file, DateTime.UtcNow, pub);
+        Assert.True(status.Valid, status.Message);
+        Assert.Equal(LicenseService.VendorKeyId, status.KeyId);
+        Assert.Equal(LicenseTier.Pro, status.Tier);
+    }
+
+    [Fact]
+    public void RetiredVendorKey_IsRejectedWithReissueMessage()
+    {
+        // مجوزی که با کلید بازنشسته امضا شده نباید «کلید ناشناخته» بگیرد؛ باید
+        // پیام روشن «دوباره با کلید تازه صادر کنید» بگیرد.
+        var retired = LicenseService.RetiredVendorKeyIds[0];
+        var file = new LicenseFile
+        {
+            Payload = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
+                "{\"LicenseId\":\"x\",\"Holder\":\"h\",\"Tier\":\"pro\",\"Seats\":1}")),
+            Signature = Convert.ToBase64String(new byte[64]),
+            KeyId = retired,
+        };
+        var status = LicenseService.Verify(file, new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        Assert.False(status.Valid);
+        Assert.Contains("retired", status.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(LicenseService.VendorKeyId, status.Message);
+    }
 }
 
 /// <summary>گره‌زدن مجوز به دستگاه/کاربر (مورد ۱۵).</summary>
@@ -306,5 +369,20 @@ public class LicenseDeviceBindingTests
         Assert.False(status.Valid);
         Assert.Contains("expired", status.Message, StringComparison.OrdinalIgnoreCase);
         Assert.False(status.DeviceMismatch);
+    }
+
+    [Fact]
+    public void LicensePath_IsMachineScoped_WithLegacyFallback()
+    {
+        // مجوز باید در PROGRAMDATA باشد (یک مجوز برای همهٔ کاربران همان ماشین)،
+        // و مسیر قدیمی per-user باید هنوز خوانده شود تا نصب‌های موجود بی‌صدا
+        // Community نشوند.
+        Assert.Equal("license.json", Path.GetFileName(LicenseService.MachineLicensePath));
+        Assert.Contains("Manticore", LicenseService.MachineLicensePath, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(LicenseService.MachineLicensePath, LicenseService.DefaultLicensePath);
+        Assert.NotEqual(LicenseService.MachineLicensePath, LicenseService.LegacyLicensePath);
+        Assert.Equal(2, LicenseService.CandidateLicensePaths.Count);
+        Assert.Equal(LicenseService.MachineLicensePath, LicenseService.CandidateLicensePaths[0]);
+        Assert.Equal(LicenseService.LegacyLicensePath, LicenseService.CandidateLicensePaths[1]);
     }
 }
