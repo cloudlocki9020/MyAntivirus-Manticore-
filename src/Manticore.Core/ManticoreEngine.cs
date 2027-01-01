@@ -409,7 +409,7 @@ public sealed class ManticoreEngine
     {
         var severity = Enum.TryParse<ThreatSeverity>(match.Severity, true, out var parsed)
             ? parsed : ThreatSeverity.High;
-        var isTestFile = match.Name == "EICAR-Test-File";
+        var isTestFile = IsEicarTestName(match.Name);
         var caution = !isTestFile && (match.Untrusted || match.Confidence < UntrustedMinConfidence);
         if (caution) severity = DowngradeSeverity(severity);
         var details = label == outer
@@ -435,6 +435,17 @@ public sealed class ManticoreEngine
             Details = details
         };
     }
+
+    /// <summary>
+    /// نام تشخیصی که به فایل آزمایشی EICAR اشاره می‌کند. پیش‌تر فقط نام دقیق
+    /// «EICAR-Test-File» پذیرفته می‌شد؛ ولی پایگاه امضا چند قاعدهٔ YARA دیگر هم
+    /// دارد که روی همین محتوا تطبیق می‌کنند (yara-rules-community.eicar،
+    /// elastic-protections.Multi_EICAR، Neo23x0.SUSP_Just_EICAR و ...). چون
+    /// Severity آن‌ها High است، MatchRules اول همان‌ها را برمی‌گرداند و نتیجه
+    /// به‌جای DetectionType.TestFile با DetectionType.SignatureRule گزارش می‌شد.
+    /// </summary>
+    internal static bool IsEicarTestName(string? name) =>
+        !string.IsNullOrEmpty(name) && name.Contains("EICAR", StringComparison.OrdinalIgnoreCase);
 
     internal static ThreatSeverity DowngradeSeverity(ThreatSeverity severity) => severity switch
     {
