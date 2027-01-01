@@ -33,7 +33,7 @@ public partial class MainWindow : Window
     private string _dataDir;
     /// <summary>سیاست مرکزی اعمال‌شده (Enterprise)؛ null اگر سیاستی نبود.</summary>
     private Manticore.Core.Policy.CentralPolicy? _centralPolicy;
-    private readonly string? _dbNote;
+    private string? _dbNote;
     private readonly Dictionary<string, int> _history = new();
         // ۲ ثانیه برای یک نمایشگر «مصرف» لازم نیست؛ ۵ ثانیه همان اطلاعات را با یک‌سوم
     // کار UI می‌دهد (هر تیک چند متن و شش نوار دوباره چیده می‌شوند).

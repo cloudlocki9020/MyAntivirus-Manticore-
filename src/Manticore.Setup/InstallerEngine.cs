@@ -734,23 +734,22 @@ public static class InstallerEngine
             var file = AppSettingsOverride ?? AppSettingsFile();
             EnsureParent(file);
 
-            System.Text.Json.Nodes.JsonObject root;
-            if (File.Exists(file))
+            // قفل فایل (FileShare.None) برای خواندن-تغییر-نوشتن: تست‌ها موازی اجرا
+            // می‌شوند و دو فراخوانی هم‌زمان روی یک فایل می‌توانند هم‌دیگر را
+            // نیمه‌کاره بخوانند/بنویسند (خواندن JSON ناقص → JsonException → false).
+            // تلاش دوباره کوتاه، رقابت گذرا را بدون خطا رد می‌کند.
+            for (var attempt = 0; ; attempt++)
             {
-                var text = File.ReadAllText(file);
-                root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject
-                       ?? new System.Text.Json.Nodes.JsonObject();
+                try
+                {
+                    return WriteSetupThemeCore(file, light);
+                }
+                catch (Exception ex) when (attempt < 8 &&
+                    (ex is IOException or System.Text.Json.JsonException))
+                {
+                    Thread.Sleep(25);
+                }
             }
-            else
-            {
-                root = new System.Text.Json.Nodes.JsonObject();
-            }
-
-            root["LightTheme"] = light;
-            var temp = file + ".tmp";
-            File.WriteAllText(temp, root.ToJsonString(IndentedJson));
-            File.Move(temp, file, overwrite: true);
-            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
             or ArgumentException or NotSupportedException or System.Text.Json.JsonException)
@@ -758,6 +757,30 @@ public static class InstallerEngine
             AppLog.Swallow("InstallerEngine.SaveSetupTheme", ex);
             return false;
         }
+    }
+
+    private static bool WriteSetupThemeCore(string file, bool light)
+    {
+        System.Text.Json.Nodes.JsonObject root;
+        if (File.Exists(file))
+        {
+            var text = File.ReadAllText(file);
+            root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject
+                   ?? new System.Text.Json.Nodes.JsonObject();
+        }
+        else
+        {
+            root = new System.Text.Json.Nodes.JsonObject();
+        }
+
+        root["LightTheme"] = light;
+        // نوشتن درجا (ReadAllText + WriteAllText) نه فایل موقت + Move:
+        // «.tmp» ثابت بود و دو فراخوانی هم‌زمان (یا تست‌های موازی) روی یک
+        // مسیر به هم می‌خوردند؛ در ویندوز Move روی فایل بازِ همان لحظه
+        // IOException می‌دهد و تابع بی‌صدا false برمی‌گرداند. فایل تنظیمات
+        // کوچک است و نوشتن مستقیم اتمیک‌بودنِ ازدست‌رفته را جبران می‌کند.
+        File.WriteAllText(file, root.ToJsonString(IndentedJson));
+        return true;
     }
 
     /// <summary>فایل ذخیرهٔ تم نصاب (light/dark) در کنار فایل زبان.</summary>

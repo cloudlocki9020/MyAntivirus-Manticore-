@@ -50,7 +50,7 @@ public partial class MainWindow
                     _settingsLoading = false;
                     AddActivity("ok", Loc.T(
                         $"سیاست مرکزی «{policy.Name}» اعمال شد.",
-                        $"Central policy "{policy.Name}" applied."));
+                        $"Central policy \"{policy.Name}\" applied."));
                     _settingsLoading = true;
                 }
             }

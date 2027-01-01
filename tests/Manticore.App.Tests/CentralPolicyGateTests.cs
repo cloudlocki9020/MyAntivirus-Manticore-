@@ -26,11 +26,11 @@ public class CentralPolicyGateTests
         var dir = NewDir();
         try
         {
-            var settings = new ManticoreSettings { ProtectionMode = "balanced" };
+            var settings = new ManticoreSettings { ProtectionMode = "normal" };
             var applied = CentralPolicy.ApplyFromDataDir(dir, settings, out var policy);
             Assert.False(applied);
             Assert.False(policy.IsLoaded);
-            Assert.Equal("balanced", settings.ProtectionMode);
+            Assert.Equal("normal", settings.ProtectionMode);
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
@@ -46,20 +46,20 @@ public class CentralPolicyGateTests
                 v = 1,
                 name = "Acme Baseline",
                 organization = "Acme Corp",
-                protection_mode = "maximum",
+                protection_mode = "full",
                 tls_inspection_enabled = false,
                 exclusions = new[] { @"C:\CorpApps" },
             });
             File.WriteAllText(CentralPolicy.PolicyPathFor(dir), json);
 
-            var settings = new ManticoreSettings { ProtectionMode = "balanced", TlsInspectionEnabled = true };
+            var settings = new ManticoreSettings { ProtectionMode = "normal", TlsInspectionEnabled = true };
             var applied = CentralPolicy.ApplyFromDataDir(dir, settings, out var policy);
 
             Assert.True(applied);
             Assert.True(policy.IsLoaded);
             Assert.Equal("Acme Baseline", policy.Name);
             Assert.Equal("Acme Corp", policy.Organization);
-            Assert.Equal("maximum", settings.ProtectionMode);
+            Assert.Equal("full", settings.ProtectionMode);
             Assert.False(settings.TlsInspectionEnabled);
             Assert.Contains(@"C:\CorpApps", settings.Exclusions);
         }
@@ -73,11 +73,11 @@ public class CentralPolicyGateTests
         try
         {
             File.WriteAllText(CentralPolicy.PolicyPathFor(dir), "{ not json");
-            var settings = new ManticoreSettings { ProtectionMode = "balanced" };
+            var settings = new ManticoreSettings { ProtectionMode = "normal" };
             var applied = CentralPolicy.ApplyFromDataDir(dir, settings, out var policy);
             Assert.False(applied);
             Assert.False(policy.IsLoaded);
-            Assert.Equal("balanced", settings.ProtectionMode);
+            Assert.Equal("normal", settings.ProtectionMode);
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }

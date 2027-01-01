@@ -6,16 +6,16 @@ namespace Manticore.Firewall;
 
 /// <summary>
 /// دسترسی مستقیم به Windows Firewall از طریق COM (<c>HNetCfg.FwPolicy2</c>، یعنی
-/// رابط <c>INetFwPolicy2</c>) بدون اجرای PowerShell.
+/// رابط <c>INetFwPolicy2</c>) بدون اجرای هیچ فرایند فرزندی.
 ///
-/// چرا: مسیر PowerShell برای هر عمل یک فرایند فرزند و UAC باز می‌کرد، کند بود و
+/// چرا: مسیر shell برای هر عمل یک فرایند فرزند و UAC باز می‌کرد، کند بود و
 /// خروجی متنی locale-محور داشت. <c>INetFwPolicy2</c> همان API رسمی مایکروسافت
 /// برای خواندن/نوشتن پروفایل‌ها و قواعد است و از داخل سرویس SYSTEM هم کار می‌کند.
 ///
 /// این کلاس فقط COM را صدا می‌زند و هیچ تصمیم سیاستی نمی‌گیرد؛ اعتبارسنجی و
 /// انتخاب پروفایل/قاعده در <see cref="SmartFirewall"/> انجام می‌شود تا بدون
 /// ویندوز هم تست‌پذیر باشد. اگر COM در دسترس نباشد (یا خطا بدهد) متدها
-/// <c>null</c>/false برمی‌گردانند و <see cref="SmartFirewall"/> به مسیر PowerShell
+/// <c>null</c>/false برمی‌گردانند و <see cref="SmartFirewall"/> به مسیر جایگزین
 /// برمی‌گردد.
 /// </summary>
 internal static class WindowsFirewallCom

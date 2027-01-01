@@ -32,9 +32,9 @@ public class PolicyAndCodecRegressionTests : IDisposable
     [Fact]
     public void CentralPolicy_EmptyChangesNothing()
     {
-        var settings = new ManticoreSettings { ProtectionMode = "balanced" };
+        var settings = new ManticoreSettings { ProtectionMode = "normal" };
         CentralPolicy.Empty.Apply(settings);
-        Assert.Equal("balanced", settings.ProtectionMode);
+        Assert.Equal("normal", settings.ProtectionMode);
     }
 
     [Fact]
@@ -59,9 +59,9 @@ public class PolicyAndCodecRegressionTests : IDisposable
     {
         var policy = CentralPolicy.LoadFromJson("{\"v\":1,\"protection_mode\":\"turbo\"}");
         Assert.Null(policy.ProtectionMode);
-        var settings = new ManticoreSettings { ProtectionMode = "balanced" };
+        var settings = new ManticoreSettings { ProtectionMode = "normal" };
         policy.Apply(settings);
-        Assert.Equal("balanced", settings.ProtectionMode);
+        Assert.Equal("normal", settings.ProtectionMode);
     }
 
     [Fact]

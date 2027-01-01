@@ -394,7 +394,7 @@ public sealed class NetworkDoctorService
         // که ابزارهای EDR/AV روی آن هشدار می‌دهند و ScriptDeobfuscator هم آن را
         // نشانهٔ اجرای مخفی می‌شمارد. تست‌ها با HostsResetOverride جلوی نوشتن روی
         // فایل hosts واقعی را می‌گیرند.
-        var hosts = (0, string.Empty, string.Empty);
+        (int ExitCode, string StdOut, string StdErr) hosts = (0, string.Empty, string.Empty);
         if (HostsResetOverride is { } overrideRun)
         {
             hosts = overrideRun();

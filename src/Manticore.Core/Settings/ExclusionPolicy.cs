@@ -262,7 +262,26 @@ public static class ExclusionPolicy
             && (trimmed[2] == '\\' || trimmed[2] == '/'))
             root = trimmed[..3];
         var relative = trimmed.Length > root.Length ? trimmed[root.Length..] : string.Empty;
-        var segments = relative.Split(new[] { Path.DirectorySeparatorChar, '\\', '/' },
+        // مسیرهای استثنا معمولاً زیر پوشهٔ داده‌های کاربر جاری‌اند
+        // (C:\Users\X\AppData\Local\Temp\...) و «AppData» دومین جزء آن‌هاست،
+        // نه اولین جزء. اگر کل بخش نسبی را می‌شکافتیم، هر مسیری زیر AppData
+        // «پوشهٔ سیستمی» شناخته می‌شد و استثنا کردن آن ناممکن بود. مقایسه باید
+        // فقط روی اولین جزءِ نسبت به ریشه (C:\) انجام شود، همان‌طور که برای
+        // C:\Windows\System32 انتظار داریم.
+        // «اولین جزء» باید نسبت به پوشهٔ کاربر باشد، نه نسبت به ریشهٔ درایو:
+        // C:\Users\X\AppData\Local\Temp\... اولین جزءش «Users» است و اگر
+        // بر همان اساس بسنجیم، «AppData» هرگز دیده نمی‌شود. پس اگر مسیر زیر
+        // پروفایل کاربر است، مبنای مقایسه همان پروفایل است؛ وگرنه ریشهٔ درایو.
+        var profileForBasis = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var normProfileForBasis = string.IsNullOrEmpty(profileForBasis) ? string.Empty : NormalizePath(profileForBasis);
+        var underProfile = normProfileForBasis.Length > 0 &&
+            trimmed.StartsWith(normProfileForBasis + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        // برش باید از خودِ مسیر کامل انجام شود: relative نسبت به ریشهٔ درایو است
+        // (C:\...) و طول پروفایل کاربر با آن هم‌مبنا نیست.
+        var basis = underProfile
+            ? trimmed[(normProfileForBasis.Length + 1)..]
+            : relative;
+        var segments = basis.Split(new[] { Path.DirectorySeparatorChar, '\\', '/' },
             StringSplitOptions.RemoveEmptyEntries);
         if (segments.Length == 0) return true;
         var first = segments[0];
@@ -284,6 +303,8 @@ public static class ExclusionPolicy
             if (string.Equals(trimmed, normProfile, StringComparison.OrdinalIgnoreCase)) return true;
             if (trimmed.StartsWith(normProfile + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             {
+                // زیرپوشهٔ مستقیم پروفایل: برش باید از خودِ مسیر کامل باشد، نه از
+                // relative که نسبت به ریشهٔ درایو (C:\) بریده شده است.
                 var rest = trimmed[(normProfile.Length + 1)..];
                 var sub = rest.Split(new[] { Path.DirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries)
                     .FirstOrDefault() ?? string.Empty;
@@ -292,7 +313,15 @@ public static class ExclusionPolicy
                     "Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music", "Favorites",
                     "AppData", "Contacts", "Links", "Saved Games", "Searches", "OneDrive"
                 };
-                if (known.Any(k => string.Equals(k, sub, StringComparison.OrdinalIgnoreCase))) return true;
+                // فقط وقتی که خودِ زیرپوشهٔ مستقیم پروفایل یکی از پوشه‌های
+                // شناخته‌شده باشد (مثل C:\Users\X\Desktop)، نه هر مسیری که
+                // عمیق‌تر زیر آن‌هاست (مثل ...\AppData\Local\Temp\keep یا
+                // ...\Documents\Projects\app). پوشه‌های کاری عمیق‌تر کاربر
+                // باید بتوانند مستثنا شوند؛ وگرنه هر پروژه‌ای که در
+                // Documents/Desktop/Downloads باشد قابل استثنا نیست.
+                var knownOnlyAsDirectChild = rest.IndexOf(Path.DirectorySeparatorChar) < 0;
+                if (knownOnlyAsDirectChild &&
+                    known.Any(k => string.Equals(k, sub, StringComparison.OrdinalIgnoreCase))) return true;
             }
         }
         return false;
