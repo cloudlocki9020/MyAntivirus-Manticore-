@@ -15,6 +15,7 @@ using Manticore.Core.Quarantine;
 using Manticore.Core.Settings;
 using Manticore.Core.Signatures;
 using Manticore.Firewall;
+using Manticore.Firewall.Tls;
 using Manticore.Realtime;
 using Manticore.Realtime.Etw;
 using Manticore.Update;
@@ -452,6 +453,11 @@ public partial class MainWindow : Window
                     OnEtwProcessListChanged();
                 }
             };
+            // رویدادهای بازرسی TLS پیش از این هیچ مصرف‌کننده‌ای نداشتند: نتیجهٔ
+            // بازرسی و مسدودسازی به فعالیت‌ها/هشدارهای UI نمی‌رسید و کاربر
+            // نمی‌فهمید بازرسی TLS چه چیزی دیده یا چه چیزی را بسته است.
+            host.TlsRequestInspected += OnTlsRequestInspected;
+            host.TlsConnectionBlocked += OnTlsConnectionBlocked;
             host.Start();
             _advancedProtection = host;
         }
@@ -779,6 +785,34 @@ public partial class MainWindow : Window
                 }
             });
         }
+    }
+
+    private long _lastTlsInspectedLog;
+
+    /// <summary>
+    /// هر درخواست HTTPS از پراکسی TLS یک رویداد می‌سازد؛ ثبت همهٔ آن‌ها در
+    /// فهرست فعالیت‌ها پنجره را قفل می‌کرد (مثل DNS در ETW). حداکثر یکی در هر
+    /// ۵ ثانیه و فقط وقتی یافته‌ای هست ثبت می‌شود؛ مسدودسازی‌ها همیشه ثبت می‌شوند.
+    /// </summary>
+    private void OnTlsRequestInspected(TlsInspectionRecord record)
+    {
+        if (record.Findings is not { Count: > 0 }) return;
+        var now = Environment.TickCount64;
+        if (now - _lastTlsInspectedLog < 5000) return;
+        _lastTlsInspectedLog = now;
+        var host = record.HttpHost ?? record.Sni ?? "(بدون نام میزبان)";
+        var first = record.Findings[0];
+        OnUi(() => AddActivity(first.Severity >= ThreatSeverity.High ? "bad" : "warn",
+            Loc.T($"بازرسی TLS: {first.Title} — {host}",
+                $"TLS inspection: {first.Title} — {host}")));
+    }
+
+    private void OnTlsConnectionBlocked(TlsBlockedRecord record)
+    {
+        var host = record.Sni ?? "(بدون نام میزبان)";
+        OnUi(() => AddActivity("bad",
+            Loc.T($"اتصال TLS مسدود شد: {host} — {record.Reason}",
+                $"TLS connection blocked: {host} — {record.Reason}")));
     }
 
     private void OnThreatDetected(ThreatInfo t) => OnUi(() =>

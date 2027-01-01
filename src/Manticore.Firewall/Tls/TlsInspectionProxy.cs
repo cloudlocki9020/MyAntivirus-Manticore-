@@ -71,6 +71,14 @@ public sealed class TlsInspectionProxy : IDisposable
     public bool IsRunning => _listener is not null;
     public X509Certificate2 RootCertificate => _authority.RootCertificate;
 
+    /// <summary>
+    /// گواهی ریشهٔ محلی را در <c>Cert:\CurrentUser\Root</c> نصب می‌کند تا
+    /// مرورگرها/برنامه‌ها اتصال TLS بازرسی‌شده را بدون هشدار بپذیرند. بدون
+    /// آن، هر اتصال از پراکسی با خطای گواهی نامعتبر رد می‌شود.
+    /// </summary>
+    public bool TryTrustRootCertificate(out string error) =>
+        TlsRootTrust.TryInstall(RootCertificate, out error);
+
     public void Start()
     {
         if (_disposed) throw new ObjectDisposedException(nameof(TlsInspectionProxy));

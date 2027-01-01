@@ -45,6 +45,7 @@ public sealed class AdvancedProtectionHost : IDisposable
     private WinDivertSensor? _winDivert;
     private StatefulPacketFilter? _divertFilter;
     private TlsInspectionProxy? _tlsProxy;
+    private SystemProxySnapshot _systemProxySnapshot = SystemProxySnapshot.Empty;
     private bool _running;
     private bool _disposed;
     private string[] _intelDomains = Array.Empty<string>();
@@ -89,6 +90,9 @@ public sealed class AdvancedProtectionHost : IDisposable
     public event Action<EtwEvent>? EtwEventReceived;
     public event Action<TlsInspectionRecord>? TlsRequestInspected;
     public event Action<TlsBlockedRecord>? TlsConnectionBlocked;
+
+    /// <summary>گواهی ریشهٔ محلی بازرسی TLS (پس از راه‌اندازی پراکسی).</summary>
+    public System.Security.Cryptography.X509Certificates.X509Certificate2? RootCertificate => _tlsProxy?.RootCertificate;
 
     public bool IsRunning
     {
@@ -219,6 +223,20 @@ public sealed class AdvancedProtectionHost : IDisposable
                     };
                     proxy.Start();
                     _tlsProxy = proxy;
+                    // پراکسی فقط روی loopback گوش می‌دهد و تا وقتی در تنظیمات
+                    // پروکسی ویندوز ثبت نشود هیچ ترافیکی از آن عبور نمی‌کند؛
+                    // مقدار قبلی نگه داشته می‌شود تا هنگام خاموش‌شدن برگردد.
+                    if (TlsSystemProxy.TryApply(proxy.LocalPort, out var proxySnapshot, out var proxyError))
+                    {
+                        _systemProxySnapshot = proxySnapshot;
+                        Note($"TLS system proxy set to 127.0.0.1:{proxy.LocalPort}");
+                    }
+                    else
+                    {
+                        Note("TLS system proxy not set: " + proxyError);
+                    }
+                    if (!proxy.TryTrustRootCertificate(out var trustError))
+                        Note("TLS root certificate not trusted: " + trustError);
                 }
                 catch (Exception ex) when (ex is System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException)
                 {
@@ -423,6 +441,12 @@ public sealed class AdvancedProtectionHost : IDisposable
             _wfp = null;
             try { _tlsProxy?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
             _tlsProxy = null;
+            if (_systemProxySnapshot.Applied)
+            {
+                if (!TlsSystemProxy.Restore(_systemProxySnapshot, out var restoreError))
+                    AppLog.Warn("AdvancedProtectionHost", "TLS system proxy restore: " + restoreError);
+                _systemProxySnapshot = SystemProxySnapshot.Empty;
+            }
             try { _amsi?.Dispose(); } catch (Exception innerEx) { AppLog.Swallow("AdvancedProtectionHost", innerEx); }
             _amsi = null;
         }

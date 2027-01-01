@@ -192,6 +192,23 @@ public class TlsInspectionTests
     }
 
     [Fact]
+    public void SystemProxyString_CoversHttpAndHttpsOnLoopback()
+    {
+        var value = TlsSystemProxy.BuildProxyString(54321);
+        Assert.Contains("http=127.0.0.1:54321", value);
+        Assert.Contains("https=127.0.0.1:54321", value);
+    }
+
+    [Fact]
+    public void SystemProxy_Restore_IsNoOpWhenNeverApplied()
+    {
+        // روی غیرویندوز (CI لینوکس) نباید خطا بدهد؛ snapshot خالی یعنی «چیزی
+        // برای برگرداندن نیست».
+        Assert.True(TlsSystemProxy.Restore(SystemProxySnapshot.Empty, out var error));
+        Assert.Equal(string.Empty, error);
+    }
+
+    [Fact]
     public void Proxy_StartAndDispose_AssignsPort()
     {
         using var proxy = new TlsInspectionProxy(new TlsInspectorOptions { ListenPort = 0 });

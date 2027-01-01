@@ -250,6 +250,14 @@ public partial class MainWindow
             AppendLayer(sb, $"بازرسی TLS (پورت {status.TlsProxyPort})", true, on, off);
         else
             AppendLayer(sb, "بازرسی TLS", status.TlsProxyActive, on, off);
+        if (status.TlsProxyActive && status.TlsProxyPort > 0 && _advancedProtection is not null)
+        {
+            // گواهی ریشه فقط وقتی در مخزن ریشهٔ کاربر نصب باشد مرورگرها اتصال
+            // بازرسی‌شده را می‌پذیرند؛ وضعیتش باید در همان فهرست لایه‌ها دیده شود.
+            var trusted = _advancedProtection.RootCertificate is { } rootCert
+                && Manticore.Firewall.Tls.TlsRootTrust.IsInstalled(rootCert);
+            AppendLayer(sb, Loc.T("گواهی ریشهٔ TLS", "TLS root certificate"), trusted, on, off);
+        }
         if (status.Notes is { Count: > 0 })
         {
             sb.AppendLine();
@@ -464,15 +472,16 @@ public partial class MainWindow
             StartAdvancedProtection();
         }
         RefreshLayersUi();
-        // پراکسی TLS فقط روی loopback گوش می‌دهد و هیچ‌جا به‌عنوان پروکسی
-        // سیستم ثبت نمی‌شود؛ باید صریح گفته شود تا کاربر گمان نکند ترافیک
-        // همهٔ برنامه‌ها خودکار بازرسی می‌شود.
+        // پراکسی TLS هنگام بالا آمدن خودش را در تنظیمات پروکسی سیستم ثبت
+        // می‌کند و گواهی ریشه را در مخزن کاربر نصب می‌کند؛ نتیجهٔ هر دو در
+        // Notes وضعیت لایه‌ها گزارش می‌شود، پس اینجا فقط به کاربر گفته می‌شود
+        // که برای اعمال گواهی ممکن است ویندوز تأیید بخواهد.
         var tlsPort = _advancedProtection?.Status.TlsProxyPort ?? 0;
         if (_settings.TlsInspectionEnabled && tlsPort > 0)
         {
             AddActivity("info", Loc.T(
-                $"بازرسی TLS روی 127.0.0.1:{tlsPort} گوش می‌دهد. ترافیک به‌طور خودکار از آن عبور نمی‌کند؛ این نشانی را دستی در پروکسی سیستم یا برنامه تنظیم کنید و گواهی ریشهٔ محلی را در مرورگر بپذیرید.",
-                $"TLS inspection is listening on 127.0.0.1:{tlsPort}. To route traffic through it, set that address as the system or app proxy manually and trust the local root certificate."));
+                $"بازرسی TLS روی 127.0.0.1:{tlsPort} فعال است و به‌عنوان پروکسی سیستم ثبت شد. اگر ویندوز برای نصب گواهی ریشهٔ محلی تأیید خواست، بپذیرید.",
+                $"TLS inspection is active on 127.0.0.1:{tlsPort} and was registered as the system proxy. If Windows asks to trust the local root certificate, accept it."));
         }
     }
 
