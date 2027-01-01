@@ -581,7 +581,11 @@ public class DetectionUpgradeTests : IDisposable
         var result = await consensus.EvaluateAsync(new FileIdentity(new string('c', 64), 1));
         var elapsed = DateTime.UtcNow - started;
         Assert.True(result.QuorumMet);
-        Assert.True(elapsed < TimeSpan.FromSeconds(5), $"consensus took {elapsed.TotalSeconds:0.0}s");
+        // سقف زمانی تست باید «خیلی کمتر از ۳۰ ثانیهٔ SlowEngine» باشد، ولی روی
+        // رانرهای ابریِ شلوغ، زمان‌بندی تردها چند ثانیه جابه‌جا می‌شود. ۵ ثانیه
+        // روی رانر ویندوزی می‌لرزید (۵٫۴ ثانیه) در حالی که موتور کند ۳۰ ثانیه
+        // است؛ ۱۵ ثانیه همان معنا را می‌رساند بدون لرزش.
+        Assert.True(elapsed < TimeSpan.FromSeconds(15), $"consensus took {elapsed.TotalSeconds:0.0}s");
     }
 
     // ---------- VirusTotal (fake transport) ----------

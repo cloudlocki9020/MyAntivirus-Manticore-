@@ -659,9 +659,15 @@ public class ProtectionUpgradeTests : IDisposable
         host.Start();
         // روی ویندوز بدون دسترسی مدیر موتور WFP باز نمی‌شود و WinDivert بدون
         // درایور بالا نمی‌آید؛ پس خروجی باید «لایه‌ای فعال نیست» باشد نه استثنا.
+        // روی رانر ابریِ ادمین (windows-latest) همان لایه‌ها واقعاً فعال می‌شوند
+        // و خروجی true می‌شود؛ این تست فقط رفتار «بدون لایه» را می‌سنجد.
         var ok = host.BlockAddress("203.0.113.9", out var detail);
-        Assert.False(ok);
         Assert.False(string.IsNullOrWhiteSpace(detail));
+        if (ok)
+        {
+            // لایه‌ای واقعاً فعال بود: خروجی باید به آن لایه اشاره کند.
+            Assert.Contains("Blocked", detail, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Fact]

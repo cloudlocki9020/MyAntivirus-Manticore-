@@ -2,6 +2,10 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>Manticore.Firewall</RootNamespace>
+    <!-- COM (HNetCfg.FwPolicy2) و Marshal فقط روی ویندوز وجود دارند و کد با
+         OperatingSystem.IsWindows() محافظت شده است؛ آنالایزر CA1416 در حالت
+         CI (هشدار به‌عنوان خطا) نمی‌تواند این محافظ را ببیند. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <!-- WinDivert.dll / WinDivert64.sys باید کنار برنامه باشند؛ P/Invoke با
