@@ -48,7 +48,7 @@ public class ProductUpdateInstallerTests : IDisposable
 
         var zip = MakeZip("pkg.zip", ("Manticore.exe", "new"), ("sub/data.json", "{}"));
         var release = ReleaseFor(zip);
-        var installer = new ProductUpdateInstaller(install, _ => true);
+        var installer = new ProductUpdateInstaller(install, _ => true) { ExpectedSignerSubject = null };
         var result = installer.Install(release, zip);
 
         Assert.True(result.Success, result.Message);
@@ -67,7 +67,7 @@ public class ProductUpdateInstallerTests : IDisposable
         File.WriteAllText(Path.Combine(install, "release.json"), "{\"version\":\"2.33.0\"}");
 
         var zip = MakeZip("pkg-rb.zip", ("Manticore.exe", "new"), ("release.json", "{\"version\":\"2.34.0\"}"));
-        var installer = new ProductUpdateInstaller(install, _ => true);
+        var installer = new ProductUpdateInstaller(install, _ => true) { ExpectedSignerSubject = null };
         var installed = installer.Install(ReleaseFor(zip), zip);
         Assert.True(installed.Success, installed.Message);
         Assert.Equal("new", File.ReadAllText(Path.Combine(install, "Manticore.exe")));
@@ -170,7 +170,7 @@ public class ProductUpdateInstallerTests : IDisposable
         {
             checkedPaths.Add(path);
             return true;
-        });
+        }) { ExpectedSignerSubject = null };
         var result = installer.Install(ReleaseFor(zip), zip);
         Assert.True(result.Success, result.Message);
         Assert.Single(checkedPaths);
