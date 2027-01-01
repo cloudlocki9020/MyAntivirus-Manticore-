@@ -15,6 +15,8 @@ Check "payload dir exists" (Test-Path $payload)
 Check "payload/Manticore.exe" (Test-Path (Join-Path $payload "Manticore.exe"))
 Check "payload/data/signatures.json" (Test-Path (Join-Path $payload "data\signatures.json"))
 Check "payload/cli/manticore.exe" (Test-Path (Join-Path $payload "cli\manticore.exe"))
+Check "payload/WinDivert.dll" (Test-Path (Join-Path $payload "WinDivert.dll"))
+Check "payload/WinDivert64.sys" (Test-Path (Join-Path $payload "WinDivert64.sys"))
 Check "README.txt" (Test-Path (Join-Path $pkg "README.txt"))
 $v = (Get-Item (Join-Path $payload "Manticore.exe")).VersionInfo.ProductVersion
 Check "app version 2.37.2 (got $v)" ($v -like "2.37.2*")

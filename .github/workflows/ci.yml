@@ -86,6 +86,27 @@ jobs:
       # شواهد لایه‌های هسته: روی رانر ویندوزی که این جاب با دسترسی Administrator
       # اجرا می‌شود (runner کاربر ادمین است) خروجی JSON کامل probe ذخیره و به‌عنوان
       # آرتیفکت نگه داشته می‌شود تا برای پذیرش تجاری (ETW/WFP/minifilter) سند باشد.
+      - name: Build Firewall (to check WinDivert copy)
+        run: dotnet build src/Manticore.Firewall/Manticore.Firewall.csproj -c Release
+
+      - name: Assert WinDivert binaries reach the build output
+        shell: pwsh
+        run: |
+          # WinDivert.dll/WinDivert64.sys از third_party/windivert با
+          # CopyToOutputDirectory کپی می‌شوند؛ اگر این گام شکست بخورد،
+          # یعنی لایهٔ فیلتر بسته‌ای در بستهٔ انتشار هم غایب خواهد بود.
+          $dirs = @(
+            "src/Manticore.Cli/bin/Release/net8.0",
+            "src/Manticore.Firewall/bin/Release/net8.0"
+          )
+          foreach ($d in $dirs) {
+            foreach ($f in @("WinDivert.dll", "WinDivert64.sys")) {
+              $path = Join-Path $d $f
+              if (-not (Test-Path $path)) { throw "missing $path" }
+              Write-Host ("{0} -> {1} bytes" -f $path, (Get-Item $path).Length)
+            }
+          }
+
       - name: Record elevated probe evidence
         shell: pwsh
         continue-on-error: true

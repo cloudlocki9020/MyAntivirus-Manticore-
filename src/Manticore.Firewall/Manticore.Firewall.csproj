@@ -4,7 +4,15 @@
     <RootNamespace>Manticore.Firewall</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Manticore.Core/Manticore.Core.csproj" />
+    <!-- WinDivert.dll / WinDivert64.sys باید کنار برنامه باشند؛ P/Invoke با
+         DllImport("WinDivert.dll") کار می‌کند و درایور هم از همان مسیر
+         بارگذاری می‌شود. بدون این دو فایل لایهٔ WinDivert همیشه با خطای
+         WinDivertOpen خاموش می‌ماند. -->
+    <None Include="../../third_party/windivert/WinDivert.dll" Link="WinDivert.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../third_party/windivert/WinDivert64.sys" Link="WinDivert64.sys" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../third_party/windivert/LICENSE" Link="WinDivert-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../third_party/windivert/VERSION.txt" Link="WinDivert-VERSION.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../third_party/windivert/README.md" Link="WinDivert-README.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Manticore.Tests" />

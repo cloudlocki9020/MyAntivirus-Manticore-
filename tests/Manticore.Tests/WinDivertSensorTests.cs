@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net;
 using Manticore.Firewall;
 using Manticore.Firewall.Packets;
@@ -144,6 +145,22 @@ public class WinDivertSensorTests
         Assert.False(sensor.ShouldRaiseInspected(1050));
         Assert.False(sensor.ShouldRaiseInspected(1099));
         Assert.True(sensor.ShouldRaiseInspected(1100));
+    }
+
+    [Fact]
+    public void NativeBinaries_AreStagedNextToTheApp()
+    {
+        // WinDivert.dll/WinDivert64.sys از third_party/windivert با
+        // CopyToOutputDirectory کپی می‌شوند؛ اگر این تست شکست بخورد، لایهٔ
+        // فیلتر بسته‌ای در بستهٔ انتشار هم غایب است و WinDivertOpen با
+        // «WinDivert.dll/WinDivert64.sys installed?» خاموش می‌شود.
+        var dir = AppContext.BaseDirectory;
+        foreach (var name in new[] { "WinDivert.dll", "WinDivert64.sys" })
+        {
+            var path = Path.Combine(dir, name);
+            Assert.True(File.Exists(path), $"{name} should be copied next to the test/app output: {path}");
+            Assert.True(new FileInfo(path).Length > 4096, $"{name} looks truncated: {path}");
+        }
     }
 
     [Fact]

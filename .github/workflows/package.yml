@@ -43,6 +43,22 @@ jobs:
       - name: Publish app (win-x64, self-contained)
         run: dotnet publish src/Manticore.App/Manticore.App.csproj -c Release -r win-x64 --self-contained true -o dist/Manticore-win64
 
+      - name: Verify WinDivert native binaries are staged
+        shell: pwsh
+        run: |
+          # لایهٔ WinDivert (DllImport("WinDivert.dll")) بدون این دو فایل کنار
+          # برنامه بی‌صدا خاموش می‌ماند؛ اگر بسته‌بندی آن‌ها را جا انداخت باید
+          # همین‌جا بیلد بشکند، نه اینکه کاربر بعداً خطای WinDivertOpen ببیند.
+          $staged = 'dist/Manticore-win64'
+          $required = @('WinDivert.dll', 'WinDivert64.sys')
+          foreach ($f in $required) {
+            $path = Join-Path $staged $f
+            if (-not (Test-Path $path)) { throw "WinDivert file missing from publish output: $path" }
+            $size = (Get-Item $path).Length
+            Write-Host ("{0}: {1} bytes" -f $f, $size)
+            if ($size -lt 4096) { throw "WinDivert file is suspiciously small: $path ($size bytes)" }
+          }
+
       - name: Publish CLI
         run: dotnet publish src/Manticore.Cli/Manticore.Cli.csproj -c Release -r win-x64 --self-contained true -o dist/Manticore-win64/cli
 

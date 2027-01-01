@@ -109,7 +109,7 @@ Reading the output:
 | WFP | engine opened, test rule installed and sublayer removed | `FwpmEngineOpen0 failed: Win32 error 50` is the same elevation issue |
 | Minifilter | port `\ManticoreMinifilterPort` connected | expected unless `native/minifilter` was built with the WDK and installed |
 | Raw sockets | sensor started and stopped cleanly | requires an elevated console; binding a raw socket is denied otherwise |
-| WinDivert | driver loaded, capture started | `WinDivert.dll` must sit next to the executable |
+| WinDivert | driver loaded, capture started | `WinDivert.dll` + `WinDivert64.sys` are bundled from `third_party/windivert` (WinDivert 2.2.2, LGPLv3/GPLv2) and copied next to the executable by the build |
 
 The probe lives in `src/Manticore.Cli/ProbeCommand.cs`; the fail-soft behaviour it checks is covered by `tests/Manticore.Tests/WindowsLayerProbeTests.cs` and `tests/Manticore.Tests/CliProbeTests.cs`.
 
