@@ -404,6 +404,16 @@ public partial class MainWindow
         };
         _settings.Level = level;
         SaveSettings();
+        // سطح محافظت در ProtectionLevelGate خوانده می‌شود و لایه‌های پیشرفته
+        // (از جمله بازرسی TLS) فقط یک‌بار در Start ارزیابی می‌شوند. بدون
+        // راه‌اندازی دوبارهٔ لایه‌ها، تغییر سطح تا اجرای بعدی برنامه اثری نداشت:
+        // کاربر «کامل» را انتخاب می‌کرد و پراکسی TLS هرگز بالا نمی‌آمد.
+        if (_advancedProtection is not null)
+        {
+            StopAdvancedProtection();
+            StartAdvancedProtection();
+            RefreshLayersUi();
+        }
         if (LevelHintText is not null)
             LevelHintText.Text = Loc.T(LevelHintFa(level), LevelHintEn(level));
         if (LevelStatusText is not null)
