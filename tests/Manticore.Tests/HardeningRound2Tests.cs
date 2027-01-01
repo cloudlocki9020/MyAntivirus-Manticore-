@@ -177,6 +177,10 @@ public class HardeningRound2Tests : IDisposable
         if (string.IsNullOrEmpty(target) || !Directory.Exists(target)) return;
         try { Directory.CreateSymbolicLink(link, target); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException) { return; }
+        // اگر لینک واقعاً ساخته نشده باشد (رانر بدون امکان ساخت symlink) تست
+        // معنا ندارد؛ ولی روی رانری که لینک ساخته شد، مسیرِ لینک (نه مقصدش)
+        // باید رد شود.
+        if (!Directory.Exists(link)) return;
         var reason = string.Empty;
         var valid = ExclusionPolicy.Validate(link, out reason);
         Assert.Null(valid);
