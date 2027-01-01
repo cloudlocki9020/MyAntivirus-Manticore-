@@ -246,7 +246,10 @@ public partial class MainWindow
         AppendLayer(sb, "مینی‌فیلتر کرنل", status.MinifilterConnected, on, off);
         AppendLayer(sb, "WFP", status.WfpOpen, on, off);
         AppendLayer(sb, "WinDivert", status.WinDivertActive, on, off);
-        AppendLayer(sb, "بازرسی TLS", status.TlsProxyActive, on, off);
+        if (status.TlsProxyActive && status.TlsProxyPort > 0)
+            AppendLayer(sb, $"بازرسی TLS (پورت {status.TlsProxyPort})", true, on, off);
+        else
+            AppendLayer(sb, "بازرسی TLS", status.TlsProxyActive, on, off);
         if (status.Notes is { Count: > 0 })
         {
             sb.AppendLine();
@@ -451,6 +454,16 @@ public partial class MainWindow
             StartAdvancedProtection();
         }
         RefreshLayersUi();
+        // پراکسی TLS فقط روی loopback گوش می‌دهد و هیچ‌جا به‌عنوان پروکسی
+        // سیستم ثبت نمی‌شود؛ باید صریح گفته شود تا کاربر گمان نکند ترافیک
+        // همهٔ برنامه‌ها خودکار بازرسی می‌شود.
+        var tlsPort = _advancedProtection?.Status.TlsProxyPort ?? 0;
+        if (_settings.TlsInspectionEnabled && tlsPort > 0)
+        {
+            AddActivity("info", Loc.T(
+                $"بازرسی TLS روی 127.0.0.1:{tlsPort} گوش می‌دهد. ترافیک به‌طور خودکار از آن عبور نمی‌کند؛ این نشانی را دستی در پروکسی سیستم یا برنامه تنظیم کنید و گواهی ریشهٔ محلی را در مرورگر بپذیرید.",
+                $"TLS inspection is listening on 127.0.0.1:{tlsPort}. To route traffic through it, set that address as the system or app proxy manually and trust the local root certificate."));
+        }
     }
 
     private static string LevelFa(ProtectionLevel level) => level switch
