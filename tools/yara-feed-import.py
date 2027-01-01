@@ -281,6 +281,9 @@ def main() -> int:
         if m:
             db["Version"] = f"{m.group(1)}.{m.group(2)}.{int(m.group(3)) + 1}"
         db["UpdatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        # Count مشتق‌شده از Entries است؛ همگام نگه‌داشتنش از فیلد کهنه
+        # (مثلاً 921 در برابر 10536 ورودی) جلوگیری می‌کند.
+        db["Count"] = len(db["Entries"])
         json.dump(db, open(db_path, "w", encoding="utf8"), ensure_ascii=False, indent=2)
 
     print(json.dumps(stats, ensure_ascii=False))
